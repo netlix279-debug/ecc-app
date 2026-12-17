@@ -1,0 +1,5 @@
+- Gunakan Next.js 15 (App Router), TypeScript, dan Tailwind CSS v3 (`tailwind.config.js`).
+- Gunakan Prisma v5 (`prisma@5` dan `@prisma/client@5`) dengan PostgreSQL (Neon) untuk penyimpanan data terpusat tim.
+- Simpan kredensial di `.env` (abaikan di Git) dan sediakan contoh variabel di `.env.example`.
+- Buat komponen UI secara mandiri di `src/components/ui/` memakai `cn` dari `@/lib/utils` dan ikon `lucide-react`.
+- Batasan Lingkungan: Jangan gunakan `next/font/google`, `tailwindcss@4`, atau `npx shadcn@latest` karena bentrok dengan Node.js v20.9.0.

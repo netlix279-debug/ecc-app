@@ -1,0 +1,123 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TitelKaryawan {
+  KOORDINATOR_LEVEL
+  GURU
+  ADMINISTRASI
+  KEUANGAN
+}
+
+enum HariKelas {
+  SENIN
+  SELASA
+  RABU
+  KAMIS
+  JUMAT
+  SABTU
+  MINGGU
+}
+
+enum JenisPembayaran {
+  PENDAFTARAN
+  COURSE_FEE
+  BUKU
+  UJIAN
+  TRY_OUT
+}
+
+model Karyawan {
+  id                String          @id @default(cuid())
+  nama              String
+  alamat            String
+  universitas       String
+  jurusan           String
+  titel             TitelKaryawan[]
+  levelDikoordinasi Level[]         @relation("KoordinatorLevel")
+  jadwalDiajar      Jadwal[]        @relation("GuruJadwal")
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+}
+
+model Level {
+  id            String     @id @default(cuid())
+  nama          String     @unique
+  koordinatorId String?
+  koordinator   Karyawan?  @relation("KoordinatorLevel", fields: [koordinatorId], references: [id], onDelete: SetNull)
+  siswa         Siswa[]
+  buku          Buku[]
+  jadwal        Jadwal[]
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+}
+
+model Siswa {
+  id                 String       @id @default(cuid())
+  nama               String
+  alamat             String
+  asalSekolah        String
+  kelas              String
+  noTlfOrangTua      String
+  placementTestSkor  String?
+  placementTestNotes String?
+  nominalWaive       Int          @default(0)
+  levelId            String?
+  level              Level?       @relation(fields: [levelId], references: [id], onDelete: SetNull)
+  jadwal             Jadwal[]
+  pembayaran         Pembayaran[]
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+}
+
+model Jadwal {
+  id         String    @id @default(cuid())
+  namaKelas  String
+  hari       HariKelas
+  jamMulai   String
+  jamSelesai String
+  ruangan    String?
+  levelId    String
+  level      Level     @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  guruId     String
+  guru       Karyawan  @relation("GuruJadwal", fields: [guruId], references: [id], onDelete: Restrict)
+  siswa      Siswa[]
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+}
+
+model Buku {
+  id         String       @id @default(cuid())
+  title      String
+  harga      Int
+  stok       Int          @default(0)
+  penerbit   String
+  noTlfSales String
+  levelId    String?
+  level      Level?       @relation(fields: [levelId], references: [id], onDelete: SetNull)
+  pembayaran Pembayaran[]
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @default(now())
+}
+
+model Pembayaran {
+  id            String          @id @default(cuid())
+  jenis         JenisPembayaran
+  periodeBulan  String?
+  keterangan    String?
+  nominalAwal   Int
+  potonganWaive Int             @default(0)
+  nominalBayar  Int
+  tanggalBayar  DateTime        @default(now())
+  siswaId       String
+  siswa         Siswa           @relation(fields: [siswaId], references: [id], onDelete: Cascade)
+  bukuId        String?
+  buku          Buku?           @relation(fields: [bukuId], references: [id], onDelete: SetNull)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+}
