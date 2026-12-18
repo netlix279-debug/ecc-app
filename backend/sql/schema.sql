@@ -116,3 +116,5 @@ CREATE TABLE IF NOT EXISTS grades (
   score NUMERIC(5,2) NOT NULL CHECK (score BETWEEN 0 AND 100),
   PRIMARY KEY (student_id, class_subject_id, kind)
 );
+
+CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT);

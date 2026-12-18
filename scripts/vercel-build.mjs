@@ -3,14 +3,22 @@
 //  2. Build user-portal -> dist/ dan admin-portal -> dist/admin/
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
+import { resolveDbUrl } from '../backend/src/dburl.js';
 
 const run = (cmd) => execSync(cmd, { stdio: 'inherit' });
 
-if (process.env.DATABASE_URL && !process.env.SKIP_DB_SETUP) {
-  console.log('> Menyiapkan database…');
-  run('npm run db:setup -w backend');
+const db = resolveDbUrl();
+if (db.url && !process.env.SKIP_DB_SETUP) {
+  console.log(`> Menyiapkan database (env ${db.key})…`);
+  try {
+    run('npm run db:setup -w backend');
+  } catch {
+    // Jangan gagalkan deploy: API juga menjalankan setup otomatis saat request pertama.
+    console.warn('> PERINGATAN: setup database saat build gagal; akan dicoba lagi otomatis saat API pertama diakses.');
+  }
 } else {
-  console.log('> Lewati setup database (DATABASE_URL kosong atau SKIP_DB_SETUP diisi).');
+  console.log(db.url ? '> Lewati setup database (SKIP_DB_SETUP diisi).'
+    : '> Env database belum ada saat build; setup akan berjalan otomatis saat API pertama diakses.');
 }
 
 run('npm run build -w user-portal');

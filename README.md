@@ -29,8 +29,15 @@ Satu project Vercel untuk semuanya (satu domain, jadi cookie login httpOnly lang
 3. **Environment Variables** (Settings → Environment Variables):
    - `JWT_SECRET` – string acak panjang (mis. `openssl rand -hex 32`)
    - `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` – akun super_admin pertama (opsional, default di atas)
-4. **Deploy**. Saat build, `scripts/vercel-build.mjs` otomatis menjalankan `db:setup` (idempoten) bila `DATABASE_URL` ada, lalu build kedua portal ke `dist/`. Isi `SKIP_DB_SETUP=1` bila tidak ingin migrasi otomatis.
-5. Buka `https://<project>.vercel.app/admin/`, login, lalu **segera ganti password** super_admin.
+4. **Deploy** (atau **Redeploy** bila database/env baru ditambahkan setelah deploy pertama — env baru hanya terbaca oleh deployment berikutnya).
+5. Buka `https://<project>.vercel.app/api/health`. Hasil yang benar: `"db":"ok"`, `"jwtSecret":true`, `"super_admins":1`. Jika `db` berisi pesan error, perbaiki sesuai pesan itu.
+6. Buka `https://<project>.vercel.app/admin/`, login, lalu **segera ganti password** super_admin.
+
+Setup database (buat tabel + seed role & super_admin) berjalan **dua kali lapis**:
+- saat build (`scripts/vercel-build.mjs`) bila env database tersedia — isi `SKIP_DB_SETUP=1` untuk mematikan;
+- otomatis saat API pertama kali diakses di tiap instance, bila versi setup di tabel `app_meta` belum sesuai `SETUP_VERSION` (`backend/src/setup-lib.js`). Naikkan `SETUP_VERSION` setiap mengubah permission/role/schema.
+
+Env database dibaca dari `DATABASE_URL`, `POSTGRES_URL`, `DATABASE_URL_UNPOOLED`, atau nama berprefix seperti `STORAGE_DATABASE_URL` (prefix kustom integrasi Neon).
 
 Catatan: `NODE_ENV=production` di Vercel membuat cookie `secure` (wajib HTTPS — sudah otomatis di Vercel). Pertimbangkan rate limiting login (mis. Vercel Firewall rule untuk `/api/auth/login`).
 
@@ -59,6 +66,6 @@ Menjalankan `db:setup` pada database lama akan menambahkan permission baru ke ro
 - Hanya `portal.access` yang boleh masuk Portal Admin.
 
 ## Menambah modul baru
-1. Tambah permission di `backend/src/setup.js` lalu jalankan `npm run db:setup`.
+1. Tambah permission di `backend/src/setup-lib.js`, naikkan `SETUP_VERSION`, lalu jalankan `npm run db:setup` (di Vercel otomatis).
 2. Tambah route backend dengan `authorize('modul.aksi')`.
 3. Tambah segment/item di `admin-portal/src/menu.js` dan route di `App.jsx`.

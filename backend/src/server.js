@@ -1,7 +1,8 @@
 import 'dotenv/config';
 import { app } from './app.js';
+import { db } from './db.js';
 
-if (!process.env.DATABASE_URL || !process.env.JWT_SECRET) {
+if (!db.url || !process.env.JWT_SECRET) {
   console.error('Isi DATABASE_URL dan JWT_SECRET di backend/.env');
   process.exit(1);
 }
