@@ -45,6 +45,15 @@ api.post('/me/password', authenticate, wrap(async (req, res) => {
   res.status(204).end();
 }));
 
+/* ---------- Info sekolah ringkas (semua user yang login, mis. untuk Portal User) ---------- */
+api.get('/school-info', authenticate, wrap(async (req, res) => {
+  const { rows: [s] } = await pool.query(
+    `SELECT p.name, p.address, p.phone, p.email, p.headmaster,
+            (SELECT name || ' · Semester ' || semester FROM academic_years WHERE is_active LIMIT 1) AS active_year
+       FROM school_profile p WHERE p.id=1`);
+  res.json({ school: s || null });
+}));
+
 /* ---------- Dashboard ---------- */
 api.get('/dashboard', authenticate, authorize('dashboard.view'), wrap(async (req, res) => {
   const { rows: [t] } = await pool.query(

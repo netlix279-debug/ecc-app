@@ -1,0 +1,14 @@
+{
+  "name": "ecc-app",
+  "private": true,
+  "type": "module",
+  "workspaces": ["backend", "admin-portal", "user-portal"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node scripts/vercel-build.mjs",
+    "db:setup": "npm run db:setup -w backend",
+    "dev:api": "npm run dev -w backend",
+    "dev:admin": "npm run dev -w admin-portal",
+    "dev:user": "npm run dev -w user-portal"
+  }
+}

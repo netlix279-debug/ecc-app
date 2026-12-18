@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { ChevronDown, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { ChevronDown, GraduationCap, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { MENU } from '../menu.js';
 import UserMenu from './UserMenu.jsx';
@@ -23,8 +23,8 @@ export default function Layout() {
     <div className={'shell' + (collapsed ? ' collapsed' : '')}>
       <aside className="sidebar">
         <div className="brand">
-          <span className="logo">E</span>
-          <strong className="label">ECC Admin</strong>
+          <span className="logo"><GraduationCap size={22} /></span>
+          <strong className="label">ECC Admin<small>Manajemen Sekolah</small></strong>
         </div>
         <nav aria-label="Menu utama">
           {segments.map((s) => {
@@ -53,7 +53,7 @@ export default function Layout() {
       </aside>
       <div className="main">
         <header className="navbar">
-          <button className="icon-btn" onClick={toggleSidebar} aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}>
+          <button className="icon-btn collapse-btn" onClick={toggleSidebar} aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}>
             {collapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
           </button>
           <UserMenu />
