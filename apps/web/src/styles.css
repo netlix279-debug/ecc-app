@@ -55,3 +55,6 @@ html[data-busy] body { cursor: progress; }
 .pill.lunas { background: #e3ecfd; color: #1e4fb5; } .pill.batal { background: #eee; color: #555; }
 .bill.batal { opacity: .6; }
 .pager { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.bill-btn { all: unset; cursor: pointer; display: grid; gap: 6px; width: 100%; }
+.bill.unread { border-left: 4px solid var(--accent); background: #f4f8ff; }
+.msg { white-space: pre-wrap; margin: 4px 0 0; padding-top: 8px; border-top: 1px dashed var(--line); }

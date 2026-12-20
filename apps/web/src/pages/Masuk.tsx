@@ -4,9 +4,14 @@ import { useForm } from '../form';
 import { api, setToken } from '../api';
 import type { Me } from '../App';
 import Tagihan from './Tagihan';
+import Raport from './Raport';
+import Ujian from './Ujian';
+import Pesan from './Pesan';
+import Profil from './Profil';
 
 export default function Masuk({ me, setMe }: { me: Me | null; setMe: (m: Me | null) => void }) {
   const [f, setF] = useState({ email: '', password: '' });
+  const [sub, setSub] = useState<'tagihan' | 'raport' | 'ujian' | 'pesan' | 'profil'>('tagihan');
   const fm = useForm();
   const login = fm.submit(async () => {
     const r = await api<{ accessToken: string; user: Me }>('/auth/login', { method: 'POST', body: JSON.stringify(f) });
@@ -19,7 +24,10 @@ export default function Masuk({ me, setMe }: { me: Me | null; setMe: (m: Me | nu
       <div className="card">
         <h2>Halo, {me.name}</h2>
         {siswa
-          ? <><p className="muted">Raport, hasil ujian, dan pesan akan tersedia pada pembaruan berikutnya.</p><Tagihan /></>
+          ? <>
+              <nav className="tabs" aria-label="Menu siswa">{([['tagihan', 'Course fee'], ['raport', 'Raport'], ['ujian', 'Ujian'], ['pesan', 'Pesan'], ['profil', 'Data saya']] as const).map(([k, l]) => <button key={k} className={sub === k ? 'active' : ''} onClick={() => setSub(k)}>{l}</button>)}</nav>
+              {sub === 'tagihan' && <Tagihan />}{sub === 'raport' && <Raport />}{sub === 'ujian' && <Ujian />}{sub === 'pesan' && <Pesan />}{sub === 'profil' && <Profil />}
+            </>
           : <p>Akun ini adalah akun staf. Silakan gunakan portal admin, bukan halaman ini.</p>}
         <button onClick={logout}>Keluar</button>
       </div>
