@@ -2,18 +2,19 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from './app';
+import type { Db } from './core/db';
 import { errorHandler } from './core/errors';
 import { authorize } from './core/rbac';
 import type { Role } from '@ecc/shared';
 
 describe('app', () => {
   it('/health ok', async () => {
-    const res = await request(createApp()).get('/health');
+    const res = await request(createApp({ db: {} as Db })).get('/health');
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ ok: true });
   });
   it('rute tak dikenal 404 dengan format error standar', async () => {
-    const res = await request(createApp()).get('/nope');
+    const res = await request(createApp({ db: {} as Db })).get('/nope');
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe('NOT_FOUND');
   });

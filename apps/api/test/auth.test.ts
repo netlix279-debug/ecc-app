@@ -1,0 +1,64 @@
+import { ROLES } from '@ecc/shared';
+import request from 'supertest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { addUser, bearer, loginAs, setup } from './helpers';
+
+describe('auth', () => {
+  let ctx: Awaited<ReturnType<typeof setup>>;
+  beforeAll(async () => {
+    ctx = await setup();
+    await addUser(ctx.db, { email: 'guru@ecc.id', roles: ['Guru'] });
+    await addUser(ctx.db, { email: 'off@ecc.id', roles: ['Guru'], status: 'inactive' });
+  });
+
+  it('role di database sama dengan role di kode (tanpa Publik)', async () => {
+    const rows = await ctx.db.query<{ code: string }>('SELECT code FROM roles');
+    expect(rows.map((r) => r.code).sort()).toEqual(ROLES.filter((r) => r !== 'Publik').sort());
+  });
+
+  it('login sukses (email tidak peka huruf) mengembalikan token, role, dan cookie httpOnly', async () => {
+    const { res } = await loginAs(ctx.app, 'GURU@ecc.id');
+    expect(res.status).toBe(200);
+    expect(res.body.user.roles).toEqual(['Guru']);
+    expect(res.headers['set-cookie']![0]).toMatch(/ecc_rt=.*HttpOnly/);
+    expect(res.body.user.password_hash).toBeUndefined();
+  });
+
+  it('password salah, user tak ada, dan akun nonaktif sama-sama 401 generik', async () => {
+    for (const [email, pw] of [['guru@ecc.id', 'salah-salah-1'], ['nobody@ecc.id', 'apa-saja-123'], ['off@ecc.id', 'Passw0rd!xyz']] as const) {
+      const { res } = await loginAs(ctx.app, email, pw);
+      expect(res.status).toBe(401);
+      expect(res.body.error.code).toBe('INVALID_CREDENTIALS');
+    }
+    const fails = await ctx.db.query('SELECT 1 FROM audit_logs WHERE action = $1', ['login_failed']);
+    expect(fails.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('/me butuh token yang valid', async () => {
+    expect((await request(ctx.app).get('/api/auth/me')).status).toBe(401);
+    expect((await request(ctx.app).get('/api/auth/me').set(bearer('bukan-token'))).status).toBe(401);
+    const { token } = await loginAs(ctx.app, 'guru@ecc.id');
+    const me = await request(ctx.app).get('/api/auth/me').set(bearer(token));
+    expect(me.body.user.email).toBe('guru@ecc.id');
+  });
+
+  it('refresh merotasi token; token lama dipakai ulang mencabut seluruh sesi', async () => {
+    const { cookie } = await loginAs(ctx.app, 'guru@ecc.id');
+    const r1 = await request(ctx.app).post('/api/auth/refresh').set('Cookie', cookie!);
+    expect(r1.status).toBe(200);
+    const newCookie = (r1.headers['set-cookie'] as unknown as string[])[0]!.split(';')[0]!;
+    expect(newCookie).not.toBe(cookie);
+    expect((await request(ctx.app).post('/api/auth/refresh').set('Cookie', cookie!)).status).toBe(401);
+    expect((await request(ctx.app).post('/api/auth/refresh').set('Cookie', newCookie)).status).toBe(401);
+  });
+
+  it('logout mencabut refresh token', async () => {
+    const { cookie } = await loginAs(ctx.app, 'guru@ecc.id');
+    expect((await request(ctx.app).post('/api/auth/logout').set('Cookie', cookie!)).status).toBe(204);
+    expect((await request(ctx.app).post('/api/auth/refresh').set('Cookie', cookie!)).status).toBe(401);
+  });
+
+  it('input tidak valid ditolak 400', async () => {
+    expect((await request(ctx.app).post('/api/auth/login').send({ email: 'bukan-email' })).status).toBe(400);
+  });
+});

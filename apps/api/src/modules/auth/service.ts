@@ -1,0 +1,81 @@
+import type { Role } from '@ecc/shared';
+import { env } from '../../config';
+import { audit } from '../../core/audit';
+import type { Db } from '../../core/db';
+import { hashPassword, newRefreshToken, sha256, signAccessToken, verifyPassword } from '../../core/security';
+
+export interface AuthUser { id: string; name: string; email: string; roles: Role[] }
+
+export async function loadAuthUser(db: Db, id: string): Promise<AuthUser | null> {
+  const rows = await db.query<AuthUser>(
+    `SELECT u.id, u.name, u.email, COALESCE(array_agg(r.code) FILTER (WHERE r.code IS NOT NULL), '{}')::text[] AS roles
+       FROM users u
+       LEFT JOIN user_roles ur ON ur.user_id = u.id
+       LEFT JOIN roles r ON r.id = ur.role_id
+      WHERE u.id = $1 AND u.status = 'active' AND u.deleted_at IS NULL
+      GROUP BY u.id`,
+    [id],
+  );
+  return rows[0] ?? null;
+}
+
+async function issueRefreshToken(db: Db, userId: string): Promise<string> {
+  const token = newRefreshToken();
+  await db.query(
+    `INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, now() + make_interval(days => $3::int))`,
+    [userId, sha256(token), env.REFRESH_TOKEN_TTL_DAYS],
+  );
+  return token;
+}
+
+let dummyHash: string | undefined;
+
+export async function login(db: Db, email: string, password: string, ip?: string) {
+  const [u] = await db.query<{ id: string; password_hash: string; status: string }>(
+    'SELECT id, password_hash, status FROM users WHERE lower(email) = lower($1) AND deleted_at IS NULL',
+    [email],
+  );
+  // bandingkan hash palsu bila user tidak ada, agar waktu respons tidak membocorkan keberadaan akun
+  dummyHash ??= await hashPassword('dummy-password');
+  const valid = await verifyPassword(password, u?.password_hash ?? dummyHash);
+  if (!u || !valid || u.status !== 'active') {
+    await audit(db, { action: 'login_failed', entity: 'user', entityId: u?.id, meta: { email }, ip });
+    return null;
+  }
+  const user = await loadAuthUser(db, u.id);
+  if (!user) return null;
+  const refreshToken = await issueRefreshToken(db, u.id);
+  await db.query('UPDATE users SET last_login_at = now() WHERE id = $1', [u.id]);
+  await audit(db, { actorId: u.id, action: 'login', entity: 'user', entityId: u.id, ip });
+  return { user, accessToken: signAccessToken(u.id), refreshToken };
+}
+
+/** Rotasi refresh token. Token yang sudah dicabut dipakai lagi = indikasi pencurian: semua sesi user dicabut. */
+export async function refresh(db: Db, token: string, ip?: string) {
+  const [row] = await db.query<{ id: string; user_id: string; revoked_at: Date | null; expires_at: Date }>(
+    'SELECT id, user_id, revoked_at, expires_at FROM refresh_tokens WHERE token_hash = $1',
+    [sha256(token)],
+  );
+  if (!row) return null;
+  if (row.revoked_at) {
+    await db.query('UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [row.user_id]);
+    await audit(db, { actorId: row.user_id, action: 'refresh_reuse_detected', entity: 'user', entityId: row.user_id, ip });
+    return null;
+  }
+  if (new Date(row.expires_at) < new Date()) return null;
+  const user = await loadAuthUser(db, row.user_id);
+  if (!user) return null;
+  const refreshToken = await db.transaction(async (tx) => {
+    await tx.query('UPDATE refresh_tokens SET revoked_at = now() WHERE id = $1', [row.id]);
+    return issueRefreshToken(tx, row.user_id);
+  });
+  return { user, accessToken: signAccessToken(row.user_id), refreshToken };
+}
+
+export async function logout(db: Db, token: string, ip?: string) {
+  const rows = await db.query<{ user_id: string }>(
+    'UPDATE refresh_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL RETURNING user_id',
+    [sha256(token)],
+  );
+  if (rows[0]) await audit(db, { actorId: rows[0].user_id, action: 'logout', entity: 'user', entityId: rows[0].user_id, ip });
+}

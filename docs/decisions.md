@@ -12,3 +12,9 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Satu user boleh punya lebih dari satu role (izin digabung, scope terluas menang).
 - API dijalankan dengan `tsx` (tanpa langkah build) agar paket `@ecc/shared` bisa dipakai langsung dari sumber TypeScript.
 - Ditunda: ukuran server/hosting, provider WhatsApp dan email, komponen dan bobot nilai.
+
+## Fase 1 (identitas dan RBAC)
+- Akses database memakai `pg` + migrasi SQL (`apps/api/migrations`, dicatat di tabel `schema_migrations`), bukan Prisma, karena lingkungan pengembangan tidak bisa mengunduh engine Prisma. Bisa dievaluasi ulang di fase berikutnya.
+- Test API berjalan di PGlite (Postgres in-memory), jadi tidak butuh database untuk `npm test` dan CI.
+- Role disimpan di tabel `roles` (SA, Admin, Guru, Staff, Principal, Siswa); `Publik` hanya ada di kode (belum login). Izin per modul tetap bersumber dari `packages/shared/src/rbac.ts`.
+- Access token di memori frontend (bukan localStorage); refresh token di cookie httpOnly path `/api/auth`.

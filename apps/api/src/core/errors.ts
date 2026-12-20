@@ -1,16 +1,23 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
+import { ZodError } from 'zod';
 
 export class AppError extends Error {
   constructor(public status: number, public code: string, message: string) {
     super(message);
   }
 }
+export const forbidden = (message = 'Anda tidak memiliki akses.') => new AppError(403, 'FORBIDDEN', message);
+export const conflict = (message: string) => new AppError(409, 'CONFLICT', message);
 
 export const notFound: RequestHandler = (_req, _res, next) =>
   next(new AppError(404, 'NOT_FOUND', 'Rute tidak ditemukan.'));
 
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   if (err instanceof AppError) return res.status(err.status).json({ error: { code: err.code, message: err.message } });
+  if (err instanceof ZodError)
+    return res.status(400).json({ error: { code: 'VALIDATION', message: 'Data tidak valid.', details: err.flatten().fieldErrors } });
+  if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: { code: 'VALIDATION', message: 'JSON tidak valid.' } });
+  if (err?.code === '23505') return res.status(409).json({ error: { code: 'CONFLICT', message: 'Data sudah ada.' } });
   console.error(err);
   res.status(500).json({ error: { code: 'INTERNAL', message: 'Terjadi kesalahan pada server.' } });
 };

@@ -1,18 +1,36 @@
 # ECC App
 
-Monorepo: `apps/api` (Express + TypeScript), `apps/portal` dan `apps/web` (React + Vite), `packages/shared` (peran, matriks izin, aturan approval).
+Monorepo: `apps/api` (Express + TypeScript + PostgreSQL), `apps/portal` dan `apps/web` (React + Vite), `packages/shared` (peran, matriks izin, aturan approval).
 
-## Menjalankan
+## Setup (Fase 1)
+Perlu Node.js 20+ dan database PostgreSQL (Neon).
+
 ```bash
 npm install
-npm test            # termasuk test matriks RBAC
-npm run typecheck
-npm run dev:api     # http://localhost:4000/health  (salin .env.example ke apps/api/.env bila perlu)
-npm run dev:portal  # http://localhost:5173
-npm run dev:web     # http://localhost:5174
+cp apps/api/.env.example apps/api/.env      # lalu isi DATABASE_URL, JWT_SECRET, SEED_SA_EMAIL, SEED_SA_PASSWORD
+npm run db:migrate -w @ecc/api              # buat tabel + role
+npm run db:seed -w @ecc/api                 # buat Super Admin pertama (hanya jika belum ada SA)
+npm run dev:api                             # http://localhost:4000/health
+npm run dev:portal                          # http://localhost:5173  (login dengan akun SA)
 ```
-Perlu Node.js 20 atau lebih baru.
 
-## Status
-Fase 0 (fondasi) selesai. Fase 1 berikutnya: skema identitas dan RBAC di PostgreSQL, login, access management.
-Rencana lengkap dan keputusan: lihat dokumen audit dan `docs/decisions.md`.
+Tabel prototipe lama di Neon dibuang sekali saja dengan (DESTRUKTIF, menghapus SEMUA tabel):
+```bash
+npm run db:reset -w @ecc/api -- --yes
+```
+
+## Pengujian
+```bash
+npm test            # matriks RBAC + API (login, refresh token, access management) memakai Postgres in-memory
+npm run typecheck
+```
+
+## Keamanan yang sudah ada
+- Password di-hash bcrypt; login dibatasi laju; pesan error login generik.
+- Access token singkat (15 menit, header Bearer) + refresh token acak di cookie httpOnly, dirotasi tiap pakai; pemakaian ulang token lama mencabut semua sesi.
+- Role dibaca dari database di setiap request, jadi perubahan role dan penonaktifan langsung berlaku.
+- SA terakhir dan akun sendiri tidak bisa dinonaktifkan/dihapus; Admin hanya mengelola akun Guru, Staff, Siswa.
+- Semua perubahan akun tercatat di `audit_logs`.
+
+## Struktur
+Lihat `docs/decisions.md` dan dokumen "Audit dan Rencana Revamp ECC App". Fase berikutnya: shell portal (sidebar expand/collapse + navbar avatar), lalu master data dan approval.
