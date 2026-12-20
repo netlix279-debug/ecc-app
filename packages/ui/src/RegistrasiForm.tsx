@@ -1,0 +1,246 @@
+import { cloneElement, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type InputHTMLAttributes, type ReactElement } from 'react';
+import { WALI_HUBUNGAN, isMinor } from '@ecc/shared';
+import { prepareBukti, type Upload } from './image';
+
+export interface RegInfo {
+  programs: { id: number; name: string }[];
+  levels: { id: string; program_id: number; nama: string }[];
+  biaya_registrasi?: number;
+  info_pembayaran?: string;
+}
+export interface RegistrasiFormProps {
+  /** publik: 3 langkah + persetujuan data. staf: satu halaman, password dan bukti opsional. */
+  mode: 'publik' | 'staf';
+  info: RegInfo;
+  /** Kirim ke API. Boleh melempar Error; bila punya `fields` (nama field -> pesan) ditampilkan di bawah input. */
+  onSubmit: (body: Record<string, unknown>) => Promise<void>;
+  onCancel?: () => void;
+}
+
+const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
+const STEPS = ['Data diri', 'Program', 'Akun & pembayaran'];
+const STEP_OF = (name: string) => (/^(program|level|programs)/.test(name) ? 1 : /^(email|password|bukti|setuju)$/.test(name) ? 2 : 0);
+
+/** Input password dengan tombol tampilkan/sembunyikan. id, name, dan aria-* dari Field diteruskan ke <input>, bukan ke pembungkus. */
+export function PasswordInput(props: InputHTMLAttributes<HTMLInputElement>) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="rf-pw">
+      <input {...props} type={show ? 'text' : 'password'} />
+      <button type="button" className="rf-eye" onClick={() => setShow(!show)} aria-pressed={show}>{show ? 'Sembunyikan' : 'Tampilkan'}</button>
+    </div>
+  );
+}
+
+function Field({ label, name, error, hint, children }: { label: string; name: string; error?: string; hint?: string; children: ReactElement<Record<string, unknown>> }) {
+  const id = useId();
+  const input = cloneElement(children, { id, name, 'aria-invalid': error ? true : undefined, 'aria-describedby': error ? `${id}-e` : undefined });
+  return (
+    <div className={'field' + (error ? ' has-error' : '')}>
+      <label htmlFor={id}>{label}</label>
+      {input}
+      {hint && !error && <small className="hint">{hint}</small>}
+      {error && <small id={`${id}-e`} className="field-error" role="alert">{error}</small>}
+    </div>
+  );
+}
+
+type El = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+function messageOf(el: El): string {
+  const v = el.validity;
+  if (el instanceof HTMLInputElement && el.type === 'checkbox') return 'Anda harus menyetujui untuk melanjutkan';
+  if (v.valueMissing) return el instanceof HTMLSelectElement ? 'Wajib dipilih' : 'Wajib diisi';
+  if (v.typeMismatch) return el.type === 'email' ? 'Format email tidak valid' : 'Format tidak valid';
+  if (v.tooShort) return `Minimal ${(el as HTMLInputElement).minLength} karakter`;
+  return 'Isian tidak valid';
+}
+/** Memeriksa input di dalam satu bagian form saja (satu langkah). */
+function validateWithin(root: HTMLElement | null): Record<string, string> {
+  const out: Record<string, string> = {};
+  root?.querySelectorAll<El>('input, select, textarea').forEach((el) => { if (el.name && el.willValidate && !el.checkValidity()) out[el.name] ??= messageOf(el); });
+  return out;
+}
+
+export default function RegistrasiForm({ mode, info, onSubmit, onCancel }: RegistrasiFormProps) {
+  const staf = mode === 'staf';
+  const [step, setStep] = useState(0);
+  const [f, setF] = useState<Record<string, string>>({});
+  const [picks, setPicks] = useState([{ program_id: '', level_id: '' }]);
+  const [bukti, setBukti] = useState<Upload | null>(null);
+  const [setuju, setSetuju] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [fileBusy, setFileBusy] = useState(false);
+  const stepRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  const minor = useMemo(() => isMinor(f.tgl_lahir ?? ''), [f.tgl_lahir]);
+  const set = (k: string) => (e: { target: { value: string } }) => { setF({ ...f, [k]: e.target.value }); if (errors[k]) setErrors({ ...errors, [k]: '' }); };
+  const biaya = info.biaya_registrasi ?? 0;
+  const showBayar = staf || biaya > 0;
+  const taken = new Set(picks.map((p) => p.program_id));
+  const focusFirst = () => queueMicrotask(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+  const show = (n: number) => staf || step === n;
+
+  const next = () => {
+    const errs = validateWithin(stepRefs.current[step] ?? null);
+    if (Object.keys(errs).length) { setErrors(errs); focusFirst(); return; }
+    setErrors({}); setStep(step + 1);
+    queueMicrotask(() => formRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  };
+
+  async function pick(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setFileBusy(true); setErrors((x) => ({ ...x, bukti: '' }));
+    try { setBukti(await prepareBukti(file)); } catch (err) { setBukti(null); setErrors((x) => ({ ...x, bukti: (err as Error).message })); } finally { setFileBusy(false); }
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!staf && step < 2) return next();
+    const errs = validateWithin(formRef.current);
+    if (Object.keys(errs).length) {
+      setErrors(errs);
+      if (!staf) setStep(Math.min(...Object.keys(errs).map(STEP_OF)));
+      focusFirst(); return;
+    }
+    setErrors({}); setError(''); setBusy(true);
+    try {
+      const { password, ...rest } = f;
+      await onSubmit({
+        ...rest, jenis_kelamin: f.jenis_kelamin || null,
+        ...(password ? { password } : {}),
+        programs: picks.map((p) => ({ program_id: Number(p.program_id), level_id: p.level_id })),
+        bukti: bukti ?? undefined,
+        ...(staf ? {} : { setuju: true }),
+      });
+    } catch (err) {
+      const fields = ((err as { fields?: Record<string, string> }).fields) ?? {};
+      if (Object.keys(fields).length) {
+        setErrors(fields); setError('');
+        if (!staf) setStep(Math.min(...Object.keys(fields).map(STEP_OF)));
+        focusFirst();
+      } else setError(err instanceof Error ? err.message : 'Terjadi kesalahan.');
+    } finally { setBusy(false); }
+  }
+
+  const prog = (id: string) => info.programs.find((p) => String(p.id) === id)?.name ?? '-';
+  const lvl = (id: string) => info.levels.find((l) => l.id === id)?.nama ?? '-';
+
+  return (
+    <form ref={formRef} className="rf" onSubmit={submit} noValidate>
+      {!staf && (
+        <ol className="rf-steps" aria-label={`Langkah ${step + 1} dari 3`}>
+          {STEPS.map((s, i) => <li key={s} className={i === step ? 'now' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}><span>{i < step ? '✓' : i + 1}</span>{s}</li>)}
+        </ol>
+      )}
+
+      <div ref={(el) => { stepRefs.current[0] = el; }} hidden={!show(0)} className="rf-sec">
+        <fieldset><legend>Data siswa</legend>
+          <div className="rf-grid">
+            <Field label="Nama lengkap *" name="nama" error={errors.nama}><input required value={f.nama ?? ''} onChange={set('nama')} autoComplete="name" /></Field>
+            <Field label="Tanggal lahir *" name="tgl_lahir" error={errors.tgl_lahir}><input type="date" required value={f.tgl_lahir ?? ''} onChange={set('tgl_lahir')} autoComplete="bday" /></Field>
+            <Field label={minor ? 'No. HP siswa' : 'No. HP *'} name="hp" hint={minor ? 'Boleh dikosongkan; admin akan menghubungi wali.' : 'Admin menghubungi Anda lewat nomor ini.'} error={errors.hp}>
+              <input type="tel" inputMode="tel" required={!minor} value={f.hp ?? ''} onChange={set('hp')} autoComplete="tel" placeholder="08xxxxxxxxxx" />
+            </Field>
+            {minor && <Field label="Sekolah" name="sekolah" error={errors.sekolah}><input value={f.sekolah ?? ''} onChange={set('sekolah')} /></Field>}
+          </div>
+        </fieldset>
+        {minor && (
+          <fieldset><legend>Data wali (wajib untuk siswa di bawah 18 tahun)</legend>
+            <div className="rf-grid">
+              <Field label="Nama wali *" name="wali_nama" error={errors.wali_nama}><input required value={f.wali_nama ?? ''} onChange={set('wali_nama')} autoComplete="off" /></Field>
+              <Field label="No. HP wali *" name="wali_hp" error={errors.wali_hp}><input type="tel" inputMode="tel" required value={f.wali_hp ?? ''} onChange={set('wali_hp')} placeholder="08xxxxxxxxxx" /></Field>
+              <Field label="Hubungan dengan siswa *" name="wali_hubungan" error={errors.wali_hubungan}>
+                <select required value={f.wali_hubungan ?? ''} onChange={set('wali_hubungan')}><option value="">Pilih</option>{WALI_HUBUNGAN.map((h) => <option key={h} value={h}>{h}</option>)}</select>
+              </Field>
+            </div>
+          </fieldset>
+        )}
+        {staf && (
+          <details className="rf-more"><summary>Data tambahan (opsional)</summary>
+            <div className="rf-grid">
+              <Field label="Jenis kelamin" name="jenis_kelamin" error={errors.jenis_kelamin}><select value={f.jenis_kelamin ?? ''} onChange={set('jenis_kelamin')}><option value="">Belum diisi</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></Field>
+              {!minor && <Field label="Sekolah / instansi" name="sekolah" error={errors.sekolah}><input value={f.sekolah ?? ''} onChange={set('sekolah')} /></Field>}
+              <Field label="Alamat" name="alamat" error={errors.alamat}><input value={f.alamat ?? ''} onChange={set('alamat')} autoComplete="street-address" /></Field>
+            </div>
+          </details>
+        )}
+      </div>
+
+      <div ref={(el) => { stepRefs.current[1] = el; }} hidden={!show(1)} className="rf-sec">
+        <fieldset><legend>Program yang diambil</legend>
+          <p className="hint">Belum tahu levelnya? Pilih <strong>Placement Test</strong>; level ditentukan setelah tes penempatan.</p>
+          {picks.map((p, i) => (
+            <div className="rf-grid" key={i}>
+              <Field label="Program *" name={`program_${i}`} error={i === 0 ? errors.programs ?? errors[`program_${i}`] : errors[`program_${i}`]}>
+                <select required value={p.program_id} onChange={(e) => setPicks(picks.map((x, k) => (k === i ? { program_id: e.target.value, level_id: '' } : x)))}>
+                  <option value="">Pilih program</option>
+                  {info.programs.map((pr) => <option key={pr.id} value={pr.id} disabled={taken.has(String(pr.id)) && p.program_id !== String(pr.id)}>{pr.name}</option>)}
+                </select>
+              </Field>
+              <Field label="Level *" name={`level_${i}`} error={errors[`level_${i}`]}>
+                <select required disabled={!p.program_id} value={p.level_id} onChange={(e) => setPicks(picks.map((x, k) => (k === i ? { ...x, level_id: e.target.value } : x)))}>
+                  <option value="">Pilih level</option>
+                  {info.levels.filter((l) => l.program_id === Number(p.program_id)).map((l) => <option key={l.id} value={l.id}>{l.nama}</option>)}
+                </select>
+              </Field>
+              {picks.length > 1 && <button type="button" className="link" onClick={() => setPicks(picks.filter((_, k) => k !== i))}>Hapus program ini</button>}
+            </div>
+          ))}
+          {picks.length < Math.min(3, info.programs.length) && <button type="button" className="link" onClick={() => setPicks([...picks, { program_id: '', level_id: '' }])}>Tambah program lain</button>}
+        </fieldset>
+      </div>
+
+      <div ref={(el) => { stepRefs.current[2] = el; }} hidden={!show(2)} className="rf-sec">
+        <fieldset><legend>Akun untuk masuk</legend>
+          <div className="rf-grid">
+            <Field label="Email *" name="email" error={errors.email}><input type="email" inputMode="email" required value={f.email ?? ''} onChange={set('email')} autoComplete="email" /></Field>
+            <Field label={staf ? 'Password akun siswa' : 'Password *'} name="password" hint={staf ? 'Opsional, minimal 8 karakter. Tanpa password, siswa belum bisa login.' : 'Minimal 8 karakter'} error={errors.password}>
+              <PasswordInput required={!staf} minLength={8} value={f.password ?? ''} onChange={set('password')} autoComplete="new-password" />
+            </Field>
+          </div>
+        </fieldset>
+        {showBayar && (
+          <fieldset><legend>Pembayaran registrasi</legend>
+            {!staf && <p>Biaya registrasi: <strong>{biaya > 0 ? rp(biaya) : 'Gratis'}</strong>. Biaya kursus dibayar setelah pendaftaran disetujui.</p>}
+            {!staf && biaya > 0 && info.info_pembayaran && <pre className="pay">{info.info_pembayaran}</pre>}
+            <Field label="Bukti pembayaran" name="bukti" hint="JPG, PNG, atau PDF. Foto besar dikecilkan otomatis. Boleh diunggah nanti." error={errors.bukti}>
+              <input type="file" accept="image/jpeg,image/png,application/pdf" onChange={pick} />
+            </Field>
+            {fileBusy && <p className="hint">Memproses foto…</p>}
+            {bukti && !fileBusy && <p className="rf-file">✓ {bukti.nama} <button type="button" className="link" onClick={() => setBukti(null)}>Hapus</button></p>}
+          </fieldset>
+        )}
+        {!staf && (
+          <>
+            <fieldset><legend>Ringkasan</legend>
+              <dl className="rf-sum">
+                <div><dt>Nama</dt><dd>{f.nama || '-'}</dd></div>
+                <div><dt>Program</dt><dd>{picks.map((p) => `${prog(p.program_id)} - ${lvl(p.level_id)}`).join(', ')}</dd></div>
+                <div><dt>Biaya registrasi</dt><dd>{biaya > 0 ? rp(biaya) : 'Gratis'}</dd></div>
+              </dl>
+            </fieldset>
+            <div className={'field' + (errors.setuju ? ' has-error' : '')}>
+              <label className="rf-check"><input type="checkbox" name="setuju" required checked={setuju} onChange={(e) => { setSetuju(e.target.checked); setErrors({ ...errors, setuju: '' }); }} aria-invalid={errors.setuju ? true : undefined} />
+                <span>Saya menyetujui data yang saya isi digunakan ECC untuk proses pendaftaran dan administrasi belajar{minor ? ', dan saya adalah wali atau mendapat izin wali' : ''}.</span></label>
+              {errors.setuju && <small className="field-error" role="alert">{errors.setuju}</small>}
+            </div>
+          </>
+        )}
+      </div>
+
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="rf-actions">
+        {!staf && step > 0 && <button type="button" onClick={() => { setErrors({}); setStep(step - 1); }}>Kembali</button>}
+        {onCancel && <button type="button" onClick={onCancel}>Batal</button>}
+        {!staf && step < 2
+          ? <button type="submit" className="primary">Lanjut</button>
+          : <button type="submit" className="primary" disabled={busy || fileBusy}>{busy ? 'Mengirim…' : staf ? 'Kirim pendaftaran' : 'Kirim pendaftaran'}</button>}
+      </div>
+    </form>
+  );
+}

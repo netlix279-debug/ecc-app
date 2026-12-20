@@ -16,7 +16,7 @@ export default function Raport() {
     const s = d.snapshot;
     return (
       <section>
-        <button onClick={() => setD(null)}>&larr; Kembali</button>
+        <button onClick={() => setD(null)}>Kembali</button>
         <h3>Raport {d.program} - {d.level}</h3>
         <p className="muted">{d.periode}</p>
         <p>Rata-rata nilai: <strong>{d.rata_rata ?? '-'}</strong></p>

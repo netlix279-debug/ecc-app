@@ -1,3 +1,4 @@
+import { Drawer, ui } from '../components/Ui';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import Field from '../components/Field';
@@ -81,7 +82,7 @@ function DetailPanel({ id, canWrite, isAdmin, onChanged, onClose }: { id: string
       )}
       {isAdmin && aktif && d.dibayar === 0 && (
         <form className="stack" noValidate onSubmit={cancel.submit(async () => {
-          if (!window.confirm('Batalkan tagihan ini?')) return;
+          if (!(await ui.confirm({ title: 'Batalkan tagihan ini?', message: 'Tagihan yang dibatalkan tidak bisa dipakai lagi.', confirmLabel: 'Batalkan tagihan', danger: true }))) return;
           await api(`/keuangan/tagihan/${id}/batal`, { method: 'POST', body: JSON.stringify({ alasan }) }); done('Tagihan dibatalkan.');
         })}>
           <h4 style={{ margin: 0 }}>Batalkan tagihan</h4>
@@ -167,7 +168,7 @@ export default function Tagihan() {
       </div>
       <div className="toolbar">
         <span className="muted">Total belum terbayar (sesuai filter): <strong>{rp(list.data?.total_sisa ?? 0)}</strong></span>
-        {canWrite && <div className="actions"><button className="primary" onClick={() => { setCreating(true); setShowGen(false); }}>+ Buat tagihan</button><button onClick={() => { setShowGen(!showGen); setCreating(false); }}>Buat tagihan bulanan</button></div>}
+        {canWrite && <div className="actions"><button className="primary" onClick={() => { setCreating(true); setShowGen(false); }}>Buat tagihan</button><button onClick={() => { setShowGen(!showGen); setCreating(false); }}>Buat tagihan bulanan</button></div>}
       </div>
       {showGen && (
         <form className="panel stack" noValidate onSubmit={gen.submit(async () => {
@@ -182,7 +183,7 @@ export default function Tagihan() {
         </form>
       )}
       {creating && <CreateForm onClose={() => setCreating(false)} onDone={(m) => { setMsg(m); setCreating(false); list.reload(); }} />}
-      {sel && <DetailPanel id={sel} canWrite={canWrite} isAdmin={list.data?.isAdmin ?? false} onChanged={list.reload} onClose={() => setSel(null)} />}
+      {sel && <Drawer onClose={() => setSel(null)}><DetailPanel id={sel} canWrite={canWrite} isAdmin={list.data?.isAdmin ?? false} onChanged={list.reload} onClose={() => setSel(null)} /></Drawer>}
       <div className="panel">
         <table>
           <thead><tr><th>No. tagihan</th><th>Siswa</th><th>Keterangan</th><th>Total</th><th>Sisa</th><th>Status</th><th>Jatuh tempo</th><th /></tr></thead>

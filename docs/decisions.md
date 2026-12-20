@@ -84,3 +84,27 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Susunan: Neon (DB) + Render (API, `render.yaml`) + Vercel (portal dan web, `apps/*/vercel.json`). Frontend meneruskan `/api/*` ke API lewat rewrite sehingga tanpa CORS dan cookie sesi portal/web terpisah per domain; alternatifnya `VITE_API_URL` + `COOKIE_SAMESITE=none`.
 - `TRUST_PROXY` (default 1 di production) agar rate limit memakai IP klien asli di balik proxy. Migrasi dijalankan sebagai pre-deploy command. Konfigurasi produksi menolak JWT_SECRET bawaan/pendek dan DATABASE_URL kosong; seed-dummy/db:reset menolak jalan di production.
 - Panduan lengkap + checklist uji: `docs/DEPLOY.md`.
+
+## Paket 7: Rapikan UI (review UI/UX)
+- Form registrasi disatukan: komponen `RegistrasiForm` di paket baru `packages/ui` dipakai web publik (mode `publik`: 3 langkah, persetujuan data, password wajib) dan portal (mode `staf`: satu halaman, password dan bukti opsional, ada "Data tambahan"). Aturan "di bawah 18 tahun" ada di `packages/shared/src/age.ts`.
+- Aturan baru API: pendaftar dewasa wajib mengisi HP (admin tidak punya kanal lain karena WA/email ditunda); pendaftaran publik wajib `setuju: true` (persetujuan data pribadi). Jenis kelamin dan alamat tidak ada di form publik; siswa mengisinya di "Data saya" (lewat pengajuan ubah data).
+- Migrasi `010_placement_level.sql`: level "Placement Test" (urutan 0, approved) untuk tiap program. Calon siswa yang belum tahu levelnya memilihnya; setelah tes, Admin memindahkan level siswa.
+- Portal: dialog (`ui.confirm`/`ui.ask`) menggantikan `window.prompt/confirm`; toast; panel detail menjadi drawer kanan; badge antrean di sidebar dan kartu "Perlu tindakan" dari `GET /api/dashboard/antrean`; menu "Pendaftaran & Approval" dan "Kirim Tagihan" (nama baru Blast Tagihan, in-app saja).
+- Web publik: tab menjadi route (`/daftar`, `/status`, `/masuk`, `/akun/*`); area siswa memakai menu bawah di HP dengan badge; foto bukti bayar dikecilkan otomatis di browser (batas server tetap 2 MB); kode pendaftaran bisa disalin dan diingat di browser; halaman status memakai stepper.
+- Ditunda: tombol kontak admin (butuh pengaturan nomor), ekspor CSV, tab di detail siswa, StatusBadge seragam.
+
+## Fase 8: uji asap dan persiapan deploy
+- Skrip `scripts/smoke.mjs` (`npm run smoke`) menguji alur utama lewat HTTP ke API lokal atau hasil deploy, dan `scripts/set-api-host.mjs` mengisi alamat API di `vercel.json`. Checklist manual per peran: `docs/UAT.md`.
+- Temuan keamanan (diperbaiki): peran Siswa punya `U@own` di modul `siswa`, sehingga lolos `authorize('siswa','update')` yang dipakai rute `/api/registrasi/*`. Akibatnya siswa bisa melihat semua pendaftaran, bukti bayar, dan pengaturan, serta mengunggah bukti atas nama orang lain. Kini rute itu hanya untuk SA/Admin/Staff, dengan tes regresi. Pelajaran: `authorize` memeriksa matriks, bukan "siapa boleh masuk rute staf"; rute khusus staf perlu pemeriksaan peran eksplisit.
+
+## Paket 9: tampilan login, ikon aksi, favicon, notifikasi
+- Login portal: split-screen (panel brand + pratinjau di kiri, form di kanan; di HP menjadi banner di atas form). Logika submit tidak diubah (`useForm` + `login`). Ada tombol tampil/sembunyi password, ikon pada input, fokus dengan ring, dan pesan error inline.
+- Ikon tombol aksi otomatis: `packages/ui/src/actions.ts` memberi atribut `data-act` berdasarkan teks tombol (Ubah, Hapus, Nonaktifkan, Setujui, ...), gambar ikon dari `icons.css` (dihasilkan `node scripts/gen-action-icons.mjs` dari lucide). Berlaku di portal dan web. Tombol baru cukup memakai kata kerja yang sudah dikenal; daftar aturan ada di `actions.ts`.
+- Favicon dan logo: topi wisuda (education), `favicon.svg` di `apps/*/public`. Font Inter dimuat dari Google Fonts (jika diblokir, otomatis jatuh ke font sistem).
+- Notifikasi: lonceng di kiri atas navbar (di sebelah tombol sidebar) menampilkan total pekerjaan menunggu beserta rincian, badge per menu tetap ada, dan jumlah total muncul di judul tab browser `(5) ECC Portal`.
+
+## Paket 10: samakan web publik dengan portal
+- Web publik memakai token, font (Inter 15px), tombol, input, kartu, dan badge yang sama dengan portal.
+- Navbar putih sticky (logo + menu), area siswa memakai sidebar biru tua (menu bawah di HP).
+- `AuthSplit` dan `IconInput` dipindah ke `packages/ui`; halaman masuk portal dan web memakainya (logika submit portal tidak berubah).
+- Pesan galat jaringan/5xx jelas ("Server tidak dapat dihubungi...") dan halaman Daftar punya tombol "Coba lagi". Penyebab umum galat "Terjadi kesalahan": API (port 4000) belum berjalan.

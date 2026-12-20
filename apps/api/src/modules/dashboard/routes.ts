@@ -89,5 +89,24 @@ export function dashboardRoutes(db: Db) {
     });
   }));
 
+  /** Jumlah pekerjaan yang menunggu tindakan pengguna ini (untuk badge menu dan kartu "Perlu tindakan"). */
+  r.get('/antrean', h(async (req, res) => {
+    const roles = req.auth!.roles as string[];
+    const uid = req.auth!.userId;
+    const sa = roles.includes('SA');
+    const approver = sa || roles.includes('Admin');
+    const staff = approver || roles.includes('Staff');
+    const n = async (sql: string, args: unknown[] = []) => Number(((await db.query<{ n: number }>(sql, args))[0] as any)?.n ?? 0);
+    // Admin tidak bisa memutuskan pengajuannya sendiri (kecuali SA), jadi tidak dihitung sebagai antrean.
+    const out = {
+      registrasi: staff ? await n(`SELECT count(*)::int AS n FROM registrasi WHERE status = 'pending'`) : 0,
+      approval: approver ? await n(`SELECT count(*)::int AS n FROM approval_requests WHERE status = 'pending' AND ($2::boolean OR requested_by IS DISTINCT FROM $1::uuid)`, [uid, sa]) : 0,
+      perubahan_siswa: approver ? await n(`SELECT count(*)::int AS n FROM siswa_perubahan WHERE status = 'pending'`) : 0,
+      pesan: approver ? await n(`SELECT count(*)::int AS n FROM pesan WHERE status = 'pending' AND jenis = 'umum' AND ($2::boolean OR created_by IS DISTINCT FROM $1::uuid)`, [uid, sa]) : 0,
+      blast_tagihan: approver ? await n(`SELECT count(*)::int AS n FROM pesan WHERE status = 'pending' AND jenis = 'tagihan' AND ($2::boolean OR created_by IS DISTINCT FROM $1::uuid)`, [uid, sa]) : 0,
+    };
+    res.json(out);
+  }));
+
   return r;
 }

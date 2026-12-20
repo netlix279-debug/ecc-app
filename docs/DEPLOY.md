@@ -45,6 +45,13 @@ Untuk masing-masing (portal dan web): Add New → Project → pilih repo →
 Alternatif tanpa rewrite: isi `VITE_API_URL=https://<api>` saat build, `CORS_ORIGINS` dengan kedua alamat, dan `COOKIE_SAMESITE=none` di API.
 
 ## 4. Uji sesudah deploy (checklist)
+Uji otomatis alur utama (daftar, verifikasi, login siswa, hak akses). Membuat satu siswa uji lalu menonaktifkannya:
+```bash
+SMOKE_BASE=https://ecc-web.vercel.app SMOKE_ADMIN_EMAIL=you@domain.com SMOKE_ADMIN_PASSWORD='...' npm run smoke
+```
+Isi alamat API di kedua `vercel.json` dengan satu perintah: `npm run set-api-host -- ecc-api.onrender.com`, lalu commit dan push.
+Pengujian manual per peran: lihat `docs/UAT.md`.
+
 - [ ] `/health` API OK; portal dan web terbuka; refresh di halaman dalam (mis. `/siswa`) tidak 404.
 - [ ] Login SA di portal; ubah password; buat akun Admin/Staff/Guru lewat Access Management.
 - [ ] Atur Pengaturan (biaya registrasi + info pembayaran) dan Tarif.
@@ -60,3 +67,8 @@ Vercel → Settings → Domains untuk tiap project (mis. `portal.kursus.id`, `da
 - **Backup**: andalkan backup Neon; ekspor berkala (`pg_dump`) bila perlu salinan sendiri.
 - **Pemantauan**: pasang uptime monitor gratis pada `/health`.
 - **Bukti pembayaran** tersimpan di database (maks. 2 MB per berkas). Bila volumenya besar, pindahkan ke object storage.
+
+## Catatan Paket 7
+- Jalankan migrasi baru (`010_placement_level.sql`): `npm run db:migrate -w @ecc/api` (di Render otomatis lewat preDeploy).
+- Web publik kini memakai route (`/daftar`, `/status`, ...). Pastikan `apps/web/vercel.json` tetap berisi fallback SPA (sudah ada).
+- Opsional: set `VITE_PORTAL_URL` di proyek Vercel web agar akun staf yang masuk di web publik mendapat tautan ke portal.

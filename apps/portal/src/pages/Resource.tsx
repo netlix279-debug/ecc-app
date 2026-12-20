@@ -1,3 +1,4 @@
+import { ui } from '../components/Ui';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth';
@@ -111,8 +112,8 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
   }
 
   const act = (row: Row, path: string, ok: string) => run(async () => { await api(`/master/${res.key}/${row.id}/${path}`, { method: 'POST' }); return ok; });
-  const makeAccount = (row: Row) => {
-    const password = window.prompt(`Password awal untuk akun ${row.email} (min. 8 karakter):`);
+  const makeAccount = async (row: Row) => {
+    const password = await ui.ask({ title: 'Buat akun guru', message: `Akun untuk ${row.email}.`, label: 'Password awal (min. 8 karakter)', required: true, minLength: 8, secret: true, confirmLabel: 'Buat akun' });
     if (password) run(async () => { await api(`/master/guru/${row.id}/account`, { method: 'POST', body: JSON.stringify({ password }) }); return 'Akun guru dibuat.'; });
   };
 
@@ -122,7 +123,7 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
       {notice && <p className="notice" role="status">{notice}</p>}
       <div className="toolbar">
         <SearchBox value={list.q} onChange={list.setQ} placeholder={`Cari ${res.title.toLowerCase()}…`} />
-        {canWrite && !editing && <button className="primary" onClick={() => open('new')}>+ Tambah {res.title.toLowerCase()}</button>}
+        {canWrite && !editing && <button className="primary" onClick={() => open('new')}>Tambah {res.title.toLowerCase()}</button>}
       </div>
 
       {editing && (
@@ -160,7 +161,7 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
                 <td><div className="actions">
                   {r.status !== 'pending' && r.status !== 'inactive' && !r.has_pending && <button onClick={() => open(r)}>Ubah</button>}
                   {(r.status === 'draft' || r.status === 'rejected') && <button onClick={() => act(r, 'submit', 'Diajukan untuk approval.')}>Ajukan</button>}
-                  {r.status === 'approved' && !r.has_pending && <button onClick={() => window.confirm('Ajukan penonaktifan?') && act(r, 'deactivate', 'Penonaktifan diajukan.')}>Nonaktifkan</button>}
+                  {r.status === 'approved' && !r.has_pending && <button onClick={async () => (await ui.confirm({ title: 'Ajukan penonaktifan?', message: 'Perlu persetujuan Admin/SA sebelum berlaku.', confirmLabel: 'Ajukan' })) && act(r, 'deactivate', 'Penonaktifan diajukan.')}>Nonaktifkan</button>}
                   {r.status === 'inactive' && !r.has_pending && <button onClick={() => act(r, 'activate', 'Pengaktifan diajukan.')}>Aktifkan</button>}
                   {res.guruAccount && r.status === 'approved' && !r.user_id && hasRole('SA') && <button onClick={() => makeAccount(r)}>Buat akun</button>}
                   {res.guruAccount && r.user_id && <span className="badge">Punya akun</span>}

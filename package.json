@@ -1,15 +1,25 @@
 {
   "name": "ecc-app",
   "private": true,
-  "workspaces": ["packages/*", "apps/*"],
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
     "dev:api": "npm run dev -w @ecc/api",
     "dev:portal": "npm run dev -w @ecc/portal",
-    "dev:web": "npm run dev -w @ecc/web"
+    "dev:web": "npm run dev -w @ecc/web",
+    "smoke": "node scripts/smoke.mjs",
+    "set-api-host": "node scripts/set-api-host.mjs"
   },
-  "devDependencies": { "typescript": "^5.6.3", "vitest": "^2.1.8" },
-  "engines": { "node": ">=20" }
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8"
+  },
+  "engines": {
+    "node": ">=20"
+  }
 }

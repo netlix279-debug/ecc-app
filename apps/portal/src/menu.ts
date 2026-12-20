@@ -25,7 +25,6 @@ export const MENU: MenuSegment[] = [
     segment: 'Data Master',
     items: [
       { label: 'Siswa', to: '/siswa', icon: Users, visible: read('siswa') },
-      { label: 'Registrasi', to: '/registrasi', icon: UserPlus, visible: (a) => a.hasRole('SA', 'Admin', 'Staff') },
       { label: 'Guru', to: '/guru', icon: Presentation, visible: read('guru') },
       { label: 'Level', to: '/level', icon: Layers, visible: read('level') },
       { label: 'Buku', to: '/buku', icon: BookOpen, visible: read('buku') },
@@ -47,16 +46,19 @@ export const MENU: MenuSegment[] = [
     items: [
       { label: 'Tagihan', to: '/tagihan', icon: Receipt, visible: read('tagihan') },
       { label: 'Tarif', to: '/tarif', icon: Tag, visible: (a) => a.hasRole('SA', 'Admin', 'Staff', 'Principal') },
-      { label: 'Blast Tagihan', to: '/blast-tagihan', icon: Megaphone, visible: read('blast_tagihan') },
     ],
   },
   {
     segment: 'Komunikasi',
-    items: [{ label: 'Pesan', to: '/pesan', icon: MessageSquare, visible: read('pesan') }],
+    items: [
+      { label: 'Pesan', to: '/pesan', icon: MessageSquare, visible: read('pesan') },
+      { label: 'Kirim Tagihan', to: '/blast-tagihan', icon: Megaphone, visible: read('blast_tagihan') },
+    ],
   },
   {
-    segment: 'Approval',
+    segment: 'Pendaftaran & Approval',
     items: [
+      { label: 'Registrasi', to: '/registrasi', icon: UserPlus, visible: (a) => a.hasRole('SA', 'Admin', 'Staff') },
       { label: 'Approval', to: '/approval', icon: BadgeCheck, visible: (a) => a.hasRole('SA', 'Admin', 'Staff') },
       { label: 'Ubah Data Siswa', to: '/perubahan-siswa', icon: UserCog, visible: (a) => a.hasRole('SA', 'Admin', 'Staff') },
     ],

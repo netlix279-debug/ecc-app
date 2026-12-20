@@ -1,3 +1,4 @@
+import { Drawer } from '../components/Ui';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import Field from '../components/Field';
@@ -93,7 +94,7 @@ export default function Raport() {
         <SearchBox value={list.q} onChange={list.setQ} placeholder="Cari siswa / periode…" />
         <div className="actions">
           <select aria-label="Filter status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Semua status</option><option value="draft">Draft</option><option value="terbit">Terbit</option></select>
-          {x.canGenerate && <button className="primary" onClick={() => setGen(!gen)}>+ Buat raport</button>}
+          {x.canGenerate && <button className="primary" onClick={() => setGen(!gen)}>Buat raport</button>}
         </div>
       </div>
       {gen && (
@@ -112,7 +113,7 @@ export default function Raport() {
           <div><button className="primary" disabled={fm.busy}>Buat draft</button></div>
         </form>
       )}
-      {sel && <DetailPanel key={sel} id={sel} x={x} onChanged={list.reload} onClose={() => setSel(null)} />}
+      {sel && <Drawer onClose={() => setSel(null)}><DetailPanel key={sel} id={sel} x={x} onChanged={list.reload} onClose={() => setSel(null)} /></Drawer>}
       <div className="panel">
         <table>
           <thead><tr><th>Siswa</th><th>Program</th><th>Level</th><th>Periode</th><th>Rata-rata</th><th>Status</th><th /></tr></thead>

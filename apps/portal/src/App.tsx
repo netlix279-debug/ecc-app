@@ -24,7 +24,9 @@ import Placeholder from './pages/Placeholder';
 import Profile from './pages/Profile';
 import ResourcePage from './pages/Resource';
 import Ruang from './pages/Ruang';
+import { UiProvider } from './components/Ui';
 import './styles.css';
+import '@ecc/ui/ui.css';
 
 const PLACEHOLDER_ROUTES = MENU.flatMap((s) => s.items).filter((i) => i.phase);
 
@@ -75,5 +77,5 @@ function Shell() {
 }
 
 export default function App() {
-  return <AuthProvider><Shell /></AuthProvider>;
+  return <AuthProvider><UiProvider><Shell /></UiProvider></AuthProvider>;
 }

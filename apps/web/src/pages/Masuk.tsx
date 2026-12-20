@@ -1,46 +1,45 @@
 import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { AlertCircle, ClipboardList, Loader2, Lock, LogIn, Mail, Receipt, FileText, type LucideIcon } from 'lucide-react';
+import { AuthSplit, IconInput } from '@ecc/ui';
 import Field from '../Field';
 import { useForm } from '../form';
 import { api, setToken } from '../api';
 import type { Me } from '../App';
-import Tagihan from './Tagihan';
-import Raport from './Raport';
-import Ujian from './Ujian';
-import Pesan from './Pesan';
-import Profil from './Profil';
 
-export default function Masuk({ me, setMe }: { me: Me | null; setMe: (m: Me | null) => void }) {
+const POINTS: [LucideIcon, string][] = [
+  [Receipt, 'Lihat tagihan dan riwayat pembayaran'],
+  [FileText, 'Buka raport dan nilai ujian'],
+  [ClipboardList, 'Pantau status pendaftaran'],
+];
+
+export default function Masuk({ setMe }: { setMe: (m: Me | null) => void }) {
   const [f, setF] = useState({ email: '', password: '' });
-  const [sub, setSub] = useState<'tagihan' | 'raport' | 'ujian' | 'pesan' | 'profil'>('tagihan');
+  const nav = useNavigate();
   const fm = useForm();
   const login = fm.submit(async () => {
     const r = await api<{ accessToken: string; user: Me }>('/auth/login', { method: 'POST', body: JSON.stringify(f) });
-    setToken(r.accessToken); setMe(r.user);
+    setToken(r.accessToken); setMe(r.user); nav('/akun');
   });
-  async function logout() { await api('/auth/logout', { method: 'POST' }).catch(() => {}); setToken(null); setMe(null); }
-  if (me) {
-    const siswa = me.roles.includes('Siswa');
-    return (
-      <div className="card">
-        <h2>Halo, {me.name}</h2>
-        {siswa
-          ? <>
-              <nav className="tabs" aria-label="Menu siswa">{([['tagihan', 'Course fee'], ['raport', 'Raport'], ['ujian', 'Ujian'], ['pesan', 'Pesan'], ['profil', 'Data saya']] as const).map(([k, l]) => <button key={k} className={sub === k ? 'active' : ''} onClick={() => setSub(k)}>{l}</button>)}</nav>
-              {sub === 'tagihan' && <Tagihan />}{sub === 'raport' && <Raport />}{sub === 'ujian' && <Ujian />}{sub === 'pesan' && <Pesan />}{sub === 'profil' && <Profil />}
-            </>
-          : <p>Akun ini adalah akun staf. Silakan gunakan portal admin, bukan halaman ini.</p>}
-        <button onClick={logout}>Keluar</button>
-      </div>
-    );
-  }
   return (
-    <form className="card narrow" onSubmit={login} noValidate>
-      <h2>Masuk</h2>
-      <Field label="Email" name="email" error={fm.errors.email}><input type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} autoComplete="username" /></Field>
-      <Field label="Password" name="password" error={fm.errors.password}><input type="password" required value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="current-password" /></Field>
-      {fm.error && <p className="error" role="alert">{fm.error}</p>}
-      <button className="primary" disabled={fm.busy}>{fm.busy ? 'Memproses…' : 'Masuk'}</button>
-      <p className="muted">Belum punya akun? Pilih menu <strong>Daftar</strong> di atas.</p>
-    </form>
+    <AuthSplit brand="ECC" headline="Belajar lebih terarah, semua info ada di sini." lead="Masuk untuk melihat tagihan, raport, ujian, dan pesan dari lembaga." points={POINTS}
+      footLeft="Lembaga kursus Bahasa Inggris, Bimbel, dan Coding"
+      footMain={<>Belum punya akun? <Link to="/daftar">Daftar di sini</Link> · <Link to="/status">Cek status pendaftaran</Link></>}>
+      <form className="login-card" onSubmit={login} noValidate>
+        <h2>Masuk ke akun siswa</h2>
+        <p className="lc-sub">Gunakan email dan password yang Anda buat saat mendaftar.</p>
+        {fm.error && <div className="lc-alert" role="alert"><AlertCircle size={18} /><div><strong>Belum bisa masuk</strong><span>{fm.error}</span></div></div>}
+        <Field label="Email" name="email" error={fm.errors.email}>
+          <IconInput icon={Mail} type="email" inputMode="email" required autoFocus autoComplete="username" placeholder="nama@email.com" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+        </Field>
+        <Field label="Password" name="password" error={fm.errors.password}>
+          <IconInput icon={Lock} reveal required autoComplete="current-password" placeholder="Masukkan password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
+        </Field>
+        <button className="primary lc-submit" disabled={fm.busy}>
+          {fm.busy ? <><Loader2 size={18} className="spin" />Memproses…</> : <><LogIn size={18} />Masuk</>}
+        </button>
+        <p className="lc-help">Lupa password? Hubungi admin lembaga.</p>
+      </form>
+    </AuthSplit>
   );
 }

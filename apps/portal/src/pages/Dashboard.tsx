@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import Loading from '../components/Loading';
+import { Link } from 'react-router-dom';
+import { ANTREAN_ITEMS, useAntrean } from '../components/antrean';
 
 const rp = (n: number) => 'Rp ' + Math.round(n).toLocaleString('id-ID');
 const KAT: [string, string][] = [['course_fee', 'Course fee'], ['buku', 'Buku'], ['ujian', 'Ujian / try out'], ['registrasi', 'Registrasi']];
@@ -96,11 +98,27 @@ function Siswa() {
   );
 }
 
+function Todo() {
+  const a = useAntrean();
+  const { hasRole } = useAuth();
+  if (!a || !hasRole('SA', 'Admin', 'Staff')) return null;
+  const rows = ANTREAN_ITEMS.filter(([k]) => a[k] > 0);
+  return (
+    <section className="stack">
+      <h2 style={{ margin: 0 }}>Perlu tindakan</h2>
+      {rows.length === 0
+        ? <p className="todo-empty panel">Semua beres. Tidak ada yang menunggu.</p>
+        : <div className="todo">{rows.map(([k, l, to]) => <Link key={k} to={to}><span>{l}</span><strong>{a[k]}</strong></Link>)}</div>}
+    </section>
+  );
+}
+
 export default function Dashboard() {
   const { user, allowed } = useAuth();
   return (
     <div className="stack">
       <h2 style={{ margin: 0 }}>Halo, {user?.name}</h2>
+      <Todo />
       {allowed('dashboard_keuangan', 'read') && <Keuangan />}
       {allowed('dashboard_siswa', 'read') && <Siswa />}
     </div>

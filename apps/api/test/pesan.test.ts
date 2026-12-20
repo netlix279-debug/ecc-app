@@ -13,7 +13,7 @@ const api = (m: 'get' | 'post' | 'patch' | 'put', url: string, who: string, body
 };
 const png = { nama: 'b.png', tipe: 'image/png', data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString('base64') };
 async function daftar(n: number, extra: object = {}) {
-  await request(app).post('/api/public/registrasi').send({ nama: `Murid ${n}`, tgl_lahir: '2000-01-01', hp: `0812000000${n}`, email: `murid${n}@x.id`, password: PASSWORD, programs: [{ program_id: progInggris, level_id: lvBeginner }], bukti: png, ...extra }).expect(201);
+  await request(app).post('/api/public/registrasi').send({ nama: `Murid ${n}`, tgl_lahir: '2000-01-01', email: `murid${n}@x.id`, password: PASSWORD, setuju: true, hp: '081200000000', programs: [{ program_id: progInggris, level_id: lvBeginner }], bukti: png, ...extra }).expect(201);
   const list = (await api('get', `/api/registrasi?q=murid${n}@x.id`, 'staff')).body.items;
   await api('post', `/api/registrasi/${list[0].id}/decide`, 'admin', { decision: 'approve' }).expect(204);
   return (await api('get', `/api/siswa?q=murid${n}@x.id`, 'admin')).body.items[0].id as string;
@@ -138,5 +138,37 @@ describe('ubah data siswa', () => {
     await api('post', `/api/siswa-perubahan/${id2}/cancel`, 'siswaB').expect(404);
     await api('post', `/api/siswa-perubahan/${id2}/cancel`, 'siswaA').expect(204);
     await api('post', '/api/siswa-perubahan', 'siswaA', { tgl_lahir: new Date(Date.now() - 10 * 365.25 * 864e5).toISOString().slice(0, 10) }).expect(400); // jadi <18 tanpa wali
+  });
+});
+
+describe('antrean tindakan', () => {
+  it('menghitung pekerjaan menunggu sesuai peran', async () => {
+    const id = (await api('post', '/api/pesan', 'staff', umum({ judul: 'Antrean' })).expect(201)).body.id;
+    const a = (await api('get', '/api/dashboard/antrean', 'admin').expect(200)).body;
+    expect(a.pesan).toBeGreaterThanOrEqual(1); expect(a).toHaveProperty('registrasi');
+    const g = (await api('get', '/api/dashboard/antrean', 'guru').expect(200)).body;
+    expect(g).toEqual({ registrasi: 0, approval: 0, perubahan_siswa: 0, pesan: 0, blast_tagihan: 0 });
+    await api('post', `/api/pesan/${id}/decide`, 'admin', { decision: 'reject', reason: 'tes' }).expect(204);
+    expect((await api('get', '/api/dashboard/antrean', 'admin')).body.pesan).toBe(a.pesan - 1);
+  });
+});
+
+describe('keamanan: akun Siswa tidak boleh menyentuh data admin', () => {
+  it('pendaftaran orang lain (daftar, detail, bukti, keputusan, pengaturan) ditolak 403', async () => {
+    const list = (await api('get', '/api/registrasi', 'staff').expect(200)).body.items;
+    const id = list[0].id;
+    for (const [m, url] of [['get', '/api/registrasi'], ['get', `/api/registrasi/${id}`], ['get', `/api/registrasi/${id}/bukti`], ['get', '/api/registrasi/settings/all']] as const)
+      await api(m, url, 'siswaA').expect(403);
+    await api('post', `/api/registrasi/${id}/bukti`, 'siswaA', png).expect(403);
+    await api('post', `/api/registrasi/${id}/decide`, 'siswaA', { decision: 'approve' }).expect(403);
+    await api('post', `/api/registrasi/${id}/cancel`, 'siswaA').expect(403);
+  });
+  it('siswa tidak bisa mengubah data siswa lain atau dirinya langsung (harus lewat approval)', async () => {
+    await api('patch', `/api/siswa/${siswaB}`, 'siswaA', { nama: 'Diretas' }).expect(403);
+    await api('patch', `/api/siswa/${siswaA}`, 'siswaA', { nama: 'Langsung' }).expect(403);
+    await api('post', `/api/siswa/${siswaB}/status`, 'siswaA', { status: 'inactive' }).expect(403);
+    await api('post', `/api/siswa/${siswaA}/enrollments`, 'siswaA', { program_id: progInggris, level_id: lvBeginner }).expect(403);
+    expect((await api('get', '/api/siswa', 'siswaA')).body.items).toHaveLength(1); // hanya dirinya
+    await api('get', `/api/siswa/${siswaB}`, 'siswaA').expect(404);
   });
 });

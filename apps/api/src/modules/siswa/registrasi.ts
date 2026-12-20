@@ -1,5 +1,5 @@
 import { canCreateRequest, canDecide, can, type Role } from '@ecc/shared';
-import { Router, type Request } from 'express';
+import { Router, type Request, type RequestHandler } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
@@ -10,7 +10,7 @@ import { h } from '../../core/http';
 import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import {
-  assertLevelsValid, biodataShape, createSiswa, emailTaken, getSetting, hashOptional, newKode, programPick, validateBiodata, type Biodata,
+  ageOn, assertLevelsValid, biodataShape, createSiswa, emailTaken, getSetting, hashOptional, newKode, programPick, validateBiodata, type Biodata,
 } from './service';
 
 const MAX_BUKTI = 2 * 1024 * 1024;
@@ -36,6 +36,7 @@ const createSchema = z.object({
 async function insertRegistrasi(db: Db, input: z.infer<typeof createSchema>, requestedBy: string | null, ip?: string) {
   const { programs, password, bukti, ...bio } = input;
   validateBiodata(bio as Biodata);
+  if (ageOn(bio.tgl_lahir) >= 18 && !bio.hp) throw invalid('Wajib diisi untuk pendaftar dewasa (agar admin bisa menghubungi).', 'hp');
   await assertLevelsValid(db, programs);
   if (await emailTaken(db, bio.email)) throw conflict('Email sudah terdaftar atau sedang diproses.', 'email');
   const biaya = Number(await getSetting(db, 'biaya_registrasi')) || 0;
@@ -73,6 +74,7 @@ export function publicRoutes(db: Db) {
   r.post('/registrasi', limiter, h(async (req, res) => {
     const input = createSchema.parse(req.body);
     if (!input.password) throw invalid('Wajib diisi', 'password');
+    if (req.body?.setuju !== true) throw invalid('Anda harus menyetujui penggunaan data pribadi.', 'setuju');
     const out = await insertRegistrasi(db, input, null, req.ip);
     res.status(201).json({ kode: out.kode, biaya: out.biaya });
   }));
@@ -113,9 +115,13 @@ const LIST_COLS = `r.id, r.kode, r.status, r.nama, r.email, r.hp, r.tgl_lahir::t
 export function registrasiRoutes(db: Db) {
   const r = Router();
   r.use(authenticate(db));
-  const canView = authorize('siswa', 'update'); // Admin, Staff, SA
+  // Hanya SA, Admin, Staff. Peran Siswa punya U@own di modul siswa, jadi harus dikecualikan secara eksplisit:
+  // data pendaftaran (nama, kontak, bukti bayar) milik orang lain.
+  const staffOnly: RequestHandler = (req, _res, next) =>
+    (req.auth?.roles.some((x) => x === 'SA' || x === 'Admin' || x === 'Staff') ? next() : next(forbidden('Anda tidak memiliki akses.')));
+  const canView: RequestHandler[] = [authorize('siswa', 'update'), staffOnly];
 
-  r.get('/', canView, h(async (req, res) => {
+  r.get('/', ...canView, h(async (req, res) => {
     const pq = pageQuery.parse(req.query);
     const status = z.enum(['pending', 'approved', 'rejected', 'needs_revision', 'cancelled', 'all']).default('all').parse(req.query.status);
     const args: unknown[] = [];
@@ -128,7 +134,7 @@ export function registrasiRoutes(db: Db) {
     res.json({ ...paged(items, n!, pq), canCreate: mayCreate(actorOf(req).roles) });
   }));
 
-  r.get('/:id', canView, h(async (req, res) => {
+  r.get('/:id', ...canView, h(async (req, res) => {
     const id = idSchema.parse(req.params.id);
     const [row] = await db.query(
       `SELECT ${LIST_COLS}, r.jenis_kelamin, r.alamat, r.sekolah, r.wali_nama, r.wali_hp, r.wali_hubungan, r.bukti_nama, r.bukti_tipe
@@ -140,7 +146,7 @@ export function registrasiRoutes(db: Db) {
     res.json({ item: row, programs });
   }));
 
-  r.get('/:id/bukti', canView, h(async (req, res) => {
+  r.get('/:id/bukti', ...canView, h(async (req, res) => {
     const [row] = await db.query<{ bukti_tipe: string | null; bukti_data: Buffer | null; bukti_nama: string | null }>(
       'SELECT bukti_tipe, bukti_data, bukti_nama FROM registrasi WHERE id = $1', [idSchema.parse(req.params.id)]);
     if (!row?.bukti_data) throw new AppError(404, 'NOT_FOUND', 'Bukti bayar belum diunggah.');
@@ -155,7 +161,7 @@ export function registrasiRoutes(db: Db) {
     res.status(201).json(out);
   }));
 
-  r.post('/:id/bukti', canView, h(async (req, res) => {
+  r.post('/:id/bukti', ...canView, h(async (req, res) => {
     const id = idSchema.parse(req.params.id);
     const b = buktiSchema.parse(req.body);
     const [row] = await db.query<{ status: string }>('SELECT status FROM registrasi WHERE id = $1', [id]);
@@ -166,7 +172,7 @@ export function registrasiRoutes(db: Db) {
     res.status(204).end();
   }));
 
-  r.post('/:id/decide', canView, h(async (req, res) => {
+  r.post('/:id/decide', ...canView, h(async (req, res) => {
     const a = actorOf(req);
     const id = idSchema.parse(req.params.id);
     const b = z.object({ decision: z.enum(['approve', 'reject', 'revise']), reason: z.string().trim().max(500).optional(), waive: z.boolean().optional() }).parse(req.body);
@@ -203,7 +209,7 @@ export function registrasiRoutes(db: Db) {
     res.status(204).end();
   }));
 
-  r.post('/:id/cancel', canView, h(async (req, res) => {
+  r.post('/:id/cancel', ...canView, h(async (req, res) => {
     const a = actorOf(req);
     const id = idSchema.parse(req.params.id);
     const [reg] = await db.query<{ status: string; requested_by: string | null }>('SELECT status, requested_by FROM registrasi WHERE id = $1', [id]);
@@ -216,7 +222,7 @@ export function registrasiRoutes(db: Db) {
   }));
 
   // pengaturan biaya & info pembayaran: Admin/SA
-  r.get('/settings/all', canView, h(async (_req, res) => {
+  r.get('/settings/all', ...canView, h(async (_req, res) => {
     res.json({ biaya_registrasi: Number(await getSetting(db, 'biaya_registrasi')) || 0, info_pembayaran: await getSetting(db, 'info_pembayaran') });
   }));
   r.put('/settings/all', authorize('access', 'update'), h(async (req, res) => {

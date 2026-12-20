@@ -1,0 +1,37 @@
+# Checklist UAT (uji penerimaan pengguna)
+
+Jalankan sekali di lokal (data dummy) dan sekali di server hasil deploy (database terpisah dari data nyata bila memungkinkan).
+Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di bawah untuk pengecekan manual oleh orang.
+
+## Web publik (HP dan desktop)
+- [ ] Daftar dewasa: HP wajib; tanpa centang persetujuan ditolak; password minimal 8 karakter.
+- [ ] Daftar anak (< 18 tahun): data wali muncul dan wajib; sekolah muncul.
+- [ ] Pilih level "Placement Test"; tambah program kedua; program tidak bisa dipilih dua kali.
+- [ ] Unggah foto bukti bayar besar (3-8 MB): otomatis dikecilkan dan terkirim.
+- [ ] Kode pendaftaran bisa disalin; "Cek status" terisi otomatis; tampil tahapan.
+- [ ] Refresh di `/status` dan `/akun/tagihan` tidak 404.
+- [ ] Login siswa belum disetujui ditolak; sesudah disetujui bisa masuk; menu bawah (Tagihan, Raport, Ujian, Pesan, Data saya) berfungsi.
+
+## Portal per peran
+| Peran | Harus bisa | Tidak boleh |
+|---|---|---|
+| SA | Semua, termasuk Access Management dan Audit | - |
+| Admin | Setujui/tolak pendaftaran dan approval, tarif, diskon, batalkan tagihan, terbitkan raport | Mengubah akun SA |
+| Staff | Buat pendaftaran, buat tagihan, catat pembayaran | Dashboard keuangan, setujui apa pun, diskon |
+| Guru | Absensi, nilai, catatan raport untuk kelasnya | Data siswa kelas lain, blast tagihan |
+| Principal | Lihat semuanya (baca saja), dashboard | Mengubah data apa pun |
+| Siswa | Melihat tagihan, raport, ujian, pesan sendiri; ajukan ubah data | Portal, data siswa lain, pendaftaran orang lain |
+
+- [ ] Badge antrean di sidebar sesuai jumlah; kartu "Perlu tindakan" di Dashboard bisa diklik.
+- [ ] Tolak/minta revisi tanpa alasan menampilkan "Wajib diisi" (tidak diam-diam batal).
+- [ ] Detail baris terbuka sebagai panel kanan (layar penuh di HP); Esc menutup.
+- [ ] Tabel di HP tampil sebagai kartu tanpa geser samping.
+
+## Keuangan
+- [ ] Tarif program/level; buat tagihan course fee; pembayaran sebagian lalu lunas; status ikut berubah.
+- [ ] Diskon dan pembatalan hanya Admin/SA; tagihan buku mengurangi stok.
+- [ ] Dashboard: akrual dan kas bulan berjalan masuk akal; piutang cocok dengan daftar tagihan.
+
+## Pesan
+- [ ] Buat pesan (Staff) -> Admin menyetujui -> muncul di kotak masuk siswa; ditandai dibaca mengurangi badge.
+- [ ] Kirim Tagihan hanya ke siswa yang masih punya sisa tagihan.

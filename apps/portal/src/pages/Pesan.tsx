@@ -1,3 +1,4 @@
+import { Drawer } from '../components/Ui';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import Field from '../components/Field';
@@ -126,11 +127,11 @@ export default function Pesan({ jenis }: { jenis: Jenis }) {
         <SearchBox value={list.q} onChange={list.setQ} placeholder="Cari judul / isi…" />
         <div className="actions">
           <select aria-label="Filter status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Semua status</option>{Object.entries(STATUS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select>
-          {x.canCreate[jenis] && <button className="primary" onClick={() => setCreating(true)}>+ {jenis === 'tagihan' ? 'Buat blast' : 'Buat pesan'}</button>}
+          {x.canCreate[jenis] && <button className="primary" onClick={() => setCreating(true)}>{jenis === 'tagihan' ? 'Buat tagihan' : 'Buat pesan'}</button>}
         </div>
       </div>
       {creating && <Create jenis={jenis} onClose={() => setCreating(false)} onDone={(m) => { setMsg(m); setCreating(false); list.reload(); }} />}
-      {sel && <Detail key={sel} id={sel} x={x} onChanged={list.reload} onClose={() => setSel(null)} />}
+      {sel && <Drawer onClose={() => setSel(null)}><Detail key={sel} id={sel} x={x} onChanged={list.reload} onClose={() => setSel(null)} /></Drawer>}
       <div className="panel">
         <table>
           <thead><tr><th>Judul</th><th>Pembuat</th><th>Kanal</th><th>Dibuat</th><th>Status</th><th /></tr></thead>
