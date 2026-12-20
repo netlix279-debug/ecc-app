@@ -1,27 +1,25 @@
 import { Router } from 'express';
-import { z } from 'zod';
 import { authenticate } from '../../core/authenticate';
 import type { Db } from '../../core/db';
 import { h } from '../../core/http';
+import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
-
-const querySchema = z.object({
-  limit: z.coerce.number().int().min(1).max(200).default(50),
-  offset: z.coerce.number().int().min(0).default(0),
-});
 
 /** SA melihat semua log; Admin hanya log aksi miliknya sendiri (batasan "terbatas" di matriks). */
 export function auditRoutes(db: Db) {
   const r = Router();
   r.get('/', authenticate(db), authorize('audit', 'read'), h(async (req, res) => {
-    const { limit, offset } = querySchema.parse(req.query);
+    const pq = pageQuery.parse(req.query);
     const own = !req.auth!.roles.includes('SA');
+    const args: unknown[] = [];
+    const w: string[] = [];
+    if (own) { args.push(req.auth!.userId); w.push(`l.actor_id = $${args.length}`); }
+    if (pq.q) { args.push(likePattern(pq.q)); w.push(`(l.action ILIKE $${args.length} OR l.entity ILIKE $${args.length} OR coalesce(u.name, '') ILIKE $${args.length})`); }
+    const from = `FROM audit_logs l LEFT JOIN users u ON u.id = l.actor_id ${w.length ? 'WHERE ' + w.join(' AND ') : ''}`;
+    const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
     const rows = await db.query(
-      `SELECT id, actor_id, action, entity, entity_id, meta, ip, created_at FROM audit_logs
-        ${own ? 'WHERE actor_id = $3' : ''} ORDER BY id DESC LIMIT $1 OFFSET $2`,
-      own ? [limit, offset, req.auth!.userId] : [limit, offset],
-    );
-    res.json({ logs: rows });
+      `SELECT l.id, l.actor_id, u.name AS actor_name, l.action, l.entity, l.entity_id, l.meta, l.ip, l.created_at ${from} ORDER BY l.id DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+    res.json(paged(rows, n!, pq));
   }));
   return r;
 }

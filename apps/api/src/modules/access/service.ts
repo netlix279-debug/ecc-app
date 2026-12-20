@@ -2,6 +2,7 @@ import type { Role } from '@ecc/shared';
 import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
 import { AppError, conflict, forbidden } from '../../core/errors';
+import { likePattern, offsetOf, paged, type PageQuery } from '../../core/paging';
 import { hashPassword } from '../../core/security';
 
 export interface Actor { userId: string; roles: Role[] }
@@ -18,8 +19,13 @@ const USER_SELECT = `
     LEFT JOIN user_roles ur ON ur.user_id = u.id
     LEFT JOIN roles r ON r.id = ur.role_id`;
 
-export const listUsers = (db: Db) =>
-  db.query<UserRow>(`${USER_SELECT} WHERE u.deleted_at IS NULL GROUP BY u.id ORDER BY u.created_at, u.email`);
+export async function listUsers(db: Db, pq: PageQuery) {
+  const args: unknown[] = pq.q ? [likePattern(pq.q)] : [];
+  const w = `WHERE u.deleted_at IS NULL${pq.q ? ' AND (u.name ILIKE $1 OR u.email ILIKE $1)' : ''}`;
+  const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM users u ${w}`, args);
+  const rows = await db.query<UserRow>(`${USER_SELECT} ${w} GROUP BY u.id ORDER BY u.created_at, u.email LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+  return paged(rows, n!, pq);
+}
 
 async function getTarget(db: Db, id: string): Promise<UserRow> {
   const [u] = await db.query<UserRow>(`${USER_SELECT} WHERE u.id = $1 AND u.deleted_at IS NULL GROUP BY u.id`, [id]);

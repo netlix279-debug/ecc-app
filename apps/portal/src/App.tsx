@@ -1,3 +1,4 @@
+import Loading from './components/Loading';
 import type { ReactElement } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth';
@@ -7,8 +8,19 @@ import AccessUsers from './pages/AccessUsers';
 import Audit from './pages/Audit';
 import Dashboard from './pages/Dashboard';
 import Login from './pages/Login';
+import Absensi from './pages/Absensi';
+import Nilai from './pages/Nilai';
+import Pengaturan from './pages/Pengaturan';
+import Registrasi from './pages/Registrasi';
+import Siswa from './pages/Siswa';
+import Ujian from './pages/Ujian';
+import Tagihan from './pages/Tagihan';
+import Tarif from './pages/Tarif';
+import Approvals from './pages/Approvals';
 import Placeholder from './pages/Placeholder';
 import Profile from './pages/Profile';
+import ResourcePage from './pages/Resource';
+import Ruang from './pages/Ruang';
 import './styles.css';
 
 const PLACEHOLDER_ROUTES = MENU.flatMap((s) => s.items).filter((i) => i.phase);
@@ -20,7 +32,7 @@ function Guarded({ visible, children }: { visible: boolean; children: ReactEleme
 function Shell() {
   const auth = useAuth();
   const { user, loading, logout, hasRole } = auth;
-  if (loading) return <div className="center muted">Memuat…</div>;
+  if (loading) return <div className="center"><Loading /></div>;
   if (!user) return <Login />;
   if (!hasRole('SA', 'Admin', 'Guru', 'Staff', 'Principal'))
     return (
@@ -39,6 +51,14 @@ function Shell() {
         <Route index element={<Guarded visible={item('/').visible(auth)}><Dashboard /></Guarded>} />
         <Route path="access" element={<Guarded visible={item('/access').visible(auth)}><AccessUsers /></Guarded>} />
         <Route path="audit" element={<Guarded visible={item('/audit').visible(auth)}><Audit /></Guarded>} />
+        {(['guru', 'level', 'buku', 'jadwal'] as const).map((k) => (
+          <Route key={k} path={k} element={<Guarded visible={item('/' + k).visible(auth)}><ResourcePage resource={k} /></Guarded>} />
+        ))}
+        {([['siswa', Siswa], ['registrasi', Registrasi], ['absensi', Absensi], ['nilai', Nilai], ['ujian', Ujian], ['tagihan', Tagihan], ['tarif', Tarif], ['pengaturan', Pengaturan]] as const).map(([k, Page]) => (
+          <Route key={k} path={k} element={<Guarded visible={item('/' + k).visible(auth)}><Page /></Guarded>} />
+        ))}
+        <Route path="ruang" element={<Guarded visible={item('/ruang').visible(auth)}><Ruang /></Guarded>} />
+        <Route path="approval" element={<Guarded visible={item('/approval').visible(auth)}><Approvals /></Guarded>} />
         <Route path="profile" element={<Profile />} />
         {PLACEHOLDER_ROUTES.map((i) => (
           <Route key={i.to} path={i.to.slice(1)} element={<Guarded visible={i.visible(auth)}><Placeholder /></Guarded>} />

@@ -1,31 +1,33 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { ROLES, type Role } from '@ecc/shared';
 import { api } from '../api';
 import { useAuth } from '../auth';
+import Field from '../components/Field';
+import { useForm } from '../form';
+import { Pager, SearchBox, usePaged } from '../paging';
 
 interface Row { id: string; name: string; email: string; status: string; roles: Role[]; last_login_at: string | null }
 const ASSIGNABLE = ROLES.filter((r) => r !== 'Publik');
 
 export default function AccessUsers() {
   const { user, allowed } = useAuth();
-  const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState('');
   const [form, setForm] = useState({ name: '', email: '', password: '', roles: ['Staff'] as Role[] });
 
-  const load = () => api<{ users: Row[] }>('/access/users').then((d) => setRows(d.users)).catch((e) => setError(e.message));
-  useEffect(() => { load(); }, []);
+  const list = usePaged<Row>('/access/users');
+  const rows = list.items;
+  const load = async () => list.reload();
 
   async function run(fn: () => Promise<unknown>) {
     setError('');
     try { await fn(); await load(); } catch (e) { setError((e as Error).message); }
   }
-  const create = (e: FormEvent) => {
-    e.preventDefault();
-    run(async () => {
-      await api('/access/users', { method: 'POST', body: JSON.stringify(form) });
-      setForm({ name: '', email: '', password: '', roles: ['Staff'] });
-    });
-  };
+  const fm = useForm();
+  const create = fm.submit(async () => {
+    await api('/access/users', { method: 'POST', body: JSON.stringify(form) });
+    setForm({ name: '', email: '', password: '', roles: ['Staff'] });
+    list.reload();
+  });
   const patch = (id: string, body: object) => run(() => api(`/access/users/${id}`, { method: 'PATCH', body: JSON.stringify(body) }));
   const toggleRole = (r: Row, role: Role) => {
     const next = r.roles.includes(role) ? r.roles.filter((x) => x !== role) : [...r.roles, role];
@@ -38,13 +40,13 @@ export default function AccessUsers() {
   const canCreate = allowed('access', 'create');
   return (
     <section className="stack">
-            {error && <p className="error" role="alert">{error}</p>}
+            {(error || list.error) && <p className="error" role="alert">{error || list.error}</p>}
       {canCreate && (
-        <form className="panel narrow" onSubmit={create}>
+        <form className="panel narrow" onSubmit={create} noValidate>
           <h2>Tambah akun</h2>
-          <label>Nama<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></label>
-          <label>Email<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></label>
-          <label>Password (min. 8 karakter)<input type="password" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required /></label>
+          <Field label="Nama" name="name" error={fm.errors.name}><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Field>
+          <Field label="Email" name="email" error={fm.errors.email}><input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></Field>
+          <Field label="Password" name="password" hint="Minimal 8 karakter" error={fm.errors.password}><input type="password" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required autoComplete="new-password" /></Field>
           <fieldset>
             <legend>Role</legend>
             {ASSIGNABLE.map((role) => (
@@ -56,10 +58,13 @@ export default function AccessUsers() {
               </label>
             ))}
           </fieldset>
-          <button className="primary" disabled={!form.roles.length}>Simpan akun</button>
+          {fm.errors.roles && <small className="field-error" role="alert">{fm.errors.roles}</small>}
+          {fm.error && <p className="error" role="alert">{fm.error}</p>}
+          <button className="primary" disabled={!form.roles.length || fm.busy}>Simpan akun</button>
         </form>
       )}
-      <div className="panel"><table>
+      <div className="toolbar"><SearchBox value={list.q} onChange={list.setQ} placeholder="Cari nama atau email…" /></div>
+      <div className="panel scroll"><table>
         <thead><tr><th>Nama</th><th>Email</th><th>Role</th><th>Status</th><th /></tr></thead>
         <tbody>
           {rows.map((r) => (
@@ -87,7 +92,7 @@ export default function AccessUsers() {
             </tr>
           ))}
         </tbody>
-      </table></div>
+      </table><Pager data={list.data} onPage={list.setPage} /></div>
     </section>
   );
 }
