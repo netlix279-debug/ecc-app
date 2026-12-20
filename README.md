@@ -33,4 +33,4 @@ npm run typecheck
 - Semua perubahan akun tercatat di `audit_logs`.
 
 ## Struktur
-Lihat `docs/decisions.md` dan dokumen "Audit dan Rencana Revamp ECC App". Fase berikutnya: shell portal (sidebar expand/collapse + navbar avatar), lalu master data dan approval.
+Lihat `docs/decisions.md` dan dokumen "Audit dan Rencana Revamp ECC App". Fase 2 selesai (shell portal). Berikutnya: master data dan approval (Fase 3).

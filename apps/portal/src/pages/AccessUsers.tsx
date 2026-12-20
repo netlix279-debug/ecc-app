@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ROLES, type Role } from '@ecc/shared';
-import { api } from './api';
-import { useAuth } from './auth';
+import { api } from '../api';
+import { useAuth } from '../auth';
 
 interface Row { id: string; name: string; email: string; status: string; roles: Role[]; last_login_at: string | null }
 const ASSIGNABLE = ROLES.filter((r) => r !== 'Publik');
@@ -37,12 +37,11 @@ export default function AccessUsers() {
 
   const canCreate = allowed('access', 'create');
   return (
-    <section>
-      <h2>Access Management</h2>
-      {error && <p className="error" role="alert">{error}</p>}
+    <section className="stack">
+            {error && <p className="error" role="alert">{error}</p>}
       {canCreate && (
-        <form className="card inline" onSubmit={create}>
-          <h3>Tambah akun</h3>
+        <form className="panel narrow" onSubmit={create}>
+          <h2>Tambah akun</h2>
           <label>Nama<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></label>
           <label>Email<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></label>
           <label>Password (min. 8 karakter)<input type="password" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required /></label>
@@ -57,10 +56,10 @@ export default function AccessUsers() {
               </label>
             ))}
           </fieldset>
-          <button disabled={!form.roles.length}>Simpan akun</button>
+          <button className="primary" disabled={!form.roles.length}>Simpan akun</button>
         </form>
       )}
-      <table>
+      <div className="panel"><table>
         <thead><tr><th>Nama</th><th>Email</th><th>Role</th><th>Status</th><th /></tr></thead>
         <tbody>
           {rows.map((r) => (
@@ -75,7 +74,7 @@ export default function AccessUsers() {
                   : r.roles.join(', ')}
               </td>
               <td>{r.status === 'active' ? 'Aktif' : 'Nonaktif'}</td>
-              <td className="actions">
+              <td><div className="actions">
                 {r.id !== user?.id && (
                   <>
                     <button onClick={() => patch(r.id, { status: r.status === 'active' ? 'inactive' : 'active' })}>
@@ -84,11 +83,11 @@ export default function AccessUsers() {
                     {allowed('access', 'delete') && <button className="danger" onClick={() => remove(r)}>Hapus</button>}
                   </>
                 )}
-              </td>
+              </div></td>
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </section>
   );
 }

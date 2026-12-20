@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useAuth } from './auth';
+import { useAuth } from '../auth';
 
 export default function Login() {
   const { login } = useAuth();
@@ -18,12 +18,12 @@ export default function Login() {
 
   return (
     <div className="center">
-      <form className="card" onSubmit={submit}>
+      <form className="panel login" onSubmit={submit}>
         <h1>Masuk ke Portal ECC</h1>
         <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus /></label>
         <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
         {error && <p className="error" role="alert">{error}</p>}
-        <button disabled={busy}>{busy ? 'Memproses…' : 'Masuk'}</button>
+        <button className="primary" disabled={busy}>{busy ? 'Memproses…' : 'Masuk'}</button>
       </form>
     </div>
   );

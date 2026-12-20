@@ -61,4 +61,25 @@ describe('auth', () => {
   it('input tidak valid ditolak 400', async () => {
     expect((await request(ctx.app).post('/api/auth/login').send({ email: 'bukan-email' })).status).toBe(400);
   });
+
+  it('ubah nama sendiri; nama kosong ditolak', async () => {
+    const { token } = await loginAs(ctx.app, 'guru@ecc.id');
+    const ok = await request(ctx.app).patch('/api/auth/me').set(bearer(token)).send({ name: '  Guru Baru  ' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.user.name).toBe('Guru Baru');
+    expect((await request(ctx.app).patch('/api/auth/me').set(bearer(token)).send({ name: '' })).status).toBe(400);
+    expect((await request(ctx.app).patch('/api/auth/me').set(bearer(token)).send({ email: 'x@y.id' })).status).toBe(400);
+  });
+
+  it('ganti password: salah ditolak; benar mencabut sesi lama dan menerbitkan sesi baru', async () => {
+    const { token, cookie } = await loginAs(ctx.app, 'guru@ecc.id');
+    const bad = await request(ctx.app).post('/api/auth/password').set(bearer(token)).send({ current: 'salah-salah-1', next: 'PasswordBaru123' });
+    expect(bad.status).toBe(400);
+    const ok = await request(ctx.app).post('/api/auth/password').set(bearer(token)).send({ current: 'Passw0rd!xyz', next: 'PasswordBaru123' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.accessToken).toBeTruthy();
+    expect((await request(ctx.app).post('/api/auth/refresh').set('Cookie', cookie!)).status).toBe(401);
+    expect((await loginAs(ctx.app, 'guru@ecc.id', 'Passw0rd!xyz')).res.status).toBe(401);
+    expect((await loginAs(ctx.app, 'guru@ecc.id', 'PasswordBaru123')).res.status).toBe(200);
+  });
 });

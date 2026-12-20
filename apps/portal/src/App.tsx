@@ -1,22 +1,51 @@
+import type { ReactElement } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth';
-import AccessUsers from './AccessUsers';
-import Login from './Login';
+import Layout from './components/Layout';
+import { MENU } from './menu';
+import AccessUsers from './pages/AccessUsers';
+import Audit from './pages/Audit';
+import Dashboard from './pages/Dashboard';
+import Login from './pages/Login';
+import Placeholder from './pages/Placeholder';
+import Profile from './pages/Profile';
 import './styles.css';
 
+const PLACEHOLDER_ROUTES = MENU.flatMap((s) => s.items).filter((i) => i.phase);
+
+function Guarded({ visible, children }: { visible: boolean; children: ReactElement }) {
+  return visible ? children : <p className="error">Anda tidak memiliki akses ke halaman ini.</p>;
+}
+
 function Shell() {
-  const { user, loading, logout, allowed } = useAuth();
+  const auth = useAuth();
+  const { user, loading, logout, hasRole } = auth;
   if (loading) return <div className="center muted">Memuat…</div>;
   if (!user) return <Login />;
+  if (!hasRole('SA', 'Admin', 'Guru', 'Staff', 'Principal'))
+    return (
+      <div className="center">
+        <div className="panel login">
+          <h2>Akun ini bukan akun portal</h2>
+          <p className="muted">Siswa menggunakan aplikasi siswa, bukan portal ini.</p>
+          <button onClick={logout}>Keluar</button>
+        </div>
+      </div>
+    );
+  const item = (to: string) => MENU.flatMap((s) => s.items).find((i) => i.to === to)!;
   return (
-    <>
-      <header className="top">
-        <strong>ECC Portal</strong>
-        <span>{user.name} ({user.roles.join(', ')}) <button onClick={logout}>Keluar</button></span>
-      </header>
-      <main>
-        {allowed('access', 'read') ? <AccessUsers /> : <p>Akun Anda belum memiliki menu di portal. Menu lain hadir di fase berikutnya.</p>}
-      </main>
-    </>
+    <Routes>
+      <Route element={<Layout />}>
+        <Route index element={<Guarded visible={item('/').visible(auth)}><Dashboard /></Guarded>} />
+        <Route path="access" element={<Guarded visible={item('/access').visible(auth)}><AccessUsers /></Guarded>} />
+        <Route path="audit" element={<Guarded visible={item('/audit').visible(auth)}><Audit /></Guarded>} />
+        <Route path="profile" element={<Profile />} />
+        {PLACEHOLDER_ROUTES.map((i) => (
+          <Route key={i.to} path={i.to.slice(1)} element={<Guarded visible={i.visible(auth)}><Placeholder /></Guarded>} />
+        ))}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
   );
 }
 

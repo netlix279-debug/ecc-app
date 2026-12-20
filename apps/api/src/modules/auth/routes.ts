@@ -6,7 +6,7 @@ import { authenticate } from '../../core/authenticate';
 import type { Db } from '../../core/db';
 import { AppError } from '../../core/errors';
 import { h } from '../../core/http';
-import { loadAuthUser, login, logout, refresh } from './service';
+import { changePassword, loadAuthUser, login, logout, refresh, startSession, updateProfile } from './service';
 
 const COOKIE = 'ecc_rt';
 const cookieOptions = () => ({
@@ -52,6 +52,22 @@ export function authRoutes(db: Db) {
 
   r.get('/me', authenticate(db), h(async (req, res) => {
     res.json({ user: await loadAuthUser(db, req.auth!.userId) });
+  }));
+
+  r.patch('/me', authenticate(db), h(async (req, res) => {
+    const { name } = z.object({ name: z.string().trim().min(1).max(120) }).strict().parse(req.body);
+    await updateProfile(db, req.auth!.userId, name, req.ip);
+    res.json({ user: await loadAuthUser(db, req.auth!.userId) });
+  }));
+
+  r.post('/password', authenticate(db), limiter, h(async (req, res) => {
+    const { current, next } = z.object({ current: z.string().min(1), next: z.string().min(8).max(72) }).strict().parse(req.body);
+    if (!(await changePassword(db, req.auth!.userId, current, next, req.ip)))
+      throw new AppError(400, 'WRONG_PASSWORD', 'Password saat ini salah.');
+    const session = await startSession(db, req.auth!.userId);
+    if (!session) throw new AppError(401, 'UNAUTHENTICATED', 'Sesi berakhir, silakan login lagi.');
+    setRefreshCookie(res, session.refreshToken);
+    res.json({ accessToken: session.accessToken, user: session.user });
   }));
 
   return r;
