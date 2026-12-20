@@ -1,0 +1,14 @@
+# Catatan keputusan
+
+Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan 11).
+
+- Stack: Node.js + TypeScript (Express), React + Vite (tanpa Next.js), PostgreSQL (Neon), npm workspaces.
+- Dua frontend: `portal` (SA, Admin, Staff, Guru, Principal) dan `web` (Publik, Siswa).
+- Matriks izin dan aturan approval ada di `packages/shared/src/rbac.ts` dan diuji otomatis. Mengubah matriks = mengubah file itu + test-nya.
+- Program (Bahasa Inggris, Bimbel, Coding) punya level; enrollment = pendaftaran siswa ke program+level; jadwal = kelompok belajar. Tidak ada tabel `kelas`.
+- Registrasi: bayar (transfer/QRIS, bukti diunggah) sebelum approval; waive hanya oleh Admin/SA.
+- Diskon/beasiswa: nominal angka + alasan teks. Paket bayar di depan 4/6 bulan punya tarif sendiri.
+- Siswa di bawah 18 tahun wajib punya data wali; notifikasi ke nomor wali.
+- Satu user boleh punya lebih dari satu role (izin digabung, scope terluas menang).
+- API dijalankan dengan `tsx` (tanpa langkah build) agar paket `@ecc/shared` bisa dipakai langsung dari sumber TypeScript.
+- Ditunda: ukuran server/hosting, provider WhatsApp dan email, komponen dan bobot nilai.
