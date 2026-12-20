@@ -24,3 +24,15 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Sidebar: tombol di navbar mengubah expand/collapse (tersimpan di browser); tiap segmen bisa dilipat saat expand; saat collapse tampil sebagai ikon.
 - Navbar: dropdown dari avatar (Profil saya, Keluar). Halaman Profil: ubah nama dan ganti password (mencabut sesi lain).
 - Akun yang hanya berperan Siswa tidak dapat memakai portal (akan memakai aplikasi `web`).
+
+## Fase 3 — Master data & approval
+- Entitas: level, buku, guru, jadwal (+ ruang tanpa approval). Status: draft, pending, approved, rejected, inactive.
+- Mesin approval generik (`approval_requests`): create / update / deactivate / activate. Satu pengajuan pending per data (unique index parsial).
+- Mengubah data yang sudah disetujui = change request; data lama tetap berlaku sampai disetujui.
+- Pembuat tidak boleh menyetujui sendiri (termasuk SA). Alasan wajib untuk tolak / revisi.
+- Hak membuat = irisan matriks RBAC DAN aturan approval, jadi Staff TIDAK bisa membuat level/guru (matriks hanya R). SA boleh membuat (butuh approver lain).
+- Jadwal: validasi bentrok guru/ruang (hari sama, jam beririsan, periode tanggal beririsan) terhadap jadwal approved + pending, dicek saat simpan, ajukan, dan setujui.
+- Harga beli dan HP sales buku hanya dikirim ke SA/Admin/Staff. Peran lain hanya melihat data approved.
+- Akun login guru dibuat SA (`POST /master/guru/:id/account`).
+- Ditunda: master siswa (Fase 4), enrollment (Fase 5/6).
+- Seed: 3 program + level (Bimbel nyata, Inggris/Coding dummy) di migrasi 003/004.

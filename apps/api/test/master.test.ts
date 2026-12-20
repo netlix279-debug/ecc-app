@@ -1,0 +1,192 @@
+import request from 'supertest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { addUser, bearer, loginAs, setup } from './helpers';
+
+let app: Awaited<ReturnType<typeof setup>>['app'];
+let db: Awaited<ReturnType<typeof setup>>['db'];
+const t: Record<string, string> = {};
+let programs: Record<string, number> = {};
+let level: { id: string; program_id: number };
+const jam = { jam_mulai: '09:00', jam_selesai: '10:30', tanggal_mulai: '2027-01-01', tanggal_selesai: '2027-06-30' };
+
+const api = (m: 'get' | 'post' | 'patch', url: string, who: string, body?: object) => {
+  const r = (request(app) as any)[m](url).set(bearer(t[who]!));
+  return body ? r.send(body) : r;
+};
+
+beforeAll(async () => {
+  ({ app, db } = await setup());
+  for (const [k, roles] of Object.entries({ sa: ['SA'], admin: ['Admin'], admin2: ['Admin'], staff: ['Staff'], principal: ['Principal'], siswa: ['Siswa'], guruU: ['Guru'] }))
+    await addUser(db, { email: `${k}@x.id`, roles: roles as any });
+  for (const k of ['sa', 'admin', 'admin2', 'staff', 'principal', 'siswa', 'guruU']) t[k] = (await loginAs(app, `${k}@x.id`)).token;
+  const p = (await api('get', '/api/master/programs', 'sa')).body.programs as { id: number; code: string }[];
+  programs = Object.fromEntries(p.map((x) => [x.code, x.id]));
+  const lv = (await api('get', '/api/master/level', 'sa')).body.items as any[];
+  level = lv.find((l) => l.nama === 'Beginner');
+});
+
+const guruBody = (n: number) => ({ nama: `Guru ${n}`, email: `guru${n}@x.id`, hp: '08123456789' });
+async function makeGuru(n: number, creator = 'admin', approver = 'admin2') {
+  const id = (await api('post', '/api/master/guru?submit=1', creator, guruBody(n))).body.id;
+  const reqs = (await api('get', '/api/approvals?view=pending', approver)).body.items as any[];
+  const rid = reqs.find((x) => x.entity_id === id).id;
+  await api('post', `/api/approvals/${rid}/decide`, approver, { decision: 'approve' }).expect(204);
+  return id as string;
+}
+
+describe('seed', () => {
+  it('3 program dan level awal tersedia', async () => {
+    expect(Object.keys(programs).sort()).toEqual(['bimbel', 'coding', 'inggris']);
+    const lv = (await api('get', '/api/master/level', 'principal')).body.items as any[];
+    expect(lv.filter((l) => l.program_id === programs.bimbel).length).toBe(13);
+    expect(lv.every((l) => l.status === 'approved')).toBe(true);
+  });
+});
+
+describe('level approval', () => {
+  it('Staff tidak boleh membuat level (matriks hanya R); Admin boleh', async () => {
+    await api('post', '/api/master/level', 'staff', { program_id: programs.coding, nama: 'Expert' }).expect(403);
+    await api('post', '/api/master/level', 'admin', { program_id: programs.coding, nama: 'Expert' }).expect(201);
+  });
+  it('nama level unik per program', async () => {
+    await api('post', '/api/master/level', 'admin', { program_id: programs.coding, nama: 'expert' }).expect(409);
+  });
+  it('pembuat tidak bisa menyetujui sendiri, admin lain bisa; hanya approved terlihat Siswa', async () => {
+    const id = (await api('post', '/api/master/level?submit=1', 'admin', { program_id: programs.inggris, nama: 'Proficiency' })).body.id;
+    const rid = ((await api('get', '/api/approvals?view=pending', 'admin')).body.items as any[]).find((x) => x.entity_id === id).id;
+    await api('post', `/api/approvals/${rid}/decide`, 'admin', { decision: 'approve' }).expect(403);
+    await api('post', `/api/approvals/${rid}/decide`, 'staff', { decision: 'approve' }).expect(403);
+    expect(((await api('get', '/api/master/level', 'siswa')).body.items as any[]).some((l) => l.nama === 'Proficiency')).toBe(false);
+    await api('post', `/api/approvals/${rid}/decide`, 'admin2', { decision: 'approve' }).expect(204);
+    expect(((await api('get', '/api/master/level', 'siswa')).body.items as any[]).some((l) => l.nama === 'Proficiency')).toBe(true);
+    await api('post', `/api/approvals/${rid}/decide`, 'admin2', { decision: 'approve' }).expect(409);
+  });
+  it('tolak wajib alasan; ditolak bisa diperbaiki dan diajukan ulang', async () => {
+    const id = (await api('post', '/api/master/level?submit=1', 'admin', { program_id: programs.inggris, nama: 'Salah' })).body.id;
+    const rid = ((await api('get', '/api/approvals?view=pending', 'admin2')).body.items as any[]).find((x) => x.entity_id === id).id;
+    await api('post', `/api/approvals/${rid}/decide`, 'admin2', { decision: 'reject' }).expect(400);
+    await api('post', `/api/approvals/${rid}/decide`, 'admin2', { decision: 'reject', reason: 'Nama salah' }).expect(204);
+    await api('patch', `/api/master/level/${id}`, 'admin', { nama: 'Benar' }).expect(200);
+    await api('post', `/api/master/level/${id}/submit`, 'admin').expect(204);
+  });
+  it('perubahan data approved lewat change request; data lama tetap berlaku', async () => {
+    const id = level.id;
+    const r = await api('patch', `/api/master/level/${id}`, 'admin', { nama: 'Beginner A1' });
+    expect(r.status).toBe(202);
+    expect(((await api('get', `/api/master/level/${id}`, 'siswa')).body.item.nama)).toBe('Beginner');
+    await api('patch', `/api/master/level/${id}`, 'admin', { nama: 'Beginner A2' }).expect(409);
+    const rid = ((await api('get', '/api/approvals?view=pending', 'admin2')).body.items as any[]).find((x) => x.entity_id === id).id;
+    await api('post', `/api/approvals/${rid}/decide`, 'admin2', { decision: 'approve' }).expect(204);
+    expect((await api('get', `/api/master/level/${id}`, 'siswa')).body.item.nama).toBe('Beginner A1');
+    // kembalikan
+    await api('patch', `/api/master/level/${id}`, 'admin', { nama: 'Beginner' });
+    const rid2 = ((await api('get', '/api/approvals?view=pending', 'admin2')).body.items as any[]).find((x) => x.entity_id === id).id;
+    await api('post', `/api/approvals/${rid2}/decide`, 'admin2', { decision: 'approve' }).expect(204);
+  });
+  it('pembuat bisa membatalkan pengajuan; orang lain tidak', async () => {
+    const id = (await api('post', '/api/master/level?submit=1', 'admin', { program_id: programs.coding, nama: 'Batal' })).body.id;
+    const rid = ((await api('get', '/api/approvals?view=mine', 'admin')).body.items as any[]).find((x) => x.entity_id === id).id;
+    await api('post', `/api/approvals/${rid}/cancel`, 'admin2').expect(403);
+    await api('post', `/api/approvals/${rid}/cancel`, 'admin').expect(204);
+    expect((await api('get', `/api/master/level/${id}`, 'admin')).body.item.status).toBe('draft');
+  });
+});
+
+describe('buku', () => {
+  const buku = { judul: 'English Grammar 1', penerbit: 'Erlangga', harga_jual: 85000, harga_beli: 60000, stok: 10, hp_sales: '081234567890' };
+  it('Staff membuat; harga beli & HP sales tersembunyi dari Siswa dan Principal', async () => {
+    const id = (await api('post', '/api/master/buku?submit=1', 'staff', buku)).body.id;
+    const rid = ((await api('get', '/api/approvals?view=pending', 'admin')).body.items as any[]).find((x) => x.entity_id === id).id;
+    await api('post', `/api/approvals/${rid}/decide`, 'admin', { decision: 'approve' }).expect(204);
+    const a = (await api('get', `/api/master/buku/${id}`, 'admin')).body.item;
+    expect(a.harga_beli).toBe(60000);
+    expect(a.harga_jual).toBe(85000);
+    const s = (await api('get', `/api/master/buku/${id}`, 'siswa')).body.item;
+    expect(s.harga_jual).toBe(85000);
+    expect(s.harga_beli).toBeUndefined();
+    expect(s.hp_sales).toBeUndefined();
+    expect((await api('get', '/api/master/buku', 'principal')).body.items[0].harga_beli).toBeUndefined();
+  });
+  it('validasi: harga negatif ditolak, level harus cocok program', async () => {
+    await api('post', '/api/master/buku', 'staff', { ...buku, harga_jual: -1 }).expect(400);
+    await api('post', '/api/master/buku', 'staff', { ...buku, program_id: programs.coding, level_id: level.id }).expect(409);
+  });
+  it('Siswa tidak bisa membuat buku; draft tidak terlihat Siswa', async () => {
+    await api('post', '/api/master/buku', 'siswa', buku).expect(403);
+    const id = (await api('post', '/api/master/buku', 'staff', { ...buku, judul: 'Draft' })).body.id;
+    await api('get', `/api/master/buku/${id}`, 'siswa').expect(404);
+  });
+});
+
+describe('guru dan akun', () => {
+  it('Staff tidak bisa membuat guru; email unik; akun hanya SA', async () => {
+    await api('post', '/api/master/guru', 'staff', guruBody(1)).expect(403);
+    const id = await makeGuru(1);
+    await api('post', '/api/master/guru', 'admin', guruBody(1)).expect(409);
+    await api('post', `/api/master/guru/${id}/account`, 'admin', { password: 'Passw0rd!xyz' }).expect(403);
+    await api('post', `/api/master/guru/${id}/account`, 'sa', { password: 'Passw0rd!xyz' }).expect(201);
+    await api('post', `/api/master/guru/${id}/account`, 'sa', { password: 'Passw0rd!xyz' }).expect(409);
+    const g = await loginAs(app, 'guru1@x.id');
+    expect(g.res.status).toBe(200);
+  });
+});
+
+describe('jadwal', () => {
+  let guruId: string, ruangId: string, ruang2: string;
+  const body = (o: object = {}) => ({ program_id: programs.inggris, level_id: level.id, guru_id: guruId, ruang_id: ruangId, hari: 1, ...jam, ...o });
+  beforeAll(async () => {
+    guruId = await makeGuru(2);
+    ruangId = (await api('post', '/api/master/ruang', 'staff', { kode: 'R1' })).body.id;
+    ruang2 = (await api('post', '/api/master/ruang', 'staff', { kode: 'R2' })).body.id;
+  });
+  it('validasi jam, tanggal, dan level-program', async () => {
+    await api('post', '/api/master/jadwal', 'staff', body({ jam_selesai: '08:00' })).expect(400);
+    await api('post', '/api/master/jadwal', 'staff', body({ tanggal_selesai: '2026-01-01' })).expect(400);
+    await api('post', '/api/master/jadwal', 'staff', body({ program_id: programs.coding })).expect(409);
+  });
+  it('bentrok guru/ruang terdeteksi, periode berbeda tidak bentrok', async () => {
+    const id = (await api('post', '/api/master/jadwal?submit=1', 'staff', body())).body.id;
+    // pending pun sudah memblokir
+    await api('post', '/api/master/jadwal', 'staff', body({ ruang_id: ruang2, jam_mulai: '10:00', jam_selesai: '11:00' })).expect(409);
+    const g2 = await makeGuru(3);
+    await api('post', '/api/master/jadwal', 'staff', body({ guru_id: g2, jam_mulai: '10:00', jam_selesai: '11:00' })).expect(409);
+    // jam bersinggungan tepat (selesai = mulai) boleh
+    await api('post', '/api/master/jadwal', 'staff', body({ jam_mulai: '10:30', jam_selesai: '11:30' })).expect(201);
+    // periode berbeda boleh
+    await api('post', '/api/master/jadwal', 'staff', body({ tanggal_mulai: '2027-07-01', tanggal_selesai: '2027-12-31' })).expect(201);
+    // hari berbeda boleh
+    await api('post', '/api/master/jadwal', 'staff', body({ hari: 2 })).expect(201);
+    const rid = ((await api('get', '/api/approvals?view=pending', 'admin')).body.items as any[]).find((x) => x.entity_id === id).id;
+    await api('post', `/api/approvals/${rid}/decide`, 'admin', { decision: 'approve' }).expect(204);
+    const row = (await api('get', `/api/master/jadwal/${id}`, 'admin')).body.item;
+    expect(row.jam_mulai).toBe('09:00');
+    expect(row.tanggal_mulai).toBe('2027-01-01');
+  });
+  it('guru dengan akun hanya melihat jadwal sendiri; siswa belum melihat apa pun', async () => {
+    const g = await makeGuru(4);
+    await api('post', `/api/master/guru/${g}/account`, 'sa', { password: 'Passw0rd!xyz' }).expect(201);
+    t.guru4 = (await loginAs(app, 'guru4@x.id')).token;
+    const id = (await api('post', '/api/master/jadwal?submit=1', 'staff', body({ guru_id: g, hari: 5 }))).body.id;
+    const rid = ((await api('get', '/api/approvals?view=pending', 'admin')).body.items as any[]).find((x) => x.entity_id === id).id;
+    await api('post', `/api/approvals/${rid}/decide`, 'admin', { decision: 'approve' }).expect(204);
+    const mine = (await api('get', '/api/master/jadwal', 'guru4')).body.items as any[];
+    expect(mine.length).toBe(1);
+    expect(mine[0].id).toBe(id);
+    expect((await api('get', '/api/master/jadwal', 'siswa')).body.items).toEqual([]);
+  });
+  it('menonaktifkan guru/level yang masih dipakai jadwal ditolak', async () => {
+    await api('post', `/api/master/guru/${guruId}/deactivate`, 'admin').expect(409);
+  });
+});
+
+describe('inbox approval', () => {
+  it('hanya SA/Admin melihat antrean; Staff hanya miliknya', async () => {
+    await api('get', '/api/approvals?view=pending', 'staff').expect(403);
+    await api('get', '/api/approvals?view=mine', 'staff').expect(200);
+    await api('get', '/api/approvals?view=history', 'principal').expect(403);
+    expect(((await api('get', '/api/approvals?view=history', 'sa')).body.items as any[]).length).toBeGreaterThan(0);
+  });
+  it('tanpa login ditolak', async () => {
+    await request(app).get('/api/master/buku').expect(401);
+  });
+});

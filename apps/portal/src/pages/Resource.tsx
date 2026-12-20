@@ -1,0 +1,159 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { api } from '../api';
+import { useAuth } from '../auth';
+import { HARI, RESOURCES, STATUS_LABEL, type Field, type Resource } from '../resources';
+import { useLookups, type Lookups } from './Lookups';
+
+type Row = Record<string, any> & { id: string; status: string; has_pending: boolean };
+
+const rupiah = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
+
+function display(f: Field, row: Row, lk: Lookups): string {
+  const v = row[f.key];
+  if (v === null || v === undefined || v === '') return '-';
+  if (f.type === 'money') return rupiah(v);
+  if (f.type === 'select' && f.source) return String(lk[f.source].find((o) => o.value === v)?.label ?? '-');
+  return String(v);
+}
+
+function Input({ f, value, onChange, lk, form }: { f: Field; value: any; onChange: (v: any) => void; lk: Lookups; form: Record<string, any> }) {
+  if (f.type === 'select' && f.source) {
+    let opts = lk[f.source];
+    // level hanya yang termasuk program terpilih
+    if (f.source === 'levels' && form.program_id) opts = opts.filter((o) => o.group === Number(form.program_id));
+    return (
+      <select value={value ?? ''} required={f.required} onChange={(e) => {
+        const raw = e.target.value;
+        onChange(raw === '' ? null : f.source === 'programs' || f.source === 'hari' ? Number(raw) : raw);
+      }}>
+        <option value="">— pilih —</option>
+        {opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    );
+  }
+  const numeric = f.type === 'number' || f.type === 'money';
+  return (
+    <input
+      type={numeric ? 'number' : f.type} min={numeric ? 0 : undefined} value={value ?? ''} required={f.required}
+      onChange={(e) => onChange(numeric ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value === '' && !f.required ? null : e.target.value)}
+    />
+  );
+}
+
+export default function ResourcePage({ resource }: { resource: Resource['key'] }) {
+  const res = RESOURCES[resource];
+  const { hasRole } = useAuth();
+  const [rows, setRows] = useState<Row[]>([]);
+  const [canWrite, setCanWrite] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [editing, setEditing] = useState<Row | 'new' | null>(null);
+  const [form, setForm] = useState<Record<string, any>>({});
+  const [tick, setTick] = useState(0);
+  const lk = useLookups(tick);
+
+  const load = useCallback(() => {
+    api<{ items: Row[]; canWrite: boolean }>(`/master/${res.key}`)
+      .then((d) => { setRows(d.items); setCanWrite(d.canWrite); })
+      .catch((e) => setError(e.message));
+  }, [res.key]);
+  useEffect(() => { setEditing(null); setError(''); setNotice(''); load(); }, [load]);
+
+  // kolom tabel: sembunyikan yang tidak dikirim API untuk peran ini (mis. harga beli)
+  const cols = useMemo(
+    () => res.fields.filter((f) => !f.hideInTable && (rows.length === 0 || rows.some((r) => f.key in r))),
+    [res.fields, rows],
+  );
+
+  async function run(fn: () => Promise<string | void>) {
+    setError(''); setNotice('');
+    try {
+      const msg = await fn();
+      if (msg) setNotice(msg);
+      setEditing(null);
+      setTick((t) => t + 1);
+      load();
+    } catch (e) { setError((e as Error).message); }
+  }
+
+  const open = (row: Row | 'new') => {
+    setEditing(row);
+    setForm(row === 'new' ? {} : Object.fromEntries(res.fields.map((f) => [f.key, row[f.key] ?? null])));
+    setError(''); setNotice('');
+  };
+
+  const save = (e: FormEvent, submit: boolean) => {
+    e.preventDefault();
+    run(async () => {
+      if (editing === 'new') {
+        await api(`/master/${res.key}${submit ? '?submit=1' : ''}`, { method: 'POST', body: JSON.stringify(form) });
+        return submit ? 'Data dibuat dan diajukan untuk approval.' : 'Draft tersimpan.';
+      }
+      const row = editing as Row;
+      const patch = Object.fromEntries(Object.entries(form).filter(([k, v]) => (v ?? null) !== (row[k] ?? null)));
+      if (!Object.keys(patch).length) return 'Tidak ada perubahan.';
+      const r = await api<{ result: string }>(`/master/${res.key}/${row.id}`, { method: 'PATCH', body: JSON.stringify(patch) });
+      if (submit && (row.status === 'draft' || row.status === 'rejected')) await api(`/master/${res.key}/${row.id}/submit`, { method: 'POST' });
+      return r.result === 'change_requested' ? 'Perubahan diajukan. Data lama tetap berlaku sampai disetujui.' : submit ? 'Perubahan disimpan dan diajukan.' : 'Perubahan disimpan.';
+    });
+  };
+
+  const act = (row: Row, path: string, ok: string) => run(async () => { await api(`/master/${res.key}/${row.id}/${path}`, { method: 'POST' }); return ok; });
+  const makeAccount = (row: Row) => {
+    const password = window.prompt(`Password awal untuk akun ${row.email} (min. 8 karakter):`);
+    if (password) run(async () => { await api(`/master/guru/${row.id}/account`, { method: 'POST', body: JSON.stringify({ password }) }); return 'Akun guru dibuat.'; });
+  };
+
+  return (
+    <section className="stack">
+      {error && <p className="error" role="alert">{error}</p>}
+      {notice && <p className="notice" role="status">{notice}</p>}
+      {canWrite && !editing && <div><button className="primary" onClick={() => open('new')}>+ Tambah {res.title.toLowerCase()}</button></div>}
+
+      {editing && (
+        <form className="panel narrow" onSubmit={(e) => save(e, true)}>
+          <h2>{editing === 'new' ? `Tambah ${res.title.toLowerCase()}` : `Ubah ${res.title.toLowerCase()}`}</h2>
+          {editing !== 'new' && editing.status === 'approved' && <p className="muted">Data ini sudah disetujui. Perubahan akan menunggu approval; data lama tetap berlaku.</p>}
+          {res.fields.map((f) => (
+            <label key={f.key}>{f.label}{f.required ? ' *' : ''}
+              <Input f={f} lk={lk} form={form} value={form[f.key]} onChange={(v) => setForm((s) => ({ ...s, [f.key]: v, ...(f.key === 'program_id' ? { level_id: null } : {}) }))} />
+            </label>
+          ))}
+          <div className="actions">
+            <button className="primary">{editing !== 'new' && editing.status === 'approved' ? 'Ajukan perubahan' : 'Simpan & ajukan'}</button>
+            {(editing === 'new' || editing.status === 'draft' || editing.status === 'rejected') && (
+              <button type="button" onClick={(e) => save(e as any, false)}>Simpan draft</button>
+            )}
+            <button type="button" onClick={() => setEditing(null)}>Batal</button>
+          </div>
+        </form>
+      )}
+
+      <div className="panel scroll"><table>
+        <thead><tr>{cols.map((f) => <th key={f.key}>{f.label}</th>)}<th>Status</th>{canWrite && <th />}</tr></thead>
+        <tbody>
+          {rows.length === 0 && <tr><td colSpan={cols.length + 2} className="muted">Belum ada data.</td></tr>}
+          {rows.map((r) => (
+            <tr key={r.id} className={r.status === 'inactive' ? 'dim' : ''}>
+              {cols.map((f) => <td key={f.key}>{f.key === 'hari' ? HARI[r.hari] : display(f, r, lk)}</td>)}
+              <td>
+                <span className={`status ${r.status}`}>{STATUS_LABEL[r.status]}</span>
+                {r.has_pending && r.status === 'approved' && <span className="status pending">Ada pengajuan</span>}
+              </td>
+              {canWrite && (
+                <td><div className="actions">
+                  {r.status !== 'pending' && r.status !== 'inactive' && !r.has_pending && <button onClick={() => open(r)}>Ubah</button>}
+                  {(r.status === 'draft' || r.status === 'rejected') && <button onClick={() => act(r, 'submit', 'Diajukan untuk approval.')}>Ajukan</button>}
+                  {r.status === 'approved' && !r.has_pending && <button onClick={() => window.confirm('Ajukan penonaktifan?') && act(r, 'deactivate', 'Penonaktifan diajukan.')}>Nonaktifkan</button>}
+                  {r.status === 'inactive' && !r.has_pending && <button onClick={() => act(r, 'activate', 'Pengaktifan diajukan.')}>Aktifkan</button>}
+                  {res.guruAccount && r.status === 'approved' && !r.user_id && hasRole('SA') && <button onClick={() => makeAccount(r)}>Buat akun</button>}
+                  {res.guruAccount && r.user_id && <span className="badge">Punya akun</span>}
+                </div></td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table></div>
+    </section>
+  );
+}

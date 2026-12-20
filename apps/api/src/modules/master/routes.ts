@@ -1,0 +1,130 @@
+import { Router, type Request } from 'express';
+import { z } from 'zod';
+import { authenticate } from '../../core/authenticate';
+import { audit } from '../../core/audit';
+import type { Db } from '../../core/db';
+import { AppError, conflict, forbidden } from '../../core/errors';
+import { h } from '../../core/http';
+import { authorize } from '../../core/rbac';
+import { insertUser } from '../access/service';
+import { ENTITIES, type EntityKey } from '../approval/entities';
+import {
+  cancelRequest, createEntity, decide, getEntity, listEntities, listRequests, mayWrite, sanitize, submitEntity, toggleActive, updateEntity,
+} from '../approval/engine';
+
+const idSchema = z.string().uuid();
+const actorOf = (req: Request) => req.auth!;
+
+export function masterRoutes(db: Db) {
+  const r = Router();
+  r.use(authenticate(db));
+
+  r.get('/programs', h(async (_req, res) => {
+    res.json({ programs: await db.query('SELECT id, code, name FROM programs ORDER BY id') });
+  }));
+
+  /* ---------- ruang (CRUD sederhana, tanpa approval, hak = jadwal) ---------- */
+  const ruangSchema = z.object({
+    kode: z.string().trim().min(1).max(30),
+    nama: z.string().trim().max(100).nullable().default(null),
+    kapasitas: z.number().int().min(1).max(500).nullable().default(null),
+    aktif: z.boolean().default(true),
+  });
+  r.get('/ruang', authorize('jadwal', 'read'), h(async (_req, res) => {
+    res.json({ items: await db.query('SELECT id, kode, nama, kapasitas, aktif FROM ruang ORDER BY lower(kode)') });
+  }));
+  r.post('/ruang', authorize('jadwal', 'create'), h(async (req, res) => {
+    const d = ruangSchema.parse(req.body);
+    const [row] = await db.query<{ id: string }>('INSERT INTO ruang (kode, nama, kapasitas, aktif) VALUES ($1,$2,$3,$4) RETURNING id', [d.kode, d.nama, d.kapasitas, d.aktif]);
+    await audit(db, { actorId: actorOf(req).userId, action: 'ruang_create', entity: 'ruang', entityId: row!.id, ip: req.ip });
+    res.status(201).json({ id: row!.id });
+  }));
+  r.patch('/ruang/:id', authorize('jadwal', 'update'), h(async (req, res) => {
+    const id = idSchema.parse(req.params.id);
+    const d = ruangSchema.partial().parse(req.body);
+    const cols = Object.keys(d);
+    if (!cols.length) throw new AppError(400, 'VALIDATION', 'Tidak ada perubahan.');
+    if (d.aktif === false) {
+      const [n] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM jadwal WHERE ruang_id = $1 AND status IN ('approved','pending')`, [id]);
+      if (n!.n > 0) throw conflict('Ruang masih dipakai jadwal aktif.');
+    }
+    const rows = await db.query(`UPDATE ruang SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1 RETURNING id`, [id, ...cols.map((c) => (d as any)[c])]);
+    if (!rows.length) throw new AppError(404, 'NOT_FOUND', 'Ruang tidak ditemukan.');
+    await audit(db, { actorId: actorOf(req).userId, action: 'ruang_update', entity: 'ruang', entityId: id, ip: req.ip });
+    res.status(204).end();
+  }));
+
+  /* ---------- level, buku, guru, jadwal ---------- */
+  for (const key of Object.keys(ENTITIES) as EntityKey[]) {
+    const def = ENTITIES[key];
+    const base = `/${key}`;
+    r.get(base, authorize(def.module, 'read'), h(async (req, res) => {
+      res.json({ items: await listEntities(db, def, actorOf(req)), canWrite: mayWrite(actorOf(req).roles, def) });
+    }));
+    r.get(`${base}/:id`, authorize(def.module, 'read'), h(async (req, res) => {
+      const row = await getEntity(db, def, idSchema.parse(req.params.id));
+      const a = actorOf(req);
+      if (row.status !== 'approved' && !mayWrite(a.roles, def) && !a.roles.includes('Admin')) throw new AppError(404, 'NOT_FOUND', `${def.label} tidak ditemukan.`);
+      res.json({ item: sanitize(def, a.roles, row) });
+    }));
+    r.post(base, authorize(def.module, 'create'), h(async (req, res) => {
+      const submit = req.query.submit === '1' || req.query.submit === 'true';
+      const id = await createEntity(db, def, actorOf(req), req.body, submit, req.ip);
+      res.status(201).json({ id });
+    }));
+    r.patch(`${base}/:id`, authorize(def.module, 'update'), h(async (req, res) => {
+      const result = await updateEntity(db, def, actorOf(req), idSchema.parse(req.params.id), z.record(z.unknown()).parse(req.body), req.ip);
+      res.status(result === 'updated' ? 200 : 202).json({ result });
+    }));
+    r.post(`${base}/:id/submit`, authorize(def.module, 'create'), h(async (req, res) => {
+      await submitEntity(db, def, actorOf(req), idSchema.parse(req.params.id), req.ip);
+      res.status(204).end();
+    }));
+    r.post(`${base}/:id/deactivate`, authorize(def.module, 'update'), h(async (req, res) => {
+      await toggleActive(db, def, actorOf(req), idSchema.parse(req.params.id), 'deactivate', req.ip);
+      res.status(202).json({ result: 'change_requested' });
+    }));
+    r.post(`${base}/:id/activate`, authorize(def.module, 'update'), h(async (req, res) => {
+      await toggleActive(db, def, actorOf(req), idSchema.parse(req.params.id), 'activate', req.ip);
+      res.status(202).json({ result: 'change_requested' });
+    }));
+  }
+
+  /* ---------- akun login guru: hanya SA ---------- */
+  r.post('/guru/:id/account', h(async (req, res) => {
+    const a = actorOf(req);
+    if (!a.roles.includes('SA')) throw forbidden('Hanya Super Admin yang boleh membuat akun guru.');
+    const { password } = z.object({ password: z.string().min(8).max(72) }).parse(req.body);
+    const g = await getEntity(db, ENTITIES.guru, idSchema.parse(req.params.id));
+    if (g.status !== 'approved') throw conflict('Guru harus sudah disetujui.');
+    if (g.user_id) throw conflict('Guru ini sudah punya akun.');
+    const userId = await db.transaction(async (tx) => {
+      const uid = await insertUser(tx, { name: g.nama as string, email: g.email as string, password, roles: ['Guru'] });
+      await tx.query('UPDATE guru SET user_id = $2 WHERE id = $1', [g.id, uid]);
+      await audit(tx, { actorId: a.userId, action: 'guru_account_create', entity: 'guru', entityId: g.id as string, ip: req.ip });
+      return uid;
+    });
+    res.status(201).json({ userId });
+  }));
+
+  return r;
+}
+
+export function approvalRoutes(db: Db) {
+  const r = Router();
+  r.use(authenticate(db));
+  r.get('/', h(async (req, res) => {
+    const view = z.enum(['pending', 'mine', 'history']).default('pending').parse(req.query.view);
+    res.json({ items: await listRequests(db, actorOf(req), view) });
+  }));
+  r.post('/:id/decide', h(async (req, res) => {
+    const b = z.object({ decision: z.enum(['approve', 'reject', 'revise']), reason: z.string().trim().max(500).optional() }).parse(req.body);
+    await decide(db, actorOf(req), idSchema.parse(req.params.id), b.decision, b.reason, req.ip);
+    res.status(204).end();
+  }));
+  r.post('/:id/cancel', h(async (req, res) => {
+    await cancelRequest(db, actorOf(req), idSchema.parse(req.params.id), req.ip);
+    res.status(204).end();
+  }));
+  return r;
+}

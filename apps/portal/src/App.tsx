@@ -7,8 +7,11 @@ import AccessUsers from './pages/AccessUsers';
 import Audit from './pages/Audit';
 import Dashboard from './pages/Dashboard';
 import Login from './pages/Login';
+import Approvals from './pages/Approvals';
 import Placeholder from './pages/Placeholder';
 import Profile from './pages/Profile';
+import ResourcePage from './pages/Resource';
+import Ruang from './pages/Ruang';
 import './styles.css';
 
 const PLACEHOLDER_ROUTES = MENU.flatMap((s) => s.items).filter((i) => i.phase);
@@ -39,6 +42,11 @@ function Shell() {
         <Route index element={<Guarded visible={item('/').visible(auth)}><Dashboard /></Guarded>} />
         <Route path="access" element={<Guarded visible={item('/access').visible(auth)}><AccessUsers /></Guarded>} />
         <Route path="audit" element={<Guarded visible={item('/audit').visible(auth)}><Audit /></Guarded>} />
+        {(['guru', 'level', 'buku', 'jadwal'] as const).map((k) => (
+          <Route key={k} path={k} element={<Guarded visible={item('/' + k).visible(auth)}><ResourcePage resource={k} /></Guarded>} />
+        ))}
+        <Route path="ruang" element={<Guarded visible={item('/ruang').visible(auth)}><Ruang /></Guarded>} />
+        <Route path="approval" element={<Guarded visible={item('/approval').visible(auth)}><Approvals /></Guarded>} />
         <Route path="profile" element={<Profile />} />
         {PLACEHOLDER_ROUTES.map((i) => (
           <Route key={i.to} path={i.to.slice(1)} element={<Guarded visible={i.visible(auth)}><Placeholder /></Guarded>} />

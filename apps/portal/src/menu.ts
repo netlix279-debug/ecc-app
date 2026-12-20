@@ -1,5 +1,5 @@
 import {
-  Award, BadgeCheck, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, GraduationCap, Layers, LayoutDashboard,
+  Award, BadgeCheck, DoorOpen, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, GraduationCap, Layers, LayoutDashboard,
   Megaphone, MessageSquare, Presentation, Receipt, ScrollText, ShieldCheck, Users, type LucideIcon,
 } from 'lucide-react';
 import type { AuthState } from './auth';
@@ -24,11 +24,12 @@ export const MENU: MenuSegment[] = [
   {
     segment: 'Data Master',
     items: [
-      { label: 'Siswa', to: '/siswa', icon: Users, phase: 'Fase 3', visible: read('siswa') },
-      { label: 'Guru', to: '/guru', icon: Presentation, phase: 'Fase 3', visible: read('guru') },
-      { label: 'Level', to: '/level', icon: Layers, phase: 'Fase 3', visible: read('level') },
-      { label: 'Buku', to: '/buku', icon: BookOpen, phase: 'Fase 3', visible: read('buku') },
-      { label: 'Jadwal', to: '/jadwal', icon: CalendarDays, phase: 'Fase 3', visible: read('jadwal') },
+      { label: 'Siswa', to: '/siswa', icon: Users, phase: 'Fase 4', visible: read('siswa') },
+      { label: 'Guru', to: '/guru', icon: Presentation, visible: read('guru') },
+      { label: 'Level', to: '/level', icon: Layers, visible: read('level') },
+      { label: 'Buku', to: '/buku', icon: BookOpen, visible: read('buku') },
+      { label: 'Jadwal', to: '/jadwal', icon: CalendarDays, visible: read('jadwal') },
+      { label: 'Ruang', to: '/ruang', icon: DoorOpen, visible: read('jadwal') },
     ],
   },
   {
@@ -53,7 +54,7 @@ export const MENU: MenuSegment[] = [
   },
   {
     segment: 'Approval',
-    items: [{ label: 'Approval', to: '/approval', icon: BadgeCheck, phase: 'Fase 3', visible: (a) => a.hasRole('SA', 'Admin') }],
+    items: [{ label: 'Approval', to: '/approval', icon: BadgeCheck, visible: (a) => a.hasRole('SA', 'Admin', 'Staff') }],
   },
   {
     segment: 'Sistem',
