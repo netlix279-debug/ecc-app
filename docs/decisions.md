@@ -18,3 +18,9 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Test API berjalan di PGlite (Postgres in-memory), jadi tidak butuh database untuk `npm test` dan CI.
 - Role disimpan di tabel `roles` (SA, Admin, Guru, Staff, Principal, Siswa); `Publik` hanya ada di kode (belum login). Izin per modul tetap bersumber dari `packages/shared/src/rbac.ts`.
 - Access token di memori frontend (bukan localStorage); refresh token di cookie httpOnly path `/api/auth`.
+
+## Fase 2 (shell portal)
+- Menu sidebar didefinisikan di `apps/portal/src/menu.ts` (satu objek = satu segmen); item hanya tampil bila user punya izin baca modulnya. Modul baru: tambah item di sana + route di `App.tsx`.
+- Sidebar: tombol di navbar mengubah expand/collapse (tersimpan di browser); tiap segmen bisa dilipat saat expand; saat collapse tampil sebagai ikon.
+- Navbar: dropdown dari avatar (Profil saya, Keluar). Halaman Profil: ubah nama dan ganti password (mencabut sesi lain).
+- Akun yang hanya berperan Siswa tidak dapat memakai portal (akan memakai aplikasi `web`).

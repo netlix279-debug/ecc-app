@@ -3,12 +3,15 @@ import { can, type Action, type Module, type Role } from '@ecc/shared';
 import { api, refreshSession, setToken } from './api';
 
 export interface User { id: string; name: string; email: string; roles: Role[] }
-interface AuthState {
+export interface AuthState {
   user: User | null;
   loading: boolean;
   login(email: string, password: string): Promise<void>;
   logout(): Promise<void>;
   allowed(module: Module, action: Action): boolean;
+  hasRole(...roles: Role[]): boolean;
+  setSession(accessToken: string | null, user: User | null): void;
+  setUser(user: User): void;
 }
 
 const Ctx = createContext<AuthState | null>(null);
@@ -45,6 +48,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
     },
     allowed: (module, action) => !!user && can(user.roles, module, action) !== null,
+    hasRole: (...roles) => !!user && roles.some((r) => user.roles.includes(r)),
+    setSession(accessToken, u) { setToken(accessToken); setUser(u); },
+    setUser,
   }), [user, loading]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

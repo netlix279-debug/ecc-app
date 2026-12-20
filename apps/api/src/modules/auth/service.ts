@@ -79,3 +79,27 @@ export async function logout(db: Db, token: string, ip?: string) {
   );
   if (rows[0]) await audit(db, { actorId: rows[0].user_id, action: 'logout', entity: 'user', entityId: rows[0].user_id, ip });
 }
+
+export async function updateProfile(db: Db, userId: string, name: string, ip?: string) {
+  await db.query('UPDATE users SET name = $2, updated_at = now() WHERE id = $1', [userId, name.trim()]);
+  await audit(db, { actorId: userId, action: 'profile_update', entity: 'user', entityId: userId, ip });
+}
+
+/** Mengganti password sendiri. Semua sesi (refresh token) dicabut; pemanggil menerbitkan sesi baru. */
+export async function changePassword(db: Db, userId: string, current: string, next: string, ip?: string): Promise<boolean> {
+  const [u] = await db.query<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = $1', [userId]);
+  if (!u || !(await verifyPassword(current, u.password_hash))) return false;
+  const hash = await hashPassword(next);
+  await db.transaction(async (tx) => {
+    await tx.query('UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1', [userId, hash]);
+    await tx.query('UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [userId]);
+    await audit(tx, { actorId: userId, action: 'password_change', entity: 'user', entityId: userId, ip });
+  });
+  return true;
+}
+
+export async function startSession(db: Db, userId: string) {
+  const user = await loadAuthUser(db, userId);
+  if (!user) return null;
+  return { user, accessToken: signAccessToken(userId), refreshToken: await issueRefreshToken(db, userId) };
+}
