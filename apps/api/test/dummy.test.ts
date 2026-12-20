@@ -16,8 +16,9 @@ describe('seed dummy', () => {
     const before = await ctx.db.query<{ id: string; password_hash: string; name: string }>(`SELECT id, password_hash, name FROM users WHERE id IN ($1,$2)`, [adminId, saId]);
     const out = await seedDummy(ctx.db, { password: 'Dummy#12345' });
     expect(out.skipped).toBe(false);
-    for (const t of ['guru', 'ruang', 'buku', 'jadwal', 'siswa', 'enrollment', 'nilai', 'absensi', 'ujian', 'ujian_peserta', 'registrasi', 'tarif', 'tagihan', 'pembayaran'])
+    for (const t of ['guru', 'ruang', 'buku', 'jadwal', 'siswa', 'enrollment', 'nilai', 'absensi', 'ujian', 'ujian_peserta', 'registrasi', 'tarif', 'tagihan', 'pembayaran', 'raport'])
       expect((await ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${t}`))[0]!.n, t).toBeGreaterThan(8);
+    for (const t of ['pesan', 'pesan_penerima', 'siswa_perubahan']) expect((await ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${t}`))[0]!.n, t).toBeGreaterThan(0);
     expect((await seedDummy(ctx.db, { password: 'x' })).skipped).toBe(true);
     const after = await ctx.db.query(`SELECT id, password_hash, name FROM users WHERE id IN ($1,$2)`, [adminId, saId]);
     expect(after).toEqual(before);

@@ -1,0 +1,17 @@
+# Blueprint Render untuk API. Isi variabel bertanda sync:false lewat dashboard (jangan commit nilainya).
+services:
+  - type: web
+    name: ecc-api
+    runtime: node
+    plan: free            # ganti ke "starter" (berbayar) agar tidak tidur saat sepi
+    buildCommand: npm ci
+    preDeployCommand: npm run db:migrate -w @ecc/api
+    startCommand: npm run start -w @ecc/api
+    healthCheckPath: /health
+    envVars:
+      - { key: NODE_ENV, value: production }
+      - { key: NODE_VERSION, value: "22" }
+      - { key: TRUST_PROXY, value: "1" }
+      - { key: DATABASE_URL, sync: false }
+      - { key: JWT_SECRET, sync: false }
+      - { key: CORS_ORIGINS, sync: false }

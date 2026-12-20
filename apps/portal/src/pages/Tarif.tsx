@@ -1,3 +1,4 @@
+import { ui } from '../components/Ui';
 import { useState } from 'react';
 import { api } from '../api';
 import Field from '../components/Field';
@@ -47,7 +48,7 @@ export default function Tarif() {
             {!rows && <tr><td colSpan={5} className="muted">Memuat…</td></tr>}
             {rows?.map((r) => (
               <tr key={r.id}><td>{r.program}</td><td>{r.level ?? 'Semua level'}</td><td>{TIPE[r.tipe]}</td><td>{rp(r.harga)}</td>
-                {canWrite && <td><button className="danger" onClick={async () => { if (!window.confirm('Hapus tarif ini?')) return; await api(`/keuangan/tarif/${r.id}`, { method: 'DELETE' }); setTick((t) => t + 1); }}>Hapus</button></td>}</tr>
+                {canWrite && <td><button className="danger" onClick={async () => { if (!(await ui.confirm({ title: 'Hapus tarif ini?', confirmLabel: 'Hapus', danger: true }))) return; await api(`/keuangan/tarif/${r.id}`, { method: 'DELETE' }); setTick((t) => t + 1); }}>Hapus</button></td>}</tr>
             ))}
           </tbody>
         </table>

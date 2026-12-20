@@ -1,3 +1,4 @@
+import { ui } from '../components/Ui';
 import { useState } from 'react';
 import { api } from '../api';
 import Field from '../components/Field';
@@ -45,7 +46,7 @@ function Peserta({ u, canManage, canGrade, onChanged }: { u: U; canManage: boole
                 ? <input className="num" type="number" min={0} max={100} step="0.01" aria-label={`Hasil ${p.nama}`} value={p.siswa_id in pending ? (pending[p.siswa_id] ?? '') : (p.nilai ?? '')}
                     onChange={(e) => setPending({ ...pending, [p.siswa_id]: e.target.value === '' ? null : Number(e.target.value) })} />
                 : (p.nilai ?? '-')}</td>
-              {canManage && <td>{p.nilai === null && <button onClick={() => window.confirm('Hapus peserta?') && run(() => api(`/akademik/ujian/${u.id}/peserta/${p.siswa_id}`, { method: 'DELETE' }))}>Hapus</button>}</td>}
+              {canManage && <td>{p.nilai === null && <button onClick={async () => (await ui.confirm({ title: 'Hapus peserta?', message: `${p.nama ?? 'Peserta'} dikeluarkan dari ujian ini.`, confirmLabel: 'Hapus', danger: true })) && run(() => api(`/akademik/ujian/${u.id}/peserta/${p.siswa_id}`, { method: 'DELETE' }))}>Hapus</button>}</td>}
             </tr>
           ))}
         </tbody>
@@ -94,7 +95,7 @@ export default function Ujian() {
         <SearchBox value={list.q} onChange={list.setQ} placeholder="Cari ujian atau program…" />
         <div className="actions">
           <select aria-label="Jenis" value={jenis} onChange={(e) => setJenis(e.target.value)}><option value="all">Ujian & try out</option><option value="ujian">Ujian</option><option value="tryout">Try out</option></select>
-          {canWrite && !form && <button className="primary" onClick={() => setForm('new')}>+ Tambah</button>}
+          {canWrite && !form && <button className="primary" onClick={() => setForm('new')}>Tambah</button>}
         </div>
       </div>
       {list.error && <p className="error" role="alert">{list.error}</p>}

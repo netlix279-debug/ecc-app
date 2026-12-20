@@ -1,0 +1,18 @@
+{
+  "name": "@ecc/ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ui.css": "./src/ui.css",
+    "./icons.css": "./src/icons.css"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ecc/shared": "*",
+    "lucide-react": "^0.468.0"
+  }
+}

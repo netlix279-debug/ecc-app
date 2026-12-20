@@ -19,13 +19,15 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
   const headers = new Headers(init.headers);
   if (init.body) headers.set('Content-Type', 'application/json');
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
-  const res = await tracked(fetch(BASE + '/api' + path, { ...init, headers, credentials: 'include' }));
+  let res: Response;
+  try { res = await tracked(fetch(BASE + '/api' + path, { ...init, headers, credentials: 'include' })); }
+  catch { throw new ApiError(0, 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda lalu coba lagi.'); }
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const d = (data?.error?.details ?? {}) as Record<string, string[]>;
     const fields = Object.fromEntries(Object.entries(d).filter(([, v]) => v?.[0]).map(([k, v]) => [k, v[0]!]));
-    throw new ApiError(res.status, data?.error?.message ?? 'Terjadi kesalahan.', fields);
+    throw new ApiError(res.status, data?.error?.message ?? (res.status >= 500 ? 'Server tidak dapat dihubungi atau sedang bermasalah. Coba lagi beberapa saat lagi.' : 'Terjadi kesalahan.'), fields);
   }
   return data as T;
 }

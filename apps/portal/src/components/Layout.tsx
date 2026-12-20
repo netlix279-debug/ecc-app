@@ -4,6 +4,9 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { titleFor, visibleMenu } from '../menu';
 import UserMenu from './UserMenu';
+import NotifBell from './NotifBell';
+import { GraduationCap } from 'lucide-react';
+import { AntreanProvider, antreanKey, totalAntrean, useAntrean } from './antrean';
 
 const KEY = 'ecc.sidebar.collapsed';
 
@@ -32,8 +35,11 @@ function useMobile() {
   return m;
 }
 
-export default function Layout() {
+export default function Layout() { return <AntreanProvider><LayoutInner /></AntreanProvider>; }
+
+function LayoutInner() {
   const auth = useAuth();
+  const antrean = useAntrean();
   const { pathname } = useLocation();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [closed, setClosed] = useState<Record<string, boolean>>({});
@@ -49,6 +55,9 @@ export default function Layout() {
     return () => mo.disconnect();
   }, []);
   const isCollapsed = collapsed && !mobile;
+  const total = totalAntrean(antrean);
+  // jumlah antrean juga di judul tab browser, agar terlihat walau tab sedang di latar belakang
+  useEffect(() => { document.title = (total > 0 ? `(${total}) ` : '') + 'ECC Portal'; }, [total]);
 
   const toggleSidebar = () => setCollapsed((c) => {
     try { localStorage.setItem(KEY, c ? '0' : '1'); } catch { /* abaikan */ }
@@ -60,7 +69,7 @@ export default function Layout() {
       {drawer && <div className="scrim" onClick={() => setDrawer(false)} />}
       <aside className="sidebar" id="sidebar">
         <div className="brand">
-          <span className="logo">E</span>
+          <span className="logo"><GraduationCap size={18} /></span>
           <strong className="label">ECC Portal</strong>
           {mobile && <button className="icon-btn close-drawer" onClick={() => setDrawer(false)} aria-label="Tutup menu"><X size={20} /></button>}
         </div>
@@ -83,6 +92,7 @@ export default function Layout() {
                   <NavLink key={i.to} to={i.to} end={i.to === '/'} className="nav-link" title={isCollapsed ? i.label : undefined}>
                     <i.icon size={18} />
                     <span className="label">{i.label}</span>
+                    {(() => { const k = antreanKey(i.to); const n = k && antrean ? antrean[k] : 0; return n > 0 ? <span className="nav-badge" aria-label={`${n} menunggu`}>{n > 99 ? '99+' : n}</span> : null; })()}
                   </NavLink>
                 ))}
               </div>
@@ -96,6 +106,7 @@ export default function Layout() {
             {mobile
               ? <button className="icon-btn" onClick={() => setDrawer(true)} aria-label="Buka menu" aria-controls="sidebar" aria-expanded={drawer}><Menu size={22} /></button>
               : <button className="icon-btn" onClick={toggleSidebar} aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}>{collapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}</button>}
+            <NotifBell />
             <h1 className="page-title">{titleFor(pathname, auth)}</h1>
           </div>
           <UserMenu />

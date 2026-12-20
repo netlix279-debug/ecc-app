@@ -1,3 +1,4 @@
+import { Drawer, ui } from '../components/Ui';
 import Loading from '../components/Loading';
 import { useEffect, useState } from 'react';
 import { WALI_HUBUNGAN } from '@ecc/shared';
@@ -60,7 +61,7 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
           <dl className="kv">{FIELDS.map(([k, label]) => <div key={k}><dt>{label}</dt><dd>{(s[k] as string) || '-'}</dd></div>)}<div><dt>Akun login</dt><dd>{s.punya_akun ? 'Ada' : 'Belum ada'}</dd></div></dl>
           <div className="actions">
             {canEdit && <button onClick={() => setForm(Object.fromEntries(FIELDS.map(([k]) => [k, s[k] ?? ''])))}>Ubah data</button>}
-            {isAdmin && <button className={s.status === 'active' ? 'danger' : ''} onClick={() => window.confirm(s.status === 'active' ? 'Nonaktifkan siswa dan akun loginnya?' : 'Aktifkan kembali?') && run(() => api(`/siswa/${id}/status`, { method: 'POST', body: JSON.stringify({ status: s.status === 'active' ? 'inactive' : 'active' }) }))}>{s.status === 'active' ? 'Nonaktifkan' : 'Aktifkan'}</button>}
+            {isAdmin && <button className={s.status === 'active' ? 'danger' : ''} onClick={async () => (await ui.confirm({ title: s.status === 'active' ? 'Nonaktifkan siswa?' : 'Aktifkan kembali siswa?', message: s.status === 'active' ? 'Akun login siswa ikut dinonaktifkan.' : undefined, confirmLabel: s.status === 'active' ? 'Nonaktifkan' : 'Aktifkan', danger: s.status === 'active' })) && run(() => api(`/siswa/${id}/status`, { method: 'POST', body: JSON.stringify({ status: s.status === 'active' ? 'inactive' : 'active' }) }))}>{s.status === 'active' ? 'Nonaktifkan' : 'Aktifkan'}</button>}
           </div>
         </>
       )}
@@ -89,7 +90,7 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
         <div className="actions">
           <select value={add.program_id} onChange={(e) => setAdd({ program_id: e.target.value, level_id: '' })}><option value="">Program…</option>{lk.programs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select>
           <select value={add.level_id} onChange={(e) => setAdd({ ...add, level_id: e.target.value })} disabled={!add.program_id}><option value="">Level…</option>{levels.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select>
-          <button disabled={!add.level_id} onClick={() => run(async () => { await api(`/siswa/${id}/enrollments`, { method: 'POST', body: JSON.stringify({ program_id: Number(add.program_id), level_id: add.level_id }) }); setAdd({ program_id: '', level_id: '' }); })}>+ Tambah program</button>
+          <button disabled={!add.level_id} onClick={() => run(async () => { await api(`/siswa/${id}/enrollments`, { method: 'POST', body: JSON.stringify({ program_id: Number(add.program_id), level_id: add.level_id }) }); setAdd({ program_id: '', level_id: '' }); })}>Tambah program</button>
         </div>
       )}
     </div>
@@ -107,7 +108,7 @@ export default function SiswaPage() {
         <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="all">Semua status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option></select>
       </div>
       {list.error && <p className="error" role="alert">{list.error}</p>}
-      {open && <Detail id={open} onClose={() => setOpen(null)} onChanged={list.reload} />}
+      {open && <Drawer onClose={() => setOpen(null)}><Detail id={open} onClose={() => setOpen(null)} onChanged={list.reload} /></Drawer>}
       <div className="panel scroll"><table>
         <thead><tr><th>No. induk</th><th>Nama</th><th>Program aktif</th><th>HP</th><th>Email</th><th>Status</th></tr></thead>
         <tbody>
