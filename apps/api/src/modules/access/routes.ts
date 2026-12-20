@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { authenticate } from '../../core/authenticate';
 import type { Db } from '../../core/db';
 import { h } from '../../core/http';
+import { pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import { createUser, deleteUser, listUsers, setRoles, updateUser } from './service';
 
@@ -34,8 +35,8 @@ export function accessRoutes(db: Db) {
   r.get('/matrix', authorize('access', 'read'), (_req, res) => {
     res.json({ roles: ROLES, matrix: MATRIX, approvalRules: APPROVAL_RULES });
   });
-  r.get('/users', authorize('access', 'read'), h(async (_req, res) => {
-    res.json({ users: await listUsers(db) });
+  r.get('/users', authorize('access', 'read'), h(async (req, res) => {
+    res.json(await listUsers(db, pageQuery.parse(req.query)));
   }));
   r.post('/users', authorize('access', 'create'), h(async (req, res) => {
     const id = await createUser(db, actor(req), createSchema.parse(req.body), req.ip);

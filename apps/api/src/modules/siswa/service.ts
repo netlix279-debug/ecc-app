@@ -1,0 +1,100 @@
+import { randomBytes } from 'node:crypto';
+import { WALI_HUBUNGAN } from '@ecc/shared';
+import { z } from 'zod';
+import { audit } from '../../core/audit';
+import type { Db } from '../../core/db';
+import { AppError, conflict, invalid } from '../../core/errors';
+import { hashPassword } from '../../core/security';
+
+const phone = z.string().trim().regex(/^[0-9+\-\s]{6,20}$/, 'Nomor HP tidak valid');
+const opt = (s: z.ZodString) => z.preprocess((v) => (v === '' ? null : v), s.nullable().default(null));
+
+export const biodataShape = {
+  nama: z.string().trim().min(1).max(120),
+  tgl_lahir: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-DD'),
+  jenis_kelamin: z.enum(['L', 'P']).nullable().default(null),
+  alamat: opt(z.string().trim().max(300)),
+  hp: opt(phone),
+  email: z.string().trim().toLowerCase().email().max(200),
+  sekolah: opt(z.string().trim().max(120)),
+  wali_nama: opt(z.string().trim().max(120)),
+  wali_hp: opt(phone),
+  wali_hubungan: z.preprocess((v) => (v === '' ? null : v), z.enum(WALI_HUBUNGAN).nullable().default(null)),
+};
+export const biodataSchema = z.object(biodataShape);
+export type Biodata = z.infer<typeof biodataSchema>;
+
+export function ageOn(tgl: string, today = new Date()): number {
+  const [y, m, d] = tgl.split('-').map(Number) as [number, number, number];
+  let age = today.getFullYear() - y;
+  if (today.getMonth() + 1 < m || (today.getMonth() + 1 === m && today.getDate() < d)) age--;
+  return age;
+}
+
+/** Aturan: tanggal lahir masuk akal; siswa di bawah 18 tahun wajib punya data wali (nama + HP). */
+export function validateBiodata(b: Biodata) {
+  const age = ageOn(b.tgl_lahir);
+  if (Number.isNaN(age) || age < 2 || age > 100) throw invalid('Tanggal lahir tidak valid.', 'tgl_lahir');
+  if (age < 18 && !b.wali_nama) throw invalid('Wajib diisi untuk siswa di bawah 18 tahun.', 'wali_nama');
+  if (age < 18 && !b.wali_hp) throw invalid('Wajib diisi untuk siswa di bawah 18 tahun.', 'wali_hp');
+  if (age < 18 && !b.wali_hubungan) throw invalid('Wajib dipilih untuk siswa di bawah 18 tahun.', 'wali_hubungan');
+}
+
+export const programPick = z.object({ program_id: z.number().int().positive(), level_id: z.string().uuid() });
+
+export async function assertLevelsValid(db: Db, picks: { program_id: number; level_id: string }[]) {
+  if (new Set(picks.map((p) => p.program_id)).size !== picks.length) throw invalid('Satu program hanya boleh dipilih sekali.', 'programs');
+  for (const p of picks) {
+    const [l] = await db.query<{ program_id: number; status: string }>('SELECT program_id, status FROM levels WHERE id = $1', [p.level_id]);
+    if (!l || l.status !== 'approved' || l.program_id !== p.program_id) throw invalid('Program atau level tidak valid.', 'programs');
+  }
+}
+
+export async function emailTaken(db: Db, email: string, exceptSiswaId?: string): Promise<boolean> {
+  const [r] = await db.query<{ n: number }>(
+    `SELECT (SELECT count(*) FROM users WHERE lower(email) = $1 AND deleted_at IS NULL)
+          + (SELECT count(*) FROM siswa WHERE lower(email) = $1 AND ($2::uuid IS NULL OR id <> $2))
+          + (SELECT count(*) FROM registrasi WHERE lower(email) = $1 AND status IN ('pending','needs_revision'))  AS n`,
+    [email.toLowerCase(), exceptSiswaId ?? null],
+  );
+  return Number(r!.n) > 0;
+}
+
+export async function nextNoInduk(db: Db): Promise<string> {
+  const [r] = await db.query<{ n: string }>(`SELECT nextval('siswa_no_seq')::text AS n`);
+  return `ECC${new Date().getFullYear()}${r!.n.padStart(4, '0')}`;
+}
+
+export const newKode = () => 'REG-' + randomBytes(5).toString('hex').toUpperCase();
+
+/** Membuat siswa + (opsional) akun login Siswa + enrollment. Dipanggil saat registrasi disetujui. */
+export async function createSiswa(
+  tx: Db, b: Biodata, picks: { program_id: number; level_id: string }[],
+  o: { passwordHash?: string | null; actorId: string | null; ip?: string },
+): Promise<string> {
+  const [dup] = await tx.query<{ n: number }>(
+    `SELECT (SELECT count(*) FROM users WHERE lower(email) = $1 AND deleted_at IS NULL) + (SELECT count(*) FROM siswa WHERE lower(email) = $1) AS n`, [b.email]);
+  if (Number(dup!.n) > 0) throw conflict('Email sudah dipakai akun atau siswa lain.', 'email');
+  let userId: string | null = null;
+  if (o.passwordHash) {
+    const [u] = await tx.query<{ id: string }>(`INSERT INTO users (name, email, password_hash) VALUES ($1, $2, $3) RETURNING id`, [b.nama, b.email, o.passwordHash]);
+    userId = u!.id;
+    await tx.query(`INSERT INTO user_roles (user_id, role_id) SELECT $1, id FROM roles WHERE code = 'Siswa'`, [userId]);
+  }
+  const noInduk = await nextNoInduk(tx);
+  const [s] = await tx.query<{ id: string }>(
+    `INSERT INTO siswa (no_induk, user_id, nama, tgl_lahir, jenis_kelamin, alamat, hp, email, sekolah, wali_nama, wali_hp, wali_hubungan, created_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+    [noInduk, userId, b.nama, b.tgl_lahir, b.jenis_kelamin, b.alamat, b.hp, b.email, b.sekolah, b.wali_nama, b.wali_hp, b.wali_hubungan, o.actorId],
+  );
+  for (const p of picks) await tx.query('INSERT INTO enrollment (siswa_id, program_id, level_id) VALUES ($1,$2,$3)', [s!.id, p.program_id, p.level_id]);
+  await audit(tx, { actorId: o.actorId, action: 'siswa_create', entity: 'siswa', entityId: s!.id, ip: o.ip });
+  return s!.id;
+}
+
+export const hashOptional = (pw?: string) => (pw ? hashPassword(pw) : Promise.resolve(null));
+
+export async function getSetting(db: Db, key: string): Promise<string> {
+  const [r] = await db.query<{ value: string }>('SELECT value FROM settings WHERE key = $1', [key]);
+  return r?.value ?? '';
+}

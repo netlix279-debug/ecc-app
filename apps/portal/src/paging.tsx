@@ -1,0 +1,68 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { api } from './api';
+import Loading from './components/Loading';
+
+export interface Paged<T> { items: T[]; total: number; page: number; pageSize: number }
+
+/** Daftar server-side: pencarian (ditunda 300 ms), halaman, dan reload manual. Query tambahan lewat `extra`. */
+export function usePaged<T, X extends object = object>(path: string, extra?: Record<string, string>) {
+  const [q, setQ] = useState('');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<(Paged<T> & X) | null>(null);
+  const [error, setError] = useState('');
+  const [tick, setTick] = useState(0);
+  const extraKey = JSON.stringify(extra ?? {});
+  const seq = useRef(0);
+
+  useEffect(() => {
+    const t = setTimeout(() => { setSearch(q); setPage(1); }, 300);
+    return () => clearTimeout(t);
+  }, [q]);
+  useEffect(() => { setPage(1); }, [path, extraKey]);
+
+  useEffect(() => {
+    const id = ++seq.current;
+    const sp = new URLSearchParams({ ...(extra ?? {}), page: String(page), ...(search ? { q: search } : {}) });
+    api<Paged<T> & X>(`${path}${path.includes('?') ? '&' : '?'}${sp}`)
+      .then((d) => {
+        if (id !== seq.current) return;
+        // halaman terakhir terhapus (mis. data berkurang): mundur satu halaman
+        if (d.items.length === 0 && d.total > 0 && page > 1) setPage(Math.ceil(d.total / d.pageSize));
+        else { setData(d); setError(''); }
+      })
+      .catch((e) => { if (id !== seq.current) return; setError(e.message); setData((d) => d ?? ({ items: [], total: 0, page: 1, pageSize: 8 } as Paged<T> & X)); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, extraKey, page, search, tick]);
+
+  const reload = useCallback(() => setTick((t) => t + 1), []);
+  return { data, items: data?.items ?? [], error, q, setQ, page, setPage, reload };
+}
+
+export function SearchBox({ value, onChange, placeholder = 'Cari…' }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
+  return (
+    <label className="searchbox">
+      <Search size={16} aria-hidden />
+      <input type="search" value={value} placeholder={placeholder} aria-label="Cari" onChange={(e) => onChange(e.target.value)} />
+    </label>
+  );
+}
+
+export function Pager({ data, onPage }: { data: Paged<unknown> | null; onPage: (p: number) => void }) {
+  if (!data) return <Loading />;
+  if (data.total === 0) return null;
+  const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
+  const from = (data.page - 1) * data.pageSize + 1;
+  const to = Math.min(data.total, data.page * data.pageSize);
+  return (
+    <nav className="pager" aria-label="Halaman">
+      <span className="muted">{from}–{to} dari {data.total}</span>
+      <div className="actions">
+        <button className="icon-btn" disabled={data.page <= 1} onClick={() => onPage(data.page - 1)} aria-label="Halaman sebelumnya"><ChevronLeft size={18} /></button>
+        <span>Hal. {data.page} / {pages}</span>
+        <button className="icon-btn" disabled={data.page >= pages} onClick={() => onPage(data.page + 1)} aria-label="Halaman berikutnya"><ChevronRight size={18} /></button>
+      </div>
+    </nav>
+  );
+}

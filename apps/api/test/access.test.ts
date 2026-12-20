@@ -78,13 +78,13 @@ describe('access management', () => {
   });
 
   it('audit: SA melihat semua, Admin hanya aksinya sendiri', async () => {
-    const asSA = await request(ctx.app).get('/api/audit').set(bearer(sa));
-    const actions = asSA.body.logs.map((l: { action: string }) => l.action);
+    const asSA = await request(ctx.app).get('/api/audit?pageSize=200').set(bearer(sa));
+    const actions = asSA.body.items.map((l: { action: string }) => l.action);
     expect(actions).toEqual(expect.arrayContaining(['user_create', 'user_update', 'user_roles_set', 'user_delete', 'login']));
-    const asAdmin = await request(ctx.app).get('/api/audit').set(bearer(admin));
+    const asAdmin = await request(ctx.app).get('/api/audit?pageSize=200').set(bearer(admin));
     expect(asAdmin.status).toBe(200);
-    expect(asAdmin.body.logs.every((l: { actor_id: string }) => l.actor_id === adminId)).toBe(true);
-    expect((await request(ctx.app).get('/api/audit').set(bearer(guru))).status).toBe(401); // sesi Guru sudah dicabut
+    expect(asAdmin.body.items.every((l: { actor_id: string }) => l.actor_id === adminId)).toBe(true);
+    expect((await request(ctx.app).get('/api/audit?pageSize=200').set(bearer(guru))).status).toBe(401); // sesi Guru sudah dicabut
   });
 
   it('endpoint matriks tersedia untuk SA', async () => {

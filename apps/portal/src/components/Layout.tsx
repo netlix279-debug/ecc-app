@@ -1,5 +1,5 @@
-import { ChevronDown, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronDown, Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { titleFor, visibleMenu } from '../menu';
@@ -15,12 +15,40 @@ function initialCollapsed() {
   return window.innerWidth < 900;
 }
 
+/** Di layar sempit tabel ditampilkan sebagai kartu: judul kolom disalin ke atribut data-label tiap sel. */
+function labelCells(root: ParentNode) {
+  root.querySelectorAll('table').forEach((t) => {
+    const heads = Array.from(t.querySelectorAll('thead th')).map((h) => (h.textContent ?? '').trim());
+    t.querySelectorAll('tbody tr').forEach((tr) => Array.from(tr.children).forEach((td, i) => {
+      if (heads[i] !== undefined && td.getAttribute('data-label') !== heads[i]) td.setAttribute('data-label', heads[i]);
+    }));
+  });
+}
+
+function useMobile() {
+  const q = '(max-width: 800px)';
+  const [m, setM] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => { const mq = window.matchMedia(q); const f = () => setM(mq.matches); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f); }, []);
+  return m;
+}
+
 export default function Layout() {
   const auth = useAuth();
   const { pathname } = useLocation();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [closed, setClosed] = useState<Record<string, boolean>>({});
   const segments = visibleMenu(auth);
+  const mobile = useMobile();
+  const [drawer, setDrawer] = useState(false);
+  useEffect(() => setDrawer(false), [pathname]);
+  useEffect(() => {
+    const el = document.querySelector('main.page'); if (!el) return;
+    labelCells(el);
+    const mo = new MutationObserver(() => labelCells(el));
+    mo.observe(el, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, []);
+  const isCollapsed = collapsed && !mobile;
 
   const toggleSidebar = () => setCollapsed((c) => {
     try { localStorage.setItem(KEY, c ? '0' : '1'); } catch { /* abaikan */ }
@@ -28,21 +56,23 @@ export default function Layout() {
   });
 
   return (
-    <div className={'shell' + (collapsed ? ' collapsed' : '')}>
-      <aside className="sidebar">
+    <div className={'shell' + (isCollapsed ? ' collapsed' : '') + (drawer ? ' drawer-open' : '')}>
+      {drawer && <div className="scrim" onClick={() => setDrawer(false)} />}
+      <aside className="sidebar" id="sidebar">
         <div className="brand">
           <span className="logo">E</span>
           <strong className="label">ECC Portal</strong>
+          {mobile && <button className="icon-btn close-drawer" onClick={() => setDrawer(false)} aria-label="Tutup menu"><X size={20} /></button>}
         </div>
         <nav aria-label="Menu utama">
           {segments.map((s) => {
             // saat sidebar dicollapse, semua item tetap terlihat sebagai ikon
-            const open = collapsed || !closed[s.segment];
+            const open = isCollapsed || !closed[s.segment];
             return (
               <div className="seg" key={s.segment}>
                 <button
                   className="seg-head"
-                  disabled={collapsed}
+                  disabled={isCollapsed}
                   aria-expanded={open}
                   onClick={() => setClosed((c) => ({ ...c, [s.segment]: !c[s.segment] }))}
                 >
@@ -50,7 +80,7 @@ export default function Layout() {
                   <ChevronDown size={14} className={'chev' + (open ? '' : ' rot')} />
                 </button>
                 {open && s.items.map((i) => (
-                  <NavLink key={i.to} to={i.to} end={i.to === '/'} className="nav-link" title={collapsed ? i.label : undefined}>
+                  <NavLink key={i.to} to={i.to} end={i.to === '/'} className="nav-link" title={isCollapsed ? i.label : undefined}>
                     <i.icon size={18} />
                     <span className="label">{i.label}</span>
                   </NavLink>
@@ -63,9 +93,9 @@ export default function Layout() {
       <div className="main">
         <header className="navbar">
           <div className="nav-left">
-            <button className="icon-btn" onClick={toggleSidebar} aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}>
-              {collapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
-            </button>
+            {mobile
+              ? <button className="icon-btn" onClick={() => setDrawer(true)} aria-label="Buka menu" aria-controls="sidebar" aria-expanded={drawer}><Menu size={22} /></button>
+              : <button className="icon-btn" onClick={toggleSidebar} aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}>{collapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}</button>}
             <h1 className="page-title">{titleFor(pathname, auth)}</h1>
           </div>
           <UserMenu />

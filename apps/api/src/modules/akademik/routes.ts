@@ -1,0 +1,345 @@
+import { can } from '@ecc/shared';
+import { Router, type Request } from 'express';
+import { z } from 'zod';
+import { audit } from '../../core/audit';
+import { authenticate } from '../../core/authenticate';
+import type { Db } from '../../core/db';
+import { AppError, conflict, forbidden } from '../../core/errors';
+import { h } from '../../core/http';
+import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
+import { authorize } from '../../core/rbac';
+import { guruKelasSiswa } from '../../core/scope';
+import { cancelUjianTagihan, createUjianTagihan } from '../keuangan/service';
+
+const idSchema = z.string().uuid();
+const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-DD');
+const actorOf = (req: Request) => req.auth!;
+const TODAY = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
+
+/** Jadwal approved milik guru yang login (scope kelas). Selain guru, jadwal approved mana pun boleh. */
+async function loadJadwal(db: Db, req: Request, id: string) {
+  const args: unknown[] = [id];
+  let own = '';
+  if (req.scope === 'kelas') { args.push(actorOf(req).userId); own = `AND j.guru_id IN (SELECT id FROM guru WHERE user_id = $2)`; }
+  const [j] = await db.query<{ id: string; program_id: number; level_id: string; hari: number; mulai: string; selesai: string }>(
+    `SELECT j.id, j.program_id, j.level_id, j.hari, j.tanggal_mulai::text AS mulai, j.tanggal_selesai::text AS selesai FROM jadwal j WHERE j.id = $1 AND j.status = 'approved' ${own}`, args);
+  if (!j) throw new AppError(404, 'NOT_FOUND', 'Jadwal tidak ditemukan.');
+  return j;
+}
+
+/** Guru (scope kelas) hanya boleh mengurus level yang ia ajar. */
+async function assertLevelAccess(db: Db, req: Request, levelId: string) {
+  const [lv] = await db.query<{ program_id: number }>('SELECT program_id FROM levels WHERE id = $1', [levelId]);
+  if (!lv) throw new AppError(404, 'NOT_FOUND', 'Level tidak ditemukan.');
+  if (req.scope === 'kelas') {
+    const [ok] = await db.query(
+      `SELECT 1 FROM jadwal j JOIN guru g ON g.id = j.guru_id WHERE g.user_id = $1 AND j.level_id = $2 AND j.status = 'approved' LIMIT 1`, [actorOf(req).userId, levelId]);
+    if (!ok) throw forbidden('Anda tidak mengajar level ini.');
+  }
+  return lv.program_id;
+}
+
+export function akademikRoutes(db: Db) {
+  const r = Router();
+  r.use(authenticate(db));
+
+  /* ===================== ABSENSI ===================== */
+  r.get('/absensi/roster', authorize('absensi', 'read'), h(async (req, res) => {
+    if (req.scope === 'own') throw forbidden();
+    const pq = pageQuery.parse(req.query);
+    const q = z.object({ jadwal_id: idSchema, tanggal: dateStr }).parse(req.query);
+    const j = await loadJadwal(db, req, q.jadwal_id);
+    const args: unknown[] = [j.program_id, j.level_id, q.jadwal_id, q.tanggal];
+    let w = '';
+    if (pq.q) { args.push(likePattern(pq.q)); w = `AND (s.nama ILIKE $5 OR s.no_induk ILIKE $5)`; }
+    const from = `FROM enrollment e JOIN siswa s ON s.id = e.siswa_id LEFT JOIN absensi a ON a.siswa_id = s.id AND a.jadwal_id = $3 AND a.tanggal = $4::date
+      WHERE e.program_id = $1 AND e.level_id = $2 AND e.status = 'active' AND s.status = 'active' ${w}`;
+    const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
+    const items = await db.query(
+      `SELECT s.id AS siswa_id, s.nama, s.no_induk, a.status, a.catatan ${from}
+        ORDER BY s.nama, s.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+    res.json(paged(items, n!, pq));
+  }));
+
+  r.put('/absensi', h(async (req, res) => {
+    const a = actorOf(req);
+    const cs = can(a.roles, 'absensi', 'create'), us = can(a.roles, 'absensi', 'update');
+    if (!cs && !us) throw forbidden();
+    req.scope = cs ?? us!;
+    const b = z.object({
+      jadwal_id: idSchema, tanggal: dateStr,
+      rows: z.array(z.object({ siswa_id: idSchema, status: z.enum(['hadir', 'izin', 'sakit', 'alpa']), catatan: z.string().trim().max(200).nullable().optional() })).min(1).max(500),
+    }).parse(req.body);
+    const j = await loadJadwal(db, req, b.jadwal_id);
+    const [chk] = await db.query<{ ok: boolean; isodow: number; future: boolean }>(
+      `SELECT ($1::date BETWEEN $2::date AND $3::date) AS ok, extract(isodow FROM $1::date)::int AS isodow, ($1::date > ${TODAY}) AS future`, [b.tanggal, j.mulai, j.selesai]);
+    if (!chk!.ok) throw new AppError(400, 'VALIDATION', 'Tanggal di luar periode jadwal.');
+    if (chk!.isodow !== j.hari) throw new AppError(400, 'VALIDATION', 'Tanggal tidak jatuh pada hari jadwal ini.');
+    if (chk!.future) throw new AppError(400, 'VALIDATION', 'Absensi tidak bisa diisi untuk tanggal yang belum terjadi.');
+    const ids = [...new Set(b.rows.map((x) => x.siswa_id))];
+    const ok = await db.query<{ id: string }>(
+      `SELECT s.id FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE e.program_id = $1 AND e.level_id = $2 AND e.status = 'active' AND s.id = ANY($3::uuid[])`, [j.program_id, j.level_id, ids]);
+    if (ok.length !== ids.length) throw new AppError(400, 'VALIDATION', 'Ada siswa yang bukan peserta jadwal ini.');
+    await db.transaction(async (tx) => {
+      const existing = new Set((await tx.query<{ siswa_id: string }>('SELECT siswa_id FROM absensi WHERE jadwal_id = $1 AND tanggal = $2', [b.jadwal_id, b.tanggal])).map((x) => x.siswa_id));
+      for (const row of b.rows) {
+        if (!existing.has(row.siswa_id) && !cs) throw forbidden('Peran Anda hanya boleh mengubah absensi yang sudah ada.');
+        await tx.query(
+          `INSERT INTO absensi (jadwal_id, siswa_id, tanggal, status, catatan, input_by) VALUES ($1,$2,$3,$4,$5,$6)
+           ON CONFLICT (jadwal_id, siswa_id, tanggal) DO UPDATE SET status = $4, catatan = $5, input_by = $6, updated_at = now()`,
+          [b.jadwal_id, row.siswa_id, b.tanggal, row.status, row.catatan ?? null, a.userId]);
+      }
+      await audit(tx, { actorId: a.userId, action: 'absensi_save', entity: 'jadwal', entityId: b.jadwal_id, meta: { tanggal: b.tanggal, n: b.rows.length }, ip: req.ip });
+    });
+    res.status(204).end();
+  }));
+
+  r.get('/absensi', authorize('absensi', 'read'), h(async (req, res) => {
+    const pq = pageQuery.parse(req.query);
+    const f = z.object({ jadwal_id: idSchema.optional(), tanggal: dateStr.optional() }).parse(req.query);
+    const args: unknown[] = [];
+    const w: string[] = [];
+    if (req.scope === 'kelas') { args.push(actorOf(req).userId); w.push(`g.user_id = $${args.length}`); }
+    if (req.scope === 'own') { args.push(actorOf(req).userId); w.push(`s.user_id = $${args.length}`); }
+    if (f.jadwal_id) { args.push(f.jadwal_id); w.push(`a.jadwal_id = $${args.length}`); }
+    if (f.tanggal) { args.push(f.tanggal); w.push(`a.tanggal = $${args.length}`); }
+    if (pq.q) { args.push(likePattern(pq.q)); w.push(`(s.nama ILIKE $${args.length} OR s.no_induk ILIKE $${args.length} OR g.nama ILIKE $${args.length})`); }
+    const from = `FROM absensi a JOIN siswa s ON s.id = a.siswa_id JOIN jadwal j ON j.id = a.jadwal_id JOIN guru g ON g.id = j.guru_id
+                  JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id ${w.length ? 'WHERE ' + w.join(' AND ') : ''}`;
+    const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
+    const items = await db.query(
+      `SELECT a.id, a.tanggal::text AS tanggal, a.status, a.catatan, s.nama AS siswa, s.no_induk, g.nama AS guru, p.name AS program, l.nama AS level
+         ${from} ORDER BY a.tanggal DESC, s.nama LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+    res.json(paged(items, n!, pq));
+  }));
+
+  /* ===================== NILAI ===================== */
+  const komponenOf = (levelId: string) =>
+    db.query<{ id: string; nama: string; bobot: number; urutan: number }>('SELECT id, nama, bobot::float8 AS bobot, urutan FROM komponen_nilai WHERE level_id = $1 ORDER BY urutan, nama', [levelId]);
+
+  r.get('/komponen/:levelId', authorize('nilai', 'read'), h(async (req, res) => {
+    res.json({ items: await komponenOf(idSchema.parse(req.params.levelId)) });
+  }));
+
+  r.put('/komponen/:levelId', authorize('nilai', 'read'), h(async (req, res) => {
+    const a = actorOf(req);
+    if (!a.roles.some((x) => x === 'SA' || x === 'Admin' || x === 'Staff')) throw forbidden('Hanya SA, Admin, atau Staff yang boleh mengatur komponen nilai.');
+    const levelId = idSchema.parse(req.params.levelId);
+    const b = z.object({ items: z.array(z.object({ id: idSchema.optional(), nama: z.string().trim().min(1).max(60), bobot: z.number().gt(0).lte(100) })).min(1).max(12) }).parse(req.body);
+    const total = b.items.reduce((s, x) => s + x.bobot, 0);
+    if (Math.abs(total - 100) > 0.001) throw new AppError(400, 'VALIDATION', `Total bobot harus 100 (sekarang ${total}).`);
+    if (new Set(b.items.map((x) => x.nama.toLowerCase())).size !== b.items.length) throw new AppError(400, 'VALIDATION', 'Nama komponen tidak boleh kembar.');
+    const [lv] = await db.query<{ status: string }>('SELECT status FROM levels WHERE id = $1', [levelId]);
+    if (!lv) throw new AppError(404, 'NOT_FOUND', 'Level tidak ditemukan.');
+    await db.transaction(async (tx) => {
+      const keep = b.items.filter((x) => x.id).map((x) => x.id!);
+      const drop = await tx.query<{ id: string; nama: string }>('SELECT id, nama FROM komponen_nilai WHERE level_id = $1 AND NOT (id = ANY($2::uuid[]))', [levelId, keep]);
+      for (const d of drop) {
+        const [used] = await tx.query('SELECT 1 FROM nilai WHERE komponen_id = $1 LIMIT 1', [d.id]);
+        if (used) throw conflict(`Komponen "${d.nama}" sudah punya nilai siswa, tidak bisa dihapus.`);
+        await tx.query('DELETE FROM komponen_nilai WHERE id = $1', [d.id]);
+      }
+      // nama sementara agar pertukaran nama antar komponen tidak menabrak unique index
+      await tx.query(`UPDATE komponen_nilai SET nama = nama || '~' || id::text WHERE level_id = $1`, [levelId]);
+      let urutan = 0;
+      for (const it of b.items) {
+        urutan++;
+        if (it.id) {
+          const rows = await tx.query('UPDATE komponen_nilai SET nama = $3, bobot = $4, urutan = $5 WHERE id = $1 AND level_id = $2 RETURNING id', [it.id, levelId, it.nama, it.bobot, urutan]);
+          if (!rows.length) throw new AppError(400, 'VALIDATION', 'Komponen tidak ditemukan di level ini.');
+        } else await tx.query('INSERT INTO komponen_nilai (level_id, nama, bobot, urutan) VALUES ($1,$2,$3,$4)', [levelId, it.nama, it.bobot, urutan]);
+      }
+      await audit(tx, { actorId: a.userId, action: 'komponen_nilai_save', entity: 'levels', entityId: levelId, ip: req.ip });
+    });
+    res.json({ items: await komponenOf(levelId) });
+  }));
+
+  r.get('/nilai/roster', authorize('nilai', 'read'), h(async (req, res) => {
+    if (req.scope === 'own') throw forbidden();
+    const pq = pageQuery.parse(req.query);
+    const { level_id } = z.object({ level_id: idSchema }).parse(req.query);
+    const programId = await assertLevelAccess(db, req, level_id);
+    const komponen = await komponenOf(level_id);
+    const args: unknown[] = [programId, level_id];
+    let w = '';
+    if (pq.q) { args.push(likePattern(pq.q)); w = `AND (s.nama ILIKE $3 OR s.no_induk ILIKE $3)`; }
+    const from = `FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE e.program_id = $1 AND e.level_id = $2 AND e.status = 'active' AND s.status = 'active' ${w}`;
+    const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
+    const rows = await db.query<{ siswa_id: string; nama: string; no_induk: string }>(
+      `SELECT s.id AS siswa_id, s.nama, s.no_induk ${from} ORDER BY s.nama, s.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+    const vals = rows.length
+      ? await db.query<{ siswa_id: string; komponen_id: string; nilai: number }>('SELECT siswa_id, komponen_id, nilai::float8 AS nilai FROM nilai WHERE siswa_id = ANY($1::uuid[]) AND komponen_id = ANY($2::uuid[])', [rows.map((x) => x.siswa_id), komponen.map((k) => k.id)])
+      : [];
+    const items = rows.map((s) => {
+      const nilai: Record<string, number> = {};
+      for (const v of vals) if (v.siswa_id === s.siswa_id) nilai[v.komponen_id] = v.nilai;
+      const complete = komponen.length > 0 && komponen.every((k) => k.id in nilai);
+      const rata = complete ? Math.round(komponen.reduce((sum, k) => sum + nilai[k.id]! * k.bobot, 0)) / 100 : null;
+      return { ...s, nilai, rata };
+    });
+    res.json({ ...paged(items, n!, pq), komponen });
+  }));
+
+  r.put('/nilai', h(async (req, res) => {
+    const a = actorOf(req);
+    const cs = can(a.roles, 'nilai', 'create'), us = can(a.roles, 'nilai', 'update');
+    if (!cs && !us) throw forbidden();
+    req.scope = cs ?? us!;
+    const b = z.object({
+      level_id: idSchema,
+      rows: z.array(z.object({ siswa_id: idSchema, komponen_id: idSchema, nilai: z.number().min(0).max(100) })).min(1).max(1000),
+    }).parse(req.body);
+    const programId = await assertLevelAccess(db, req, b.level_id);
+    const komponen = new Set((await komponenOf(b.level_id)).map((k) => k.id));
+    if (b.rows.some((x) => !komponen.has(x.komponen_id))) throw new AppError(400, 'VALIDATION', 'Komponen tidak termasuk level ini.');
+    const ids = [...new Set(b.rows.map((x) => x.siswa_id))];
+    const ok = await db.query('SELECT 1 FROM enrollment WHERE program_id = $1 AND level_id = $2 AND status = \'active\' AND siswa_id = ANY($3::uuid[])', [programId, b.level_id, ids]);
+    if (ok.length !== ids.length) throw new AppError(400, 'VALIDATION', 'Ada siswa yang bukan peserta level ini.');
+    await db.transaction(async (tx) => {
+      for (const row of b.rows) {
+        if (!cs) {
+          const [ex] = await tx.query('SELECT 1 FROM nilai WHERE siswa_id = $1 AND komponen_id = $2', [row.siswa_id, row.komponen_id]);
+          if (!ex) throw forbidden('Peran Anda hanya boleh mengubah nilai yang sudah ada.');
+        }
+        await tx.query(
+          `INSERT INTO nilai (siswa_id, komponen_id, nilai, input_by) VALUES ($1,$2,$3,$4)
+           ON CONFLICT (siswa_id, komponen_id) DO UPDATE SET nilai = $3, input_by = $4, updated_at = now()`, [row.siswa_id, row.komponen_id, row.nilai, a.userId]);
+      }
+      await audit(tx, { actorId: a.userId, action: 'nilai_save', entity: 'levels', entityId: b.level_id, meta: { n: b.rows.length }, ip: req.ip });
+    });
+    res.status(204).end();
+  }));
+
+  /* ===================== UJIAN / TRY OUT ===================== */
+  const ujianSchema = z.object({
+    nama: z.string().trim().min(1).max(150), jenis: z.enum(['ujian', 'tryout']), program_id: z.number().int().positive(),
+    level_id: z.string().uuid().nullable().default(null), tanggal: dateStr, biaya: z.number().int().min(0).max(100_000_000).default(0), aktif: z.boolean().default(true),
+  });
+  const UJIAN_COLS = `u.id, u.nama, u.jenis, u.program_id, p.name AS program, u.level_id, l.nama AS level, u.tanggal::text AS tanggal, u.biaya::float8 AS biaya, u.aktif,
+    (SELECT count(*)::int FROM ujian_peserta x WHERE x.ujian_id = u.id) AS peserta`;
+  async function assertUjianLevel(d: z.infer<typeof ujianSchema>) {
+    const [p] = await db.query('SELECT 1 FROM programs WHERE id = $1', [d.program_id]);
+    if (!p) throw new AppError(400, 'VALIDATION', 'Program tidak valid.');
+    if (d.level_id) {
+      const [l] = await db.query<{ program_id: number }>('SELECT program_id FROM levels WHERE id = $1', [d.level_id]);
+      if (!l || l.program_id !== d.program_id) throw new AppError(400, 'VALIDATION', 'Level tidak termasuk program yang dipilih.');
+    }
+  }
+
+  r.get('/ujian', authorize('ujian', 'read'), h(async (req, res) => {
+    const pq = pageQuery.parse(req.query);
+    const jenis = z.enum(['ujian', 'tryout', 'all']).default('all').parse(req.query.jenis);
+    const args: unknown[] = [];
+    const w: string[] = [];
+    const manage = req.scope === 'all' && can(actorOf(req).roles, 'ujian', 'update') === 'all';
+    if (!manage) w.push('u.aktif');
+    if (jenis !== 'all') { args.push(jenis); w.push(`u.jenis = $${args.length}`); }
+    if (pq.q) { args.push(likePattern(pq.q)); w.push(`(u.nama ILIKE $${args.length} OR p.name ILIKE $${args.length})`); }
+    const from = `FROM ujian u JOIN programs p ON p.id = u.program_id LEFT JOIN levels l ON l.id = u.level_id ${w.length ? 'WHERE ' + w.join(' AND ') : ''}`;
+    const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
+    const items = await db.query(`SELECT ${UJIAN_COLS} ${from} ORDER BY u.tanggal DESC, u.nama LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+    res.json({ ...paged(items, n!, pq), canWrite: manage, canRegister: can(actorOf(req).roles, 'ujian', 'create') === 'own' });
+  }));
+
+  r.post('/ujian', authorize('ujian', 'create'), h(async (req, res) => {
+    if (req.scope !== 'all') throw forbidden();
+    const d = ujianSchema.parse(req.body);
+    await assertUjianLevel(d);
+    const [row] = await db.query<{ id: string }>(
+      'INSERT INTO ujian (nama, jenis, program_id, level_id, tanggal, biaya, aktif, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',
+      [d.nama, d.jenis, d.program_id, d.level_id, d.tanggal, d.biaya, d.aktif, actorOf(req).userId]);
+    await audit(db, { actorId: actorOf(req).userId, action: 'ujian_create', entity: 'ujian', entityId: row!.id, ip: req.ip });
+    res.status(201).json({ id: row!.id });
+  }));
+
+  r.patch('/ujian/:id', authorize('ujian', 'update'), h(async (req, res) => {
+    const id = idSchema.parse(req.params.id);
+    const [cur] = await db.query<any>('SELECT nama, jenis, program_id, level_id, tanggal::text AS tanggal, biaya::float8 AS biaya, aktif FROM ujian WHERE id = $1', [id]);
+    if (!cur) throw new AppError(404, 'NOT_FOUND', 'Ujian tidak ditemukan.');
+    const patch = z.record(z.unknown()).parse(req.body);
+    const d = ujianSchema.parse({ ...cur, ...patch });
+    await assertUjianLevel(d);
+    const cols = Object.keys(ujianSchema.shape).filter((c) => c in patch);
+    if (!cols.length) throw new AppError(400, 'VALIDATION', 'Tidak ada perubahan.');
+    await db.query(`UPDATE ujian SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1`, [id, ...cols.map((c) => (d as any)[c])]);
+    await audit(db, { actorId: actorOf(req).userId, action: 'ujian_update', entity: 'ujian', entityId: id, meta: { fields: cols }, ip: req.ip });
+    res.status(204).end();
+  }));
+
+  r.get('/ujian/:id/peserta', authorize('ujian', 'read'), h(async (req, res) => {
+    const pq = pageQuery.parse(req.query);
+    const id = idSchema.parse(req.params.id);
+    const args: unknown[] = [id];
+    const w: string[] = ['x.ujian_id = $1'];
+    if (req.scope === 'own') { args.push(actorOf(req).userId); w.push(`s.user_id = $${args.length}`); }
+    if (pq.q) { args.push(likePattern(pq.q)); w.push(`(s.nama ILIKE $${args.length} OR s.no_induk ILIKE $${args.length})`); }
+    const from = `FROM ujian_peserta x JOIN siswa s ON s.id = x.siswa_id WHERE ${w.join(' AND ')}`;
+    const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
+    const items = await db.query(`SELECT s.id AS siswa_id, s.nama, s.no_induk, x.nilai::float8 AS nilai, x.catatan ${from} ORDER BY s.nama, s.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+    res.json(paged(items, n!, pq));
+  }));
+
+  /** Staff/Admin mendaftarkan siswa; siswa (scope own) mendaftarkan dirinya sendiri. */
+  r.post('/ujian/:id/peserta', authorize('ujian', 'create'), h(async (req, res) => {
+    const a = actorOf(req);
+    const id = idSchema.parse(req.params.id);
+    const [u] = await db.query<{ program_id: number; level_id: string | null; aktif: boolean; past: boolean }>(`SELECT program_id, level_id, aktif, tanggal < ${TODAY} AS past FROM ujian WHERE id = $1`, [id]);
+    if (!u) throw new AppError(404, 'NOT_FOUND', 'Ujian tidak ditemukan.');
+    if (!u.aktif) throw conflict('Ujian ini tidak aktif.');
+    let siswaIds: string[];
+    if (req.scope === 'own') {
+      if (u.past) throw conflict('Ujian ini sudah lewat.');
+      const [me] = await db.query<{ id: string }>(`SELECT id FROM siswa WHERE user_id = $1 AND status = 'active'`, [a.userId]);
+      if (!me) throw forbidden();
+      siswaIds = [me.id];
+    } else siswaIds = z.object({ siswa_ids: z.array(idSchema).min(1).max(200) }).parse(req.body).siswa_ids;
+    const eligible = await db.query<{ id: string }>(
+      `SELECT DISTINCT s.id FROM siswa s JOIN enrollment e ON e.siswa_id = s.id AND e.status = 'active' AND e.program_id = $2 AND ($3::uuid IS NULL OR e.level_id = $3)
+        WHERE s.id = ANY($1::uuid[]) AND s.status = 'active'`, [siswaIds, u.program_id, u.level_id]);
+    if (eligible.length !== new Set(siswaIds).size) throw new AppError(400, 'VALIDATION', 'Siswa harus aktif di program (dan level) yang diujikan.');
+    await db.transaction(async (tx) => {
+      for (const sid of new Set(siswaIds)) {
+        const ins = await tx.query('INSERT INTO ujian_peserta (ujian_id, siswa_id, didaftarkan_oleh) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING siswa_id', [id, sid, a.userId]);
+        if (ins.length) await createUjianTagihan(tx, sid, id, a.userId);
+      }
+      await audit(tx, { actorId: a.userId, action: 'ujian_daftar', entity: 'ujian', entityId: id, meta: { n: siswaIds.length }, ip: req.ip });
+    });
+    res.status(204).end();
+  }));
+
+  r.delete('/ujian/:id/peserta/:siswaId', authorize('ujian', 'update'), h(async (req, res) => {
+    const id = idSchema.parse(req.params.id), sid = idSchema.parse(req.params.siswaId);
+    const [p] = await db.query<{ nilai: number | null }>('SELECT nilai FROM ujian_peserta WHERE ujian_id = $1 AND siswa_id = $2', [id, sid]);
+    if (!p) throw new AppError(404, 'NOT_FOUND', 'Peserta tidak ditemukan.');
+    if (p.nilai !== null) throw conflict('Peserta sudah punya hasil, tidak bisa dihapus.');
+    await db.query('DELETE FROM ujian_peserta WHERE ujian_id = $1 AND siswa_id = $2', [id, sid]);
+    await cancelUjianTagihan(db, sid, id);
+    await audit(db, { actorId: actorOf(req).userId, action: 'ujian_peserta_hapus', entity: 'ujian', entityId: id, ip: req.ip });
+    res.status(204).end();
+  }));
+
+  /** Input hasil memakai hak modul nilai (Guru untuk kelasnya, Staff, SA); Admin hanya mengubah hasil yang sudah ada. */
+  r.put('/ujian/:id/hasil', h(async (req, res) => {
+    const a = actorOf(req);
+    const cs = can(a.roles, 'nilai', 'create'), us = can(a.roles, 'nilai', 'update');
+    if (!cs && !us) throw forbidden();
+    const scope = cs ?? us!;
+    const id = idSchema.parse(req.params.id);
+    const b = z.object({ rows: z.array(z.object({ siswa_id: idSchema, nilai: z.number().min(0).max(100).nullable(), catatan: z.string().trim().max(200).nullable().optional() })).min(1).max(500) }).parse(req.body);
+    await db.transaction(async (tx) => {
+      for (const row of b.rows) {
+        const args: unknown[] = [id, row.siswa_id];
+        let guard = '';
+        if (scope === 'kelas') { args.push(a.userId); guard = `AND ${guruKelasSiswa('s', '$3')}`; }
+        const [p] = await tx.query<{ nilai: number | null }>(`SELECT x.nilai FROM ujian_peserta x JOIN siswa s ON s.id = x.siswa_id WHERE x.ujian_id = $1 AND x.siswa_id = $2 ${guard}`, args);
+        if (!p) throw new AppError(400, 'VALIDATION', 'Siswa bukan peserta ujian ini atau bukan siswa kelas Anda.');
+        if (!cs && p.nilai === null) throw forbidden('Peran Anda hanya boleh mengubah hasil yang sudah ada.');
+        await tx.query('UPDATE ujian_peserta SET nilai = $3, catatan = $4 WHERE ujian_id = $1 AND siswa_id = $2', [id, row.siswa_id, row.nilai, row.catatan ?? null]);
+      }
+      await audit(tx, { actorId: a.userId, action: 'ujian_hasil_save', entity: 'ujian', entityId: id, meta: { n: b.rows.length }, ip: req.ip });
+    });
+    res.status(204).end();
+  }));
+
+  return r;
+}

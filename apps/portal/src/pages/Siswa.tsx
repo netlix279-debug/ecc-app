@@ -1,0 +1,125 @@
+import Loading from '../components/Loading';
+import { useEffect, useState } from 'react';
+import { WALI_HUBUNGAN } from '@ecc/shared';
+import { api } from '../api';
+import Field from '../components/Field';
+import { useForm } from '../form';
+import { useAuth } from '../auth';
+import { Pager, SearchBox, usePaged } from '../paging';
+import { useLookups } from './Lookups';
+
+interface Siswa {
+  id: string; no_induk: string; nama: string; tgl_lahir: string; jenis_kelamin: 'L' | 'P' | null; alamat: string | null; hp: string | null; email: string;
+  sekolah: string | null; wali_nama: string | null; wali_hp: string | null; wali_hubungan: string | null; status: 'active' | 'inactive'; punya_akun: boolean; program_aktif?: string | null;
+}
+interface Enr { id: string; program_id: number; program: string; level_id: string; level: string; status: string; gratis: boolean; mulai: string }
+
+const FIELDS: [keyof Siswa, string, string][] = [
+  ['nama', 'Nama', 'text'], ['tgl_lahir', 'Tanggal lahir', 'date'], ['email', 'Email', 'email'], ['hp', 'No. HP', 'tel'], ['sekolah', 'Sekolah', 'text'], ['alamat', 'Alamat', 'text'],
+  ['wali_nama', 'Nama wali', 'text'], ['wali_hp', 'HP wali', 'tel'], ['wali_hubungan', 'Hubungan wali', 'wali'],
+];
+
+function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+  const { hasRole } = useAuth();
+  const [d, setD] = useState<{ item: Siswa; enrollments: Enr[] } | null>(null);
+  const [form, setForm] = useState<Record<string, any> | null>(null);
+  const [error, setError] = useState('');
+  const fm = useForm();
+  const [add, setAdd] = useState({ program_id: '', level_id: '' });
+  const lk = useLookups();
+  const canEdit = hasRole('SA', 'Admin', 'Staff');
+  const isAdmin = hasRole('SA', 'Admin');
+
+  const load = () => api<{ item: Siswa; enrollments: Enr[] }>(`/siswa/${id}`).then(setD).catch((e) => setError(e.message));
+  useEffect(() => { load(); }, [id]);
+  const run = async (fn: () => Promise<unknown>) => { setError(''); try { await fn(); await load(); onChanged(); } catch (e) { setError((e as Error).message); } };
+
+  const save = fm.submit(async () => {
+    const patch = Object.fromEntries(Object.entries(form!).filter(([k, v]) => (v || null) !== ((d!.item as any)[k] || null)).map(([k, v]) => [k, v || null]));
+    if (!Object.keys(patch).length) return setForm(null);
+    await api(`/siswa/${id}`, { method: 'PATCH', body: JSON.stringify(patch) });
+    setForm(null); await load(); onChanged();
+  });
+  if (!d) return <div className="panel">{error ? <p className="error">{error}</p> : <Loading />}</div>;
+  const s = d.item;
+  const levels = lk.levels.filter((l) => l.group === Number(add.program_id));
+  return (
+    <div className="panel stack">
+      <div className="toolbar"><h2 style={{ margin: 0 }}>{s.nama} <span className="badge">{s.no_induk}</span> <span className={`status ${s.status === 'active' ? 'approved' : 'rejected'}`}>{s.status === 'active' ? 'Aktif' : 'Nonaktif'}</span></h2><button onClick={onClose}>Tutup</button></div>
+      {error && <p className="error" role="alert">{error}</p>}
+      {form ? (
+        <form onSubmit={save} className="stack" noValidate>
+          <div className="grid2">{FIELDS.map(([k, label, type]) => <Field key={k} label={label} name={k} error={fm.errors[k]}>{type === 'wali'
+            ? <select value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })}><option value="">—</option>{WALI_HUBUNGAN.map((h) => <option key={h} value={h}>{h}</option>)}</select>
+            : <input type={type} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />}</Field>)}</div>
+          {fm.error && <p className="error" role="alert">{fm.error}</p>}
+          <div className="actions"><button className="primary" disabled={fm.busy}>Simpan</button><button type="button" onClick={() => { fm.clear(); setForm(null); }}>Batal</button></div>
+        </form>
+      ) : (
+        <>
+          <dl className="kv">{FIELDS.map(([k, label]) => <div key={k}><dt>{label}</dt><dd>{(s[k] as string) || '-'}</dd></div>)}<div><dt>Akun login</dt><dd>{s.punya_akun ? 'Ada' : 'Belum ada'}</dd></div></dl>
+          <div className="actions">
+            {canEdit && <button onClick={() => setForm(Object.fromEntries(FIELDS.map(([k]) => [k, s[k] ?? ''])))}>Ubah data</button>}
+            {isAdmin && <button className={s.status === 'active' ? 'danger' : ''} onClick={() => window.confirm(s.status === 'active' ? 'Nonaktifkan siswa dan akun loginnya?' : 'Aktifkan kembali?') && run(() => api(`/siswa/${id}/status`, { method: 'POST', body: JSON.stringify({ status: s.status === 'active' ? 'inactive' : 'active' }) }))}>{s.status === 'active' ? 'Nonaktifkan' : 'Aktifkan'}</button>}
+          </div>
+        </>
+      )}
+      <h3>Program</h3>
+      <table>
+        <thead><tr><th>Program</th><th>Level</th><th>Mulai</th><th>Status</th><th>Gratis</th>{canEdit && <th />}</tr></thead>
+        <tbody>
+          {d.enrollments.length === 0 && <tr><td colSpan={6} className="muted">Belum ada program.</td></tr>}
+          {d.enrollments.map((e) => (
+            <tr key={e.id} className={e.status === 'active' ? '' : 'dim'}>
+              <td>{e.program}</td>
+              <td>{canEdit && e.status === 'active'
+                ? <select value={e.level_id} onChange={(ev) => run(() => api(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ level_id: ev.target.value }) }))}>
+                    {lk.levels.filter((l) => l.group === e.program_id).map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
+                  </select> : e.level}</td>
+              <td>{e.mulai}</td><td>{e.status}</td><td>{e.gratis ? 'Ya' : '-'}</td>
+              {canEdit && <td><div className="actions">
+                {e.status === 'active' && <button onClick={() => run(() => api(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'berhenti' }) }))}>Hentikan</button>}
+                {e.status === 'active' && isAdmin && <button onClick={() => run(() => api(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ gratis: !e.gratis }) }))}>{e.gratis ? 'Batal gratis' : 'Tandai gratis'}</button>}
+              </div></td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {canEdit && (
+        <div className="actions">
+          <select value={add.program_id} onChange={(e) => setAdd({ program_id: e.target.value, level_id: '' })}><option value="">Program…</option>{lk.programs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select>
+          <select value={add.level_id} onChange={(e) => setAdd({ ...add, level_id: e.target.value })} disabled={!add.program_id}><option value="">Level…</option>{levels.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select>
+          <button disabled={!add.level_id} onClick={() => run(async () => { await api(`/siswa/${id}/enrollments`, { method: 'POST', body: JSON.stringify({ program_id: Number(add.program_id), level_id: add.level_id }) }); setAdd({ program_id: '', level_id: '' }); })}>+ Tambah program</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function SiswaPage() {
+  const [status, setStatus] = useState('all');
+  const list = usePaged<Siswa, { canWrite: boolean }>('/siswa', { status });
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <section className="stack">
+      <div className="toolbar">
+        <SearchBox value={list.q} onChange={list.setQ} placeholder="Cari nama, no. induk, email, HP…" />
+        <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="all">Semua status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option></select>
+      </div>
+      {list.error && <p className="error" role="alert">{list.error}</p>}
+      {open && <Detail id={open} onClose={() => setOpen(null)} onChanged={list.reload} />}
+      <div className="panel scroll"><table>
+        <thead><tr><th>No. induk</th><th>Nama</th><th>Program aktif</th><th>HP</th><th>Email</th><th>Status</th></tr></thead>
+        <tbody>
+          {list.items.length === 0 && <tr><td colSpan={6} className="muted">{list.q ? 'Tidak ada siswa yang cocok.' : 'Belum ada siswa.'}</td></tr>}
+          {list.items.map((s) => (
+            <tr key={s.id} className="row-click" tabIndex={0} onClick={() => setOpen(s.id)} onKeyDown={(e) => e.key === 'Enter' && setOpen(s.id)}>
+              <td>{s.no_induk}</td><td>{s.nama}</td><td>{s.program_aktif ?? '-'}</td><td>{s.hp ?? '-'}</td><td>{s.email}</td>
+              <td><span className={`status ${s.status === 'active' ? 'approved' : 'rejected'}`}>{s.status === 'active' ? 'Aktif' : 'Nonaktif'}</span></td>
+            </tr>
+          ))}
+        </tbody>
+      </table><Pager data={list.data} onPage={list.setPage} /></div>
+    </section>
+  );
+}

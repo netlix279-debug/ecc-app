@@ -66,7 +66,7 @@ export function can(roles: readonly Role[], module: Module, action: Action): Sco
 
 /** Aturan approval (bagian 4.4). SA selalu boleh menyetujui (override), pembuat tidak boleh menyetujui miliknya sendiri. */
 export const APPROVAL_RULES = {
-  registrasi_siswa: { creators: ['Publik', 'Staff'], approvers: ['Admin', 'SA'] },
+  registrasi_siswa: { creators: ['Publik', 'Staff', 'Admin'], approvers: ['Admin', 'SA'] },
   guru: { creators: ['Admin', 'Staff'], approvers: ['Admin', 'SA'] },
   level: { creators: ['Admin', 'Staff'], approvers: ['Admin', 'SA'] },
   buku: { creators: ['Staff', 'Admin'], approvers: ['Admin', 'SA'] },

@@ -1,6 +1,6 @@
 import {
-  Award, BadgeCheck, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, GraduationCap, Layers, LayoutDashboard,
-  Megaphone, MessageSquare, Presentation, Receipt, ScrollText, ShieldCheck, Users, type LucideIcon,
+  Award, BadgeCheck, DoorOpen, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, GraduationCap, Layers, LayoutDashboard,
+  Megaphone, MessageSquare, Settings, UserPlus, Presentation, Receipt, ScrollText, ShieldCheck, Tag, Users, type LucideIcon,
 } from 'lucide-react';
 import type { AuthState } from './auth';
 
@@ -24,26 +24,29 @@ export const MENU: MenuSegment[] = [
   {
     segment: 'Data Master',
     items: [
-      { label: 'Siswa', to: '/siswa', icon: Users, phase: 'Fase 3', visible: read('siswa') },
-      { label: 'Guru', to: '/guru', icon: Presentation, phase: 'Fase 3', visible: read('guru') },
-      { label: 'Level', to: '/level', icon: Layers, phase: 'Fase 3', visible: read('level') },
-      { label: 'Buku', to: '/buku', icon: BookOpen, phase: 'Fase 3', visible: read('buku') },
-      { label: 'Jadwal', to: '/jadwal', icon: CalendarDays, phase: 'Fase 3', visible: read('jadwal') },
+      { label: 'Siswa', to: '/siswa', icon: Users, visible: read('siswa') },
+      { label: 'Registrasi', to: '/registrasi', icon: UserPlus, visible: (a) => a.hasRole('SA', 'Admin', 'Staff') },
+      { label: 'Guru', to: '/guru', icon: Presentation, visible: read('guru') },
+      { label: 'Level', to: '/level', icon: Layers, visible: read('level') },
+      { label: 'Buku', to: '/buku', icon: BookOpen, visible: read('buku') },
+      { label: 'Jadwal', to: '/jadwal', icon: CalendarDays, visible: read('jadwal') },
+      { label: 'Ruang', to: '/ruang', icon: DoorOpen, visible: read('jadwal') },
     ],
   },
   {
     segment: 'Akademik',
     items: [
-      { label: 'Absensi', to: '/absensi', icon: ClipboardCheck, phase: 'Fase 5', visible: read('absensi') },
-      { label: 'Nilai', to: '/nilai', icon: GraduationCap, phase: 'Fase 5', visible: read('nilai') },
-      { label: 'Ujian / Try Out', to: '/ujian', icon: ClipboardList, phase: 'Fase 5', visible: read('ujian') },
-      { label: 'Raport', to: '/raport', icon: Award, phase: 'Fase 5', visible: read('raport') },
+      { label: 'Absensi', to: '/absensi', icon: ClipboardCheck, visible: read('absensi') },
+      { label: 'Nilai', to: '/nilai', icon: GraduationCap, visible: read('nilai') },
+      { label: 'Ujian / Try Out', to: '/ujian', icon: ClipboardList, visible: read('ujian') },
+      { label: 'Raport', to: '/raport', icon: Award, phase: 'Fase 6', visible: read('raport') },
     ],
   },
   {
     segment: 'Keuangan',
     items: [
-      { label: 'Tagihan', to: '/tagihan', icon: Receipt, phase: 'Fase 6', visible: read('tagihan') },
+      { label: 'Tagihan', to: '/tagihan', icon: Receipt, visible: read('tagihan') },
+      { label: 'Tarif', to: '/tarif', icon: Tag, visible: (a) => a.hasRole('SA', 'Admin', 'Staff', 'Principal') },
       { label: 'Blast Tagihan', to: '/blast-tagihan', icon: Megaphone, phase: 'Fase 7', visible: read('blast_tagihan') },
     ],
   },
@@ -53,12 +56,13 @@ export const MENU: MenuSegment[] = [
   },
   {
     segment: 'Approval',
-    items: [{ label: 'Approval', to: '/approval', icon: BadgeCheck, phase: 'Fase 3', visible: (a) => a.hasRole('SA', 'Admin') }],
+    items: [{ label: 'Approval', to: '/approval', icon: BadgeCheck, visible: (a) => a.hasRole('SA', 'Admin', 'Staff') }],
   },
   {
     segment: 'Sistem',
     items: [
       { label: 'Access Management', to: '/access', icon: ShieldCheck, visible: read('access') },
+      { label: 'Pengaturan', to: '/pengaturan', icon: Settings, visible: (a) => a.hasRole('SA', 'Admin') },
       { label: 'Audit Log', to: '/audit', icon: ScrollText, visible: read('audit') },
     ],
   },
