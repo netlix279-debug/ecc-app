@@ -5,7 +5,6 @@ services:
     runtime: node
     plan: free            # ganti ke "starter" (berbayar) agar tidak tidur saat sepi
     buildCommand: npm ci
-    preDeployCommand: npm run db:migrate -w @ecc/api
     startCommand: npm run start -w @ecc/api
     healthCheckPath: /health
     envVars:
