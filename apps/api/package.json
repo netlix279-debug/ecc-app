@@ -12,7 +12,8 @@
     "db:migrate": "tsx src/scripts/migrate.ts",
     "db:seed": "tsx src/scripts/seed.ts",
     "db:seed-dummy": "tsx src/scripts/seed-dummy.ts",
-    "db:reset": "tsx src/scripts/reset.ts"
+    "db:reset": "tsx src/scripts/reset.ts",
+    "db:reset-sa-password": "tsx src/scripts/reset-sa-password.ts"
   },
   "dependencies": {
     "@ecc/shared": "*",
