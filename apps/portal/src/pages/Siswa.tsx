@@ -7,6 +7,7 @@ import Field from '../components/Field';
 import { useForm } from '../form';
 import { useAuth } from '../auth';
 import { Pager, SearchBox, usePaged } from '../paging';
+import ExportButton from '../components/ExportButton';
 import { useLookups } from './Lookups';
 
 interface Siswa {
@@ -106,6 +107,11 @@ export default function SiswaPage() {
       <div className="toolbar">
         <SearchBox value={list.q} onChange={list.setQ} placeholder="Cari nama, no. induk, email, HP…" />
         <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="all">Semua status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option></select>
+        <ExportButton<Siswa> path="/siswa" params={status === 'all' ? {} : { status }} q={list.q} filename="siswa" columns={[
+          ['No. induk', (r) => r.no_induk], ['Nama', (r) => r.nama], ['Tanggal lahir', (r) => r.tgl_lahir], ['Jenis kelamin', (r) => r.jenis_kelamin], ['HP', (r) => r.hp], ['Email', (r) => r.email],
+          ['Sekolah', (r) => r.sekolah], ['Alamat', (r) => r.alamat], ['Wali', (r) => r.wali_nama], ['HP wali', (r) => r.wali_hp], ['Hubungan wali', (r) => r.wali_hubungan],
+          ['Program aktif', (r) => r.program_aktif], ['Status', (r) => (r.status === 'active' ? 'Aktif' : 'Nonaktif')],
+        ]} />
       </div>
       {list.error && <p className="error" role="alert">{list.error}</p>}
       {open && <Drawer onClose={() => setOpen(null)}><Detail id={open} onClose={() => setOpen(null)} onChanged={list.reload} /></Drawer>}

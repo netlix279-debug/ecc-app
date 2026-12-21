@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import { usePublicInfo, waLink } from '../contact';
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, FileText, Receipt, UserRound, ClipboardList, LogOut } from 'lucide-react';
+import { MessageCircle, Bell, FileText, Receipt, UserRound, ClipboardList, LogOut } from 'lucide-react';
 import { api, setToken } from '../api';
 import type { Me } from '../App';
 import Tagihan from './Tagihan';
@@ -23,6 +24,8 @@ export default function Akun({ me, siswa, setMe }: { me: Me; siswa: boolean; set
       api<{ belum_dibaca: number }>('/pesan/inbox?page=1').then((r) => r.belum_dibaca).catch(() => 0),
     ]).then(([tagihan, pesan]) => setBadge({ tagihan, pesan }));
   }, [siswa, pathname]);
+  const info = usePublicInfo();
+  const wa = info?.kontak_wa ? waLink(info.kontak_wa, `Halo admin ECC, saya ${me.name}. `) : '';
   async function logout() { await api('/auth/logout', { method: 'POST' }).catch(() => {}); setToken(null); setMe(null); nav('/masuk'); }
 
   if (!siswa) return (
@@ -45,10 +48,11 @@ export default function Akun({ me, siswa, setMe }: { me: Me; siswa: boolean; set
             <NavLink key={to} to={`/akun/${to}`}><span className="ic"><Icon size={20} />{n > 0 && <i className="dot-badge" aria-label={to === 'pesan' ? `${n} pesan baru` : 'ada tagihan belum lunas'}>{to === 'pesan' ? n : '!'}</i>}</span><span>{label}</span></NavLink>
           ))}
         </nav>
+        {wa && <a className="akun-wa" href={wa} target="_blank" rel="noreferrer"><MessageCircle size={16} />Hubungi admin</a>}
         <button className="akun-out" onClick={logout}><LogOut size={16} />Keluar</button>
       </aside>
       <div>
-        <div className="akun-top"><span>Halo, <strong>{me.name}</strong></span><button onClick={logout}><LogOut size={16} /> Keluar</button></div>
+        <div className="akun-top"><span>Halo, <strong>{me.name}</strong></span>{wa && <a className="btn-link" href={wa} target="_blank" rel="noreferrer"><MessageCircle size={16} />Admin</a>}<button onClick={logout}><LogOut size={16} /> Keluar</button></div>
       <div className="card akun-body">
         <Routes>
           <Route index element={<Navigate to="tagihan" replace />} />

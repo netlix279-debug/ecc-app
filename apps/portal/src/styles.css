@@ -33,7 +33,8 @@ h2 { font-size: 18px; }
 
 /* Navbar dan dropdown avatar */
 .navbar { height: 60px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
-.nav-left { display: flex; align-items: center; gap: 12px; }
+.nav-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.nav-right { display: flex; align-items: center; gap: 8px; flex: none; }
 .page-title { font-size: 18px; margin: 0; }
 .icon-btn { background: none; border: 0; padding: 6px; border-radius: 8px; cursor: pointer; color: var(--ink); display: grid; }
 .icon-btn:hover { background: var(--bg); }
@@ -233,7 +234,7 @@ thead th { position: sticky; top: 60px; background: var(--panel); z-index: 1; }
 .bell-badge { top: 0; right: 0; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 999px; display: grid; place-items: center; transform: translate(35%, -25%); }
 .dot-notif { top: 6px; right: 6px; width: 12px; height: 12px; border-radius: 50%; }
 .icon-btn { position: relative; }
-.notif-pop { position: absolute; left: 0; top: 48px; width: min(320px, calc(100vw - 24px)); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(15,37,71,.18); padding: 8px; z-index: 40; }
+.notif-pop { position: absolute; right: -52px; top: 48px; width: min(320px, calc(100vw - 24px)); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(15,37,71,.18); padding: 8px; z-index: 40; }
 .notif-head { display: flex; justify-content: space-between; align-items: baseline; padding: 6px 8px 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 .notif-pop a { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 8px; border-radius: 8px; color: var(--ink); text-decoration: none; }
 .notif-pop a:hover { background: var(--bg); } .notif-pop a b { background: #fff3d6; color: #7a5300; border-radius: 999px; padding: 1px 10px; }
@@ -247,3 +248,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 0; 
 .searchbox:focus-within { outline: 0; box-shadow: 0 0 0 4px rgba(37,99,235,.18); border-color: var(--accent); }
 button { transition: background .15s, border-color .15s, filter .15s; }
 button:hover:not(:disabled) { filter: brightness(.97); } button.primary:hover:not(:disabled) { filter: brightness(1.07); }
+
+/* paket 11: bukti bayar siswa */
+.klaim-row { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
+ul.plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }

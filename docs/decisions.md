@@ -108,3 +108,11 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Navbar putih sticky (logo + menu), area siswa memakai sidebar biru tua (menu bawah di HP).
 - `AuthSplit` dan `IconInput` dipindah ke `packages/ui`; halaman masuk portal dan web memakainya (logika submit portal tidak berubah).
 - Pesan galat jaringan/5xx jelas ("Server tidak dapat dihubungi...") dan halaman Daftar punya tombol "Coba lagi". Penyebab umum galat "Terjadi kesalahan": API (port 4000) belum berjalan.
+
+## Paket 11 (Fase 9)
+- Lonceng notifikasi dipindah ke kanan atas, di samping avatar profil.
+- Bukti bayar tagihan oleh siswa (`pembayaran_klaim`, migrasi 011): siswa mengunggah bukti (maks. 2 MB, JPG/PNG/PDF, isi file diperiksa), satu klaim menunggu per tagihan. Staf (SA/Admin/Staff) menyetujui (otomatis tercatat sebagai pembayaran, jumlah divalidasi terhadap sisa saat itu) atau menolak dengan alasan. Principal dan siswa lain tidak bisa melihat antrean atau bukti. Antrean masuk lonceng dan badge menu Tagihan (`klaim_bayar`).
+- Kwitansi per pembayaran (portal dan web): halaman cetak/simpan PDF, semua nilai di-escape.
+- Ekspor CSV (Siswa, Tagihan) mengikuti pencarian/filter aktif, semua halaman (maks. 5000 baris); sel berawalan = + - @ diberi awalan ' agar tidak dibaca sebagai rumus.
+- Kontak WhatsApp admin (Pengaturan, `kontak_wa`): tombol Hubungi admin di area siswa dan tautan lupa password di halaman masuk.
+- Lupa password siswa: tanpa penyedia email/WA, reset dilakukan admin lewat Access Management; token reset mandiri ditunda sampai ada penyedia pengiriman. Siswa kini bisa ganti password sendiri di "Data saya".

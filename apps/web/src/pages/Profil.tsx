@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { WALI_HUBUNGAN } from '@ecc/shared';
-import { api } from '../api';
+import { PasswordInput } from '@ecc/ui';
+import { api, setToken } from '../api';
 import Field from '../Field';
 import { useForm } from '../form';
 import Loading from '../Loading';
@@ -9,7 +10,7 @@ interface S { nama: string; tgl_lahir: string; jenis_kelamin: string | null; ala
 interface Res { siswa: S & { id: string }; pending: { id: string; payload: Record<string, string | null> } | null; terakhir: { status: string; reason: string | null } | null }
 const KEYS = ['nama', 'tgl_lahir', 'jenis_kelamin', 'alamat', 'hp', 'sekolah', 'wali_nama', 'wali_hp', 'wali_hubungan'] as const;
 
-export default function Profil() {
+function DataSaya() {
   const [d, setD] = useState<Res | null>(null);
   const [f, setF] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState('');
@@ -55,4 +56,32 @@ export default function Profil() {
       )}
     </section>
   );
+}
+
+function GantiPassword() {
+  const [pw, setPw] = useState({ current: '', next: '', ulang: '' });
+  const [msg, setMsg] = useState('');
+  const fm = useForm();
+  return (
+    <form className="card" noValidate onSubmit={fm.submit(async () => {
+      setMsg('');
+      if (pw.next !== pw.ulang) { fm.setErrors({ ulang: 'Password baru dan pengulangannya tidak sama' }); return; }
+      const r = await api<{ accessToken: string }>('/auth/password', { method: 'POST', body: JSON.stringify({ current: pw.current, next: pw.next }) });
+      if (r?.accessToken) setToken(r.accessToken);
+      setPw({ current: '', next: '', ulang: '' }); setMsg('Password diganti. Sesi di perangkat lain berakhir.');
+    })}>
+      <h3>Ganti password</h3>
+      <div className="grid">
+        <Field label="Password saat ini" name="current" error={fm.errors.current}><PasswordInput required autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
+        <Field label="Password baru" name="next" hint="Minimal 8 karakter" error={fm.errors.next}><PasswordInput required minLength={8} autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
+        <Field label="Ulangi password baru" name="ulang" error={fm.errors.ulang}><PasswordInput required autoComplete="new-password" value={pw.ulang} onChange={(e) => setPw({ ...pw, ulang: e.target.value })} /></Field>
+      </div>
+      {fm.error && <p className="error" role="alert">{fm.error}</p>}{msg && <p className="ok" role="status">{msg}</p>}
+      <button className="primary" disabled={fm.busy}>Ganti password</button>
+    </form>
+  );
+}
+
+export default function Profil() {
+  return <div className="stack-web"><DataSaya /><GantiPassword /></div>;
 }

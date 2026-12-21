@@ -106,10 +106,9 @@ function LayoutInner() {
             {mobile
               ? <button className="icon-btn" onClick={() => setDrawer(true)} aria-label="Buka menu" aria-controls="sidebar" aria-expanded={drawer}><Menu size={22} /></button>
               : <button className="icon-btn" onClick={toggleSidebar} aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}>{collapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}</button>}
-            <NotifBell />
             <h1 className="page-title">{titleFor(pathname, auth)}</h1>
           </div>
-          <UserMenu />
+          <div className="nav-right"><NotifBell /><UserMenu /></div>
         </header>
         <main className="page"><Outlet /></main>
       </div>

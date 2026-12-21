@@ -8,6 +8,7 @@ import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { h } from '../../core/http';
 import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
+import { klaimRoutes } from './klaim';
 import { BULAN, createCourseFee, createUjianTagihan, nextNomor, TAGIHAN_SQL, type TarifTipe } from './service';
 
 const idSchema = z.string().uuid();
@@ -74,7 +75,11 @@ export function keuanganRoutes(db: Db) {
       `SELECT count(*)::int AS n, COALESCE(sum(CASE WHEN t.status IN ('belum_bayar','sebagian') THEN t.sisa END), 0)::float8 AS total_sisa FROM (${TAGIHAN_SQL}) t ${where}`, args) as any;
     const items = await db.query(
       `SELECT t.* FROM (${TAGIHAN_SQL}) t ${where} ORDER BY t.created_at DESC, t.nomor DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
-    res.json({ ...paged(items.map(({ siswa_user_id: _u, ...x }: any) => x), n, pq), total_sisa, canWrite: !!can(actorOf(req).roles, 'tagihan', 'create'), isAdmin: isAdmin(req) });
+    const ids = items.map((x: any) => x.id);
+    const kl = ids.length ? await db.query<{ tagihan_id: string; status: string; alasan_tolak: string | null }>(
+      `SELECT DISTINCT ON (tagihan_id) tagihan_id, status, alasan_tolak FROM pembayaran_klaim WHERE tagihan_id = ANY($1::uuid[]) ORDER BY tagihan_id, created_at DESC`, [ids]) : [];
+    const klMap = new Map(kl.map((k) => [k.tagihan_id, k]));
+    res.json({ ...paged(items.map(({ siswa_user_id: _u, ...x }: any) => ({ ...x, klaim_status: klMap.get(x.id)?.status ?? null, klaim_alasan: klMap.get(x.id)?.alasan_tolak ?? null })), n, pq), total_sisa, canWrite: !!can(actorOf(req).roles, 'tagihan', 'create'), isAdmin: isAdmin(req) });
   }));
 
   async function loadOne(req: Request, id: string) {
@@ -86,6 +91,8 @@ export function keuanganRoutes(db: Db) {
     delete t.siswa_user_id;
     return t;
   }
+
+  klaimRoutes(db, r, loadOne);
 
   r.get('/tagihan/:id', authorize('tagihan', 'read'), h(async (req, res) => {
     const t = await loadOne(req, idSchema.parse(req.params.id));

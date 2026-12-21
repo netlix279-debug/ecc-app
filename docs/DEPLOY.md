@@ -72,3 +72,8 @@ Vercel → Settings → Domains untuk tiap project (mis. `portal.kursus.id`, `da
 - Jalankan migrasi baru (`010_placement_level.sql`): `npm run db:migrate -w @ecc/api` (di Render otomatis lewat preDeploy).
 - Web publik kini memakai route (`/daftar`, `/status`, ...). Pastikan `apps/web/vercel.json` tetap berisi fallback SPA (sudah ada).
 - Opsional: set `VITE_PORTAL_URL` di proyek Vercel web agar akun staf yang masuk di web publik mendapat tautan ke portal.
+
+## Catatan Paket 11
+- Ada migrasi baru `011_klaim_bayar.sql`. Di plan Free Render tidak ada pre-deploy, jalankan dari laptop SEBELUM/bersamaan deploy API:
+  `DATABASE_URL='<string pooled ecc-prod>' npm run db:migrate -w @ecc/api`
+- Isi nomor WhatsApp admin di portal: Pengaturan.

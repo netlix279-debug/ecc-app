@@ -4,7 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { ANTREAN_ITEMS, totalAntrean, useAntrean } from './antrean';
 
-/** Lonceng di kiri atas: jumlah semua pekerjaan yang menunggu, dengan rincian dan tautan ke tiap halaman. */
+/** Lonceng di kanan atas, di samping profil: jumlah semua pekerjaan yang menunggu, dengan rincian dan tautan ke tiap halaman. */
 export default function NotifBell() {
   const a = useAntrean();
   const { hasRole } = useAuth();

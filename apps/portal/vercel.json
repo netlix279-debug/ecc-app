@@ -1,8 +1,11 @@
 {
+  "installCommand": "cd ../.. && npm ci --include=dev",
+  "buildCommand": "cd ../.. && npm run build -w @ecc/portal",
+  "outputDirectory": "dist",
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://ecc-api-67oo.onrender.com/api/:path*"
+      "destination": "https://GANTI-DENGAN-URL-API/api/:path*"
     },
     {
       "source": "/((?!api/).*)",

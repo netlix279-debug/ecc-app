@@ -5,6 +5,7 @@ import { AuthSplit, IconInput } from '@ecc/ui';
 import Field from '../Field';
 import { useForm } from '../form';
 import { api, setToken } from '../api';
+import { usePublicInfo, waLink } from '../contact';
 import type { Me } from '../App';
 
 const POINTS: [LucideIcon, string][] = [
@@ -17,6 +18,7 @@ export default function Masuk({ setMe }: { setMe: (m: Me | null) => void }) {
   const [f, setF] = useState({ email: '', password: '' });
   const nav = useNavigate();
   const fm = useForm();
+  const info = usePublicInfo();
   const login = fm.submit(async () => {
     const r = await api<{ accessToken: string; user: Me }>('/auth/login', { method: 'POST', body: JSON.stringify(f) });
     setToken(r.accessToken); setMe(r.user); nav('/akun');
@@ -38,7 +40,7 @@ export default function Masuk({ setMe }: { setMe: (m: Me | null) => void }) {
         <button className="primary lc-submit" disabled={fm.busy}>
           {fm.busy ? <><Loader2 size={18} className="spin" />Memproses…</> : <><LogIn size={18} />Masuk</>}
         </button>
-        <p className="lc-help">Lupa password? Hubungi admin lembaga.</p>
+        <p className="lc-help">Lupa password? {info?.kontak_wa ? <a href={waLink(info.kontak_wa, `Halo admin ECC, saya lupa password akun siswa saya (${f.email || 'email saya'}). Mohon bantuan reset password.`)} target="_blank" rel="noreferrer">Hubungi admin lewat WhatsApp</a> : 'Hubungi admin lembaga.'}</p>
       </form>
     </AuthSplit>
   );

@@ -114,3 +114,11 @@ input:focus, select:focus, textarea:focus { outline: 0; border-color: var(--acce
   .akun-nav a.active { box-shadow: none; }
 }
 .pager button { white-space: nowrap; } .pager span { text-align: center; }
+
+/* paket 11 */
+.stack-web { display: grid; gap: 16px; }
+.row-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.bayar-form { border-top: 1px dashed var(--line); padding-top: 12px; display: grid; gap: 10px; }
+.akun-wa { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 10px; padding: 8px 12px; border-radius: 8px; color: #fff; background: #1f9d55; text-decoration: none; font-weight: 500; }
+.akun-wa:hover { filter: brightness(1.08); }
+.akun-top { gap: 8px; } .akun-top span { margin-right: auto; }
