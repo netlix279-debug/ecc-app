@@ -2,7 +2,7 @@ export type Source = 'programs' | 'levels' | 'guru' | 'ruang' | 'hari';
 export interface Field {
   key: string;
   label: string;
-  type: 'text' | 'number' | 'money' | 'select' | 'time' | 'date' | 'tel' | 'email';
+  type: 'text' | 'number' | 'money' | 'select' | 'time' | 'date' | 'tel' | 'email' | 'bool';
   source?: Source;
   required?: boolean;
   /** aturan khusus: nama orang (hanya huruf) */
@@ -40,6 +40,7 @@ export const RESOURCES: Record<Resource['key'], Resource> = {
       { key: 'harga_beli', label: 'Harga beli', type: 'money', required: true },
       { key: 'stok', label: 'Stok', type: 'number', required: true },
       { key: 'hp_sales', label: 'HP sales penerbit', type: 'tel' },
+      { key: 'wajib', label: 'Buku wajib (ditagih otomatis ke siswa level ini)', type: 'bool' },
     ],
   },
   guru: {

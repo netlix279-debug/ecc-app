@@ -77,3 +77,10 @@ Vercel → Settings → Domains untuk tiap project (mis. `portal.kursus.id`, `da
 - Ada migrasi baru `011_klaim_bayar.sql`. Di plan Free Render tidak ada pre-deploy, jalankan dari laptop SEBELUM/bersamaan deploy API:
   `DATABASE_URL='<string pooled ecc-prod>' npm run db:migrate -w @ecc/api`
 - Isi nomor WhatsApp admin di portal: Pengaturan.
+
+## Migrasi 012 (Paket 13)
+Jalankan manual ke database produksi sebelum merge kode Paket 13 (kolom dan tabel baru aman untuk kode lama):
+
+```
+DATABASE_URL='<string ecc-prod>' npm run db:migrate -w @ecc/api
+```

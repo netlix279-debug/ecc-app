@@ -9,7 +9,7 @@ import { Pager, SearchBox, usePaged } from '../paging';
 
 export const rp = (n: number) => 'Rp ' + Math.round(n).toLocaleString('id-ID');
 export const STATUS_LABEL: Record<string, string> = { belum_bayar: 'Belum bayar', sebagian: 'Sebagian', lunas: 'Lunas', batal: 'Batal' };
-const JENIS_LABEL: Record<string, string> = { course_fee: 'Course fee', buku: 'Buku', ujian: 'Ujian / Try out' };
+const JENIS_LABEL: Record<string, string> = { course_fee: 'Course fee', buku: 'Buku', ujian: 'Ujian / Try out', registrasi: 'Registrasi' };
 const today = () => new Date().toISOString().slice(0, 10);
 
 interface T { klaim_status?: string | null; klaim_alasan?: string | null; id: string; nomor: string; siswa_id: string; siswa_nama: string; no_induk: string; jenis: string; deskripsi: string; jumlah_kotor: number; diskon: number; diskon_alasan: string | null; jumlah: number; dibayar: number; sisa: number; status: string; jatuh_tempo: string; batal_alasan: string | null }

@@ -9,7 +9,8 @@ import { h } from '../../core/http';
 import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import { klaimRoutes } from './klaim';
-import { BULAN, createCourseFee, createUjianTagihan, nextNomor, TAGIHAN_SQL, type TarifTipe } from './service';
+import { BULAN, bukuUntuk, createCourseFee, defaultPeriode, findTarif, gantiLevel, isPlacement, createUjianTagihan, nextNomor, TAGIHAN_SQL, type TarifTipe } from './service';
+import { assertLevelsValid } from '../siswa/service';
 
 const idSchema = z.string().uuid();
 const tipeSchema = z.enum(['bulanan', 'paket4', 'paket6']);
@@ -61,7 +62,7 @@ export function keuanganRoutes(db: Db) {
   /* ===================== TAGIHAN ===================== */
   r.get('/tagihan', authorize('tagihan', 'read'), h(async (req, res) => {
     const pq = pageQuery.parse(req.query);
-    const f = z.object({ status: z.enum(['belum_bayar', 'sebagian', 'lunas', 'batal', 'belum_lunas']).optional(), jenis: z.enum(['course_fee', 'buku', 'ujian']).optional(), siswa_id: idSchema.optional() }).parse(req.query);
+    const f = z.object({ status: z.enum(['belum_bayar', 'sebagian', 'lunas', 'batal', 'belum_lunas']).optional(), jenis: z.enum(['course_fee', 'buku', 'ujian', 'registrasi']).optional(), siswa_id: idSchema.optional() }).parse(req.query);
     const args: unknown[] = [];
     const w: string[] = [];
     if (req.scope === 'own') { args.push(actorOf(req).userId); w.push(`t.siswa_user_id = $${args.length}`); }
@@ -219,6 +220,55 @@ export function keuanganRoutes(db: Db) {
       await audit(tx, { actorId: actorOf(req).userId, action: 'tagihan_batal', entity: 'tagihan', entityId: id, meta: { alasan: b.alasan }, ip: req.ip });
     });
     res.status(204).end();
+  }));
+
+  /** Halaman "Biaya siswa": per program aktif, level, tarif, diskon course fee, dan buku wajib level itu. */
+  r.get('/siswa/:id/biaya', authorize('tagihan', 'create'), h(async (req, res) => {
+    const id = idSchema.parse(req.params.id);
+    const enrs = await db.query<any>(
+      `SELECT e.id, e.program_id, e.level_id, e.gratis, e.diskon_cf::float8 AS diskon, e.diskon_cf_alasan AS alasan, p.name AS program, l.nama AS level
+         FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
+        WHERE e.siswa_id = $1 AND e.status = 'active' ORDER BY p.id`, [id]);
+    const items = [];
+    for (const e of enrs) {
+      const tarif = isPlacement(e.level) ? null : await findTarif(db, e.program_id, e.level_id, 'bulanan');
+      const buku = isPlacement(e.level) ? [] : await Promise.all((await bukuUntuk(db, e.program_id, e.level_id)).map(async (b) => {
+        const [t] = await db.query(`SELECT 1 FROM tagihan WHERE siswa_id = $1 AND buku_id = $2 AND jenis = 'buku' AND NOT batal LIMIT 1`, [id, b.id]);
+        return { id: b.id, judul: b.judul, harga: b.harga_jual, wajib: b.wajib, ditagih: !!t };
+      }));
+      const levels = await db.query(`SELECT id, nama FROM levels WHERE program_id = $1 AND status = 'approved' ORDER BY urutan`, [e.program_id]);
+      items.push({ ...e, placement: isPlacement(e.level), tarif, bayar_per_bulan: tarif === null ? null : e.gratis ? 0 : Math.max(0, tarif - e.diskon), buku, levels });
+    }
+    res.json({ items, periode_default: defaultPeriode() });
+  }));
+
+  /** Diskon course fee melekat ke enrollment dan berlaku untuk tagihan course fee berikutnya (tidak mengubah tagihan yang sudah ada). */
+  r.put('/enrollment/:eid/biaya', authorize('tagihan', 'create'), h(async (req, res) => {
+    const eid = idSchema.parse(req.params.eid);
+    const b = z.object({ diskon: z.number().int().min(0).max(100_000_000), alasan: z.string().trim().max(200).optional() }).parse(req.body);
+    if (b.diskon > 0 && !b.alasan) throw invalid('Alasan diskon wajib diisi.', 'alasan');
+    const [e] = await db.query<{ program_id: number; level_id: string }>('SELECT program_id, level_id FROM enrollment WHERE id = $1', [eid]);
+    if (!e) throw new AppError(404, 'NOT_FOUND', 'Program siswa tidak ditemukan.');
+    const tarif = await findTarif(db, e.program_id, e.level_id, 'bulanan');
+    if (tarif !== null && b.diskon > tarif) throw invalid(`Diskon tidak boleh melebihi tarif bulanan (${tarif}).`, 'diskon');
+    await db.query('UPDATE enrollment SET diskon_cf = $2::bigint, diskon_cf_alasan = $3 WHERE id = $1', [eid, b.diskon, b.diskon > 0 ? b.alasan : null]);
+    await audit(db, { actorId: actorOf(req).userId, action: 'enrollment_diskon', entity: 'enrollment', entityId: eid, meta: b, ip: req.ip });
+    res.status(204).end();
+  }));
+
+  /** Naik level / penetapan level setelah Placement Test: buku wajib level baru ditagihkan; course fee pertama dibuat bila belum ada. */
+  r.post('/enrollment/:eid/level', authorize('tagihan', 'create'), h(async (req, res) => {
+    const eid = idSchema.parse(req.params.eid);
+    const b = z.object({ level_id: z.string().uuid(), periode: periodeSchema.optional() }).parse(req.body);
+    const [e] = await db.query<{ program_id: number }>(`SELECT program_id FROM enrollment WHERE id = $1 AND status = 'active'`, [eid]);
+    if (!e) throw new AppError(404, 'NOT_FOUND', 'Program aktif siswa tidak ditemukan.');
+    await assertLevelsValid(db, [{ program_id: e.program_id, level_id: b.level_id }]);
+    const out = await db.transaction(async (tx) => {
+      const r2 = await gantiLevel(tx, eid, b.level_id, { actor: actorOf(req).userId, periode: b.periode });
+      await audit(tx, { actorId: actorOf(req).userId, action: 'enrollment_level', entity: 'enrollment', entityId: eid, meta: { level_id: b.level_id, ...r2 }, ip: req.ip });
+      return r2;
+    });
+    res.json(out);
   }));
 
   /** Daftar enrollment aktif siswa (untuk form buat tagihan). */

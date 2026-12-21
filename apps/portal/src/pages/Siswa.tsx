@@ -1,3 +1,4 @@
+import BiayaSiswa from '../components/BiayaSiswa';
 import { Drawer, ui } from '../components/Ui';
 import Loading from '../components/Loading';
 import { useEffect, useState } from 'react';
@@ -28,13 +29,14 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
   const [error, setError] = useState('');
   const fm = useForm();
   const [add, setAdd] = useState({ program_id: '', level_id: '' });
+  const [ver, setVer] = useState(0);
   const lk = useLookups();
   const canEdit = hasRole('SA', 'Admin', 'Staff');
   const isAdmin = hasRole('SA', 'Admin');
 
   const load = () => api<{ item: Siswa; enrollments: Enr[] }>(`/siswa/${id}`).then(setD).catch((e) => setError(e.message));
   useEffect(() => { load(); }, [id]);
-  const run = async (fn: () => Promise<unknown>) => { setError(''); try { await fn(); await load(); onChanged(); } catch (e) { setError((e as Error).message); } };
+  const run = async (fn: () => Promise<unknown>) => { setError(''); try { await fn(); await load(); setVer((v) => v + 1); onChanged(); } catch (e) { setError((e as Error).message); } };
 
   const save = fm.submit(async () => {
     const patch = Object.fromEntries(Object.entries(form!).filter(([k, v]) => (v || null) !== ((d!.item as any)[k] || null)).map(([k, v]) => [k, v || null]));
@@ -75,7 +77,7 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
             <tr key={e.id} className={e.status === 'active' ? '' : 'dim'}>
               <td>{e.program}</td>
               <td>{canEdit && e.status === 'active'
-                ? <select value={e.level_id} onChange={(ev) => run(() => api(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ level_id: ev.target.value }) }))}>
+                ? <select value={e.level_id} onChange={(ev) => run(async () => { const r = await api<{ tagihan_baru: number; peringatan: string[] } | undefined>(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ level_id: ev.target.value }) }); if (r) ui.toast(`Level diubah. ${r.tagihan_baru} tagihan baru dibuat.${r.peringatan.length ? ' ' + r.peringatan.join(' ') : ''}`); })}>
                     {lk.levels.filter((l) => l.group === e.program_id).map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
                   </select> : e.level}</td>
               <td>{e.mulai}</td><td>{e.status}</td><td>{e.gratis ? 'Ya' : '-'}</td>
@@ -87,6 +89,7 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
           ))}
         </tbody>
       </table>
+      {canEdit && <BiayaSiswa siswaId={id} version={ver} onChanged={onChanged} />}
       {canEdit && (
         <div className="actions">
           <select value={add.program_id} onChange={(e) => setAdd({ program_id: e.target.value, level_id: '' })}><option value="">Program…</option>{lk.programs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select>

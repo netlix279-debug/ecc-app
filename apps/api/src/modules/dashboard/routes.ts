@@ -13,7 +13,7 @@ const WIB = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
 
 /**
  * Pengakuan pendapatan (akrual) per bulan: course fee dibagi rata ke bulan yang dicakup, buku saat tagihan dibuat,
- * ujian pada bulan ujian, registrasi saat diverifikasi. Kas = uang yang benar-benar diterima (tanggal pembayaran).
+ * ujian pada bulan ujian, registrasi saat tagihannya dibuat (pendaftaran lama tanpa tagihan: saat diverifikasi). Kas = uang yang benar-benar diterima (tanggal pembayaran).
  */
 const AKRUAL_SQL = `
   SELECT bln::text AS bln, kat, sum(amt)::float8 AS amt FROM (
@@ -21,12 +21,13 @@ const AKRUAL_SQL = `
       FROM tagihan t, generate_series(0, 23) g WHERE t.jenis = 'course_fee' AND NOT t.batal AND g < t.periode_bulan
     UNION ALL SELECT date_trunc('month', (t.created_at AT TIME ZONE 'Asia/Jakarta'))::date, 'buku', t.jumlah FROM tagihan t WHERE t.jenis = 'buku' AND NOT t.batal
     UNION ALL SELECT date_trunc('month', COALESCE(u.tanggal, (t.created_at AT TIME ZONE 'Asia/Jakarta')::date))::date, 'ujian', t.jumlah FROM tagihan t LEFT JOIN ujian u ON u.id = t.ujian_id WHERE t.jenis = 'ujian' AND NOT t.batal
-    UNION ALL SELECT date_trunc('month', (decided_at AT TIME ZONE 'Asia/Jakarta'))::date, 'registrasi', biaya FROM registrasi WHERE status = 'approved' AND NOT dibebaskan AND biaya > 0
+    UNION ALL SELECT date_trunc('month', (t.created_at AT TIME ZONE 'Asia/Jakarta'))::date, 'registrasi', t.jumlah FROM tagihan t WHERE t.jenis = 'registrasi' AND NOT t.batal
+    UNION ALL SELECT date_trunc('month', (decided_at AT TIME ZONE 'Asia/Jakarta'))::date, 'registrasi', biaya FROM registrasi rg WHERE status = 'approved' AND NOT dibebaskan AND biaya > 0 AND NOT EXISTS (SELECT 1 FROM tagihan tg WHERE tg.siswa_id = rg.siswa_id AND tg.jenis = 'registrasi')
   ) x WHERE bln >= $1::date AND bln <= $2::date GROUP BY bln, kat`;
 const KAS_SQL = `
   SELECT bln::text AS bln, kat, sum(amt)::float8 AS amt FROM (
     SELECT date_trunc('month', p.tanggal)::date AS bln, t.jenis AS kat, p.jumlah::float8 AS amt FROM pembayaran p JOIN tagihan t ON t.id = p.tagihan_id
-    UNION ALL SELECT date_trunc('month', (decided_at AT TIME ZONE 'Asia/Jakarta'))::date, 'registrasi', biaya FROM registrasi WHERE status = 'approved' AND NOT dibebaskan AND biaya > 0
+    UNION ALL SELECT date_trunc('month', (decided_at AT TIME ZONE 'Asia/Jakarta'))::date, 'registrasi', biaya FROM registrasi rg WHERE status = 'approved' AND NOT dibebaskan AND biaya > 0 AND NOT EXISTS (SELECT 1 FROM tagihan tg WHERE tg.siswa_id = rg.siswa_id AND tg.jenis = 'registrasi')
   ) x WHERE bln >= $1::date AND bln <= $2::date GROUP BY bln, kat`;
 
 export function dashboardRoutes(db: Db) {

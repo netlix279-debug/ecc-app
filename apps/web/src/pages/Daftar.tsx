@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { RegistrasiForm, type RegInfo } from '@ecc/ui';
+import { RegistrasiForm, type RegInfo, type BiayaResp } from '@ecc/ui';
 import { api } from '../api';
 import Loading from '../Loading';
 
@@ -35,7 +35,7 @@ export default function Daftar() {
   return (
     <div className="card">
       <h2>Formulir pendaftaran siswa baru</h2>
-      <RegistrasiForm mode="publik" info={info} onSubmit={async (body) => {
+      <RegistrasiForm mode="publik" info={info} loadBiaya={(p) => api<BiayaResp>(`/public/biaya?picks=${p.map((x) => `${x.program_id}:${x.level_id}`).join(',')}`)} onSubmit={async (body) => {
         const r = await api<{ kode: string; biaya: number }>('/public/registrasi', { method: 'POST', body: JSON.stringify(body) });
         const email = String(body.email ?? '');
         try { localStorage.setItem(SAVED_KEY, JSON.stringify({ kode: r.kode, email })); } catch { /* penyimpanan tidak tersedia */ }

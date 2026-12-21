@@ -10,6 +10,7 @@ import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import { siswaScopeSql } from '../../core/scope';
 import { assertLevelsValid, biodataSchema, emailTaken, validateBiodata } from './service';
+import { gantiLevel } from '../keuangan/service';
 
 const idSchema = z.string().uuid();
 const COLS = `s.id, s.no_induk, s.nama, s.tgl_lahir::text AS tgl_lahir, s.jenis_kelamin, s.alamat, s.hp, s.email, s.sekolah, s.wali_nama, s.wali_hp, s.wali_hubungan, s.status, s.user_id IS NOT NULL AS punya_akun, s.created_at`;
@@ -122,11 +123,18 @@ export function siswaRoutes(db: Db) {
       const [dup] = await db.query(`SELECT 1 FROM enrollment WHERE siswa_id = $1 AND program_id = $2 AND status = 'active'`, [cur.siswa_id, cur.program_id]);
       if (dup) throw conflict('Siswa sudah punya enrollment aktif di program ini.');
     }
-    const cols = Object.keys(b);
-    if (!cols.length) throw new AppError(400, 'VALIDATION', 'Tidak ada perubahan.');
-    await db.query(`UPDATE enrollment SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1`, [eid, ...cols.map((c) => (b as any)[c])]);
-    await audit(db, { actorId: actorOf(req).userId, action: 'enrollment_update', entity: 'enrollment', entityId: eid, meta: b, ip: req.ip });
-    res.status(204).end();
+    const { level_id: levelId, ...rest } = b;
+    const cols = Object.keys(rest);
+    const [before] = await db.query<{ level_id: string }>('SELECT level_id FROM enrollment WHERE id = $1', [eid]);
+    const gantiLv = !!levelId && levelId !== before!.level_id;
+    if (!cols.length && !gantiLv) throw new AppError(400, 'VALIDATION', 'Tidak ada perubahan.');
+    const out = await db.transaction(async (tx) => {
+      if (cols.length) await tx.query(`UPDATE enrollment SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1`, [eid, ...cols.map((c) => (rest as any)[c])]);
+      const r = gantiLv ? await gantiLevel(tx, eid, levelId!, { actor: actorOf(req).userId }) : null;
+      await audit(tx, { actorId: actorOf(req).userId, action: 'enrollment_update', entity: 'enrollment', entityId: eid, meta: b, ip: req.ip });
+      return r;
+    });
+    if (out) res.json(out); else res.status(204).end();
   }));
   return r;
 }

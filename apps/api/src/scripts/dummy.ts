@@ -84,7 +84,20 @@ export async function seedDummy(db: Db, opts: { password: string }) {
         `INSERT INTO buku (judul, penerbit, harga_jual, harga_beli, stok, program_id, level_id, hp_sales, status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
         [judul, penerbit, jual, beli, 5 + Math.floor(rnd() * 40), pid[prog], lv.id, `08139${String(100000 + i * 137).slice(0, 6)}`, i >= BUKU.length - 2 ? 'pending' : 'approved']);
     }
-    bump('buku', BUKU.length);
+    // buku per level: satu wajib (ikut ditagih otomatis) dan satu opsional (dipilih pendaftar). Placement Test tidak punya buku.
+    let nBukuLevel = 0;
+    const PENERBIT: Record<string, string> = { inggris: 'Pearson', bimbel: 'Erlangga', coding: 'Informatika' };
+    for (const prog of Object.keys(pid)) {
+      for (const [i, lv] of levelsOf(prog).filter((l) => l.nama !== 'Placement Test').entries()) {
+        const jual = 70000 + i * 8000 + (prog === 'coding' ? 20000 : 0);
+        for (const [judul, harga, wajib] of [[`Buku Utama ${lv.nama}`, jual, true], [`Latihan ${lv.nama}`, Math.round(jual * 0.6 / 1000) * 1000, false]] as const)
+          await tx.query(
+            `INSERT INTO buku (judul, penerbit, harga_jual, harga_beli, stok, program_id, level_id, wajib, status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'approved')`,
+            [judul, PENERBIT[prog] ?? 'Gramedia', harga, Math.round(harga * 0.72 / 1000) * 1000, 10 + Math.floor(rnd() * 30), pid[prog], lv.id, wajib]);
+        nBukuLevel += 2;
+      }
+    }
+    bump('buku', BUKU.length + nBukuLevel);
 
     // --- jadwal: kombinasi (hari, slot) unik sehingga tidak bentrok ---
     const combos = [['inggris', 0], ['inggris', 2], ['inggris', 4], ['bimbel', 0], ['bimbel', 5], ['bimbel', 7], ['bimbel', 9], ['bimbel', 12], ['coding', 0], ['coding', 1], ['coding', 2]] as const;
