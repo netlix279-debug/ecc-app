@@ -1,6 +1,8 @@
 import { cloneElement, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type InputHTMLAttributes, type ReactElement } from 'react';
 import { WALI_HUBUNGAN, isMinor } from '@ecc/shared';
 import { prepareBukti, type Upload } from './image';
+import Field from './Field';
+import { collectErrors } from './validate';
 
 export interface RegInfo {
   programs: { id: number; name: string }[];
@@ -32,35 +34,6 @@ export function PasswordInput(props: InputHTMLAttributes<HTMLInputElement>) {
   );
 }
 
-function Field({ label, name, error, hint, children }: { label: string; name: string; error?: string; hint?: string; children: ReactElement<Record<string, unknown>> }) {
-  const id = useId();
-  const input = cloneElement(children, { id, name, 'aria-invalid': error ? true : undefined, 'aria-describedby': error ? `${id}-e` : undefined });
-  return (
-    <div className={'field' + (error ? ' has-error' : '')}>
-      <label htmlFor={id}>{label}</label>
-      {input}
-      {hint && !error && <small className="hint">{hint}</small>}
-      {error && <small id={`${id}-e`} className="field-error" role="alert">{error}</small>}
-    </div>
-  );
-}
-
-type El = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-function messageOf(el: El): string {
-  const v = el.validity;
-  if (el instanceof HTMLInputElement && el.type === 'checkbox') return 'Anda harus menyetujui untuk melanjutkan';
-  if (v.valueMissing) return el instanceof HTMLSelectElement ? 'Wajib dipilih' : 'Wajib diisi';
-  if (v.typeMismatch) return el.type === 'email' ? 'Format email tidak valid' : 'Format tidak valid';
-  if (v.tooShort) return `Minimal ${(el as HTMLInputElement).minLength} karakter`;
-  return 'Isian tidak valid';
-}
-/** Memeriksa input di dalam satu bagian form saja (satu langkah). */
-function validateWithin(root: HTMLElement | null): Record<string, string> {
-  const out: Record<string, string> = {};
-  root?.querySelectorAll<El>('input, select, textarea').forEach((el) => { if (el.name && el.willValidate && !el.checkValidity()) out[el.name] ??= messageOf(el); });
-  return out;
-}
-
 export default function RegistrasiForm({ mode, info, onSubmit, onCancel }: RegistrasiFormProps) {
   const staf = mode === 'staf';
   const [step, setStep] = useState(0);
@@ -84,7 +57,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel }: Regis
   const show = (n: number) => staf || step === n;
 
   const next = () => {
-    const errs = validateWithin(stepRefs.current[step] ?? null);
+    const errs = collectErrors(stepRefs.current[step] ?? null);
     if (Object.keys(errs).length) { setErrors(errs); focusFirst(); return; }
     setErrors({}); setStep(step + 1);
     queueMicrotask(() => formRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
@@ -101,7 +74,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel }: Regis
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!staf && step < 2) return next();
-    const errs = validateWithin(formRef.current);
+    const errs = collectErrors(formRef.current);
     if (Object.keys(errs).length) {
       setErrors(errs);
       if (!staf) setStep(Math.min(...Object.keys(errs).map(STEP_OF)));
@@ -141,7 +114,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel }: Regis
       <div ref={(el) => { stepRefs.current[0] = el; }} hidden={!show(0)} className="rf-sec">
         <fieldset><legend>Data siswa</legend>
           <div className="rf-grid">
-            <Field label="Nama lengkap *" name="nama" error={errors.nama}><input required value={f.nama ?? ''} onChange={set('nama')} autoComplete="name" /></Field>
+            <Field label="Nama lengkap *" name="nama" error={errors.nama}><input required data-kind="nama" maxLength={100} value={f.nama ?? ''} onChange={set('nama')} autoComplete="name" /></Field>
             <Field label="Tanggal lahir *" name="tgl_lahir" error={errors.tgl_lahir}><input type="date" required value={f.tgl_lahir ?? ''} onChange={set('tgl_lahir')} autoComplete="bday" /></Field>
             <Field label={minor ? 'No. HP siswa' : 'No. HP *'} name="hp" hint={minor ? 'Boleh dikosongkan; admin akan menghubungi wali.' : 'Admin menghubungi Anda lewat nomor ini.'} error={errors.hp}>
               <input type="tel" inputMode="tel" required={!minor} value={f.hp ?? ''} onChange={set('hp')} autoComplete="tel" placeholder="08xxxxxxxxxx" />
@@ -152,7 +125,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel }: Regis
         {minor && (
           <fieldset><legend>Data wali (wajib untuk siswa di bawah 18 tahun)</legend>
             <div className="rf-grid">
-              <Field label="Nama wali *" name="wali_nama" error={errors.wali_nama}><input required value={f.wali_nama ?? ''} onChange={set('wali_nama')} autoComplete="off" /></Field>
+              <Field label="Nama wali *" name="wali_nama" error={errors.wali_nama}><input required data-kind="nama" data-label="Nama wali" maxLength={100} value={f.wali_nama ?? ''} onChange={set('wali_nama')} autoComplete="off" /></Field>
               <Field label="No. HP wali *" name="wali_hp" error={errors.wali_hp}><input type="tel" inputMode="tel" required value={f.wali_hp ?? ''} onChange={set('wali_hp')} placeholder="08xxxxxxxxxx" /></Field>
               <Field label="Hubungan dengan siswa *" name="wali_hubungan" error={errors.wali_hubungan}>
                 <select required value={f.wali_hubungan ?? ''} onChange={set('wali_hubungan')}><option value="">Pilih</option>{WALI_HUBUNGAN.map((h) => <option key={h} value={h}>{h}</option>)}</select>

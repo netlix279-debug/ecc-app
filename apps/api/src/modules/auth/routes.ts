@@ -6,6 +6,7 @@ import { authenticate } from '../../core/authenticate';
 import type { Db } from '../../core/db';
 import { AppError } from '../../core/errors';
 import { h } from '../../core/http';
+import { verifyPassword } from '../../core/security';
 import { changePassword, loadAuthUser, login, logout, refresh, startSession, updateProfile } from './service';
 
 const COOKIE = 'ecc_rt';
@@ -27,7 +28,17 @@ export function authRoutes(db: Db) {
   r.post('/login', limiter, h(async (req, res) => {
     const { email, password } = loginSchema.parse(req.body);
     const result = await login(db, email, password, req.ip);
-    if (!result) throw new AppError(401, 'INVALID_CREDENTIALS', 'Email atau password salah.');
+    if (!result) {
+      // Pendaftar yang belum disetujui belum punya akun. Pesan khusus hanya diberikan bila password yang diketik cocok dengan pendaftarannya,
+      // sehingga email orang lain tidak bisa ditebak statusnya.
+      const [reg] = await db.query<{ status: string; password_hash: string | null }>(
+        `SELECT status, password_hash FROM registrasi WHERE lower(email) = lower($1) AND status IN ('pending','needs_revision','rejected') AND password_hash IS NOT NULL ORDER BY created_at DESC LIMIT 1`, [email]);
+      if (reg && (await verifyPassword(password, reg.password_hash!))) {
+        if (reg.status === 'rejected') throw new AppError(403, 'REGISTRATION_REJECTED', 'Pendaftaran Anda tidak disetujui, jadi akun belum dibuat. Silakan hubungi admin.');
+        throw new AppError(403, 'REGISTRATION_PENDING', 'Pendaftaran Anda belum disetujui. Anda bisa masuk setelah admin menyetujui pendaftaran. Cek perkembangannya di halaman Cek status.');
+      }
+      throw new AppError(401, 'INVALID_CREDENTIALS', 'Email atau password salah.');
+    }
     setRefreshCookie(res, result.refreshToken);
     res.json({ accessToken: result.accessToken, user: result.user });
   }));

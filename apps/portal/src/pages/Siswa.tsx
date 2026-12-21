@@ -53,7 +53,7 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
         <form onSubmit={save} className="stack" noValidate>
           <div className="grid2">{FIELDS.map(([k, label, type]) => <Field key={k} label={label} name={k} error={fm.errors[k]}>{type === 'wali'
             ? <select value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })}><option value="">—</option>{WALI_HUBUNGAN.map((h) => <option key={h} value={h}>{h}</option>)}</select>
-            : <input type={type} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />}</Field>)}</div>
+            : <input type={type} data-kind={k === 'nama' || k === 'wali_nama' ? 'nama' : undefined} data-label={k === 'wali_nama' ? 'Nama wali' : undefined} maxLength={k === 'alamat' ? 300 : 120} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />}</Field>)}</div>
           {fm.error && <p className="error" role="alert">{fm.error}</p>}
           <div className="actions"><button className="primary" disabled={fm.busy}>Simpan</button><button type="button" onClick={() => { fm.clear(); setForm(null); }}>Batal</button></div>
         </form>

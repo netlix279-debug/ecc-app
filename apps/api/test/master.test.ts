@@ -25,7 +25,7 @@ beforeAll(async () => {
   level = lv.find((l) => l.nama === 'Beginner');
 });
 
-const guruBody = (n: number) => ({ nama: `Guru ${n}`, email: `guru${n}@x.id`, hp: '08123456789' });
+const guruBody = (n: number) => ({ nama: `Guru ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, email: `guru${n}@x.id`, hp: '08123456789' });
 async function makeGuru(n: number, creator = 'admin', approver = 'admin2') {
   const id = (await api('post', '/api/master/guru?submit=1', creator, guruBody(n))).body.id;
   const reqs = (await api('get', '/api/approvals?view=pending&pageSize=500', approver)).body.items as any[];
@@ -208,7 +208,7 @@ describe('paging dan pencarian', () => {
     expect((await api('get', '/api/master/level?q=%25', 'principal')).body.total).toBe(0);
   });
   it('pencarian jadwal lewat nama guru', async () => {
-    const r = (await api('get', '/api/master/jadwal?q=Guru%202', 'admin')).body;
+    const r = (await api('get', '/api/master/jadwal?q=Guru%20ck', 'admin')).body;
     expect(r.total).toBeGreaterThan(0);
   });
   it('access users dan audit ikut paging', async () => {

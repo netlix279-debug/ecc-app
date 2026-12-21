@@ -15,7 +15,7 @@ const api = (m: 'get' | 'post' | 'put' | 'delete', url: string, who: string, bod
 const png = { nama: 'b.png', tipe: 'image/png', data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString('base64') };
 
 async function daftar(n: number, programs: { program_id: number; level_id: string }[]) {
-  await request(app).post('/api/public/registrasi').send({ nama: `Murid ${n}`, tgl_lahir: '2000-01-01', email: `murid${n}@x.id`, password: PASSWORD, setuju: true, hp: '081200000000', programs, bukti: png }).expect(201);
+  await request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', email: `murid${n}@x.id`, password: PASSWORD, setuju: true, hp: '081200000000', programs, bukti: png }).expect(201);
   const list = (await api('get', `/api/registrasi?q=murid${n}@x.id`, 'staff')).body.items;
   await api('post', `/api/registrasi/${list[0].id}/decide`, 'admin', { decision: 'approve' }).expect(204);
   return (await api('get', `/api/siswa?q=murid${n}@x.id`, 'admin')).body.items[0].id as string;
@@ -171,8 +171,8 @@ describe('akses & daftar', () => {
   it('principal read-only; paging 8 + pencarian + filter status + total sisa', async () => {
     const p = (await api('get', '/api/keuangan/tagihan', 'principal')).body;
     expect(p.pageSize).toBe(8); expect(p.items.length).toBeLessThanOrEqual(8); expect(p.canWrite).toBe(false);
-    const q = (await api('get', '/api/keuangan/tagihan?q=Murid%202', 'staff')).body;
-    expect(q.items.length).toBeGreaterThan(0); expect(q.items.every((x: any) => x.siswa_nama === 'Murid 2')).toBe(true);
+    const q = (await api('get', '/api/keuangan/tagihan?q=Murid%20ck', 'staff')).body;
+    expect(q.items.length).toBeGreaterThan(0); expect(q.items.every((x: any) => x.siswa_nama === 'Murid ck')).toBe(true);
     const bl = (await api('get', '/api/keuangan/tagihan?status=belum_lunas', 'staff')).body;
     expect(bl.items.every((x: any) => x.status === 'belum_bayar' || x.status === 'sebagian')).toBe(true);
     expect(bl.total_sisa).toBeGreaterThan(0);

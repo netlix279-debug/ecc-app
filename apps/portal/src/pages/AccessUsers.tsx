@@ -45,7 +45,7 @@ export default function AccessUsers() {
       {canCreate && (
         <form className="panel narrow" onSubmit={create} noValidate>
           <h2>Tambah akun</h2>
-          <Field label="Nama" name="name" error={fm.errors.name}><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Field>
+          <Field label="Nama" name="name" error={fm.errors.name}><input data-kind="nama" maxLength={100} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Field>
           <Field label="Email" name="email" error={fm.errors.email}><input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></Field>
           <Field label="Password" name="password" hint="Minimal 8 karakter" error={fm.errors.password}><input type="password" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required autoComplete="new-password" /></Field>
           <fieldset>

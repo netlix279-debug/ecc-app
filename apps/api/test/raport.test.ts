@@ -12,7 +12,7 @@ const api = (m: 'get' | 'post' | 'patch' | 'delete', url: string, who: string, b
 };
 const png = { nama: 'b.png', tipe: 'image/png', data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString('base64') };
 async function daftar(n: number) {
-  await request(app).post('/api/public/registrasi').send({ nama: `Murid ${n}`, tgl_lahir: '2000-01-01', email: `murid${n}@x.id`, password: PASSWORD, setuju: true, hp: '081200000000', programs: [{ program_id: progInggris, level_id: lvBeginner }], bukti: png }).expect(201);
+  await request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', email: `murid${n}@x.id`, password: PASSWORD, setuju: true, hp: '081200000000', programs: [{ program_id: progInggris, level_id: lvBeginner }], bukti: png }).expect(201);
   const list = (await api('get', `/api/registrasi?q=murid${n}@x.id`, 'staff')).body.items;
   await api('post', `/api/registrasi/${list[0].id}/decide`, 'admin', { decision: 'approve' }).expect(204);
   return (await api('get', `/api/siswa?q=murid${n}@x.id`, 'admin')).body.items[0].id as string;
@@ -40,7 +40,7 @@ describe('raport', () => {
     expect((await api('post', '/api/raport/generate', 'admin', { program_id: progInggris, level_id: lvBeginner, periode: 'Ganjil 2026' })).body).toEqual({ dibuat: 0, dilewati: 2 });
     const e = await api('post', '/api/raport/generate', 'admin', { program_id: progInggris, level_id: lvBeginner, periode: '' }).expect(400);
     expect(e.body.error.details.periode).toBeTruthy();
-    raportA = (await api('get', '/api/raport?q=Murid 1', 'admin')).body.items[0].id;
+    raportA = (await api('get', '/api/raport?q=Murid bk', 'admin')).body.items[0].id;
   });
   it('tidak bisa terbit bila nilai belum lengkap; setelah lengkap rata-rata berbobot benar', async () => {
     await api('post', `/api/raport/${raportA}/terbit`, 'admin').expect(409);
@@ -76,7 +76,7 @@ describe('raport', () => {
     await api('post', `/api/raport/${raportA}/refresh`, 'admin').expect(409);
   });
   it('hanya SA yang menghapus draft', async () => {
-    const id = (await api('get', '/api/raport?q=Murid 2', 'admin')).body.items[0].id;
+    const id = (await api('get', '/api/raport?q=Murid ck', 'admin')).body.items[0].id;
     await api('delete', `/api/raport/${id}`, 'admin').expect(403);
     await api('delete', `/api/raport/${id}`, 'sa').expect(204);
   });

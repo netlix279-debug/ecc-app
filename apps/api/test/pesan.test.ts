@@ -13,7 +13,7 @@ const api = (m: 'get' | 'post' | 'patch' | 'put', url: string, who: string, body
 };
 const png = { nama: 'b.png', tipe: 'image/png', data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString('base64') };
 async function daftar(n: number, extra: object = {}) {
-  await request(app).post('/api/public/registrasi').send({ nama: `Murid ${n}`, tgl_lahir: '2000-01-01', email: `murid${n}@x.id`, password: PASSWORD, setuju: true, hp: '081200000000', programs: [{ program_id: progInggris, level_id: lvBeginner }], bukti: png, ...extra }).expect(201);
+  await request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', email: `murid${n}@x.id`, password: PASSWORD, setuju: true, hp: '081200000000', programs: [{ program_id: progInggris, level_id: lvBeginner }], bukti: png, ...extra }).expect(201);
   const list = (await api('get', `/api/registrasi?q=murid${n}@x.id`, 'staff')).body.items;
   await api('post', `/api/registrasi/${list[0].id}/decide`, 'admin', { decision: 'approve' }).expect(204);
   return (await api('get', `/api/siswa?q=murid${n}@x.id`, 'admin')).body.items[0].id as string;
@@ -57,7 +57,7 @@ describe('pesan umum', () => {
   });
   it('inbox siswa: hanya pesannya, bisa ditandai dibaca', async () => {
     const a = (await api('get', '/api/pesan/inbox', 'siswaA')).body;
-    expect(a.items).toHaveLength(1); expect(a.belum_dibaca).toBe(1); expect(a.items[0].isi).toContain('Murid 1');
+    expect(a.items).toHaveLength(1); expect(a.belum_dibaca).toBe(1); expect(a.items[0].isi).toContain('Murid bk');
     await api('post', `/api/pesan/inbox/${a.items[0].id}/baca`, 'siswaA').expect(204);
     expect((await api('get', '/api/pesan/inbox', 'siswaA')).body.belum_dibaca).toBe(0);
     await api('post', `/api/pesan/inbox/${a.items[0].id}/baca`, 'siswaB').expect(204);
@@ -113,7 +113,7 @@ describe('ubah data siswa', () => {
   it('siswa mengajukan; email tidak boleh; tanpa perubahan ditolak; satu pending sekaligus', async () => {
     await api('post', '/api/siswa-perubahan', 'staff', { alamat: 'x' }).expect(403);
     await api('post', '/api/siswa-perubahan', 'siswaA', { email: 'baru@x.id' }).expect(400);
-    await api('post', '/api/siswa-perubahan', 'siswaA', { nama: 'Murid 1' }).expect(400);
+    await api('post', '/api/siswa-perubahan', 'siswaA', { nama: 'Murid bk' }).expect(400);
     cid = (await api('post', '/api/siswa-perubahan', 'siswaA', { alamat: 'Jl. Baru 5', hp: '081299999999' }).expect(201)).body.id;
     await api('post', '/api/siswa-perubahan', 'siswaA', { alamat: 'Lain' }).expect(409);
     const me = (await api('get', '/api/siswa-perubahan/saya', 'siswaA')).body;

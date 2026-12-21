@@ -20,7 +20,7 @@ export default function Pengaturan() {
         <textarea rows={4} value={form.info_pembayaran} onChange={(e) => setForm({ ...form, info_pembayaran: e.target.value })} />
       </Field>
       <Field label="Nomor WhatsApp admin" name="kontak_wa" hint="Format internasional tanpa + atau spasi, contoh 6281234567890. Dipakai untuk tombol Hubungi admin di web siswa (mis. lupa password). Kosongkan untuk menyembunyikan." error={f.errors.kontak_wa}>
-        <input inputMode="numeric" placeholder="6281234567890" value={form.kontak_wa ?? ''} onChange={(e) => setForm({ ...form, kontak_wa: e.target.value })} />
+        <input inputMode="numeric" data-kind="phone" placeholder="6281234567890" value={form.kontak_wa ?? ''} onChange={(e) => setForm({ ...form, kontak_wa: e.target.value })} />
       </Field>
       {f.error && <p className="error" role="alert">{f.error}</p>}{msg && <p className="notice" role="status">{msg}</p>}
       <button className="primary" disabled={f.busy}>Simpan</button>
