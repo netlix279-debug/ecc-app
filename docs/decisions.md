@@ -122,3 +122,11 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - `Field` kini satu komponen di `@ecc/ui`: pesan muncul saat pindah field (blur), lalu diperbarui sambil mengetik; submit tetap memeriksa semuanya. Penanda: `data-kind="nama"`, `type=tel` atau nama field berakhiran `hp`, `type=email`.
 - Login pendaftar yang belum disetujui: pesan khusus (403 `REGISTRATION_PENDING`) hanya bila email dan password cocok dengan pendaftarannya; selain itu tetap "Email atau password salah." supaya status email orang lain tidak bisa ditebak.
 - Fixture tes memakai nama huruf saja karena nama berisi angka kini ditolak.
+
+## Paket 13 (biaya buku, course fee per siswa, satu pembayaran saat daftar)
+- Migrasi 012: `buku.wajib`; `enrollment.diskon_cf` + `diskon_cf_alasan` (diskon course fee melekat ke program siswa, berlaku seterusnya, nominal Rp per bulan + alasan teks bebas); tagihan jenis `registrasi`; tabel `registrasi_buku` (buku opsional yang dipilih pendaftar).
+- Ringkasan biaya pendaftaran (`GET /public/biaya`): registrasi (sekali) + course fee bulan pertama + buku wajib + buku opsional terpilih = satu pembayaran, satu bukti. Placement Test hanya membayar registrasi (tidak ada biaya placement test).
+- Bulan course fee pertama: tanggal (WIB) lebih dari 25 berarti bulan depan, selain itu bulan berjalan. Staf bisa mengganti bulan saat persetujuan. Aturan ini hanya untuk tagihan course fee pertama.
+- Persetujuan membuat tagihan registrasi, course fee, dan buku, lalu membagi jumlah yang diterima berurutan registrasi, course fee, buku. Kurang bayar: sisanya tetap tagihan terbuka. Lebih bayar: ditolak server (409), staf menolak atau meminta bukti ulang. Bila `dibayar` tidak diisi, dianggap sama dengan total bila ada bukti, 0 bila tidak ada.
+- Level: Placement Test tidak ditagih apa pun. Setelah level ditetapkan (`POST /keuangan/enrollment/:id/level` atau PATCH enrollment), buku wajib level baru ditagihkan (idempotent per buku) dan course fee pertama dibuat bila belum pernah ada. Naik level biasa hanya menagih buku wajib; course fee berikutnya memakai tarif level baru dikurangi diskon.
+- Dashboard: tagihan registrasi dihitung dari tagihan; pendaftaran lama tanpa tagihan tetap dihitung dari tabel registrasi.

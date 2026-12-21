@@ -89,3 +89,11 @@
 .ic-input .icon-btn { background: none; border: 0; padding: 6px; border-radius: 8px; cursor: pointer; display: grid; min-height: 0; }
 .login-card .field { display: flex; flex-direction: column; gap: 4px; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* ringkasan biaya pendaftaran */
+.rf-biaya table { width: 100%; border-collapse: collapse; }
+.rf-biaya td, .rf-biaya th { padding: 6px 4px; text-align: left; vertical-align: top; }
+.rf-biaya td.num { text-align: right; white-space: nowrap; }
+.rf-biaya tr.prog th { padding-top: 12px; border-bottom: 1px solid #dbe3f0; }
+.rf-biaya tr.total td { border-top: 2px solid #1d4ed8; font-weight: 700; padding-top: 8px; }
+.rf-biaya .badge { font-size: .75em; }

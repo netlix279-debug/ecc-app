@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { emailId, namaOrang, phoneId } from '../../core/validators';
 import type { ApprovalObject, Module } from '@ecc/shared';
 import type { Db } from '../../core/db';
-import { conflict } from '../../core/errors';
+import { conflict, invalid } from '../../core/errors';
 
 export type EntityStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'inactive';
 export type Data = Record<string, unknown>;
@@ -46,8 +46,8 @@ export const levelDef: EntityDef = {
 
 export const bukuDef: EntityDef = {
   type: 'buku', table: 'buku', module: 'buku', label: 'Buku',
-  columns: ['judul', 'penerbit', 'harga_jual', 'harga_beli', 'stok', 'program_id', 'level_id', 'hp_sales'],
-  select: 'id, judul, penerbit, harga_jual::float8 AS harga_jual, harga_beli::float8 AS harga_beli, stok, program_id, level_id, hp_sales, status, created_by, created_at',
+  columns: ['judul', 'penerbit', 'harga_jual', 'harga_beli', 'stok', 'program_id', 'level_id', 'hp_sales', 'wajib'],
+  select: 'id, judul, penerbit, harga_jual::float8 AS harga_jual, harga_beli::float8 AS harga_beli, stok, program_id, level_id, hp_sales, wajib, status, created_by, created_at',
   schema: z.object({
     judul: z.string().trim().min(2, 'Minimal 2 karakter').max(200),
     penerbit: z.string().trim().min(2, 'Minimal 2 karakter').max(120),
@@ -57,10 +57,12 @@ export const bukuDef: EntityDef = {
     program_id: z.number().int().positive().nullable().default(null),
     level_id: z.string().uuid().nullable().default(null),
     hp_sales: phone.nullable().default(null),
+    wajib: z.boolean().default(false),
   }),
   search: `judul || ' ' || penerbit || ' ' || coalesce((SELECT name FROM programs p WHERE p.id = program_id), '')`,
   summary: (d) => `Buku ${d.judul}`,
   async validate(db, d) {
+    if (d.wajib && d.program_id == null) throw invalid('Buku wajib harus dikaitkan ke program.', 'wajib');
     if (d.level_id) {
       const [l] = await db.query<{ program_id: number; status: string }>('SELECT program_id, status FROM levels WHERE id = $1', [d.level_id]);
       if (!l || l.status !== 'approved') throw conflict('Level terkait harus sudah disetujui.', 'level_id');

@@ -3,6 +3,7 @@ import { WALI_HUBUNGAN, isMinor } from '@ecc/shared';
 import { prepareBukti, type Upload } from './image';
 import Field from './Field';
 import { collectErrors } from './validate';
+import RingkasanBiaya, { type BiayaResp, type Pick } from './RingkasanBiaya';
 
 export interface RegInfo {
   programs: { id: number; name: string }[];
@@ -17,6 +18,8 @@ export interface RegistrasiFormProps {
   /** Kirim ke API. Boleh melempar Error; bila punya `fields` (nama field -> pesan) ditampilkan di bawah input. */
   onSubmit: (body: Record<string, unknown>) => Promise<void>;
   onCancel?: () => void;
+  /** Memuat rincian biaya per program (registrasi, course fee, buku). Bila ada, ringkasan biaya dan pilihan buku opsional ditampilkan. */
+  loadBiaya?: (picks: Pick[]) => Promise<BiayaResp>;
 }
 
 const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
@@ -34,13 +37,15 @@ export function PasswordInput(props: InputHTMLAttributes<HTMLInputElement>) {
   );
 }
 
-export default function RegistrasiForm({ mode, info, onSubmit, onCancel }: RegistrasiFormProps) {
+export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBiaya }: RegistrasiFormProps) {
   const staf = mode === 'staf';
   const [step, setStep] = useState(0);
   const [f, setF] = useState<Record<string, string>>({});
   const [picks, setPicks] = useState([{ program_id: '', level_id: '' }]);
   const [bukti, setBukti] = useState<Upload | null>(null);
   const [setuju, setSetuju] = useState(false);
+  const [opsional, setOpsional] = useState<Set<string>>(new Set());
+  const toggleOpsional = (id: string) => setOpsional((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -51,7 +56,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel }: Regis
   const minor = useMemo(() => isMinor(f.tgl_lahir ?? ''), [f.tgl_lahir]);
   const set = (k: string) => (e: { target: { value: string } }) => { setF({ ...f, [k]: e.target.value }); if (errors[k]) setErrors({ ...errors, [k]: '' }); };
   const biaya = info.biaya_registrasi ?? 0;
-  const showBayar = staf || biaya > 0;
+  const showBayar = staf || biaya > 0 || !!loadBiaya;
   const taken = new Set(picks.map((p) => p.program_id));
   const focusFirst = () => queueMicrotask(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
   const show = (n: number) => staf || step === n;
@@ -88,6 +93,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel }: Regis
         ...(password ? { password } : {}),
         programs: picks.map((p) => ({ program_id: Number(p.program_id), level_id: p.level_id })),
         bukti: bukti ?? undefined,
+        ...(opsional.size ? { buku_opsional: [...opsional] } : {}),
         ...(staf ? {} : { setuju: true }),
       });
     } catch (err) {
@@ -100,6 +106,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel }: Regis
     } finally { setBusy(false); }
   }
 
+  const validPicks: Pick[] = picks.filter((p) => p.program_id && p.level_id).map((p) => ({ program_id: Number(p.program_id), level_id: p.level_id }));
   const prog = (id: string) => info.programs.find((p) => String(p.id) === id)?.name ?? '-';
   const lvl = (id: string) => info.levels.find((l) => l.id === id)?.nama ?? '-';
 
@@ -179,8 +186,11 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel }: Regis
         </fieldset>
         {showBayar && (
           <fieldset><legend>Pembayaran registrasi</legend>
-            {!staf && <p>Biaya registrasi: <strong>{biaya > 0 ? rp(biaya) : 'Gratis'}</strong>. Biaya kursus dibayar setelah pendaftaran disetujui.</p>}
-            {!staf && biaya > 0 && info.info_pembayaran && <pre className="pay">{info.info_pembayaran}</pre>}
+            {!staf && (loadBiaya
+              ? <p>Total yang dibayar (registrasi, course fee bulan pertama, dan buku) ada pada <strong>Ringkasan</strong> di bawah. Bayar sekali, lalu unggah satu bukti.</p>
+              : <p>Biaya registrasi: <strong>{biaya > 0 ? rp(biaya) : 'Gratis'}</strong>.</p>)}
+            {!staf && info.info_pembayaran && (biaya > 0 || loadBiaya) && <pre className="pay">{info.info_pembayaran}</pre>}
+            {staf && loadBiaya && <RingkasanBiaya picks={validPicks} loadBiaya={loadBiaya} opsional={opsional} onToggle={toggleOpsional} />}
             <Field label="Bukti pembayaran" name="bukti" hint="JPG, PNG, atau PDF. Foto besar dikecilkan otomatis. Boleh diunggah nanti." error={errors.bukti}>
               <input type="file" accept="image/jpeg,image/png,application/pdf" onChange={pick} />
             </Field>
@@ -194,8 +204,9 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel }: Regis
               <dl className="rf-sum">
                 <div><dt>Nama</dt><dd>{f.nama || '-'}</dd></div>
                 <div><dt>Program</dt><dd>{picks.map((p) => `${prog(p.program_id)} - ${lvl(p.level_id)}`).join(', ')}</dd></div>
-                <div><dt>Biaya registrasi</dt><dd>{biaya > 0 ? rp(biaya) : 'Gratis'}</dd></div>
+                {!loadBiaya && <div><dt>Biaya registrasi</dt><dd>{biaya > 0 ? rp(biaya) : 'Gratis'}</dd></div>}
               </dl>
+              {loadBiaya && <RingkasanBiaya picks={validPicks} loadBiaya={loadBiaya} opsional={opsional} onToggle={toggleOpsional} />}
             </fieldset>
             <div className={'field' + (errors.setuju ? ' has-error' : '')}>
               <label className="rf-check"><input type="checkbox" name="setuju" required checked={setuju} onChange={(e) => { setSetuju(e.target.checked); setErrors({ ...errors, setuju: '' }); }} aria-invalid={errors.setuju ? true : undefined} />

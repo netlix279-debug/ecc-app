@@ -5,8 +5,9 @@ import { useAuth } from '../auth';
 import { Pager, SearchBox, usePaged } from '../paging';
 import { STATUS_LABEL } from '../resources';
 import { useLookups } from './Lookups';
-import { RegistrasiForm, prepareBukti } from '@ecc/ui';
+import { RegistrasiForm, prepareBukti, type BiayaResp } from '@ecc/ui';
 import { Drawer, ui } from '../components/Ui';
+import ApprovePanel from '../components/ApprovePanel';
 
 interface Row { id: string; kode: string; status: string; nama: string; email: string; hp: string | null; biaya: number; dibebaskan: boolean; has_bukti: boolean; requested_by: string | null; requested_by_name: string | null; created_at: string; reason: string | null }
 interface Detail { item: Row & Record<string, any>; programs: { program: string; level: string }[] }
@@ -28,6 +29,7 @@ function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => vo
   const [d, setD] = useState<Detail | null>(null);
   const [error, setError] = useState('');
   const [waive, setWaive] = useState(false);
+  const [approving, setApproving] = useState(false);
   const isApprover = hasRole('SA', 'Admin');
   const load = () => api<Detail>(`/registrasi/${id}`).then(setD).catch((e) => setError(e.message));
   useEffect(() => { load(); }, [id]);
@@ -65,8 +67,9 @@ function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => vo
           {isApprover && (
             <>
               {r.biaya > 0 && !r.dibebaskan && <label className="check"><input type="checkbox" checked={waive} onChange={(e) => setWaive(e.target.checked)} />Bebaskan biaya registrasi (tanpa bukti bayar)</label>}
+              {approving && <ApprovePanel id={id} waive={waive || r.dibebaskan} onCancel={() => setApproving(false)} onSubmit={async (body) => { await api(`/registrasi/${id}/decide`, { method: 'POST', body: JSON.stringify({ decision: 'approve', waive, ...body }) }); ui.toast(`${r.nama} disetujui. Akun siswa aktif dan tagihan dibuat.`); setApproving(false); await load(); onChanged(); }} />}
               <div className="actions">
-                <button className="primary" onClick={() => decide('approve')}>Setujui (pembayaran valid)</button>
+                <button className="primary" onClick={() => setApproving(true)}>Setujui (pembayaran valid)</button>
                 <button onClick={() => decide('revise')}>Minta revisi</button>
                 <button className="danger" onClick={() => decide('reject')}>Tolak</button>
               </div>
@@ -89,7 +92,7 @@ function CreateForm({ onDone }: { onDone: () => void }) {
     <div className="panel stack">
       <h2>Pendaftaran baru</h2>
       {info.programs.length === 0 ? <Loading /> : (
-        <RegistrasiForm mode="staf" info={info} onCancel={onDone} onSubmit={async (body) => {
+        <RegistrasiForm mode="staf" info={info} loadBiaya={(p) => api<BiayaResp>(`/public/biaya?picks=${p.map((x) => `${x.program_id}:${x.level_id}`).join(',')}`)} onCancel={onDone} onSubmit={async (body) => {
           const r = await api<{ kode: string }>('/registrasi', { method: 'POST', body: JSON.stringify(body) });
           ui.toast(`Pendaftaran dibuat. Kode ${r.kode ?? ''}`.trim());
           onDone();

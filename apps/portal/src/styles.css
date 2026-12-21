@@ -252,3 +252,5 @@ button:hover:not(:disabled) { filter: brightness(.97); } button.primary:hover:no
 /* paket 11: bukti bayar siswa */
 .klaim-row { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
 ul.plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+
+.card-lite { border: 1px solid var(--line, #dbe3f0); border-radius: 10px; padding: 12px 14px; display: grid; gap: 8px; background: #fff; }
