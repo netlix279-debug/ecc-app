@@ -13,7 +13,7 @@ const api = (m: 'get' | 'post' | 'patch' | 'put' | 'delete', url: string, who: s
 };
 const png = { nama: 'bukti.png', tipe: 'image/png', data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString('base64') };
 const dewasa = (n: number, extra: object = {}) => ({
-  nama: `Siswa ${n}`, tgl_lahir: '2000-01-01', jenis_kelamin: 'L', email: `siswa${n}@x.id`, hp: '08111111111', password: PASSWORD,
+  nama: `Siswa ${n}`, tgl_lahir: '2000-01-01', jenis_kelamin: 'L', email: `siswa${n}@x.id`, hp: '08111111111', password: PASSWORD, setuju: true,
   programs: [{ program_id: progInggris, level_id: lvBeginner }], ...extra,
 });
 
@@ -58,6 +58,18 @@ describe('registrasi publik', () => {
     await request(app).post('/api/public/registrasi').send({ ...minor, wali_nama: 'Ibu', wali_hp: '0822222222', wali_hubungan: 'Orang tua' }).expect(201);
     const { password: _p, ...nopw } = dewasa(2);
     await request(app).post('/api/public/registrasi').send(nopw).expect(400);
+  });
+  it('wajib setuju data pribadi; pendaftar dewasa wajib HP; level Placement Test tersedia', async () => {
+    const { setuju: _s, ...tanpa } = dewasa(150);
+    const e1 = await request(app).post('/api/public/registrasi').send(tanpa).expect(400);
+    expect(e1.body.error.details.setuju).toBeTruthy();
+    const { hp: _h, ...tanpaHp } = dewasa(151);
+    const e2 = await request(app).post('/api/public/registrasi').send(tanpaHp).expect(400);
+    expect(e2.body.error.details.hp).toBeTruthy();
+    const info = (await request(app).get('/api/public/info')).body;
+    const pl = info.levels.find((l: any) => l.nama === 'Placement Test' && l.program_id === progInggris);
+    expect(pl).toBeTruthy();
+    await request(app).post('/api/public/registrasi').send(dewasa(152, { programs: [{ program_id: progInggris, level_id: pl.id }] })).expect(201);
   });
   it('email ganda, level tidak cocok program, dan file palsu ditolak', async () => {
     await request(app).post('/api/public/registrasi').send(dewasa(1)).expect(409);

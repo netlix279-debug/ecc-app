@@ -1,6 +1,6 @@
 import {
   Award, BadgeCheck, DoorOpen, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, GraduationCap, Layers, LayoutDashboard,
-  Megaphone, MessageSquare, Settings, UserPlus, Presentation, Receipt, ScrollText, ShieldCheck, Tag, Users, type LucideIcon,
+  Megaphone, MessageSquare, Settings, UserPlus, Presentation, Receipt, ScrollText, ShieldCheck, Tag, UserCog, Users, type LucideIcon,
 } from 'lucide-react';
 import type { AuthState } from './auth';
 
@@ -25,7 +25,6 @@ export const MENU: MenuSegment[] = [
     segment: 'Data Master',
     items: [
       { label: 'Siswa', to: '/siswa', icon: Users, visible: read('siswa') },
-      { label: 'Registrasi', to: '/registrasi', icon: UserPlus, visible: (a) => a.hasRole('SA', 'Admin', 'Staff') },
       { label: 'Guru', to: '/guru', icon: Presentation, visible: read('guru') },
       { label: 'Level', to: '/level', icon: Layers, visible: read('level') },
       { label: 'Buku', to: '/buku', icon: BookOpen, visible: read('buku') },
@@ -39,7 +38,7 @@ export const MENU: MenuSegment[] = [
       { label: 'Absensi', to: '/absensi', icon: ClipboardCheck, visible: read('absensi') },
       { label: 'Nilai', to: '/nilai', icon: GraduationCap, visible: read('nilai') },
       { label: 'Ujian / Try Out', to: '/ujian', icon: ClipboardList, visible: read('ujian') },
-      { label: 'Raport', to: '/raport', icon: Award, phase: 'Fase 6', visible: read('raport') },
+      { label: 'Raport', to: '/raport', icon: Award, visible: read('raport') },
     ],
   },
   {
@@ -47,16 +46,22 @@ export const MENU: MenuSegment[] = [
     items: [
       { label: 'Tagihan', to: '/tagihan', icon: Receipt, visible: read('tagihan') },
       { label: 'Tarif', to: '/tarif', icon: Tag, visible: (a) => a.hasRole('SA', 'Admin', 'Staff', 'Principal') },
-      { label: 'Blast Tagihan', to: '/blast-tagihan', icon: Megaphone, phase: 'Fase 7', visible: read('blast_tagihan') },
     ],
   },
   {
     segment: 'Komunikasi',
-    items: [{ label: 'Pesan', to: '/pesan', icon: MessageSquare, phase: 'Fase 7', visible: read('pesan') }],
+    items: [
+      { label: 'Pesan', to: '/pesan', icon: MessageSquare, visible: read('pesan') },
+      { label: 'Kirim Tagihan', to: '/blast-tagihan', icon: Megaphone, visible: read('blast_tagihan') },
+    ],
   },
   {
-    segment: 'Approval',
-    items: [{ label: 'Approval', to: '/approval', icon: BadgeCheck, visible: (a) => a.hasRole('SA', 'Admin', 'Staff') }],
+    segment: 'Pendaftaran & Approval',
+    items: [
+      { label: 'Registrasi', to: '/registrasi', icon: UserPlus, visible: (a) => a.hasRole('SA', 'Admin', 'Staff') },
+      { label: 'Approval', to: '/approval', icon: BadgeCheck, visible: (a) => a.hasRole('SA', 'Admin', 'Staff') },
+      { label: 'Ubah Data Siswa', to: '/perubahan-siswa', icon: UserCog, visible: (a) => a.hasRole('SA', 'Admin', 'Staff') },
+    ],
   },
   {
     segment: 'Sistem',

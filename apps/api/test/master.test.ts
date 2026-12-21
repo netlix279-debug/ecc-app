@@ -38,7 +38,7 @@ describe('seed', () => {
   it('3 program dan level awal tersedia', async () => {
     expect(Object.keys(programs).sort()).toEqual(['bimbel', 'coding', 'inggris']);
     const lv = (await api('get', '/api/master/level?pageSize=500', 'principal')).body.items as any[];
-    expect(lv.filter((l) => l.program_id === programs.bimbel).length).toBe(13);
+    expect(lv.filter((l) => l.program_id === programs.bimbel).length).toBe(14); // 13 level + Placement Test
     expect(lv.every((l) => l.status === 'approved')).toBe(true);
   });
 });

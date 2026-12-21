@@ -1,0 +1,110 @@
+import { canCreateRequest, canDecide } from '@ecc/shared';
+import { Router, type Request } from 'express';
+import { z } from 'zod';
+import { audit } from '../../core/audit';
+import { authenticate } from '../../core/authenticate';
+import type { Db } from '../../core/db';
+import { AppError, conflict, forbidden, invalid } from '../../core/errors';
+import { h } from '../../core/http';
+import { offsetOf, paged, pageQuery } from '../../core/paging';
+import { biodataShape, ageOn, validateBiodata, biodataSchema } from './service';
+import { WALI_HUBUNGAN } from '@ecc/shared';
+
+const idSchema = z.string().uuid();
+const actorOf = (req: Request) => req.auth!;
+/** Email tidak boleh diubah sendiri oleh siswa (terikat akun login). */
+const { email: _email, ...editable } = biodataShape;
+const patchSchema = z.object(editable).partial().strict();
+const COLS = ['nama', 'tgl_lahir', 'jenis_kelamin', 'alamat', 'hp', 'sekolah', 'wali_nama', 'wali_hp', 'wali_hubungan'] as const;
+
+export function perubahanRoutes(db: Db) {
+  const r = Router();
+  r.use(authenticate(db));
+  const isStaff = (req: Request) => actorOf(req).roles.some((x) => x === 'SA' || x === 'Admin' || x === 'Staff');
+  const isApprover = (req: Request) => actorOf(req).roles.some((x) => x === 'SA' || x === 'Admin');
+
+  async function mySiswa(req: Request) {
+    const [s] = await db.query<any>(`SELECT id, ${COLS.join(', ')}, tgl_lahir::text AS tgl_lahir, email FROM siswa WHERE user_id = $1 AND status = 'active'`, [actorOf(req).userId]);
+    if (!s) throw forbidden('Akun ini tidak terhubung ke data siswa.');
+    return s;
+  }
+
+  /** Data milik sendiri + pengajuan yang sedang menunggu (untuk halaman profil siswa). */
+  r.get('/saya', h(async (req, res) => {
+    if (!canCreateRequest(actorOf(req).roles, 'ubah_data_siswa')) throw forbidden();
+    const s = await mySiswa(req);
+    const [pending] = await db.query(`SELECT id, payload, created_at FROM siswa_perubahan WHERE siswa_id = $1 AND status = 'pending'`, [s.id]);
+    const [last] = await db.query(`SELECT status, reason, decided_at FROM siswa_perubahan WHERE siswa_id = $1 AND status IN ('approved','rejected') ORDER BY decided_at DESC LIMIT 1`, [s.id]);
+    res.json({ siswa: s, pending: pending ?? null, terakhir: last ?? null });
+  }));
+
+  r.post('/', h(async (req, res) => {
+    const a = actorOf(req);
+    if (!canCreateRequest(a.roles, 'ubah_data_siswa')) throw forbidden();
+    const s = await mySiswa(req);
+    const patch = patchSchema.parse(req.body);
+    const changed = Object.fromEntries(Object.entries(patch).filter(([k, v]) => String((s as any)[k] ?? '') !== String(v ?? '')));
+    if (!Object.keys(changed).length) throw invalid('Tidak ada perubahan dari data saat ini.');
+    const legacy = (WALI_HUBUNGAN as readonly string[]).includes(s.wali_hubungan) ? s.wali_hubungan : null;
+    validateBiodata(biodataSchema.parse({ ...s, wali_hubungan: legacy, ...changed }));
+    const [dup] = await db.query('SELECT 1 FROM siswa_perubahan WHERE siswa_id = $1 AND status = $2', [s.id, 'pending']);
+    if (dup) throw conflict('Masih ada pengajuan yang menunggu persetujuan. Batalkan dulu atau tunggu hasilnya.');
+    const [row] = await db.query<{ id: string }>(`INSERT INTO siswa_perubahan (siswa_id, payload, requested_by) VALUES ($1,$2::jsonb,$3) RETURNING id`, [s.id, JSON.stringify(changed), a.userId]);
+    await audit(db, { actorId: a.userId, action: 'siswa_ubah_ajukan', entity: 'siswa', entityId: s.id, meta: { fields: Object.keys(changed) }, ip: req.ip });
+    res.status(201).json({ id: row!.id });
+  }));
+
+  r.post('/:id/cancel', h(async (req, res) => {
+    const id = idSchema.parse(req.params.id);
+    const rows = await db.query(`UPDATE siswa_perubahan SET status = 'cancelled' WHERE id = $1 AND requested_by = $2 AND status = 'pending' RETURNING id`, [id, actorOf(req).userId]);
+    if (!rows.length) throw new AppError(404, 'NOT_FOUND', 'Pengajuan tidak ditemukan.');
+    res.status(204).end();
+  }));
+
+  r.get('/', h(async (req, res) => {
+    if (!isStaff(req)) throw forbidden();
+    const pq = pageQuery.parse(req.query);
+    const status = z.enum(['pending', 'approved', 'rejected', 'cancelled', 'all']).default('pending').parse(req.query.status);
+    const args: unknown[] = [];
+    let w = 'WHERE true';
+    if (status !== 'all') { args.push(status); w += ` AND c.status = $${args.length}`; }
+    if (pq.q) { args.push(`%${pq.q.replace(/[\\%_]/g, '\\$&')}%`); w += ` AND (s.nama ILIKE $${args.length} OR s.no_induk ILIKE $${args.length})`; }
+    const from = `FROM siswa_perubahan c JOIN siswa s ON s.id = c.siswa_id ${w}`;
+    const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args) as any;
+    const items = await db.query(
+      `SELECT c.id, c.status, c.payload, c.reason, c.created_at, c.decided_at, s.id AS siswa_id, s.nama, s.no_induk,
+              (SELECT row_to_json(t) FROM (SELECT ${COLS.map((k) => `s.${k}`).join(', ')}) t) AS sebelum ${from} ORDER BY c.created_at DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+    res.json({ ...paged(items, n, pq), canDecide: isApprover(req) });
+  }));
+
+  r.post('/:id/decide', h(async (req, res) => {
+    const a = actorOf(req);
+    const id = idSchema.parse(req.params.id);
+    const b = z.object({ decision: z.enum(['approve', 'reject']), reason: z.string().trim().max(300).optional() }).parse(req.body);
+    const [c] = await db.query<any>(`SELECT * FROM siswa_perubahan WHERE id = $1`, [id]);
+    if (!c) throw new AppError(404, 'NOT_FOUND', 'Pengajuan tidak ditemukan.');
+    if (c.status !== 'pending') throw conflict('Pengajuan ini sudah diproses.');
+    const chk = canDecide({ id: a.userId, roles: a.roles }, 'ubah_data_siswa', c.requested_by);
+    if (!chk.allowed) throw forbidden('Hanya Admin atau SA yang dapat memutuskan pengajuan ini.');
+    if (b.decision === 'reject') {
+      if (!b.reason) throw invalid('Alasan penolakan wajib diisi.', 'reason');
+      await db.query(`UPDATE siswa_perubahan SET status = 'rejected', reason = $2, decided_by = $3, decided_at = now() WHERE id = $1`, [id, b.reason, a.userId]);
+      return res.status(204).end();
+    }
+    await db.transaction(async (tx) => {
+      const [s] = await tx.query<any>(`SELECT ${COLS.join(', ')}, tgl_lahir::text AS tgl_lahir, email, user_id FROM siswa WHERE id = $1`, [c.siswa_id]);
+      const legacy = (WALI_HUBUNGAN as readonly string[]).includes(s.wali_hubungan) ? s.wali_hubungan : null;
+      const merged = biodataSchema.parse({ ...s, wali_hubungan: legacy, ...c.payload });
+      validateBiodata(merged);
+      const cols = Object.keys(c.payload) as string[];
+      await tx.query(`UPDATE siswa SET ${cols.map((k, i) => `${k} = $${i + 2}`).join(', ')}, updated_at = now() WHERE id = $1`, [c.siswa_id, ...cols.map((k) => (merged as any)[k])]);
+      if (c.payload.nama && s.user_id) await tx.query(`UPDATE users SET name = $2, updated_at = now() WHERE id = $1`, [s.user_id, c.payload.nama]);
+      await tx.query(`UPDATE siswa_perubahan SET status = 'approved', decided_by = $2, decided_at = now() WHERE id = $1`, [id, a.userId]);
+      await audit(tx, { actorId: a.userId, action: 'siswa_ubah_setujui', entity: 'siswa', entityId: c.siswa_id, meta: { fields: cols }, ip: req.ip });
+    });
+    res.status(204).end();
+  }));
+
+  void ageOn;
+  return r;
+}

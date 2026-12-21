@@ -1,3 +1,4 @@
+import { buildSnapshot } from '../modules/raport/routes';
 import { createCourseFee, createUjianTagihan, nextNomor } from '../modules/keuangan/service';
 import type { Db } from '../core/db';
 import { hashPassword } from '../core/security';
@@ -34,6 +35,7 @@ export async function resetDummy(db: Db) {
     await tx.query(`DELETE FROM registrasi WHERE email LIKE '%${DUMMY_DOMAIN}'`);
     await tx.query(`DELETE FROM ujian WHERE created_by IS NULL`);
     await tx.query(`DELETE FROM tarif WHERE created_by IS NULL`);
+    await tx.query(`DELETE FROM pesan WHERE created_by IS NULL`);
     await tx.query(`DELETE FROM jadwal WHERE created_by IS NULL`);
     await tx.query(`DELETE FROM buku WHERE created_by IS NULL`);
     await tx.query(`DELETE FROM guru WHERE created_by IS NULL AND email LIKE '%${DUMMY_DOMAIN}'`);
@@ -193,6 +195,36 @@ export async function seedDummy(db: Db, opts: { password: string }) {
       await tx.query('INSERT INTO registrasi_program (registrasi_id, program_id, level_id) VALUES ($1,$2,$3)', [r!.id, pid[prog], lvl.id]);
     }
     bump('registrasi', 12);
+
+    // --- raport: draft untuk semua enrollment dummy; yang nilainya lengkap sebagian diterbitkan ---
+    const renr = await tx.query<{ siswa_id: string; program_id: number; level_id: string }>(
+      `SELECT e.siswa_id, e.program_id, e.level_id FROM enrollment e JOIN siswa s ON s.id = e.siswa_id AND s.email LIKE '%${DUMMY_DOMAIN}' WHERE e.status = 'active' ORDER BY s.email`);
+    let nRaport = 0;
+    for (const [i, e] of renr.entries()) {
+      const { snapshot, rata } = await buildSnapshot(tx, e.siswa_id, e.program_id, e.level_id);
+      const terbit = snapshot.lengkap && i % 5 !== 0;
+      await tx.query(
+        `INSERT INTO raport (siswa_id, program_id, level_id, periode, status, snapshot, rata_rata, catatan, diterbitkan_at) VALUES ($1,$2,$3,'Semester Ganjil 2026',$4,$5::jsonb,$6,$7,$8)`,
+        [e.siswa_id, e.program_id, e.level_id, terbit ? 'terbit' : 'draft', JSON.stringify(snapshot), rata, terbit ? 'Perkembangan baik, pertahankan (dummy).' : null, terbit ? '2026-12-18T03:00:00Z' : null]);
+      nRaport++;
+    }
+    bump('raport', nRaport);
+
+    // --- pesan (dua terkirim ke inbox siswa, sisanya menunggu/ditolak) dan pengajuan ubah data ---
+    const ds = await tx.query<{ id: string; nama: string }>(`SELECT id, nama FROM siswa WHERE email LIKE '%${DUMMY_DOMAIN}' ORDER BY email`);
+    const kirim = async (jenis: 'umum' | 'tagihan', judul: string, isi: string) => {
+      const [p] = await tx.query<{ id: string }>(
+        `INSERT INTO pesan (jenis, judul, isi, kanal, target, status, decided_at, sent_at, jumlah_siswa) VALUES ($1,$2,$3,ARRAY['inapp'],'{"tipe":"semua"}'::jsonb,'terkirim',now(),now(),$4) RETURNING id`, [jenis, judul, isi, ds.length]);
+      for (const x of ds) await tx.query(`INSERT INTO pesan_penerima (pesan_id, siswa_id, kanal, isi, status) VALUES ($1,$2,'inapp',$3,'terkirim')`, [p!.id, x.id, isi.replace('{nama}', x.nama)]);
+    };
+    await kirim('umum', 'Libur akhir tahun', 'Halo {nama}, kelas libur 24 Des 2026 sampai 2 Jan 2027. Sampai jumpa di tahun baru! (dummy)');
+    await kirim('tagihan', 'Pengingat tagihan Desember', 'Halo {nama}, mohon cek tagihan course fee Anda di menu Course fee. Abaikan jika sudah membayar. (dummy)');
+    for (const [st, judul] of [['pending', 'Jadwal try out Januari'], ['pending', 'Info buku baru'], ['rejected', 'Promo kilat']] as const)
+      await tx.query(`INSERT INTO pesan (jenis, judul, isi, kanal, target, status, reason) VALUES ('umum',$1,'Isi pesan contoh untuk {nama}. (dummy)',ARRAY['inapp'],'{"tipe":"semua"}'::jsonb,$2,$3)`, [judul, st, st === 'rejected' ? 'Terlalu promosi (dummy)' : null]);
+    bump('pesan', 5);
+    for (const [i, x] of ds.slice(0, 2).entries())
+      await tx.query(`INSERT INTO siswa_perubahan (siswa_id, payload) VALUES ($1,$2::jsonb)`, [x.id, JSON.stringify(i ? { sekolah: 'SMA Negeri 1 (dummy)' } : { alamat: 'Jl. Melati No. 12 (dummy)', hp: '081388889999' })]);
+    bump('siswa_perubahan', 2);
 
     // --- keuangan: tarif, tagihan course fee (Okt-Des 2026), buku, ujian, dan pembayaran ---
     const harga: Record<string, [number, number, number]> = { inggris: [350000, 1250000, 1800000], bimbel: [400000, 1450000, 2100000], coding: [500000, 1800000, 2600000] };

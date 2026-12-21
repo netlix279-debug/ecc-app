@@ -34,3 +34,6 @@ npm run typecheck
 
 ## Struktur
 Lihat `docs/decisions.md` dan dokumen "Audit dan Rencana Revamp ECC App". Fase 2 selesai (shell portal). Berikutnya: master data dan approval (Fase 3).
+
+## Deployment
+Lihat `docs/DEPLOY.md` (Neon + Render + Vercel), `render.yaml`, dan `apps/*/vercel.json`.

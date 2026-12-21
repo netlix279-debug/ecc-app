@@ -1,0 +1,74 @@
+# Panduan deployment ECC App
+
+Susunan yang disarankan: **Neon** (database) + **Render** (API) + **Vercel** (dua frontend: portal dan web).
+Semua langkah di bawah bisa dilakukan dari dashboard; tidak ada rahasia yang masuk ke repo.
+
+## 0. Sebelum mulai
+- Semua paket sudah di-commit dan di-push ke GitHub (`main`). `.env` TIDAK boleh ikut ter-commit.
+- Siapkan: akun Neon, Render, Vercel (login dengan GitHub paling mudah).
+- Buat rahasia produksi di terminal Anda (simpan di password manager):
+  ```bash
+  openssl rand -hex 32      # untuk JWT_SECRET
+  ```
+
+## 1. Database (Neon)
+1. Disarankan membuat **project/branch produksi terpisah** dari data dummy yang dipakai untuk uji coba, supaya data nyata bersih.
+2. Salin connection string **pooled** (host berakhiran `-pooler`) dengan `?sslmode=require`.
+3. Aktifkan backup/PITR sesuai paket Neon Anda dan catat berapa lama riwayat yang disimpan.
+
+## 2. API (Render)
+1. Render → New → **Blueprint** → pilih repo ini (memakai `render.yaml`), atau New → Web Service manual dengan:
+   - Build: `npm ci`  ·  Pre-deploy: `npm run db:migrate -w @ecc/api`  ·  Start: `npm run start -w @ecc/api`  ·  Health check: `/health`
+2. Isi Environment: `NODE_ENV=production`, `DATABASE_URL`, `JWT_SECRET` (hasil `openssl rand -hex 32`), `TRUST_PROXY=1`,
+   `CORS_ORIGINS=https://alamat-portal,https://alamat-web` (isi setelah langkah 3; boleh diperbarui lalu redeploy).
+3. Deploy, lalu buka `https://<api>.onrender.com/health` → `{"ok":true}`.
+4. Buat Super Admin pertama (sekali saja). Di tab Shell Render, atau dari laptop dengan `DATABASE_URL` produksi:
+   ```bash
+   SEED_SA_EMAIL=you@domain.com SEED_SA_PASSWORD='password-kuat-panjang' npm run db:seed -w @ecc/api
+   ```
+   Ganti password SA setelah login pertama.
+5. **Jangan** menjalankan `db:seed-dummy` atau `db:reset` di produksi (keduanya memang menolak jalan saat `NODE_ENV=production`).
+
+Catatan paket Render (periksa harga terbaru di render.com/pricing): plan Free gratis tetapi layanan tidur saat sepi sehingga request pertama lambat;
+plan berbayar terkecil sekitar US$7/bulan tetap menyala. Untuk kursus yang dipakai tiap hari, pilih yang berbayar.
+
+## 3. Frontend (Vercel) — dua project dari repo yang sama
+Untuk masing-masing (portal dan web): Add New → Project → pilih repo →
+- **Root Directory**: `apps/portal` (lalu ulangi dengan `apps/web`)
+- Framework: Vite. Install command: `cd ../.. && npm ci`. Build command: `cd ../.. && npm run build -w @ecc/portal` (untuk web: `@ecc/web`). Output: `dist`.
+- **Edit `vercel.json` di tiap app**: ganti `GANTI-DENGAN-URL-API` dengan host API (mis. `ecc-api.onrender.com`), commit, push.
+  File ini meneruskan `/api/*` ke API sehingga browser hanya bicara ke domain frontend: tidak ada masalah CORS, dan cookie sesi
+  portal dan web otomatis terpisah (tidak saling menimpa seperti di localhost).
+- Jangan isi `VITE_API_URL` (kosong = pakai `/api` di domain yang sama).
+- Setelah dapat alamatnya (mis. `ecc-portal.vercel.app`, `ecc-web.vercel.app`), isi `CORS_ORIGINS` di Render.
+
+Alternatif tanpa rewrite: isi `VITE_API_URL=https://<api>` saat build, `CORS_ORIGINS` dengan kedua alamat, dan `COOKIE_SAMESITE=none` di API.
+
+## 4. Uji sesudah deploy (checklist)
+Uji otomatis alur utama (daftar, verifikasi, login siswa, hak akses). Membuat satu siswa uji lalu menonaktifkannya:
+```bash
+SMOKE_BASE=https://ecc-web.vercel.app SMOKE_ADMIN_EMAIL=you@domain.com SMOKE_ADMIN_PASSWORD='...' npm run smoke
+```
+Isi alamat API di kedua `vercel.json` dengan satu perintah: `npm run set-api-host -- ecc-api.onrender.com`, lalu commit dan push.
+Pengujian manual per peran: lihat `docs/UAT.md`.
+
+- [ ] `/health` API OK; portal dan web terbuka; refresh di halaman dalam (mis. `/siswa`) tidak 404.
+- [ ] Login SA di portal; ubah password; buat akun Admin/Staff/Guru lewat Access Management.
+- [ ] Atur Pengaturan (biaya registrasi + info pembayaran) dan Tarif.
+- [ ] Daftar siswa uji dari web publik → verifikasi di portal → login siswa di web.
+- [ ] Buat tagihan, catat pembayaran, cek Dashboard keuangan.
+- [ ] Buat pesan → setujui (terkirim ke kotak masuk siswa di aplikasi).
+
+## 5. Domain sendiri (opsional)
+Vercel → Settings → Domains untuk tiap project (mis. `portal.kursus.id`, `daftar.kursus.id`), lalu perbarui `CORS_ORIGINS`.
+
+## 6. Yang belum ada / perlu keputusan
+- **Blast WhatsApp/email**: ditunda. Saat ini pesan hanya in-app. Kolom DB (`kanal`, `untuk`) masih mengizinkan `wa`/`email` agar bisa ditambah nanti tanpa migrasi.
+- **Backup**: andalkan backup Neon; ekspor berkala (`pg_dump`) bila perlu salinan sendiri.
+- **Pemantauan**: pasang uptime monitor gratis pada `/health`.
+- **Bukti pembayaran** tersimpan di database (maks. 2 MB per berkas). Bila volumenya besar, pindahkan ke object storage.
+
+## Catatan Paket 7
+- Jalankan migrasi baru (`010_placement_level.sql`): `npm run db:migrate -w @ecc/api` (di Render otomatis lewat preDeploy).
+- Web publik kini memakai route (`/daftar`, `/status`, ...). Pastikan `apps/web/vercel.json` tetap berisi fallback SPA (sudah ada).
+- Opsional: set `VITE_PORTAL_URL` di proyek Vercel web agar akun staf yang masuk di web publik mendapat tautan ke portal.

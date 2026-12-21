@@ -54,7 +54,7 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
   if (res.status === 401 && !path.startsWith('/auth/') && (await refreshSession())) res = await raw(path, init);
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(res.status, data?.error?.message ?? 'Terjadi kesalahan.', fieldsOf(data));
+  if (!res.ok) throw new ApiError(res.status, data?.error?.message ?? (res.status >= 500 ? 'Server tidak dapat dihubungi atau sedang bermasalah. Pastikan API berjalan, lalu coba lagi.' : 'Terjadi kesalahan.'), fieldsOf(data));
   return data as T;
 }
 

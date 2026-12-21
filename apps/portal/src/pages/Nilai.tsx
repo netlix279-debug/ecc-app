@@ -30,7 +30,7 @@ function KomponenEditor({ levelId, onSaved }: { levelId: string; onSaved: () => 
           <button type="button" onClick={() => setRows(rows.filter((_, k) => k !== i))} disabled={rows.length <= 1}>Hapus</button>
         </div>
       ))}
-      <div className="actions"><button type="button" onClick={() => setRows([...rows, { nama: '', bobot: 0 }])}>+ Komponen</button>
+      <div className="actions"><button type="button" onClick={() => setRows([...rows, { nama: '', bobot: 0 }])}>Tambah komponen</button>
         <span className={total === 100 ? 'muted' : 'error'}>Total {total}% (harus 100%)</span></div>
       <div><button className="primary" disabled={total !== 100 || rows.some((r) => !r.nama.trim())} onClick={save}>Simpan komponen</button></div>
     </div>

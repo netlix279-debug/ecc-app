@@ -266,6 +266,14 @@ export function akademikRoutes(db: Db) {
     res.status(204).end();
   }));
 
+  /** Ujian yang diikuti siswa yang login beserta hasilnya. */
+  r.get('/ujian/saya', authorize('ujian', 'read'), h(async (req, res) => {
+    const items = await db.query(
+      `SELECT u.id AS ujian_id, u.nama, u.jenis, u.tanggal::text AS tanggal, x.nilai::float8 AS nilai FROM ujian_peserta x JOIN ujian u ON u.id = x.ujian_id
+         JOIN siswa s ON s.id = x.siswa_id WHERE s.user_id = $1 ORDER BY u.tanggal DESC`, [actorOf(req).userId]);
+    res.json({ items });
+  }));
+
   r.get('/ujian/:id/peserta', authorize('ujian', 'read'), h(async (req, res) => {
     const pq = pageQuery.parse(req.query);
     const id = idSchema.parse(req.params.id);

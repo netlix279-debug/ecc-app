@@ -16,6 +16,8 @@ const schema = z
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(14),
     BCRYPT_COST: z.coerce.number().int().min(4).max(15).default(12),
     COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+    // jumlah proxy di depan API (Render/Railway/Vercel rewrite = 1) agar IP klien dan rate limit benar
+    TRUST_PROXY: z.coerce.number().int().min(0).max(5).optional(),
     LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
     SEED_SA_EMAIL: z.string().optional(),
     SEED_SA_PASSWORD: z.string().optional(),

@@ -1,3 +1,4 @@
+import { ui } from '../components/Ui';
 import { useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth';
@@ -28,16 +29,17 @@ export default function Approvals() {
   async function decide(r: Req, decision: 'approve' | 'reject' | 'revise') {
     let reason: string | undefined;
     if (decision !== 'approve') {
-      reason = window.prompt(decision === 'reject' ? 'Alasan penolakan:' : 'Catatan revisi:')?.trim();
-      if (!reason) return;
+      const t = await ui.ask({ title: decision === 'reject' ? 'Tolak pengajuan' : 'Minta revisi', label: decision === 'reject' ? 'Alasan penolakan' : 'Catatan revisi', message: `${r.summary}`, required: true, confirmLabel: decision === 'reject' ? 'Tolak' : 'Kirim catatan', danger: decision === 'reject' });
+      if (!t) return;
+      reason = t;
     }
     setBusy(true);
-    try { await api(`/approvals/${r.id}/decide`, { method: 'POST', body: JSON.stringify({ decision, reason }) }); load(); }
+    try { await api(`/approvals/${r.id}/decide`, { method: 'POST', body: JSON.stringify({ decision, reason }) }); ui.toast(decision === 'approve' ? 'Pengajuan disetujui.' : decision === 'reject' ? 'Pengajuan ditolak.' : 'Revisi diminta.'); load(); }
     catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
   async function cancel(r: Req) {
-    if (!window.confirm('Batalkan pengajuan ini?')) return;
+    if (!(await ui.confirm({ title: 'Batalkan pengajuan ini?', confirmLabel: 'Batalkan pengajuan', danger: true }))) return;
     try { await api(`/approvals/${r.id}/cancel`, { method: 'POST' }); load(); } catch (e) { setError((e as Error).message); }
   }
 

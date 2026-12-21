@@ -1,3 +1,4 @@
+import { ui } from '../components/Ui';
 import { useState } from 'react';
 import { ROLES, type Role } from '@ecc/shared';
 import { api } from '../api';
@@ -33,8 +34,8 @@ export default function AccessUsers() {
     const next = r.roles.includes(role) ? r.roles.filter((x) => x !== role) : [...r.roles, role];
     if (next.length) run(() => api(`/access/users/${r.id}/roles`, { method: 'PUT', body: JSON.stringify({ roles: next }) }));
   };
-  const remove = (r: Row) => {
-    if (window.confirm(`Hapus akun ${r.email}?`)) run(() => api(`/access/users/${r.id}`, { method: 'DELETE' }));
+  const remove = async (r: Row) => {
+    if (await ui.confirm({ title: `Hapus akun ${r.email}?`, message: 'Akun tidak bisa masuk lagi setelah dihapus.', confirmLabel: 'Hapus akun', danger: true })) run(() => api(`/access/users/${r.id}`, { method: 'DELETE' }));
   };
 
   const canCreate = allowed('access', 'create');

@@ -1,18 +1,21 @@
 import Loading from './Loading';
 import { useEffect, useState } from 'react';
+import { GraduationCap } from 'lucide-react';
+import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { api, setToken } from './api';
 import Daftar from './pages/Daftar';
 import Status from './pages/Status';
 import Masuk from './pages/Masuk';
+import Akun from './pages/Akun';
 import './styles.css';
+import '@ecc/ui/ui.css';
 
-type Tab = 'daftar' | 'status' | 'masuk';
 export interface Me { id: string; name: string; email: string; roles: string[] }
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>('daftar');
   const [me, setMe] = useState<Me | null>(null);
   const [ready, setReady] = useState(false);
+  const { pathname } = useLocation();
 
   // pulihkan sesi dari cookie refresh bila ada
   useEffect(() => {
@@ -23,22 +26,31 @@ export default function App() {
   }, []);
 
   if (!ready) return <div className="wrap"><Loading /></div>;
+  const siswa = !!me?.roles.includes('Siswa');
+  const routes = (
+    <Routes>
+      <Route path="/daftar" element={<Daftar />} />
+      <Route path="/status" element={<Status />} />
+      <Route path="/masuk" element={me ? <Navigate to="/akun" replace /> : <Masuk setMe={setMe} />} />
+      <Route path="/akun/*" element={me ? <Akun me={me} siswa={siswa} setMe={setMe} /> : <Navigate to="/masuk" replace />} />
+      <Route path="*" element={<Navigate to="/daftar" replace />} />
+    </Routes>
+  );
+  // halaman masuk tampil layar penuh (split-screen) seperti portal
+  if (!me && pathname === '/masuk') return routes;
   return (
-    <div className="wrap">
-      <header>
-        <div className="logo">E</div>
-        <div><h1>ECC</h1><p className="muted">Pendaftaran dan portal siswa</p></div>
+    <>
+      <header className="site-nav">
+        <Link to="/daftar" className="brand"><span className="logo"><GraduationCap size={20} /></span><span>ECC<small>Pendaftaran dan portal siswa</small></span></Link>
+        <nav className="tabs" aria-label="Menu utama">
+          <NavLink to="/daftar">Daftar</NavLink>
+          <NavLink to="/status">Cek status</NavLink>
+          {me ? <NavLink to="/akun">Akun saya</NavLink> : <NavLink to="/masuk">Masuk</NavLink>}
+        </nav>
       </header>
-      <nav className="tabs" role="tablist">
-        {([['daftar', 'Daftar'], ['status', 'Cek status'], ['masuk', me ? 'Akun saya' : 'Masuk']] as [Tab, string][]).map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{l}</button>
-        ))}
-      </nav>
-      <main>
-        {tab === 'daftar' && <Daftar onCheck={() => setTab('status')} />}
-        {tab === 'status' && <Status />}
-        {tab === 'masuk' && <Masuk me={me} setMe={setMe} />}
-      </main>
-    </div>
+      <div className={'wrap' + (pathname.startsWith('/akun') ? ' wide' : '')}>
+        <main>{routes}</main>
+      </div>
+    </>
   );
 }
