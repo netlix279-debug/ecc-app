@@ -212,7 +212,7 @@ export function akademikRoutes(db: Db) {
 
   /* ===================== UJIAN / TRY OUT ===================== */
   const ujianSchema = z.object({
-    nama: z.string().trim().min(1).max(150), jenis: z.enum(['ujian', 'tryout']), program_id: z.number().int().positive(),
+    nama: z.string().trim().min(3, 'Minimal 3 karakter').max(150), jenis: z.enum(['ujian', 'tryout']), program_id: z.number().int().positive(),
     level_id: z.string().uuid().nullable().default(null), tanggal: dateStr, biaya: z.number().int().min(0).max(100_000_000).default(0), aktif: z.boolean().default(true),
   });
   const UJIAN_COLS = `u.id, u.nama, u.jenis, u.program_id, p.name AS program, u.level_id, l.nama AS level, u.tanggal::text AS tanggal, u.biaya::float8 AS biaya, u.aktif,

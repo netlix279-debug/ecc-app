@@ -40,13 +40,13 @@ function DataSaya() {
       {!d.pending && (
         <form onSubmit={submit} noValidate>
           <div className="grid">
-            <Field label="Nama lengkap" name="nama" error={fm.errors.nama}><input value={f.nama ?? ''} onChange={set('nama')} /></Field>
+            <Field label="Nama lengkap" name="nama" error={fm.errors.nama}><input data-kind="nama" maxLength={100} value={f.nama ?? ''} onChange={set('nama')} /></Field>
             <Field label="Tanggal lahir" name="tgl_lahir" error={fm.errors.tgl_lahir}><input type="date" value={f.tgl_lahir ?? ''} onChange={set('tgl_lahir')} /></Field>
             <Field label="Jenis kelamin" name="jenis_kelamin" error={fm.errors.jenis_kelamin}><select value={f.jenis_kelamin ?? ''} onChange={set('jenis_kelamin')}><option value="">Pilih</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></Field>
             <Field label="No. HP" name="hp" error={fm.errors.hp}><input type="tel" value={f.hp ?? ''} onChange={set('hp')} /></Field>
             <Field label="Sekolah" name="sekolah" error={fm.errors.sekolah}><input value={f.sekolah ?? ''} onChange={set('sekolah')} /></Field>
             <Field label="Alamat" name="alamat" error={fm.errors.alamat}><input value={f.alamat ?? ''} onChange={set('alamat')} /></Field>
-            <Field label="Nama wali" name="wali_nama" error={fm.errors.wali_nama}><input value={f.wali_nama ?? ''} onChange={set('wali_nama')} /></Field>
+            <Field label="Nama wali" name="wali_nama" error={fm.errors.wali_nama}><input data-kind="nama" data-label="Nama wali" maxLength={100} value={f.wali_nama ?? ''} onChange={set('wali_nama')} /></Field>
             <Field label="No. HP wali" name="wali_hp" error={fm.errors.wali_hp}><input type="tel" value={f.wali_hp ?? ''} onChange={set('wali_hp')} /></Field>
             <Field label="Hubungan wali" name="wali_hubungan" error={fm.errors.wali_hubungan}><select value={f.wali_hubungan ?? ''} onChange={set('wali_hubungan')}><option value="">Pilih</option>{WALI_HUBUNGAN.map((h) => <option key={h} value={h}>{h}</option>)}</select></Field>
           </div>

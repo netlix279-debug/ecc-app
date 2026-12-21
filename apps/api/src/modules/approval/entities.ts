@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { emailId, namaOrang, phoneId } from '../../core/validators';
 import type { ApprovalObject, Module } from '@ecc/shared';
 import type { Db } from '../../core/db';
 import { conflict } from '../../core/errors';
@@ -28,7 +29,7 @@ export interface EntityDef {
 const money = z.number().int().min(0).max(2_000_000_000);
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Format jam HH:MM');
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-DD');
-const phone = z.string().regex(/^[0-9+\-\s]{6,20}$/, 'Nomor HP tidak valid');
+const phone = phoneId;
 
 export const levelDef: EntityDef = {
   type: 'level', table: 'levels', module: 'level', label: 'Level',
@@ -48,8 +49,8 @@ export const bukuDef: EntityDef = {
   columns: ['judul', 'penerbit', 'harga_jual', 'harga_beli', 'stok', 'program_id', 'level_id', 'hp_sales'],
   select: 'id, judul, penerbit, harga_jual::float8 AS harga_jual, harga_beli::float8 AS harga_beli, stok, program_id, level_id, hp_sales, status, created_by, created_at',
   schema: z.object({
-    judul: z.string().trim().min(1).max(200),
-    penerbit: z.string().trim().min(1).max(120),
+    judul: z.string().trim().min(2, 'Minimal 2 karakter').max(200),
+    penerbit: z.string().trim().min(2, 'Minimal 2 karakter').max(120),
     harga_jual: money,
     harga_beli: money,
     stok: z.number().int().min(0).max(1_000_000),
@@ -73,8 +74,8 @@ export const guruDef: EntityDef = {
   columns: ['nama', 'email', 'hp', 'alamat'],
   select: 'id, nama, email, hp, alamat, user_id, status, created_by, created_at',
   schema: z.object({
-    nama: z.string().trim().min(1).max(120),
-    email: z.string().trim().toLowerCase().email().max(200),
+    nama: namaOrang(),
+    email: emailId,
     hp: phone.nullable().default(null),
     alamat: z.string().trim().max(300).nullable().default(null),
   }),

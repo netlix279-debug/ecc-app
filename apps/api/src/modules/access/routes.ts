@@ -5,6 +5,7 @@ import { authenticate } from '../../core/authenticate';
 import type { Db } from '../../core/db';
 import { h } from '../../core/http';
 import { pageQuery } from '../../core/paging';
+import { emailId, namaOrang } from '../../core/validators';
 import { authorize } from '../../core/rbac';
 import { createUser, deleteUser, listUsers, setRoles, updateUser } from './service';
 
@@ -13,14 +14,14 @@ const rolesSchema = z.array(z.enum(roleCodes)).min(1).max(roleCodes.length);
 const idSchema = z.string().uuid();
 
 const createSchema = z.object({
-  name: z.string().trim().min(1).max(120),
-  email: z.string().email().max(200),
+  name: namaOrang(),
+  email: emailId,
   password: z.string().min(8).max(72),
   roles: rolesSchema,
 });
 const patchSchema = z
   .object({
-    name: z.string().trim().min(1).max(120).optional(),
+    name: namaOrang().optional(),
     status: z.enum(['active', 'inactive']).optional(),
     password: z.string().min(8).max(72).optional(),
   })

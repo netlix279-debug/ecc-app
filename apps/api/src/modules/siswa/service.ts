@@ -5,19 +5,20 @@ import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
 import { AppError, conflict, invalid } from '../../core/errors';
 import { hashPassword } from '../../core/security';
+import { emailId, namaOrang, phoneId } from '../../core/validators';
 
-const phone = z.string().trim().regex(/^[0-9+\-\s]{6,20}$/, 'Nomor HP tidak valid');
-const opt = (s: z.ZodString) => z.preprocess((v) => (v === '' ? null : v), s.nullable().default(null));
+const phone = phoneId;
+const opt = (s: z.ZodTypeAny) => z.preprocess((v) => (v === '' ? null : v), s.nullable().default(null));
 
 export const biodataShape = {
-  nama: z.string().trim().min(1).max(120),
+  nama: namaOrang(),
   tgl_lahir: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-DD'),
   jenis_kelamin: z.enum(['L', 'P']).nullable().default(null),
   alamat: opt(z.string().trim().max(300)),
   hp: opt(phone),
-  email: z.string().trim().toLowerCase().email().max(200),
+  email: emailId,
   sekolah: opt(z.string().trim().max(120)),
-  wali_nama: opt(z.string().trim().max(120)),
+  wali_nama: opt(namaOrang('Nama wali')),
   wali_hp: opt(phone),
   wali_hubungan: z.preprocess((v) => (v === '' ? null : v), z.enum(WALI_HUBUNGAN).nullable().default(null)),
 };

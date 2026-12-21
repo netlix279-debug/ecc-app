@@ -68,7 +68,7 @@ function Form({ u, onDone }: { u: U | null; onDone: () => void }) {
   return (
     <form className="panel narrow" onSubmit={submit} noValidate>
       <h2>{u ? 'Ubah' : 'Tambah'} ujian / try out</h2>
-      <Field label="Nama *" name="nama" error={fm.errors.nama}><input required value={f.nama ?? ''} onChange={(e) => setF({ ...f, nama: e.target.value })} /></Field>
+      <Field label="Nama *" name="nama" error={fm.errors.nama}><input required minLength={3} maxLength={150} value={f.nama ?? ''} onChange={(e) => setF({ ...f, nama: e.target.value })} /></Field>
       <Field label="Jenis" name="jenis" error={fm.errors.jenis}><select value={f.jenis} onChange={(e) => setF({ ...f, jenis: e.target.value })}><option value="ujian">Ujian</option><option value="tryout">Try out</option></select></Field>
       <Field label="Program *" name="program_id" error={fm.errors.program_id}><select required value={f.program_id ?? ''} onChange={(e) => setF({ ...f, program_id: Number(e.target.value), level_id: null })}><option value="">—</option>{lk.programs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select></Field>
       <Field label="Level" name="level_id" hint="Kosong = semua level" error={fm.errors.level_id}><select value={f.level_id ?? ''} onChange={(e) => setF({ ...f, level_id: e.target.value || null })}><option value="">Semua level</option>{lk.levels.filter((l) => l.group === f.program_id).map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select></Field>

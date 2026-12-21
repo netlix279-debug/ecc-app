@@ -1,29 +1,8 @@
 import { useState, type FormEvent } from 'react';
+import { collectErrors } from '@ecc/ui';
 import { ApiError } from './api';
 
 export type Errors = Record<string, string>;
-
-function messageOf(el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement): string {
-  const v = el.validity;
-  if (v.valueMissing) return el instanceof HTMLSelectElement ? 'Wajib dipilih' : el.type === 'file' ? 'Wajib memilih file' : 'Wajib diisi';
-  if (v.typeMismatch) return el.type === 'email' ? 'Format email tidak valid' : 'Format tidak valid';
-  if (v.tooShort) return `Minimal ${(el as HTMLInputElement).minLength} karakter`;
-  if (v.tooLong) return `Maksimal ${(el as HTMLInputElement).maxLength} karakter`;
-  if (v.rangeUnderflow) return `Minimal ${(el as HTMLInputElement).min}`;
-  if (v.rangeOverflow) return `Maksimal ${(el as HTMLInputElement).max}`;
-  if (v.patternMismatch) return 'Format tidak sesuai';
-  return 'Isian tidak valid';
-}
-
-/** Memeriksa semua input ber-`name` pada form dan mengembalikan pesan Indonesia per field (tanpa gelembung bawaan browser). */
-export function collectErrors(form: HTMLFormElement): Errors {
-  const out: Errors = {};
-  for (const el of Array.from(form.elements) as (HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement)[]) {
-    if (!el.name || !el.willValidate || el.checkValidity()) continue;
-    out[el.name] ??= messageOf(el);
-  }
-  return out;
-}
 
 /**
  * Pola form standar: validasi klien lalu kirim; kesalahan dari server yang menyebut field ditampilkan di bawah input itu,

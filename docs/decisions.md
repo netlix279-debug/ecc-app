@@ -116,3 +116,9 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Ekspor CSV (Siswa, Tagihan) mengikuti pencarian/filter aktif, semua halaman (maks. 5000 baris); sel berawalan = + - @ diberi awalan ' agar tidak dibaca sebagai rumus.
 - Kontak WhatsApp admin (Pengaturan, `kontak_wa`): tombol Hubungi admin di area siswa dan tautan lupa password di halaman masuk.
 - Lupa password siswa: tanpa penyedia email/WA, reset dilakukan admin lewat Access Management; token reset mandiri ditunda sampai ada penyedia pengiriman. Siswa kini bisa ganti password sendiri di "Data saya".
+
+## Paket 12 (validasi dan pesan login)
+- Aturan bersama di `packages/shared/src/validation.ts`: nama (huruf, spasi, `. ' ’ -`; tanpa angka; 3-100), HP (angka saja, boleh diawali +, awalan 0/62/+62, 9-15 digit, spasi/tanda hubung dibuang), email. Dipakai API (`core/validators.ts`, zod) dan semua form (`@ecc/ui` `validateField`).
+- `Field` kini satu komponen di `@ecc/ui`: pesan muncul saat pindah field (blur), lalu diperbarui sambil mengetik; submit tetap memeriksa semuanya. Penanda: `data-kind="nama"`, `type=tel` atau nama field berakhiran `hp`, `type=email`.
+- Login pendaftar yang belum disetujui: pesan khusus (403 `REGISTRATION_PENDING`) hanya bila email dan password cocok dengan pendaftarannya; selain itu tetap "Email atau password salah." supaya status email orang lain tidak bisa ditebak.
+- Fixture tes memakai nama huruf saja karena nama berisi angka kini ditolak.

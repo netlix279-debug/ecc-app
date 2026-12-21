@@ -13,7 +13,7 @@ const api = (m: 'get' | 'post' | 'patch' | 'put' | 'delete', url: string, who: s
 };
 const png = { nama: 'bukti.png', tipe: 'image/png', data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString('base64') };
 const dewasa = (n: number, extra: object = {}) => ({
-  nama: `Siswa ${n}`, tgl_lahir: '2000-01-01', jenis_kelamin: 'L', email: `siswa${n}@x.id`, hp: '08111111111', password: PASSWORD, setuju: true,
+  nama: `Siswa ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', jenis_kelamin: 'L', email: `siswa${n}@x.id`, hp: '08111111111', password: PASSWORD, setuju: true,
   programs: [{ program_id: progInggris, level_id: lvBeginner }], ...extra,
 });
 
@@ -214,7 +214,7 @@ describe('absensi', () => {
     await api('put', '/api/akademik/absensi', 'guru', body('2026-06-01', 'izin')).expect(204);
     await api('put', '/api/akademik/absensi', 'admin', body('2026-06-01', 'sakit')).expect(204);
     await api('put', '/api/akademik/absensi', 'principal', body('2026-06-01')).expect(403);
-    const rec = (await api('get', '/api/akademik/absensi?q=Siswa 31', 'principal')).body;
+    const rec = (await api('get', '/api/akademik/absensi?q=Siswa bn', 'principal')).body;
     expect(rec.total).toBe(1);
     expect(rec.items[0].status).toBe('sakit');
     expect((await api('get', '/api/akademik/absensi', 'guru2')).body.total).toBe(0);
@@ -240,10 +240,10 @@ describe('nilai', () => {
   it('guru mengisi nilai kelasnya, rata-rata berbobot dihitung; level lain ditolak', async () => {
     const rows = [{ siswa_id: sid, komponen_id: k[0]!.id, nilai: 80 }, { siswa_id: sid, komponen_id: k[1]!.id, nilai: 70 }];
     await api('put', '/api/akademik/nilai', 'guru', { level_id: lvBeginner, rows }).expect(204);
-    let r = (await api('get', `/api/akademik/nilai/roster?level_id=${lvBeginner}&q=Siswa 41`, 'guru')).body;
+    let r = (await api('get', `/api/akademik/nilai/roster?level_id=${lvBeginner}&q=Siswa bo`, 'guru')).body;
     expect(r.items[0].rata).toBeNull(); // belum lengkap
     await api('put', '/api/akademik/nilai', 'guru', { level_id: lvBeginner, rows: [{ siswa_id: sid, komponen_id: k[2]!.id, nilai: 90 }] }).expect(204);
-    r = (await api('get', `/api/akademik/nilai/roster?level_id=${lvBeginner}&q=Siswa 41`, 'guru')).body;
+    r = (await api('get', `/api/akademik/nilai/roster?level_id=${lvBeginner}&q=Siswa bo`, 'guru')).body;
     expect(r.items[0].rata).toBe(81); // 80*.3 + 70*.3 + 90*.4
     await api('put', '/api/akademik/nilai', 'guru', { level_id: lvBeginner, rows: [{ siswa_id: sid, komponen_id: k[0]!.id, nilai: 101 }] }).expect(400);
     await api('get', `/api/akademik/nilai/roster?level_id=${lvBeginner}`, 'guru2').expect(403);

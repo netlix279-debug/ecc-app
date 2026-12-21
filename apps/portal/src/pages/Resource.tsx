@@ -38,7 +38,7 @@ function Input({ f, value, onChange, lk, form }: { f: Field; value: any; onChang
   const numeric = f.type === 'number' || f.type === 'money';
   return (
     <input
-      type={numeric ? 'number' : f.type} min={numeric ? 0 : undefined} value={value ?? ''} required={f.required}
+      type={numeric ? 'number' : f.type} min={numeric ? 0 : undefined} step={f.key === 'stok' || f.key === 'urutan' ? 1 : undefined} data-kind={f.kind} minLength={!numeric && f.required && f.type === 'text' ? 2 : undefined} maxLength={!numeric && f.type === 'text' ? 200 : undefined} value={value ?? ''} required={f.required}
       onChange={(e) => onChange(numeric ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value === '' && !f.required ? null : e.target.value)}
     />
   );

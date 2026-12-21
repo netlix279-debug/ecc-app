@@ -5,6 +5,8 @@ export interface Field {
   type: 'text' | 'number' | 'money' | 'select' | 'time' | 'date' | 'tel' | 'email';
   source?: Source;
   required?: boolean;
+  /** aturan khusus: nama orang (hanya huruf) */
+  kind?: 'nama';
   /** hanya tampil di tabel / hanya di form */
   hideInTable?: boolean;
 }
@@ -43,7 +45,7 @@ export const RESOURCES: Record<Resource['key'], Resource> = {
   guru: {
     key: 'guru', title: 'Guru', guruAccount: true,
     fields: [
-      { key: 'nama', label: 'Nama', type: 'text', required: true },
+      { key: 'nama', label: 'Nama', type: 'text', required: true, kind: 'nama' },
       { key: 'email', label: 'Email', type: 'email', required: true },
       { key: 'hp', label: 'No. HP', type: 'tel' },
       { key: 'alamat', label: 'Alamat', type: 'text', hideInTable: true },
