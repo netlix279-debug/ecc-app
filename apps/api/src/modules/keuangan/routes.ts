@@ -242,8 +242,9 @@ export function keuanganRoutes(db: Db) {
     res.json({ items, periode_default: defaultPeriode() });
   }));
 
-  /** Diskon course fee melekat ke enrollment dan berlaku untuk tagihan course fee berikutnya (tidak mengubah tagihan yang sudah ada). */
+  /** Diskon course fee melekat ke enrollment dan berlaku untuk tagihan course fee berikutnya (tidak mengubah tagihan yang sudah ada). Hanya Admin/SA. */
   r.put('/enrollment/:eid/biaya', authorize('tagihan', 'create'), h(async (req, res) => {
+    adminOnly(req);
     const eid = idSchema.parse(req.params.eid);
     const b = z.object({ diskon: z.number().int().min(0).max(100_000_000), alasan: z.string().trim().max(200).optional() }).parse(req.body);
     if (b.diskon > 0 && !b.alasan) throw invalid('Alasan diskon wajib diisi.', 'alasan');
