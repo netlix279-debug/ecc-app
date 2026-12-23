@@ -130,3 +130,9 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Persetujuan membuat tagihan registrasi, course fee, dan buku, lalu membagi jumlah yang diterima berurutan registrasi, course fee, buku. Kurang bayar: sisanya tetap tagihan terbuka. Lebih bayar: ditolak server (409), staf menolak atau meminta bukti ulang. Bila `dibayar` tidak diisi, dianggap sama dengan total bila ada bukti, 0 bila tidak ada.
 - Level: Placement Test tidak ditagih apa pun. Setelah level ditetapkan (`POST /keuangan/enrollment/:id/level` atau PATCH enrollment), buku wajib level baru ditagihkan (idempotent per buku) dan course fee pertama dibuat bila belum pernah ada. Naik level biasa hanya menagih buku wajib; course fee berikutnya memakai tarif level baru dikurangi diskon.
 - Dashboard: tagihan registrasi dihitung dari tagihan; pendaftaran lama tanpa tagihan tetap dihitung dari tabel registrasi.
+
+## Lupa password portal
+- Belum ada penyedia email, jadi alurnya: staf mengisi email di `/lupa-password`, permintaan masuk lonceng dan Access Management, Admin/SA membuat tautan sekali pakai (berlaku 24 jam) dan mengirimkannya sendiri, staf membuat password baru di `/atur-password`. Admin tidak pernah tahu password barunya. Bila penyedia email sudah dipilih, token yang sama bisa dikirim otomatis.
+- Admin hanya melihat dan menangani akun Guru, Staff, dan Siswa; akun Admin dan SA hanya oleh SA. SA satu-satunya yang lupa password memakai `npm run db:reset-sa-password -w @ecc/api`.
+- `POST /auth/forgot` selalu menjawab 204 agar email terdaftar tidak bisa ditebak. Hanya hash token yang disimpan (`password_reset`, migrasi 013); token dibawa di fragment URL. Tautan batal bila dibuat tautan baru, atau password, role, atau status akun berubah.
+- Siswa tetap meminta bantuan lewat WhatsApp; Admin membuat tautannya dari tombol "Reset password" di Access Management.

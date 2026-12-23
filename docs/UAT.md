@@ -35,3 +35,8 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 ## Pesan
 - [ ] Buat pesan (Staff) -> Admin menyetujui -> muncul di kotak masuk siswa; ditandai dibaca mengurangi badge.
 - [ ] Kirim Tagihan hanya ke siswa yang masih punya sisa tagihan.
+
+## Lupa password portal
+- [ ] Di halaman masuk, "Lupa password?" menerima email dan memberi jawaban yang sama untuk email terdaftar maupun tidak.
+- [ ] Permintaan akun Guru/Staff tampil bagi Admin dan SA; permintaan akun Admin hanya tampil bagi SA.
+- [ ] Tautan reset mengganti password satu kali; dibuka kedua kali ditolak; password lama tidak berlaku.

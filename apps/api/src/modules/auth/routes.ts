@@ -7,6 +7,8 @@ import type { Db } from '../../core/db';
 import { AppError } from '../../core/errors';
 import { h } from '../../core/http';
 import { verifyPassword } from '../../core/security';
+import { emailId } from '../../core/validators';
+import { completeReset, requestReset } from './reset';
 import { changePassword, loadAuthUser, login, logout, refresh, startSession, updateProfile } from './service';
 
 const COOKIE = 'ecc_rt';
@@ -41,6 +43,17 @@ export function authRoutes(db: Db) {
     }
     setRefreshCookie(res, result.refreshToken);
     res.json({ accessToken: result.accessToken, user: result.user });
+  }));
+
+  const resetLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: env.LOGIN_RATE_LIMIT_MAX, standardHeaders: true, legacyHeaders: false });
+  r.post('/forgot', resetLimiter, h(async (req, res) => {
+    const { email } = z.object({ email: emailId }).strict().parse(req.body);
+    await requestReset(db, email, req.ip);
+    res.status(204).end();
+  }));
+  r.post('/reset', resetLimiter, h(async (req, res) => {
+    const { token, password } = z.object({ token: z.string().min(1).max(200), password: z.string().min(8).max(72) }).strict().parse(req.body);
+    res.json(await completeReset(db, token, password, req.ip));
   }));
 
   r.post('/refresh', h(async (req, res) => {

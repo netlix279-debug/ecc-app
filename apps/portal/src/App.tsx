@@ -1,6 +1,6 @@
 import Loading from './components/Loading';
 import type { ReactElement } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth';
 import Layout from './components/Layout';
 import { MENU } from './menu';
@@ -8,6 +8,7 @@ import AccessUsers from './pages/AccessUsers';
 import Audit from './pages/Audit';
 import Dashboard from './pages/Dashboard';
 import Login from './pages/Login';
+import { AturPassword, LupaPassword } from './pages/LupaPassword';
 import Absensi from './pages/Absensi';
 import Nilai from './pages/Nilai';
 import Pengaturan from './pages/Pengaturan';
@@ -37,8 +38,10 @@ function Guarded({ visible, children }: { visible: boolean; children: ReactEleme
 function Shell() {
   const auth = useAuth();
   const { user, loading, logout, hasRole } = auth;
+  const { pathname } = useLocation();
+  if (pathname === '/atur-password') return <AturPassword />;
   if (loading) return <div className="center"><Loading /></div>;
-  if (!user) return <Login />;
+  if (!user) return pathname === '/lupa-password' ? <LupaPassword /> : <Login />;
   if (!hasRole('SA', 'Admin', 'Guru', 'Staff', 'Principal'))
     return (
       <div className="center">

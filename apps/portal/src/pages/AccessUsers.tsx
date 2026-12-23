@@ -5,6 +5,7 @@ import { api } from '../api';
 import { useAuth } from '../auth';
 import Field from '../components/Field';
 import { useForm } from '../form';
+import { LinkDialog, ResetRequests, bolehReset, useResetLink } from '../components/ResetPassword';
 import { Pager, SearchBox, usePaged } from '../paging';
 
 interface Row { id: string; name: string; email: string; status: string; roles: Role[]; last_login_at: string | null }
@@ -15,6 +16,7 @@ export default function AccessUsers() {
   const [error, setError] = useState('');
   const [form, setForm] = useState({ name: '', email: '', password: '', roles: ['Staff'] as Role[] });
 
+  const reset = useResetLink();
   const list = usePaged<Row>('/access/users');
   const rows = list.items;
   const load = async () => list.reload();
@@ -42,6 +44,8 @@ export default function AccessUsers() {
   return (
     <section className="stack">
             {(error || list.error) && <p className="error" role="alert">{error || list.error}</p>}
+      {reset.link && <LinkDialog link={reset.link} onClose={reset.close} />}
+      <ResetRequests onCreate={reset.create} version={reset.version} />
       {canCreate && (
         <form className="panel narrow" onSubmit={create} noValidate>
           <h2>Tambah akun</h2>
@@ -81,6 +85,7 @@ export default function AccessUsers() {
               </td>
               <td>{r.status === 'active' ? 'Aktif' : 'Nonaktif'}</td>
               <td><div className="actions">
+                {user && bolehReset(user, r) && <button onClick={() => reset.create(r)}>Reset password</button>}
                 {r.id !== user?.id && (
                   <>
                     <button onClick={() => patch(r.id, { status: r.status === 'active' ? 'inactive' : 'active' })}>

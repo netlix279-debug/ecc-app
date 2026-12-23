@@ -5,6 +5,7 @@ import type { Db } from '../../core/db';
 import { h } from '../../core/http';
 import { authorize } from '../../core/rbac';
 import { siswaScopeSql } from '../../core/scope';
+import { listResetRequests } from '../auth/reset';
 
 const KATEGORI = ['course_fee', 'buku', 'ujian', 'registrasi'] as const;
 type Kat = (typeof KATEGORI)[number];
@@ -106,6 +107,7 @@ export function dashboardRoutes(db: Db) {
       pesan: approver ? await n(`SELECT count(*)::int AS n FROM pesan WHERE status = 'pending' AND jenis = 'umum' AND ($2::boolean OR created_by IS DISTINCT FROM $1::uuid)`, [uid, sa]) : 0,
       klaim_bayar: staff ? await n(`SELECT count(*)::int AS n FROM pembayaran_klaim WHERE status = 'pending'`) : 0,
       blast_tagihan: approver ? await n(`SELECT count(*)::int AS n FROM pesan WHERE status = 'pending' AND jenis = 'tagihan' AND ($2::boolean OR created_by IS DISTINCT FROM $1::uuid)`, [uid, sa]) : 0,
+      reset_password: approver ? (await listResetRequests(db, req.auth!)).length : 0,
     };
     res.json(out);
   }));
