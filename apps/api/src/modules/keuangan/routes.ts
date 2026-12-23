@@ -10,7 +10,7 @@ import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import { metodeBayar, tanggalBayar, tanggalId } from '../../core/validators';
 import { klaimRoutes } from './klaim';
-import { BULAN, bukuUntuk, KWITANSI_SQL, createCourseFee, defaultPeriode, findTarif, gantiLevel, isPlacement, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, TAGIHAN_SQL, tanggalDaftar, type TarifTipe } from './service';
+import { BULAN, bukuUntuk, KWITANSI_SQL, createCourseFee, createCourseFeeBulanan, defaultPeriode, findTarif, gantiLevel, isPlacement, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, TAGIHAN_SQL, tanggalDaftar, type TarifTipe } from './service';
 import { assertLevelsValid } from '../siswa/service';
 
 const idSchema = z.guid();
@@ -175,12 +175,7 @@ export function keuanganRoutes(db: Db) {
     const a = actorOf(req);
     const b = z.object({ periode: periodeSchema }).parse(req.body);
     const out = await db.transaction(async (tx) => {
-      const rows = await tx.query<any>(
-        `SELECT e.id, e.siswa_id, e.program_id, e.level_id, e.gratis, p.name AS program, l.nama AS level
-           FROM enrollment e JOIN siswa s ON s.id = e.siswa_id JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
-          WHERE e.status = 'active' AND s.status = 'active' ORDER BY s.nama, e.id`);
-      let dibuat = 0, dilewati = 0;
-      for (const e of rows) (await createCourseFee(tx, { enrollment: e, tipe: 'bulanan', periode: b.periode, actor: a.userId, skipIfCovered: true, lewatiSebelumDaftar: true })) ? dibuat++ : dilewati++;
+      const { dibuat, dilewati } = await createCourseFeeBulanan(tx, b.periode, a.userId);
       await audit(tx, { actorId: a.userId, action: 'tagihan_generate', entity: 'tagihan', meta: { periode: b.periode, dibuat, dilewati }, ip: req.ip });
       return { dibuat, dilewati };
     });

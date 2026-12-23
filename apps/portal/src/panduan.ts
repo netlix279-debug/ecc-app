@@ -164,7 +164,7 @@ export const PANDUAN: Record<string, Panduan> = {
       { judul: 'Melihat dan mencetak kwitansi', langkah: ['Buka tab Kwitansi, lalu cari nama siswa atau nomor kwitansinya.', 'Klik ikon kwitansi, lalu klik Cetak / simpan PDF.'] },
       { judul: 'Mengubah tagihan', untuk: PENYETUJU, langkah: ['Buka rincian tagihan, lalu klik Ubah tagihan.', 'Ubah jatuh tempo atau nominalnya, isi alasannya, lalu klik Simpan perubahan.', 'Tagihan yang sudah ada pembayarannya tidak bisa diubah. Nominal paket mengikuti menu Tarif.'] },
       { judul: 'Membuat satu tagihan', untuk: SEMUA_STAF, langkah: ['Klik Buat tagihan, lalu cari dan pilih siswanya.', 'Pilih jenis tagihan dan lengkapi isiannya, lalu klik Buat tagihan.'] },
-      { judul: 'Membuat tagihan bulanan sekaligus', untuk: SEMUA_STAF, langkah: ['Klik Buat tagihan bulanan dan pilih bulannya.', 'Siswa yang sudah ditagih, masih tercakup paket, atau baru mendaftar setelah bulan itu dilewati otomatis.'] },
+      { judul: 'Membuat tagihan bulanan sekaligus', untuk: SEMUA_STAF, langkah: ['Klik Buat tagihan bulanan dan pilih bulannya.', 'Siswa yang sudah ditagih, masih tercakup paket, baru mendaftar setelah bulan itu, atau masih di Placement Test dilewati otomatis.'] },
       { judul: 'Memberi diskon atau membatalkan', untuk: PENYETUJU, langkah: ['Buka rincian tagihan.', 'Klik Diskon / beasiswa lalu isi nominal dan alasannya, atau klik Batalkan tagihan lalu isi alasannya.', 'Tagihan paket tidak bisa diberi diskon, karena harga paket sudah termasuk diskon.', 'Tagihan yang sudah ada pembayarannya tidak bisa dibatalkan.'] },
       { judul: 'Melihat dan mengunduh', langkah: ['Saring dengan status atau jenis tagihan.', 'Klik Ekspor CSV untuk mengunduh daftar sesuai saringan, dan buka dengan Excel.'] },
     ],

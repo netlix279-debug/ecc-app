@@ -8,7 +8,7 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Daftar anak (< 18 tahun): data wali muncul dan wajib; sekolah muncul.
 - [ ] Pilih level "Placement Test"; tambah program kedua; program tidak bisa dipilih dua kali.
 - [ ] Daftar dengan cara bayar tunai, QRIS, dan transfer; tanpa bukti tetap terkirim dan bisa disetujui setelah jumlah diterima diisi.
-- [ ] Unggah foto bukti bayar besar (3-8 MB): otomatis dikecilkan dan terkirim.
+- [ ] Unggah foto bukti bayar besar (3-8 MB) dan tangkapan layar HP: otomatis dikecilkan, terkirim, dan tulisannya tetap terbaca.
 - [ ] Kode pendaftaran bisa disalin; "Cek status" terisi otomatis; tampil tahapan.
 - [ ] Refresh di `/status` dan `/akun/tagihan` tidak 404.
 - [ ] Setelah siswa masuk: menu Daftar, Cek status, dan Masuk tidak tampil; `/daftar` dan `/status` kembali ke area siswa.

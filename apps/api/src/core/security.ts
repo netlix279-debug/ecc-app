@@ -5,6 +5,8 @@ import { env } from '../config';
 
 export const hashPassword = (password: string) => bcrypt.hash(password, env.BCRYPT_COST);
 export const verifyPassword = (password: string, hash: string) => bcrypt.compare(password, hash);
+/** Hash dibuat dengan tingkat pengacakan lain dari yang berlaku sekarang. */
+export const perluHashUlang = (hash: string) => bcrypt.getRounds(hash) !== env.BCRYPT_COST;
 
 export const signAccessToken = (userId: string, sesiId: string) =>
   jwt.sign({ sub: userId, sid: sesiId }, env.JWT_SECRET, { expiresIn: env.ACCESS_TOKEN_TTL_SECONDS });

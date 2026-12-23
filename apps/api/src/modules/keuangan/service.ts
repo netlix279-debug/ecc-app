@@ -62,14 +62,11 @@ const addMonths = (iso: string, n: number) => {
 export interface Enr { id: string; siswa_id: string; program_id: number; level_id: string; gratis: boolean; program: string; level: string }
 
 /** Membuat tagihan course fee untuk satu enrollment. Menolak periode yang sudah tertagih. Panggil di dalam transaksi. */
-export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TarifTipe; periode: string; actor: string | null; skipIfCovered?: boolean; lewatiSebelumDaftar?: boolean }): Promise<string | null> {
+export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TarifTipe; periode: string; actor: string | null; skipIfCovered?: boolean }): Promise<string | null> {
   const bulan = BULAN[o.tipe];
   const start = `${o.periode.slice(0, 7)}-01`, end = addMonths(start, bulan);
   const daftar = await tanggalDaftar(db, o.enrollment.siswa_id);
-  if (start.slice(0, 7) < daftar.slice(0, 7)) {
-    if (o.lewatiSebelumDaftar) return null;
-    throw invalid(`Bulan tagihan tidak boleh sebelum siswa mendaftar (${bulanLabel(daftar)}).`, 'periode');
-  }
+  if (start.slice(0, 7) < daftar.slice(0, 7)) throw invalid(`Bulan tagihan tidak boleh sebelum siswa mendaftar (${bulanLabel(daftar)}).`, 'periode');
   // dikunci agar permintaan bersamaan (klik dua kali, dua staf) tidak membuat tagihan bulan yang sama dua kali
   await db.query('SELECT 1 FROM enrollment WHERE id = $1 FOR UPDATE', [o.enrollment.id]);
   const [dup] = await db.query(
@@ -84,19 +81,58 @@ export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TarifT
     if (o.skipIfCovered) return null;
     throw invalid(`Tarif ${TIPE_LABEL[o.tipe]} untuk ${o.enrollment.program} ${o.enrollment.level} belum diatur.`, 'tipe');
   }
-  const kotor = harga;
   const [dk] = await db.query<{ d: number; a: string | null }>(`SELECT diskon_cf::float8 AS d, diskon_cf_alasan AS a FROM enrollment WHERE id = $1`, [o.enrollment.id]);
-  // harga paket sudah termasuk diskon, jadi diskon per siswa hanya memotong tagihan bulanan
-  const diskon = o.enrollment.gratis ? kotor : bulan > 1 ? 0 : Math.min(kotor, dk?.d ?? 0);
-  const alasan = o.enrollment.gratis ? 'Gratis program' : diskon > 0 ? (dk?.a ?? 'Diskon biaya kursus') : null;
-  const nomor = await nextNomor(db);
-  const label = bulan === 1 ? bulanLabel(start) : `${bulanLabel(start)} s.d. ${bulanLabel(addMonths(start, bulan - 1))}`;
+  const isi = isiCourseFee(o.enrollment, o.tipe, start, harga, dk?.d ?? 0, dk?.a ?? null);
   const [row] = await db.query<{ id: string }>(
     `INSERT INTO tagihan (nomor, siswa_id, jenis, enrollment_id, periode_mulai, periode_bulan, deskripsi, jumlah_kotor, diskon, diskon_alasan, jumlah, jatuh_tempo, created_by)
      VALUES ($1,$2,'course_fee',$3,$4::date,$5,$6,$7::bigint,$8::bigint,$9,$7::bigint-$8::bigint,$11::date,$10) RETURNING id`,
-    [nomor, o.enrollment.siswa_id, o.enrollment.id, start, bulan, `Biaya kursus ${o.enrollment.program} ${o.enrollment.level}, ${label}${bulan > 1 ? ` (${TIPE_LABEL[o.tipe]})` : ''}`,
-      kotor, diskon, alasan, o.actor, jatuhTempoWajar(plusHari(start, 9))]);
+    [await nextNomor(db), o.enrollment.siswa_id, o.enrollment.id, start, bulan, isi.deskripsi, harga, isi.diskon, isi.diskon_alasan, o.actor, isi.jatuh_tempo]);
   return row!.id;
+}
+
+/** Aturan diskon, keterangan, dan jatuh tempo satu tagihan course fee; dipakai pembuatan satuan dan massal. */
+function isiCourseFee(e: Pick<Enr, 'gratis' | 'program' | 'level'>, tipe: TarifTipe, start: string, harga: number, diskonCf: number, diskonAlasan: string | null) {
+  const bulan = BULAN[tipe];
+  // harga paket sudah termasuk diskon, jadi diskon per siswa hanya memotong tagihan bulanan
+  const diskon = e.gratis ? harga : bulan > 1 ? 0 : Math.min(harga, diskonCf);
+  const label = bulan === 1 ? bulanLabel(start) : `${bulanLabel(start)} s.d. ${bulanLabel(addMonths(start, bulan - 1))}`;
+  return {
+    diskon, diskon_alasan: e.gratis ? 'Gratis program' : diskon > 0 ? (diskonAlasan ?? 'Diskon biaya kursus') : null,
+    deskripsi: `Biaya kursus ${e.program} ${e.level}, ${label}${bulan > 1 ? ` (${TIPE_LABEL[tipe]})` : ''}`, jatuh_tempo: jatuhTempoWajar(plusHari(start, 9)),
+  };
+}
+
+/**
+ * Tagihan bulanan untuk semua enrollment aktif, dengan jumlah perintah database yang tetap berapa pun siswanya. Panggil di dalam transaksi.
+ * Dilewati: bulan sebelum siswa mendaftar, periode yang sudah tertagih, tarif yang belum diatur, dan Placement Test.
+ */
+export async function createCourseFeeBulanan(db: Db, periode: string, actor: string | null): Promise<{ dibuat: number; dilewati: number }> {
+  const start = `${periode.slice(0, 7)}-01`;
+  // dikunci dulu, baru dibaca di perintah berikutnya: tagihan dari permintaan lain yang baru selesai ikut terlihat
+  const aktif = await db.query<{ id: string }>(
+    `SELECT e.id FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE e.status = 'active' AND s.status = 'active' ORDER BY e.id FOR UPDATE OF e`);
+  const rows = await db.query<Enr & { harga: number; diskon_cf: number; diskon_cf_alasan: string | null }>(
+    `SELECT * FROM (
+       SELECT e.id, e.siswa_id, e.gratis, p.name AS program, l.nama AS level, e.diskon_cf::float8 AS diskon_cf, e.diskon_cf_alasan, s.nama,
+              (SELECT t.harga::float8 FROM tarif t WHERE t.program_id = e.program_id AND t.tipe = 'bulanan' AND (t.level_id = e.level_id OR t.level_id IS NULL) ORDER BY t.level_id NULLS LAST LIMIT 1) AS harga
+         FROM enrollment e JOIN siswa s ON s.id = e.siswa_id JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
+         LEFT JOIN (SELECT siswa_id, min(created_at) AS masuk FROM registrasi GROUP BY siswa_id) r ON r.siswa_id = s.id
+        WHERE e.id = ANY($1::uuid[]) AND l.nama <> 'Placement Test'
+          AND date_trunc('month', COALESCE(r.masuk, s.created_at) AT TIME ZONE 'Asia/Jakarta')::date <= $2::date
+          AND NOT EXISTS (SELECT 1 FROM tagihan t WHERE t.enrollment_id = e.id AND t.jenis = 'course_fee' AND NOT t.batal
+                AND t.periode_mulai < ($2::date + interval '1 month')::date AND $2::date < (t.periode_mulai + make_interval(months => t.periode_bulan))::date)
+     ) x WHERE harga IS NOT NULL ORDER BY nama, id`, [aktif.map((x) => x.id), start]);
+  if (rows.length) {
+    const baris = rows.map((e, urut) => ({ urut, siswa_id: e.siswa_id, enrollment_id: e.id, harga: e.harga, ...isiCourseFee(e, 'bulanan', start, e.harga, e.diskon_cf, e.diskon_cf_alasan) }));
+    await db.query(
+      `INSERT INTO tagihan (nomor, siswa_id, jenis, enrollment_id, periode_mulai, periode_bulan, deskripsi, jumlah_kotor, diskon, diskon_alasan, jumlah, jatuh_tempo, created_by)
+       SELECT 'INV-' || to_char(now() AT TIME ZONE 'Asia/Jakarta', 'YYYY') || '-' || lpad(n::text, greatest(6, length(n::text)), '0'),
+              siswa_id, 'course_fee', enrollment_id, $2::date, 1, deskripsi, harga, diskon, diskon_alasan, harga - diskon, jatuh_tempo, $3
+         FROM (SELECT nextval('tagihan_no_seq') AS n, x.* FROM (
+                 SELECT * FROM jsonb_to_recordset($1::jsonb) AS b(urut int, siswa_id uuid, enrollment_id uuid, harga bigint, diskon bigint, diskon_alasan text, deskripsi text, jatuh_tempo date) ORDER BY urut) x) y`,
+      [JSON.stringify(baris), start, actor]);
+  }
+  return { dibuat: rows.length, dilewati: aktif.length - rows.length };
 }
 
 /** Tagihan ujian/tryout otomatis saat siswa terdaftar sebagai peserta (biaya > 0). Idempotent. */
