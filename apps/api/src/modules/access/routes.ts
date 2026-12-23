@@ -7,6 +7,7 @@ import { h } from '../../core/http';
 import { pageQuery } from '../../core/paging';
 import { emailId, namaOrang } from '../../core/validators';
 import { authorize } from '../../core/rbac';
+import { createResetToken, dismissResetRequest, listResetRequests } from '../auth/reset';
 import { createUser, deleteUser, listUsers, setRoles, updateUser } from './service';
 
 const roleCodes = ROLES.filter((r) => r !== 'Publik') as [Role, ...Role[]];
@@ -54,6 +55,16 @@ export function accessRoutes(db: Db) {
   }));
   r.delete('/users/:id', authorize('access', 'delete'), h(async (req, res) => {
     await deleteUser(db, actor(req), idSchema.parse(req.params.id), req.ip);
+    res.status(204).end();
+  }));
+  r.get('/reset-requests', authorize('access', 'read'), h(async (req, res) => {
+    res.json({ items: await listResetRequests(db, actor(req)) });
+  }));
+  r.post('/users/:id/reset-link', authorize('access', 'update'), h(async (req, res) => {
+    res.status(201).json(await createResetToken(db, actor(req), idSchema.parse(req.params.id), req.ip));
+  }));
+  r.delete('/reset-requests/:id', authorize('access', 'update'), h(async (req, res) => {
+    await dismissResetRequest(db, actor(req), idSchema.parse(req.params.id), req.ip);
     res.status(204).end();
   }));
   return r;

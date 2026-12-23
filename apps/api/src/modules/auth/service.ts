@@ -85,6 +85,9 @@ export async function updateProfile(db: Db, userId: string, name: string, ip?: s
   await audit(db, { actorId: userId, action: 'profile_update', entity: 'user', entityId: userId, ip });
 }
 
+/** Membatalkan permintaan dan tautan reset yang masih beredar, dipanggil setiap kali password atau role akun berubah. */
+export const clearReset = (db: Db, userId: string) => db.query('DELETE FROM password_reset WHERE user_id = $1', [userId]);
+
 /** Mengganti password sendiri. Semua sesi (refresh token) dicabut; pemanggil menerbitkan sesi baru. */
 export async function changePassword(db: Db, userId: string, current: string, next: string, ip?: string): Promise<boolean> {
   const [u] = await db.query<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = $1', [userId]);
@@ -93,6 +96,7 @@ export async function changePassword(db: Db, userId: string, current: string, ne
   await db.transaction(async (tx) => {
     await tx.query('UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1', [userId, hash]);
     await tx.query('UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [userId]);
+    await clearReset(tx, userId);
     await audit(tx, { actorId: userId, action: 'password_change', entity: 'user', entityId: userId, ip });
   });
   return true;

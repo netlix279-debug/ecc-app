@@ -143,3 +143,8 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Admin tidak bisa menonaktifkan SA, Admin, atau Principal: aturan `canManageAccount` di `packages/shared` dipakai API dan tombol di portal.
 - Membuat master guru sekaligus membuat akun role Guru (password awal di form yang sama). Akun berstatus `pending` sampai data guru disetujui, dan tidak bisa diaktifkan lewat Access Management. Akun Guru yang sudah ada dengan email sama dihubungkan tanpa mengubah password. Tombol "Buat akun" tinggal untuk guru lama yang belum punya akun.
 - Menghapus akun guru melepas hubungannya dari master guru, sehingga akun bisa dibuat lagi.
+## Lupa password portal
+- Belum ada penyedia email, jadi alurnya: staf mengisi email di `/lupa-password`, permintaan masuk lonceng dan Access Management, Admin/SA membuat tautan sekali pakai (berlaku 24 jam) dan mengirimkannya sendiri, staf membuat password baru di `/atur-password`. Admin tidak pernah tahu password barunya. Bila penyedia email sudah dipilih, token yang sama bisa dikirim otomatis.
+- Admin hanya melihat dan menangani akun Guru, Staff, dan Siswa; akun Admin dan SA hanya oleh SA. SA satu-satunya yang lupa password memakai `npm run db:reset-sa-password -w @ecc/api`.
+- `POST /auth/forgot` selalu menjawab 204 agar email terdaftar tidak bisa ditebak. Hanya hash token yang disimpan (`password_reset`, migrasi 013); token dibawa di fragment URL. Tautan batal bila dibuat tautan baru, atau password, role, atau status akun berubah.
+- Siswa tetap meminta bantuan lewat WhatsApp; Admin membuat tautannya dari tombol "Reset password" di Access Management.
