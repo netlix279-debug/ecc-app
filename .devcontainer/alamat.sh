@@ -1,6 +1,10 @@
 #!/bin/bash
+# Menampilkan alamat preview. Bila ada bagian yang belum siap atau mati, dibereskan dulu, jadi aman dijalankan kapan saja.
 source "$(dirname "$0")/env.sh"
-cat <<T
+# web dibangun paling akhir, jadi keberadaannya menandakan persiapan selesai
+[ -f apps/web/dist/index.html ] || { echo 'Menyiapkan preview, tunggu beberapa menit...'; bash .devcontainer/siapkan.sh || exit 1; }
+bash .devcontainer/jalankan.sh || exit 1
+tee PREVIEW.md <<T
 
 ==================== PREVIEW SIAP ====================
 Klik alamatnya sambil menahan Ctrl (Mac: Cmd).

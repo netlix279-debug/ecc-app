@@ -7,10 +7,12 @@
   "postCreateCommand": "bash .devcontainer/siapkan.sh",
   "postStartCommand": "bash .devcontainer/jalankan.sh",
   "postAttachCommand": "bash .devcontainer/alamat.sh",
+  // PREVIEW.md langsung terbuka dan diisi alamat begitu siap
+  "customizations": { "codespaces": { "openFiles": ["PREVIEW.md"] } },
   "forwardPorts": [5173, 5174],
   "portsAttributes": {
-    "5173": { "label": "Portal (staf dan guru)", "onAutoForward": "silent" },
-    "5174": { "label": "Web (publik dan siswa)", "onAutoForward": "silent" }
+    "5173": { "label": "Portal (staf dan guru)", "onAutoForward": "notify" },
+    "5174": { "label": "Web (publik dan siswa)", "onAutoForward": "notify" }
   },
   "otherPortsAttributes": { "onAutoForward": "ignore" }
 }
