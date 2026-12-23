@@ -1,49 +1,37 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { tanggalPanjang, tgl } from '@ecc/ui';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { tanggalPanjang, tgl, tglJam } from '@ecc/ui';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { BarisKelas, type Kelas } from '../components/BerandaPeran';
 import Kosong, { BarisKosong } from '../components/Kosong';
+import LaporanAbsensi from '../components/LaporanAbsensi';
 import Loading from '../components/Loading';
+import PilihTanggal, { hariIni } from '../components/PilihTanggal';
 import { ui } from '../components/Ui';
 import { bolehTinggal, useJagaIsian } from '../jaga';
 import { Pager, SearchBox, usePaged } from '../paging';
-import { HARI } from '../resources';
-import { useLookups } from './Lookups';
 
-interface Jadwal { id: string; program_id: number; level_id: string; guru_id: string; hari: number; jam_mulai: string; jam_selesai: string; tanggal_mulai: string; tanggal_selesai: string; status: string }
-/** `baru` = terdaftar setelah tanggal pertemuan. */
-interface R { siswa_id: string; nama: string; no_induk: string; status: string | null; catatan: string | null; baru: boolean }
+/** `baru` = terdaftar setelah tanggal pertemuan. `kelas_lain` = jam kelas lain di level ini tempat ia sudah diabsen pada tanggal yang sama. */
+interface R { siswa_id: string; nama: string; no_induk: string; status: string | null; catatan: string | null; baru: boolean; kelas_lain: string | null }
 interface Daftar {
   items: R[];
+  /** pengisi terakhir */
+  diisi: { oleh: string; pada: string } | null;
   kelas: { program: string; level: string; ruang: string; jam_mulai: string; jam_selesai: string };
   /** null = tanggalnya bukan pertemuan kelas ini */
   pertemuan: { status: 'diganti' | 'ditiadakan' | null; pengganti: string | null; guru: string; libur: boolean } | null;
 }
-/** Pertemuan yang digantikan guru yang login. */
-interface Ganti { jadwal_id: string; tanggal: string; jam_mulai: string; jam_selesai: string; program: string; level: string; guru: string }
 const STATUSES = [['hadir', 'Hadir'], ['izin', 'Izin'], ['sakit', 'Sakit'], ['alpa', 'Alpa']] as const;
 const BANYAK = 8;
-
-const pad = (n: number) => String(n).padStart(2, '0');
-const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-/** Tanggal terakhir (<= hari ini) yang jatuh pada hari jadwal dan masih dalam periodenya. */
-function lastMeeting(j: Jadwal): string {
-  const d = new Date();
-  for (let i = 0; i < 400; i++) {
-    const day = d.getDay() === 0 ? 7 : d.getDay();
-    const s = iso(d);
-    if (day === j.hari && s >= j.tanggal_mulai && s <= j.tanggal_selesai) return s;
-    d.setDate(d.getDate() - 1);
-  }
-  return iso(new Date());
-}
 
 /** Satu pertemuan. Bila belum pernah diisi, semua siswa langsung "hadir", jadi pengisi cukup mengubah yang tidak hadir. */
 function Roster({ jadwalId, tanggal, bolehBaru }: { jadwalId: string; tanggal: string; bolehBaru: boolean }) {
   const pindah = useNavigate();
+  const { state } = useLocation();
+  const dari = (state as { dari?: string } | null)?.dari ?? tanggal; // tanggal di daftar kelas sebelum absensi ini dibuka
+  const daftar = dari === hariIni() ? '/absensi' : `/absensi?tanggal=${dari}`;
   const [d, setD] = useState<Daftar | null>(null);
   const [isi, setIsi] = useState<Record<string, string>>({});
   const [q, setQ] = useState('');
@@ -57,18 +45,20 @@ function Roster({ jadwalId, tanggal, bolehBaru }: { jadwalId: string; tanggal: s
     return () => { batal = true; };
   }, [jadwalId, tanggal]);
 
-  const items = d?.items ?? [];
+  const semua = d?.items ?? [];
+  const items = semua.filter((r) => !r.kelas_lain), lain = semua.filter((r) => r.kelas_lain);
   const m = d?.pertemuan;
   const baruDiisi = items.every((r) => !r.status);
-  const otomatis = bolehBaru && baruDiisi && !!m && !m.libur;
-  const awal = (r: R) => r.status ?? (otomatis && !r.baru ? 'hadir' : '');
+  const otomatis = bolehBaru && baruDiisi && !!m;
+  const semuaBaru = items.every((r) => r.baru); // data siswa baru dimasukkan setelah kelasnya berjalan
+  const awal = (r: R) => r.status ?? (otomatis && (!r.baru || semuaBaru) ? 'hadir' : '');
   const nilai = (r: R) => isi[r.siswa_id] ?? awal(r);
   const diubah = items.filter((r) => nilai(r) !== awal(r));
   const simpanan = items.filter((r) => nilai(r) && nilai(r) !== r.status);
   const kosong = items.filter((r) => !nilai(r));
   const rekap = STATUSES.map(([k, label]) => [items.filter((r) => nilai(r) === k).length, label.toLowerCase()] as const).filter(([n]) => n).map(([n, l]) => `${n} ${l}`).join(', ');
   useJagaIsian(!selesai && diubah.length ? `Absensi ${diubah.length} siswa` : '');
-  useEffect(() => { if (selesai) pindah('/absensi', { replace: true }); }, [selesai]);
+  useEffect(() => { if (selesai) pindah(daftar, { replace: true }); }, [selesai]);
 
   async function save() {
     setError(''); setBusy(true);
@@ -80,11 +70,11 @@ function Roster({ jadwalId, tanggal, bolehBaru }: { jadwalId: string; tanggal: s
     } catch (e) { setError((e as Error).message); setBusy(false); }
   }
 
-  const kembali = <button type="button" onClick={() => pindah('/absensi')}><ArrowLeft size={16} aria-hidden /> Daftar kelas</button>;
+  const kembali = <button type="button" onClick={() => pindah(daftar)}><ArrowLeft size={16} aria-hidden /> Daftar kelas</button>;
   if (!d) return <div className="panel stack"><div>{kembali}</div>{error ? <p className="error" role="alert">{error}</p> : <Loading />}</div>;
   const halangan = !m ? 'Tidak ada pertemuan kelas ini pada tanggal tersebut. Pilih tanggal lain yang sesuai hari jadwalnya.'
     : m.status === 'ditiadakan' ? 'Pertemuan ini ditiadakan, jadi tidak ada absensi.'
-    : tanggal > iso(new Date()) ? 'Pertemuan ini belum berlangsung, jadi absensinya belum bisa diisi.'
+    : tanggal > hariIni() ? 'Pertemuan ini belum berlangsung, jadi absensinya belum bisa diisi.'
     : !bolehBaru && baruDiisi && items.length ? 'Absensi pertemuan ini belum diisi. Admin hanya bisa mengubah absensi yang sudah diisi guru atau staff.' : '';
   const tampil = q.trim() ? items.filter((r) => `${r.nama} ${r.no_induk}`.toLowerCase().includes(q.trim().toLowerCase())) : items;
   return (
@@ -96,10 +86,11 @@ function Roster({ jadwalId, tanggal, bolehBaru }: { jadwalId: string; tanggal: s
       </div>
       {m?.status === 'diganti' && <p className="notice" role="status">Guru pengganti: {m.pengganti} (menggantikan {m.guru}).</p>}
       {halangan ? <p className="notice" role="status">{halangan}</p> : items.length === 0
-        ? <Kosong judul="Belum ada siswa di kelas ini">Siswa masuk ke kelas setelah jadwalnya dipilih di data siswa atau saat pendaftaran disetujui.</Kosong> : (
+        ? <Kosong judul={lain.length ? 'Semua siswa sudah diabsen di kelas lain pada tanggal ini' : 'Belum ada siswa di kelas ini'}>Siswa masuk ke kelas setelah jadwalnya dipilih di data siswa atau saat pendaftaran disetujui.</Kosong> : (
         <>
           {m?.libur && <p className="peringatan" style={{ margin: 0 }}>Tanggal ini libur di kalender. Isi hanya bila kelasnya tetap berjalan.</p>}
-          {otomatis && <p className="notice">Semua siswa sudah ditandai hadir. Ubah yang tidak hadir saja, lalu simpan.</p>}
+          {otomatis && <p className="notice">{kosong.length ? 'Siswa' : 'Semua siswa'} sudah ditandai hadir. Ubah yang tidak hadir saja, lalu simpan.</p>}
+          {d.diisi && <p className="muted" style={{ margin: 0 }}>Terakhir disimpan oleh {d.diisi.oleh}, {tglJam(d.diisi.pada)}. Menyimpan lagi mengubah absensi yang sama, tidak menambah yang baru.</p>}
           {(items.length > 12 || kosong.length > 0) && (
             <div className="toolbar">
               {items.length > 12 && <SearchBox value={q} onChange={setQ} placeholder="Cari siswa…" />}
@@ -117,6 +108,7 @@ function Roster({ jadwalId, tanggal, bolehBaru }: { jadwalId: string; tanggal: s
             ))}
             {tampil.length === 0 && <li className="muted">Tidak ada siswa yang cocok.</li>}
           </ul>
+          {lain.length > 0 && <p className="muted" style={{ margin: 0 }}>Sudah diabsen di kelas lain pada tanggal ini: {lain.map((r) => `${r.nama} (jam ${r.kelas_lain})`).join(', ')}.</p>}
           <div className="sticky-save">
             <button className="primary" disabled={busy || !simpanan.length} onClick={save}>{busy ? 'Menyimpan…' : 'Simpan absensi'}</button>
             <span>{rekap || 'Belum ada yang ditandai'}{kosong.length > 0 && rekap && <span className="muted">, {kosong.length} belum ditandai</span>}</span>
@@ -128,66 +120,44 @@ function Roster({ jadwalId, tanggal, bolehBaru }: { jadwalId: string; tanggal: s
   );
 }
 
-/** Pertemuan yang tidak ada di daftar: lebih lama dari 14 hari, atau yang sudah diisi dan perlu diperbaiki. */
-function PilihLain({ onBuka }: { onBuka: (jadwal: string, tanggal: string) => void }) {
+/** Pilih tanggal, lalu kelas pada hari itu. Di bawahnya pertemuan 14 hari terakhir yang belum diisi. */
+function DaftarKelas({ tanggal, onTanggal, bolehBaru }: { tanggal: string; onTanggal: (v: string) => void; bolehBaru: boolean }) {
   const { hasRole } = useAuth();
-  const lk = useLookups();
-  const [jadwal, setJadwal] = useState<Jadwal[]>([]);
-  const [ganti, setGanti] = useState<Ganti[]>([]);
-  const [sel, setSel] = useState(''); // id jadwal, atau "id@tanggal" untuk kelas yang digantikan
-  const [tanggal, setTanggal] = useState('');
-  const [error, setError] = useState('');
-  useEffect(() => { api<{ items: Jadwal[] }>('/master/jadwal?pageSize=500').then((d) => setJadwal(d.items.filter((j) => j.status === 'approved'))).catch((e) => setError(e.message)); }, []);
-  useEffect(() => { if (hasRole('Guru')) api<{ items: Ganti[] }>('/pertemuan/saya').then((d) => setGanti(d.items)).catch(() => {}); }, []);
-  const nm = (src: 'programs' | 'levels' | 'guru', v: string | number) => String(lk[src].find((o) => o.value === v)?.label ?? '…');
-  const cur = useMemo(() => jadwal.find((j) => j.id === sel), [jadwal, sel]);
-  return (
-    <form className="panel stack" onSubmit={(e) => { e.preventDefault(); onBuka(sel.split('@')[0]!, tanggal); }}>
-      {error && <p className="error" role="alert">{error}</p>}
-      <div className="grid2">
-        <label>Jadwal<select required value={sel} onChange={(e) => { const v = e.target.value; setSel(v); const j = jadwal.find((x) => x.id === v); setTanggal(j ? lastMeeting(j) : v.split('@')[1] ?? ''); }}>
-          <option value="">Pilih jadwal</option>
-          {lk.programs.map((p) => { const js = jadwal.filter((j) => j.program_id === p.value); return js.length > 0 && <optgroup key={p.value} label={p.label}>{js.map((j) => <option key={j.id} value={j.id}>{`${nm('levels', j.level_id)}, ${HARI[j.hari]} ${j.jam_mulai}-${j.jam_selesai}, ${nm('guru', j.guru_id)}`}</option>)}</optgroup>; })}
-          {ganti.length > 0 && <optgroup label="Kelas yang Anda gantikan">{ganti.map((g) => <option key={g.jadwal_id + g.tanggal} value={`${g.jadwal_id}@${g.tanggal}`}>{`${g.program} ${g.level}, ${tgl(g.tanggal)} ${g.jam_mulai}-${g.jam_selesai}, menggantikan ${g.guru}`}</option>)}</optgroup>}</select></label>
-        <label>Tanggal pertemuan<input type="date" required value={tanggal} min={cur?.tanggal_mulai} max={iso(new Date())} onChange={(e) => setTanggal(e.target.value)} disabled={!cur} /></label>
-      </div>
-      <div className="actions"><button className="primary" disabled={!sel || !tanggal}>Buka absensi</button>{cur && <span className="hint">Kelas ini setiap hari {HARI[cur.hari]}.</span>}</div>
-    </form>
-  );
-}
-
-/** Daftar kerja: kelas hari ini dan yang belum diisi. Satu klik membuka absensinya. */
-function DaftarKelas({ bolehBaru, onBuka }: { bolehBaru: boolean; onBuka: (jadwal: string, tanggal: string) => void }) {
-  const { hasRole } = useAuth();
-  const [d, setD] = useState<{ hari_ini: Kelas[]; belum: Kelas[] } | null>(null);
+  const [d, setD] = useState<{ kelas: Kelas[]; belum: Kelas[]; libur: string | null } | null>(null);
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
   const [semua, setSemua] = useState(false);
-  const [lain, setLain] = useState(false);
-  useEffect(() => { api<{ hari_ini: Kelas[]; belum: Kelas[] }>('/akademik/absensi/pertemuan').then(setD).catch((e) => setError(e.message)); }, []);
-  if (error) return <p className="error" role="alert">{error}</p>;
-  if (!d) return <Loading />;
+  useEffect(() => {
+    let batal = false;
+    setError('');
+    api<{ kelas: Kelas[]; belum: Kelas[]; libur: string | null }>(`/akademik/absensi/pertemuan?tanggal=${tanggal}`).then((x) => { if (!batal) setD(x); }).catch((e) => { if (!batal) setError(e.message); });
+    return () => { batal = true; };
+  }, [tanggal]);
   const staf = hasRole('SA', 'Admin', 'Staff');
   const cocok = (k: Kelas) => `${k.program} ${k.level} ${k.guru} ${k.ruang}`.toLowerCase().includes(q.trim().toLowerCase());
-  const hariIni = d.hari_ini.filter(cocok), belum = d.belum.filter(cocok);
-  const cari = d.hari_ini.length + d.belum.length > BANYAK;
+  const kelas = d?.kelas.filter(cocok) ?? [], belum = d?.belum.filter(cocok) ?? [];
   const kosong = q.trim() ? 'Tidak ada kelas yang cocok.' : null;
   return (
     <>
-      {cari && <div className="toolbar"><SearchBox value={q} onChange={setQ} placeholder="Cari program, level, atau guru…" /></div>}
-      <section className="panel stack">
-        <h2 style={{ margin: 0 }}>Kelas hari ini</h2>
-        {hariIni.length === 0 ? <p className="muted" style={{ margin: 0 }}>{kosong ?? 'Tidak ada kelas hari ini.'}</p>
-          : <ul className="kelas-list">{hariIni.map((k) => <BarisKelas key={k.jadwal_id} k={k} guru={staf} bolehIsi={bolehBaru} />)}</ul>}
-      </section>
-      <section className="panel stack">
-        <h2 style={{ margin: 0 }}>Belum diisi{belum.length > 0 && ` (${belum.length})`}</h2>
-        {belum.length === 0 ? <p className="muted" style={{ margin: 0 }}>{kosong ?? 'Semua absensi 14 hari terakhir sudah diisi.'}</p>
-          : <ul className="kelas-list">{(semua ? belum : belum.slice(0, BANYAK)).map((k) => <BarisKelas key={k.jadwal_id + k.tanggal} k={k} denganTanggal guru={staf} bolehIsi={bolehBaru} />)}</ul>}
-        {belum.length > BANYAK && !semua && <div><button onClick={() => setSemua(true)}>Tampilkan semua ({belum.length})</button></div>}
-        {belum.length > 0 && <small className="muted">Pertemuan 14 hari terakhir.</small>}
-      </section>
-      {lain ? <PilihLain onBuka={onBuka} /> : <div><button onClick={() => setLain(true)}>Kelas atau tanggal lain</button></div>}
+      <PilihTanggal value={tanggal} onChange={onTanggal} />
+      {error ? <p className="error" role="alert">{error}</p> : !d ? <Loading /> : (
+        <>
+          {d.kelas.length + d.belum.length > BANYAK && <div className="toolbar"><SearchBox value={q} onChange={setQ} placeholder="Cari program, level, atau guru…" /></div>}
+          <section className="panel stack">
+            <h2 style={{ margin: 0 }}>{tanggal === hariIni() ? 'Kelas hari ini' : `Kelas ${tanggalPanjang(tanggal)}`}</h2>
+            {d.libur && <p className="peringatan" style={{ margin: 0 }}>Tanggal ini libur: {d.libur}. Isi absensi hanya bila kelasnya tetap berjalan.</p>}
+            {kelas.length === 0 ? <p className="muted" style={{ margin: 0 }}>{kosong ?? 'Tidak ada kelas pada tanggal ini.'}</p>
+              : <ul className="kelas-list">{kelas.map((k) => <BarisKelas key={k.jadwal_id} k={k} guru={staf} bolehIsi={bolehBaru} dari={tanggal} />)}</ul>}
+          </section>
+          <section className="panel stack">
+            <h2 style={{ margin: 0 }}>Belum diisi{belum.length > 0 && ` (${belum.length})`}</h2>
+            {belum.length === 0 ? <p className="muted" style={{ margin: 0 }}>{kosong ?? 'Semua absensi 14 hari terakhir sudah diisi.'}</p>
+              : <ul className="kelas-list">{(semua ? belum : belum.slice(0, BANYAK)).map((k) => <BarisKelas key={k.jadwal_id + k.tanggal} k={k} denganTanggal guru={staf} bolehIsi={bolehBaru} dari={tanggal} />)}</ul>}
+            {belum.length > BANYAK && !semua && <div><button onClick={() => setSemua(true)}>Tampilkan semua ({belum.length})</button></div>}
+            {belum.length > 0 && <small className="muted">Pertemuan 14 hari terakhir.</small>}
+          </section>
+        </>
+      )}
     </>
   );
 }
@@ -213,7 +183,7 @@ export default function Absensi() {
   const { hasRole, allowed } = useAuth();
   const canInput = hasRole('SA', 'Admin', 'Guru', 'Staff');
   const bolehBaru = allowed('absensi', 'create'); // Admin hanya mengubah yang sudah diisi
-  const [tab, setTab] = useState<'input' | 'riwayat'>(canInput ? 'input' : 'riwayat');
+  const [tab, setTab] = useState<'input' | 'laporan' | 'riwayat'>(canInput ? 'input' : 'laporan');
   // pertemuan yang dibuka tersimpan di alamat halaman, jadi tombol kembali browser menuju daftar kelas
   const [sp, setSp] = useSearchParams();
   const jadwal = sp.get('jadwal') ?? '', tanggal = sp.get('tanggal') ?? '';
@@ -221,10 +191,11 @@ export default function Absensi() {
     <section className="stack">
       <div className="tabs" role="tablist">
         {canInput && <button role="tab" aria-selected={tab === 'input'} className={tab === 'input' ? 'active' : ''} onClick={() => setTab('input')}>Isi absensi</button>}
+        <button role="tab" aria-selected={tab === 'laporan'} className={tab === 'laporan' ? 'active' : ''} onClick={async () => { if (await bolehTinggal()) setTab('laporan'); }}>Laporan harian</button>
         <button role="tab" aria-selected={tab === 'riwayat'} className={tab === 'riwayat' ? 'active' : ''} onClick={async () => { if (await bolehTinggal()) setTab('riwayat'); }}>Riwayat</button>
       </div>
-      {tab === 'riwayat' ? <History /> : jadwal && tanggal ? <Roster key={jadwal + tanggal} jadwalId={jadwal} tanggal={tanggal} bolehBaru={bolehBaru} />
-        : <DaftarKelas bolehBaru={bolehBaru} onBuka={(j, t) => setSp({ jadwal: j, tanggal: t })} />}
+      {tab === 'riwayat' ? <History /> : tab === 'laporan' ? <LaporanAbsensi /> : jadwal && tanggal ? <Roster key={jadwal + tanggal} jadwalId={jadwal} tanggal={tanggal} bolehBaru={bolehBaru} />
+        : <DaftarKelas tanggal={tanggal || hariIni()} onTanggal={(t) => setSp(t === hariIni() ? {} : { tanggal: t }, { replace: true })} bolehBaru={bolehBaru} />}
     </section>
   );
 }

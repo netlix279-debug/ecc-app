@@ -28,6 +28,7 @@ import Profile from './pages/Profile';
 import ResourcePage from './pages/Resource';
 import Ruang from './pages/Ruang';
 import { UiProvider } from './components/Ui';
+import VersiBaru from './components/VersiBaru';
 import './styles.css';
 import '@ecc/ui/ui.css';
 
@@ -84,5 +85,5 @@ function Shell() {
 }
 
 export default function App() {
-  return <AuthProvider><UiProvider><Shell /></UiProvider></AuthProvider>;
+  return <AuthProvider><UiProvider><VersiBaru /><Shell /></UiProvider></AuthProvider>;
 }

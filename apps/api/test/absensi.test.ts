@@ -103,6 +103,77 @@ describe('mengisi absensi', () => {
   });
 });
 
+describe('pilih tanggal', () => {
+  const pada = async (who: string, tanggal: string) => (await api('get', `/api/akademik/absensi/pertemuan?tanggal=${tanggal}`, who).expect(200)).body;
+  it('hanya kelas pada tanggal itu, dengan rekapnya; hari lain dan masa depan kosong', async () => {
+    const [k] = (await pada('x', LALU)).kelas;
+    expect(k).toMatchObject({ jadwal_id: j.x, tanggal: LALU, terisi: true, hadir: 1, izin: 1, sakit: 0, alpa: 1, siswa: 3, peserta: 4 });
+    expect((await pada('staff', geser(LALU, 1))).kelas).toEqual([]);
+    expect((await pada('staff', geser(INI, 7))).kelas).toEqual([]);
+    await api('get', '/api/akademik/absensi/pertemuan?tanggal=2026-02-31', 'x').expect(400);
+  });
+  it('libur dan pertemuan yang ditiadakan tetap tampil dengan keterangannya', async () => {
+    await db.query(`INSERT INTO kegiatan (judul, jenis, tanggal_mulai, tanggal_selesai) VALUES ('Cuti bersama', 'libur', $1, $1)`, [DUA]);
+    await db.query(`INSERT INTO pertemuan (jadwal_id, tanggal, guru_pengganti_id, alasan) VALUES ($1,$2,NULL,'Banjir')`, [j.y, DUA]);
+    const d = await pada('staff', DUA);
+    expect(d.libur).toBe('Cuti bersama');
+    expect(d.kelas.map((k: any) => [k.guru, k.libur, k.ditiadakan])).toEqual([['Guru X', true, false], ['Guru Y', true, true]]);
+    expect(d.belum.map((k: any) => k.tanggal)).toEqual([]);
+    await db.query('DELETE FROM kegiatan'); await db.query('DELETE FROM pertemuan');
+  });
+});
+
+describe('tidak tercatat dua kali', () => {
+  it('menyimpan berulang dan bersamaan tetap satu catatan per siswa', async () => {
+    const rows = [{ siswa_id: s.Ana, status: 'hadir' }, { siswa_id: s.Budi, status: 'hadir' }];
+    await Promise.all([1, 2, 3].map(() => isi('x', DUA, rows).expect(204)));
+    expect((await db.query('SELECT count(*)::int AS n FROM absensi WHERE tanggal = $1', [DUA]))[0].n).toBe(2);
+    expect((await roster('x', DUA)).diisi.oleh).toBeTruthy();
+  });
+  it('siswa tanpa jadwal yang sudah diabsen di kelas lain level itu ditolak, dan tidak bisa saling mendahului', async () => {
+    const id = (await db.query(`INSERT INTO siswa (no_induk, nama, tgl_lahir, email) VALUES ('ECC-T', 'Tanpa', '2000-01-01', 't@x.id') RETURNING id`))[0].id;
+    await db.query(`INSERT INTO enrollment (siswa_id, program_id, level_id, mulai) SELECT $1, program_id, id, $3 FROM levels WHERE id = $2`, [id, level, geser(INI, -90)]);
+    const baris = [{ siswa_id: id, status: 'hadir' }];
+    const kode = (await Promise.all([isi('x', DUA, baris), isi('y', DUA, baris, 'y')])).map((r: any) => r.status).sort();
+    expect(kode).toEqual([204, 409]);
+    const jam = [await roster('x', DUA), await roster('y', DUA, 'y')].map((r) => r.items.find((x: any) => x.siswa_id === id).kelas_lain);
+    expect(jam.filter(Boolean)).toHaveLength(1);
+    // siswa yang memang memilih kedua jadwal boleh diabsen di keduanya
+    const [e] = await db.query('SELECT id FROM enrollment WHERE siswa_id = $1', [s.Citra]);
+    await db.query('INSERT INTO enrollment_jadwal (enrollment_id, jadwal_id) VALUES ($1,$2)', [e.id, j.y]);
+    const citra = [{ siswa_id: s.Citra, status: 'hadir' }];
+    await isi('x', DUA, citra).expect(204); await isi('y', DUA, citra, 'y').expect(204);
+    await db.query('DELETE FROM siswa WHERE id = $1', [id]); await db.query('DELETE FROM enrollment_jadwal WHERE jadwal_id = $1', [j.y]);
+  });
+});
+
+describe('laporan harian', () => {
+  const laporan = async (who: string, tanggal: string) => (await api('get', `/api/akademik/absensi/laporan?tanggal=${tanggal}`, who).expect(200)).body;
+  const catat = (nama: string, hari: number, status: string) => db.query(`INSERT INTO absensi (jadwal_id, siswa_id, tanggal, status) VALUES ($1,$2,$3,$4) ON CONFLICT (jadwal_id, siswa_id, tanggal) DO UPDATE SET status = $4`, [j.x, s[nama], geser(INI, hari), status]);
+  it('menghitung berturut-turut dan 30 hari terakhir; hadir memutus hitungan', async () => {
+    await db.query('DELETE FROM absensi');
+    for (const [n, h, st] of [['Ana', -7, 'sakit'], ['Ana', 0, 'alpa'], ['Budi', -21, 'izin'], ['Budi', -14, 'alpa'], ['Budi', -7, 'hadir'], ['Budi', 0, 'sakit'],
+      ['Citra', -35, 'alpa'], ['Citra', -28, 'hadir'], ['Citra', 0, 'izin'], ['Baru', 0, 'hadir']] as const) await catat(n, h, st);
+    const d = await laporan('staff', INI);
+    expect(d.tidak_masuk.map((r: any) => [r.nama, r.status, r.berturut, r.tanggal_absen.length])).toEqual([['Ana', 'alpa', 2, 2], ['Budi', 'sakit', 1, 3], ['Citra', 'izin', 1, 1]]);
+    expect(d.kelas.map((k: any) => [k.guru, k.terisi, k.hadir])).toEqual([['Guru X', true, 1], ['Guru Y', false, 0]]);
+    // laporan tanggal lampau tidak terpengaruh absensi sesudahnya
+    expect((await laporan('staff', LALU)).tidak_masuk.map((r: any) => [r.nama, r.berturut])).toEqual([['Ana', 1]]);
+  });
+  it('batas 30 hari: hari ke-29 dihitung, hari ke-30 tidak', async () => {
+    await db.query('DELETE FROM absensi');
+    for (const h of [-30, -29, 0]) await catat('Ana', h, 'alpa');
+    expect((await laporan('sa', INI)).tidak_masuk[0].tanggal_absen).toEqual([INI, geser(INI, -29)]);
+  });
+  it('guru hanya kelasnya; siswa ditolak; tanggal salah 400', async () => {
+    expect((await laporan('y', INI)).tidak_masuk).toEqual([]);
+    expect((await laporan('x', INI)).tidak_masuk).toHaveLength(1);
+    expect((await laporan('principal', INI)).tidak_masuk).toHaveLength(1);
+    await api('get', '/api/akademik/absensi/laporan', 'murid').expect(403);
+    await api('get', '/api/akademik/absensi/laporan?tanggal=kemarin', 'staff').expect(400);
+  });
+});
+
 describe('menyimpan nilai', () => {
   it('banyak sel sekaligus; ganda memakai yang terakhir; Admin hanya mengubah; di luar 0-100 ditolak', async () => {
     const k = (await api('put', `/api/akademik/komponen/${level}`, 'staff', { items: [{ nama: 'Tugas', bobot: 40 }, { nama: 'UAS', bobot: 60 }] }).expect(200)).body.items.map((x: any) => x.id);

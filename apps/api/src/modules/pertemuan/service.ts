@@ -64,25 +64,65 @@ export async function cekGuruPertemuan(db: Db, userId: string, jadwalId: string,
 
 export interface PertemuanAbsensi {
   jadwal_id: string; tanggal: string; hari_ini: boolean; jam_mulai: string; jam_selesai: string; program: string; level: string; ruang: string;
-  guru: string; menggantikan: string | null; terisi: boolean; siswa: number;
+  guru: string; menggantikan: string | null; terisi: boolean; libur: boolean; ditiadakan: boolean;
+  /** `siswa` = peserta yang sudah terdaftar pada tanggal itu; `peserta` = termasuk yang datanya baru dimasukkan sesudahnya */
+  siswa: number; peserta: number; hadir: number; izin: number; sakit: number; alpa: number;
 }
 /**
- * Pertemuan hari ini dan 14 hari terakhir beserta status absensinya, terbaru dulu. Libur dan pertemuan yang ditiadakan tidak ikut.
+ * Pertemuan antara dua tanggal (tidak melewati hari ini) beserta rekap absensinya, terbaru dulu.
  * `userId` = hanya yang diajar guru itu (termasuk sebagai pengganti); null = semua kelas, untuk staf.
  */
-export async function pertemuanTerakhir(db: Db, userId: string | null): Promise<PertemuanAbsensi[]> {
+export async function pertemuanAntara(db: Db, userId: string | null, dari: string, sampai: string): Promise<PertemuanAbsensi[]> {
+  const jumlah = (syarat: string) => `(SELECT count(DISTINCT s.id)::int FROM enrollment e JOIN siswa s ON s.id = e.siswa_id
+              WHERE e.program_id = j.program_id AND e.level_id = j.level_id AND e.status = 'active' AND s.status = 'active' ${syarat} AND ${pesertaJadwal('j.id', 'd.tgl')})`;
   return db.query<PertemuanAbsensi>(
     `SELECT j.id AS jadwal_id, d.tgl::date::text AS tanggal, d.tgl::date = ${WIB} AS hari_ini, left(j.jam_mulai::text, 5) AS jam_mulai, left(j.jam_selesai::text, 5) AS jam_selesai,
             p.name AS program, l.nama AS level, r.kode AS ruang, coalesce(gp.nama, g.nama) AS guru, CASE WHEN gp.id IS NOT NULL THEN g.nama END AS menggantikan,
-            EXISTS (SELECT 1 FROM absensi a WHERE a.jadwal_id = j.id AND a.tanggal = d.tgl::date) AS terisi,
-            (SELECT count(DISTINCT s.id)::int FROM enrollment e JOIN siswa s ON s.id = e.siswa_id
-              WHERE e.program_id = j.program_id AND e.level_id = j.level_id AND e.status = 'active' AND s.status = 'active' AND d.tgl::date >= e.mulai AND ${pesertaJadwal('j.id', 'd.tgl')}) AS siswa
+            ${libur('d.tgl::date')} AS libur, (pt.id IS NOT NULL AND gp.id IS NULL) AS ditiadakan,
+            ${jumlah('AND d.tgl::date >= e.mulai')} AS siswa, ${jumlah('')} AS peserta, a.n > 0 AS terisi, a.hadir, a.izin, a.sakit, a.alpa
        FROM jadwal j JOIN guru g ON g.id = j.guru_id JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id JOIN ruang r ON r.id = j.ruang_id
-       CROSS JOIN LATERAL generate_series(greatest(j.tanggal_mulai, ${WIB} - 14)::timestamp, least(j.tanggal_selesai, ${WIB})::timestamp, interval '1 day') AS d(tgl)
+       CROSS JOIN LATERAL generate_series(greatest(j.tanggal_mulai, $2::date)::timestamp, least(j.tanggal_selesai, $3::date, ${WIB})::timestamp, interval '1 day') AS d(tgl)
        LEFT JOIN pertemuan pt ON pt.jadwal_id = j.id AND pt.tanggal = d.tgl::date LEFT JOIN guru gp ON gp.id = pt.guru_pengganti_id
+       CROSS JOIN LATERAL (SELECT count(*)::int AS n, count(*) FILTER (WHERE status = 'hadir')::int AS hadir, count(*) FILTER (WHERE status = 'izin')::int AS izin,
+                                  count(*) FILTER (WHERE status = 'sakit')::int AS sakit, count(*) FILTER (WHERE status = 'alpa')::int AS alpa
+                             FROM absensi WHERE jadwal_id = j.id AND tanggal = d.tgl::date) a
       WHERE j.status = 'approved' AND extract(isodow FROM d.tgl) = j.hari
-        AND (pt.id IS NULL OR gp.id IS NOT NULL)
-        AND ($1::uuid IS NULL OR CASE WHEN pt.id IS NULL THEN g.user_id = $1 ELSE coalesce(gp.user_id = $1, false) END)
-        AND NOT ${libur('d.tgl::date')}
-      ORDER BY d.tgl DESC, j.jam_mulai, l.nama`, [userId]);
+        AND ($1::uuid IS NULL OR CASE WHEN gp.id IS NULL THEN g.user_id = $1 ELSE coalesce(gp.user_id = $1, false) END)
+      ORDER BY d.tgl DESC, j.jam_mulai, l.nama`, [userId, dari, sampai]);
+}
+
+/** Hari ini dan 14 hari terakhir, tanpa libur dan pertemuan yang ditiadakan: daftar kelas yang absensinya perlu diisi. */
+export async function pertemuanTerakhir(db: Db, userId: string | null): Promise<PertemuanAbsensi[]> {
+  const hariIni = hariIniWib();
+  return (await pertemuanAntara(db, userId, geserHari(hariIni, -14), hariIni)).filter((x) => !x.libur && !x.ditiadakan);
+}
+export const hariIniWib = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
+export const geserHari = (iso: string, n: number) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
+
+export interface TidakMasuk {
+  siswa_id: string; nama: string; no_induk: string; program: string; level: string; guru: string; jam_mulai: string; status: string; catatan: string | null;
+  /** jumlah pertemuan terakhir berturut-turut tanpa hadir, termasuk yang ini */
+  berturut: number;
+  /** tanggal tidak masuk dalam 30 hari terakhir, termasuk hari ini */
+  tanggal_absen: string[];
+}
+/** Siswa yang izin, sakit, atau alpa pada satu tanggal. Hitungan berturut-turut dan 30 hari dipisah per program dan hanya memakai absensi yang tercatat. */
+export async function siswaTidakMasuk(db: Db, userId: string | null, tanggal: string): Promise<TidakMasuk[]> {
+  type Baris = Omit<TidakMasuk, 'berturut' | 'tanggal_absen'> & { program_id: number };
+  const rows = await db.query<Baris>(
+    `SELECT s.id AS siswa_id, s.nama, s.no_induk, p.name AS program, l.nama AS level, coalesce(gp.nama, g.nama) AS guru, left(j.jam_mulai::text, 5) AS jam_mulai, a.status, a.catatan, j.program_id
+       FROM absensi a JOIN siswa s ON s.id = a.siswa_id JOIN jadwal j ON j.id = a.jadwal_id JOIN guru g ON g.id = j.guru_id JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id
+       LEFT JOIN pertemuan pt ON pt.jadwal_id = j.id AND pt.tanggal = a.tanggal LEFT JOIN guru gp ON gp.id = pt.guru_pengganti_id
+      WHERE a.tanggal = $1 AND a.status <> 'hadir' AND ($2::uuid IS NULL OR g.user_id = $2 OR gp.user_id = $2)
+      ORDER BY s.nama, j.jam_mulai`, [tanggal, userId]);
+  if (!rows.length) return [];
+  const riwayat = await db.query<{ siswa_id: string; program_id: number; tanggal: string; jam_mulai: string; status: string }>(
+    `SELECT a.siswa_id, j.program_id, a.tanggal::text AS tanggal, left(j.jam_mulai::text, 5) AS jam_mulai, a.status FROM absensi a JOIN jadwal j ON j.id = a.jadwal_id
+      WHERE a.siswa_id = ANY($1::uuid[]) AND a.tanggal BETWEEN $2::date - 365 AND $2::date ORDER BY a.tanggal DESC, j.jam_mulai DESC`, [[...new Set(rows.map((x) => x.siswa_id))], tanggal]);
+  const batas = geserHari(tanggal, -29);
+  return rows.map(({ program_id, ...x }) => {
+    const r = riwayat.filter((y) => y.siswa_id === x.siswa_id && y.program_id === program_id && (y.tanggal < tanggal || y.jam_mulai <= x.jam_mulai));
+    const hadir = r.findIndex((y) => y.status === 'hadir');
+    return { ...x, berturut: hadir < 0 ? r.length : hadir, tanggal_absen: r.filter((y) => y.status !== 'hadir' && y.tanggal >= batas).map((y) => y.tanggal) };
+  });
 }
