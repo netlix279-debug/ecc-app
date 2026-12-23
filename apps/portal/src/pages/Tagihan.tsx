@@ -1,3 +1,5 @@
+import { Eye, Printer } from 'lucide-react';
+import Aksi from '../components/Aksi';
 import { Drawer, ui } from '../components/Ui';
 import { useEffect, useState } from 'react';
 import { printKwitansi } from '@ecc/ui';
@@ -101,11 +103,11 @@ function DetailPanel({ id, canWrite, isAdmin, onChanged, onClose }: { id: string
       </dl>
       <h4 style={{ margin: 0 }}>Riwayat pembayaran</h4>
       <table>
-        <thead><tr><th>Tanggal</th><th>Jumlah</th><th>Metode</th><th>Catatan</th><th>Dicatat oleh</th><th /></tr></thead>
+        <thead><tr><th>Tanggal</th><th>Jumlah</th><th>Metode</th><th>Catatan</th><th>Dicatat oleh</th><th className="kol-aksi">Aksi</th></tr></thead>
         <tbody>
           {d.pembayaran.length === 0 && <tr><td colSpan={6} className="muted">Belum ada pembayaran.</td></tr>}
           {d.pembayaran.map((x, i) => <tr key={x.id}><td>{x.tanggal}</td><td>{rp(x.jumlah)}</td><td>{x.metode}</td><td>{x.catatan ?? '-'}</td><td>{x.dicatat_oleh ?? '-'}</td>
-            <td className="nw"><button onClick={() => { try { const sisaSetelah = d.jumlah - d.pembayaran.slice(0, i + 1).reduce((a, b) => a + b.jumlah, 0); printKwitansi({ nomorTagihan: d.nomor, urut: i + 1, siswa: d.siswa_nama, noInduk: d.no_induk, deskripsi: d.deskripsi, tanggal: x.tanggal, jumlah: x.jumlah, metode: x.metode, dicatatOleh: x.dicatat_oleh, totalTagihan: d.jumlah, sisa: sisaSetelah }); } catch (e) { ui.toast((e as Error).message, 'error'); } }}>Kwitansi</button></td></tr>)}
+            <td><div className="actions"><Aksi ikon={Printer} label="Cetak kwitansi" tanya={{ judul: 'Cetak kwitansi?', isi: <strong>{rp(x.jumlah)}, {x.tanggal}, {x.metode}</strong> }} onClick={() => { try { const sisaSetelah = d.jumlah - d.pembayaran.slice(0, i + 1).reduce((a, b) => a + b.jumlah, 0); printKwitansi({ nomorTagihan: d.nomor, urut: i + 1, siswa: d.siswa_nama, noInduk: d.no_induk, deskripsi: d.deskripsi, tanggal: x.tanggal, jumlah: x.jumlah, metode: x.metode, dicatatOleh: x.dicatat_oleh, totalTagihan: d.jumlah, sisa: sisaSetelah }); } catch (e) { ui.toast((e as Error).message, 'error'); } }} /></div></td></tr>)}
         </tbody>
       </table>
       {klaims.length > 0 && (<>
@@ -114,6 +116,7 @@ function DetailPanel({ id, canWrite, isAdmin, onChanged, onClose }: { id: string
       </>)}
       {canWrite && aktif && d.sisa > 0 && (
         <form className="stack" noValidate onSubmit={pay.submit(async () => {
+          if (!(await ui.confirm({ title: 'Catat pembayaran ini?', message: <strong>{rp(Number(p.jumlah))} dari {d.siswa_nama} untuk {d.nomor}</strong>, confirmLabel: 'Catat pembayaran' }))) return;
           await api(`/keuangan/tagihan/${id}/pembayaran`, { method: 'POST', body: JSON.stringify({ jumlah: Number(p.jumlah), metode: p.metode || undefined, tanggal: p.tanggal, catatan: p.catatan }) });
           setP({ jumlah: '', metode: '', tanggal: today(), catatan: '' }); done('Pembayaran dicatat.');
         })}>
@@ -239,6 +242,7 @@ export default function Tagihan() {
       </div>
       {showGen && (
         <form className="panel stack" noValidate onSubmit={gen.submit(async () => {
+          if (!(await ui.confirm({ title: `Buat tagihan bulan ${periode} sekaligus?`, message: 'Tagihan dibuat untuk semua siswa aktif yang belum ditagih pada bulan itu.', confirmLabel: 'Buat tagihan' }))) return;
           const r = await api<{ dibuat: number; dilewati: number }>('/keuangan/tagihan/generate-bulanan', { method: 'POST', body: JSON.stringify({ periode }) });
           setMsg(`${r.dibuat} tagihan dibuat, ${r.dilewati} dilewati (sudah tertagih / tarif belum diatur).`); setShowGen(false); list.reload();
         })}>
@@ -254,14 +258,14 @@ export default function Tagihan() {
       {sel && <Drawer onClose={() => setSel(null)}><DetailPanel id={sel} canWrite={canWrite} isAdmin={list.data?.isAdmin ?? false} onChanged={list.reload} onClose={() => setSel(null)} /></Drawer>}
       <div className="panel">
         <table>
-          <thead><tr><th>No. tagihan</th><th>Siswa</th><th>Keterangan</th><th>Total</th><th>Sisa</th><th>Status</th><th>Jatuh tempo</th><th /></tr></thead>
+          <thead><tr><th>No. tagihan</th><th>Siswa</th><th>Keterangan</th><th>Total</th><th>Sisa</th><th>Status</th><th>Jatuh tempo</th><th className="kol-aksi">Aksi</th></tr></thead>
           <tbody>
             {list.items.length === 0 && <tr><td colSpan={8} className="muted">{list.data ? 'Belum ada tagihan.' : 'Memuat…'}</td></tr>}
             {list.items.map((t) => (
               <tr key={t.id} className={t.status === 'batal' ? 'dim' : ''}>
                 <td className="nw">{t.nomor}</td><td>{t.siswa_nama}</td><td>{t.deskripsi}</td><td className="nw">{rp(t.jumlah)}</td><td className="nw">{t.status === 'batal' ? '-' : rp(t.sisa)}</td>
                 <td><StatusBadge s={t.status} />{t.klaim_status === 'pending' && <span className="status pending" title="Siswa mengunggah bukti bayar" style={{ marginLeft: 6 }}>Bukti masuk</span>}</td><td className="nw">{t.jatuh_tempo}</td>
-                <td className="nw"><button onClick={() => { setSel(t.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Detail</button></td>
+                <td><div className="actions"><Aksi ikon={Eye} label="Lihat rincian" onClick={() => setSel(t.id)} /></div></td>
               </tr>
             ))}
           </tbody>

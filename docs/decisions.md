@@ -163,3 +163,10 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 
 ## User manual
 - Ikon tanda tanya di navbar portal (sebelah lonceng) membuka `/panduan`, langsung ke panduan halaman yang sedang dibuka. Isinya di `apps/portal/src/panduan.ts`, satu kunci per alamat menu, disaring menurut peran. Mengubah alur atau nama tombol = perbarui juga file ini.
+
+## Aksi tabel dan persetujuan massal
+- Aksi di baris tabel memakai komponen `Aksi` (ikon + nama saat diarahkan; di HP namanya tertulis). Aksi yang mengubah data atau membuka formulir ubah wajib punya `tanya` (popup klarifikasi). Aksi yang hanya menampilkan data (Lihat, Peserta & hasil) langsung terbuka.
+- Formulir tambah/ubah dibuka di `Drawer isian`, yang tidak tertutup oleh klik di luar panel atau Esc.
+- Role akun diubah lewat popup, bukan centang langsung di tabel.
+- Approval massal (`POST /approvals/setujui-banyak`, maks. 200) memproses id yang ditampilkan di popup (`GET /approvals/bisa-disetujui`). Tiap pengajuan punya transaksi sendiri; yang gagal tetap menunggu dengan alasannya. Buatan sendiri dilewati, kecuali untuk SA.
+- Pendaftaran siswa, ubah data siswa, dan pesan tidak ikut "Setujui semua": pendaftaran perlu jadwal dan verifikasi pembayaran per siswa, pesan langsung terkirim ke siswa.

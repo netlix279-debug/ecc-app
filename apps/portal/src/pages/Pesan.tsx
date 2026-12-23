@@ -1,4 +1,6 @@
-import { Drawer } from '../components/Ui';
+import { Eye } from 'lucide-react';
+import Aksi from '../components/Aksi';
+import { Drawer, ui } from '../components/Ui';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth';
@@ -19,13 +21,17 @@ const tgl = (s: string | null) => (s ? new Date(s).toLocaleString('id-ID', { dat
 function Detail({ id, x, onChanged, onClose }: { id: string; x: Extra; onChanged: () => void; onClose: () => void }) {
   const [d, setD] = useState<Det | null>(null);
   const { hasRole } = useAuth();
-  const [reason, setReason] = useState('');
   const [msg, setMsg] = useState('');
   const fm = useForm();
+  const [busy, setBusy] = useState(false);
   const pn = usePaged<Pn>(`/pesan/${id}/penerima`);
   const load = () => api<Det>(`/pesan/${id}`).then(setD);
   useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [id]);
-  const run = (fn: () => Promise<unknown>, ok: string) => fm.submit(async () => { await fn(); setMsg(ok); await load(); pn.reload(); onChanged(); });
+  const run = async (fn: () => Promise<unknown>, ok: string) => { fm.clear(); setBusy(true); try { await fn(); setMsg(ok); await load(); pn.reload(); onChanged(); } catch (e) { fm.setError((e as Error).message); } finally { setBusy(false); } };
+  const putuskan = (body: object, ok: string) => run(() => api(`/pesan/${id}/decide`, { method: 'POST', body: JSON.stringify(body) }), ok);
+  const setujui = async () => { if (await ui.confirm({ title: 'Setujui dan kirim pesan ini?', message: 'Pesan langsung masuk ke kotak masuk siswa dan tidak bisa ditarik kembali.', confirmLabel: 'Setujui & kirim' })) putuskan({ decision: 'approve' }, 'Pesan disetujui dan dikirim.'); };
+  const tolak = async () => { const reason = await ui.ask({ title: 'Tolak pesan ini?', label: 'Alasan penolakan', required: true, confirmLabel: 'Tolak', danger: true }); if (reason) putuskan({ decision: 'reject', reason }, 'Pesan ditolak.'); };
+  const batalkan = async () => { if (await ui.confirm({ title: 'Batalkan pengajuan ini?', message: 'Pesan tidak akan dikirim.', confirmLabel: 'Batalkan pengajuan', danger: true })) run(() => api(`/pesan/${id}/cancel`, { method: 'POST' }), 'Pengajuan dibatalkan.'); };
   if (!d) return <div className="panel"><p className="muted">Memuat…</p></div>;
   const [label, cls] = STATUS[d.status] ?? [d.status, ''];
   return (
@@ -40,15 +46,12 @@ function Detail({ id, x, onChanged, onClose }: { id: string; x: Extra; onChanged
       {d.status === 'pending' && (
         <div className="stack">
           {x.canDecide && (hasRole('SA') || d.created_by !== x.me) && (
-            <>
-              <Field label="Alasan (wajib bila menolak)" name="reason" error={fm.errors.reason}><input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
-              <div className="actions">
-                <form onSubmit={run(() => api(`/pesan/${id}/decide`, { method: 'POST', body: JSON.stringify({ decision: 'approve' }) }), 'Pesan disetujui dan dikirim.')}><button className="primary" disabled={fm.busy}>Setujui &amp; kirim</button></form>
-                <form onSubmit={run(() => api(`/pesan/${id}/decide`, { method: 'POST', body: JSON.stringify({ decision: 'reject', reason }) }), 'Pesan ditolak.')}><button className="danger" disabled={fm.busy}>Tolak</button></form>
-              </div>
-            </>
+            <div className="actions">
+              <button className="primary" disabled={busy} onClick={setujui}>Setujui &amp; kirim</button>
+              <button className="danger" disabled={busy} onClick={tolak}>Tolak</button>
+            </div>
           )}
-          {d.created_by === x.me && <form onSubmit={run(() => api(`/pesan/${id}/cancel`, { method: 'POST' }), 'Pengajuan dibatalkan.')}><button disabled={fm.busy}>Batalkan pengajuan</button></form>}
+          {d.created_by === x.me && <div><button disabled={busy} onClick={batalkan}>Batalkan pengajuan</button></div>}
         </div>
       )}
       {d.status === 'terkirim' && (
@@ -136,12 +139,12 @@ export default function Pesan({ jenis }: { jenis: Jenis }) {
       {sel && <Drawer onClose={() => setSel(null)}><Detail key={sel} id={sel} x={x} onChanged={list.reload} onClose={() => setSel(null)} /></Drawer>}
       <div className="panel">
         <table>
-          <thead><tr><th>Judul</th><th>Pembuat</th><th>Kanal</th><th>Dibuat</th><th>Status</th><th /></tr></thead>
+          <thead><tr><th>Judul</th><th>Pembuat</th><th>Kanal</th><th>Dibuat</th><th>Status</th><th className="kol-aksi">Aksi</th></tr></thead>
           <tbody>
             {list.items.length === 0 && <tr><td colSpan={6} className="muted">{list.data ? 'Belum ada pesan.' : 'Memuat…'}</td></tr>}
             {list.items.map((p) => { const [l, c] = STATUS[p.status] ?? [p.status, '']; return (
               <tr key={p.id}><td>{p.judul}</td><td>{p.pembuat ?? '-'}</td><td>{p.kanal.map((k) => KANAL[k]).join(', ')}</td><td>{tgl(p.created_at)}</td><td><span className={'status ' + c}>{l}</span></td>
-                <td className="nw"><button onClick={() => { setSel(p.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Lihat</button></td></tr>); })}
+                <td><div className="actions"><Aksi ikon={Eye} label="Lihat" onClick={() => setSel(p.id)} /></div></td></tr>); })}
           </tbody>
         </table>
         <Pager data={list.data} onPage={list.setPage} />

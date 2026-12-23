@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { Eye, EyeOff, Pencil, Trash2 } from 'lucide-react';
 import { hariIniWib, Kalender, type EntriKalender, type TipeKalender } from '@ecc/ui';
 import { api } from '../api';
 import { useAuth } from '../auth';
+import Aksi from '../components/Aksi';
 import Field from '../components/Field';
 import { Drawer, ui } from '../components/Ui';
 import { useForm } from '../form';
@@ -48,9 +50,9 @@ export default function KalenderPage() {
     const url = `/kalender/kegiatan/${e.id}`;
     return (
       <div className="actions">
-        <button onClick={() => setForm({ id: e.id, judul: e.judul, jenis: e.tipe as Isi['jenis'], tanggal_mulai: e.tanggal, tanggal_selesai: e.selesai, keterangan: e.keterangan ?? '', audiens: e.audiens ?? 'siswa' })}>Ubah</button>
-        <button onClick={() => run(() => api(url, { method: 'PATCH', body: JSON.stringify({ aktif: e.aktif === false }) }), e.aktif === false ? 'Ditampilkan kembali.' : 'Disembunyikan dari siswa dan pengunjung.')}>{e.aktif === false ? 'Tampilkan' : 'Sembunyikan'}</button>
-        {canDelete && <button className="danger" onClick={async () => (await ui.confirm({ title: `Hapus “${e.judul}”?`, message: 'Data dihapus permanen dari kalender.', confirmLabel: 'Hapus', danger: true })) && run(() => api(url, { method: 'DELETE' }), 'Dihapus dari kalender.')}>Hapus</button>}
+        <Aksi ikon={Pencil} label="Ubah" tanya={{ judul: `Ubah “${e.judul}”?`, tombol: 'Ya, ubah' }} onClick={() => setForm({ id: e.id, judul: e.judul, jenis: e.tipe as Isi['jenis'], tanggal_mulai: e.tanggal, tanggal_selesai: e.selesai, keterangan: e.keterangan ?? '', audiens: e.audiens ?? 'siswa' })} />
+        <Aksi ikon={e.aktif === false ? Eye : EyeOff} label={e.aktif === false ? 'Tampilkan' : 'Sembunyikan'} tanya={{ judul: `${e.aktif === false ? 'Tampilkan' : 'Sembunyikan'} “${e.judul}”?`, isi: e.aktif === false ? 'Siswa dan guru akan melihatnya lagi.' : e.tipe === 'libur' ? 'Kelas pada tanggal itu kembali ditandai masuk.' : 'Siswa dan pengunjung tidak melihatnya lagi.' }} onClick={() => run(() => api(url, { method: 'PATCH', body: JSON.stringify({ aktif: e.aktif === false }) }), e.aktif === false ? 'Ditampilkan kembali.' : 'Disembunyikan dari siswa dan pengunjung.')} />
+        {canDelete && <Aksi ikon={Trash2} label="Hapus" bahaya tanya={{ judul: `Hapus “${e.judul}”?`, isi: 'Data dihapus permanen dari kalender.' }} onClick={() => run(() => api(url, { method: 'DELETE' }), 'Dihapus dari kalender.')} />}
       </div>
     );
   };
@@ -58,7 +60,7 @@ export default function KalenderPage() {
     <section className="stack">
       {canWrite && <div className="toolbar"><span className="muted">Tentukan waktu libur di sini. Kelas pada tanggal itu otomatis ditandai libur di kalender siswa dan guru.</span>
         <button className="primary" onClick={() => setForm({ judul: '', jenis: 'libur', tanggal_mulai: tanggal, tanggal_selesai: tanggal, keterangan: '', audiens: 'siswa' })}>Atur libur atau kegiatan</button></div>}
-      {form && <Drawer onClose={() => setForm(null)}><Form awal={form} onClose={() => setForm(null)} onDone={() => { setForm(null); setVersi((v) => v + 1); }} /></Drawer>}
+      {form && <Drawer isian onClose={() => setForm(null)}><Form awal={form} onClose={() => setForm(null)} onDone={() => { setForm(null); setVersi((v) => v + 1); }} /></Drawer>}
       <div className="panel"><Kalender tipe={tipe} awal={dariUrl('tanggal')} versi={versi} aksi={aksi} onTanggal={setTanggal} muat={async (dari, sampai) => (await api<{ items: EntriKalender[] }>(`/kalender?dari=${dari}&sampai=${sampai}`)).items} /></div>
     </section>
   );

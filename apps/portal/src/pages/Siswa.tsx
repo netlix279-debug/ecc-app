@@ -1,3 +1,5 @@
+import { CircleStop, Gift } from 'lucide-react';
+import Aksi from '../components/Aksi';
 import BiayaSiswa from '../components/BiayaSiswa';
 import JadwalSiswa from '../components/JadwalSiswa';
 import { Drawer, ui } from '../components/Ui';
@@ -71,7 +73,7 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
       )}
       <h3>Program</h3>
       <table>
-        <thead><tr><th>Program</th><th>Level</th><th>Mulai</th><th>Status</th><th>Gratis</th>{canEdit && <th />}</tr></thead>
+        <thead><tr><th>Program</th><th>Level</th><th>Mulai</th><th>Status</th><th>Gratis</th>{canEdit && <th className="kol-aksi">Aksi</th>}</tr></thead>
         <tbody>
           {d.enrollments.length === 0 && <tr><td colSpan={6} className="muted">Belum ada program.</td></tr>}
           {d.enrollments.map((e) => (
@@ -83,8 +85,8 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
                   </select> : e.level}</td>
               <td>{e.mulai}</td><td>{e.status}</td><td>{e.gratis ? 'Ya' : '-'}</td>
               {canEdit && <td><div className="actions">
-                {e.status === 'active' && <button onClick={() => run(() => api(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'berhenti' }) }))}>Hentikan</button>}
-                {e.status === 'active' && isAdmin && <button onClick={() => run(() => api(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ gratis: !e.gratis }) }))}>{e.gratis ? 'Batal gratis' : 'Tandai gratis'}</button>}
+                {e.status === 'active' && <Aksi ikon={CircleStop} label="Hentikan program" bahaya tanya={{ judul: `Hentikan ${e.program} - ${e.level}?`, isi: `${s.nama} tidak lagi mengikuti program ini.` }} onClick={() => run(() => api(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'berhenti' }) }))} />}
+                {e.status === 'active' && isAdmin && <Aksi ikon={Gift} label={e.gratis ? 'Batal gratis' : 'Tandai gratis'} tanya={{ judul: e.gratis ? 'Batalkan program gratis?' : 'Jadikan program ini gratis?', isi: `${e.program} - ${e.level} untuk ${s.nama}. ${e.gratis ? 'Course fee berikutnya ditagih seperti biasa.' : 'Course fee berikutnya mendapat diskon penuh.'}` }} onClick={() => run(() => api(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ gratis: !e.gratis }) }))} />}
               </div></td>}
             </tr>
           ))}

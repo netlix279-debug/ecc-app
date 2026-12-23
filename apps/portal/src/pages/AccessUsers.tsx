@@ -1,19 +1,42 @@
-import { ui } from '../components/Ui';
 import { useState } from 'react';
+import { Power, PowerOff, Trash2, UserCog } from 'lucide-react';
+import Aksi from '../components/Aksi';
 import { ROLES, canManageAccount, type Role } from '@ecc/shared';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import Field from '../components/Field';
+import { Drawer, ui } from '../components/Ui';
 import { useForm } from '../form';
-import { LinkDialog, ResetRequests, bolehReset, useResetLink } from '../components/ResetPassword';
+import { AksiReset, LinkDialog, ResetRequests, bolehReset, useResetLink } from '../components/ResetPassword';
 import { dariUrl, Pager, SearchBox, usePaged } from '../paging';
 
 interface Row { id: string; name: string; email: string; status: string; roles: Role[]; last_login_at: string | null }
 const ASSIGNABLE = ROLES.filter((r) => r !== 'Publik');
 
+/** Mengubah role lewat popup, supaya tidak berubah hanya karena satu centang di tabel tersentuh. */
+function RoleDialog({ r, onClose, onSave }: { r: Row; onClose: () => void; onSave: (roles: Role[]) => void }) {
+  const [roles, setRoles] = useState(r.roles);
+  const sama = roles.length === r.roles.length && roles.every((x) => r.roles.includes(x));
+  return (
+    <div className="modal-scrim">
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="role-t">
+        <h2 id="role-t">Ubah role {r.name}</h2>
+        <div className="modal-isi">Role menentukan menu dan data yang bisa dibuka {r.email}.</div>
+        <fieldset className="role-pilih">
+          {ASSIGNABLE.map((x) => <label key={x} className="check"><input type="checkbox" checked={roles.includes(x)} onChange={() => setRoles(roles.includes(x) ? roles.filter((y) => y !== x) : [...roles, x])} />{x}</label>)}
+        </fieldset>
+        {!roles.length && <small className="field-error" role="alert">Pilih minimal satu role.</small>}
+        <div className="actions end"><button onClick={onClose}>Batal</button><button className="primary" disabled={!roles.length || sama} onClick={() => onSave(roles)}>Simpan role</button></div>
+      </div>
+    </div>
+  );
+}
+
 export default function AccessUsers() {
   const { user, allowed } = useAuth();
   const [error, setError] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [role, setRole] = useState<Row | null>(null);
   const [form, setForm] = useState({ name: '', email: '', password: '', roles: ['Staff'] as Role[] });
 
   const reset = useResetLink();
@@ -29,25 +52,19 @@ export default function AccessUsers() {
   const create = fm.submit(async () => {
     await api('/access/users', { method: 'POST', body: JSON.stringify(form) });
     setForm({ name: '', email: '', password: '', roles: ['Staff'] });
+    setCreating(false); ui.toast('Akun dibuat.');
     list.reload();
   });
   const patch = (id: string, body: object) => run(() => api(`/access/users/${id}`, { method: 'PATCH', body: JSON.stringify(body) }));
-  const toggleRole = (r: Row, role: Role) => {
-    const next = r.roles.includes(role) ? r.roles.filter((x) => x !== role) : [...r.roles, role];
-    if (next.length) run(() => api(`/access/users/${r.id}/roles`, { method: 'PUT', body: JSON.stringify({ roles: next }) }));
-  };
-  const remove = async (r: Row) => {
-    if (await ui.confirm({ title: `Hapus akun ${r.email}?`, message: 'Akun tidak bisa masuk lagi setelah dihapus.', confirmLabel: 'Hapus akun', danger: true })) run(() => api(`/access/users/${r.id}`, { method: 'DELETE' }));
-  };
-
   const canCreate = allowed('access', 'create');
   return (
     <section className="stack">
             {(error || list.error) && <p className="error" role="alert">{error || list.error}</p>}
       {reset.link && <LinkDialog link={reset.link} onClose={reset.close} />}
+      {role && <RoleDialog r={role} onClose={() => setRole(null)} onSave={(roles) => { setRole(null); run(() => api(`/access/users/${role.id}/roles`, { method: 'PUT', body: JSON.stringify({ roles }) })); }} />}
       <ResetRequests onCreate={reset.create} version={reset.version} />
-      {canCreate && (
-        <form className="panel narrow" onSubmit={create} noValidate>
+      {creating && (
+        <Drawer isian onClose={() => setCreating(false)}><form className="panel" onSubmit={create} noValidate>
           <h2>Tambah akun</h2>
           <p className="muted">Untuk guru baru, cukup tambah lewat menu Guru. Akunnya dibuat otomatis.</p>
           <Field label="Nama" name="name" error={fm.errors.name}><input data-kind="nama" maxLength={100} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Field>
@@ -66,35 +83,32 @@ export default function AccessUsers() {
           </fieldset>
           {fm.errors.roles && <small className="field-error" role="alert">{fm.errors.roles}</small>}
           {fm.error && <p className="error" role="alert">{fm.error}</p>}
-          <button className="primary" disabled={!form.roles.length || fm.busy}>Simpan akun</button>
-        </form>
+          <div className="actions"><button className="primary" disabled={!form.roles.length || fm.busy}>Simpan akun</button><button type="button" onClick={() => { fm.clear(); setCreating(false); }}>Batal</button></div>
+        </form></Drawer>
       )}
-      <div className="toolbar"><SearchBox value={list.q} onChange={list.setQ} placeholder="Cari nama atau email…" /></div>
+      <div className="toolbar"><SearchBox value={list.q} onChange={list.setQ} placeholder="Cari nama atau email…" />{canCreate && <button className="primary" onClick={() => setCreating(true)}>Tambah akun</button>}</div>
       <div className="panel scroll"><table>
-        <thead><tr><th>Nama</th><th>Email</th><th>Role</th><th>Status</th><th /></tr></thead>
+        <thead><tr><th>Nama</th><th>Email</th><th>Role</th><th>Status</th><th className="kol-aksi">Aksi</th></tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.id}>
               <td>{r.name}</td>
               <td>{r.email}</td>
               <td>
-                {canCreate
-                  ? ASSIGNABLE.map((role) => (
-                      <label key={role} className="check"><input type="checkbox" checked={r.roles.includes(role)} onChange={() => toggleRole(r, role)} />{role}</label>
-                    ))
-                  : r.roles.join(', ')}
+                <div className="badges">{r.roles.map((x) => <span key={x} className="badge">{x}</span>)}</div>
               </td>
               <td>{r.status === 'active' ? 'Aktif' : r.status === 'pending' ? 'Menunggu approval guru' : 'Nonaktif'}</td>
               <td><div className="actions">
-                {user && bolehReset(user, r) && <button onClick={() => reset.create(r)}>Reset password</button>}
+                {canCreate && <Aksi ikon={UserCog} label="Ubah role" onClick={() => setRole(r)} />}
+                {user && bolehReset(user, r) && <AksiReset r={r} onCreate={reset.create} />}
                 {r.id !== user?.id && canManageAccount(user?.roles ?? [], r.roles) && (
                   <>
                     {r.status !== 'pending' && (
-                      <button onClick={() => patch(r.id, { status: r.status === 'active' ? 'inactive' : 'active' })}>
-                        {r.status === 'active' ? 'Nonaktifkan' : 'Aktifkan'}
-                      </button>
+                      <Aksi ikon={r.status === 'active' ? PowerOff : Power} label={r.status === 'active' ? 'Nonaktifkan' : 'Aktifkan'} bahaya={r.status === 'active'}
+                        tanya={{ judul: `${r.status === 'active' ? 'Nonaktifkan' : 'Aktifkan kembali'} akun ${r.name}?`, isi: r.status === 'active' ? `${r.email} tidak bisa masuk sampai diaktifkan kembali.` : `${r.email} bisa masuk lagi.` }}
+                        onClick={() => patch(r.id, { status: r.status === 'active' ? 'inactive' : 'active' })} />
                     )}
-                    {allowed('access', 'delete') && <button className="danger" onClick={() => remove(r)}>Hapus</button>}
+                    {allowed('access', 'delete') && <Aksi ikon={Trash2} label="Hapus" bahaya tanya={{ judul: `Hapus akun ${r.name}?`, isi: `${r.email} tidak bisa masuk lagi setelah dihapus.`, tombol: 'Hapus akun' }} onClick={() => run(() => api(`/access/users/${r.id}`, { method: 'DELETE' }))} />}
                   </>
                 )}
               </div></td>

@@ -1,4 +1,6 @@
-import { Drawer } from '../components/Ui';
+import { Eye } from 'lucide-react';
+import Aksi from '../components/Aksi';
+import { Drawer, ui } from '../components/Ui';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import Field from '../components/Field';
@@ -48,7 +50,8 @@ function DetailPanel({ id, x, onChanged, onClose }: { id: string; x: Extra; onCh
   const fm = useForm();
   const load = () => api<Det>(`/raport/${id}`).then((r) => { setD(r); setCatatan(r.catatan ?? ''); });
   useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [id]);
-  const act = (path: string, method: string, body?: object, ok = '') => fm.submit(async () => {
+  const act = (path: string, method: string, body?: object, ok = '', tanya?: Parameters<typeof ui.confirm>[0]) => fm.submit(async () => {
+    if (tanya && !(await ui.confirm(tanya))) return;
     await api(`/raport/${id}${path}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
     setMsg(ok); setTick(tick + 1); await load(); onChanged();
   });
@@ -68,8 +71,8 @@ function DetailPanel({ id, x, onChanged, onClose }: { id: string; x: Extra; onCh
       )}
       {draft && (
         <div className="actions">
-          {x.canGenerate && <form onSubmit={act('/refresh', 'POST', undefined, 'Nilai dan absensi diperbarui.')}><button disabled={fm.busy}>Hitung ulang nilai &amp; absensi</button></form>}
-          {x.canPublish && <form onSubmit={act('/terbit', 'POST', undefined, 'Raport diterbitkan dan kini terlihat oleh siswa.')}><button className="primary" disabled={fm.busy}>Terbitkan</button></form>}
+          {x.canGenerate && <form onSubmit={act('/refresh', 'POST', undefined, 'Nilai dan absensi diperbarui.', { title: 'Hitung ulang nilai & absensi?', message: 'Isi draft diganti dengan nilai dan absensi terbaru. Catatan guru tidak berubah.', confirmLabel: 'Hitung ulang' })}><button disabled={fm.busy}>Hitung ulang nilai &amp; absensi</button></form>}
+          {x.canPublish && <form onSubmit={act('/terbit', 'POST', undefined, 'Raport diterbitkan dan kini terlihat oleh siswa.', { title: `Terbitkan raport ${d.siswa_nama}?`, message: 'Siswa langsung bisa melihatnya, dan raport tidak bisa diubah lagi.', confirmLabel: 'Terbitkan' })}><button className="primary" disabled={fm.busy}>Terbitkan</button></form>}
         </div>
       )}
     </div>
@@ -116,13 +119,13 @@ export default function Raport() {
       {sel && <Drawer onClose={() => setSel(null)}><DetailPanel key={sel} id={sel} x={x} onChanged={list.reload} onClose={() => setSel(null)} /></Drawer>}
       <div className="panel">
         <table>
-          <thead><tr><th>Siswa</th><th>Program</th><th>Level</th><th>Periode</th><th>Rata-rata</th><th>Status</th><th /></tr></thead>
+          <thead><tr><th>Siswa</th><th>Program</th><th>Level</th><th>Periode</th><th>Rata-rata</th><th>Status</th><th className="kol-aksi">Aksi</th></tr></thead>
           <tbody>
             {list.items.length === 0 && <tr><td colSpan={7} className="muted">{list.data ? 'Belum ada raport.' : 'Memuat…'}</td></tr>}
             {list.items.map((r) => (
               <tr key={r.id}><td>{r.siswa_nama}</td><td>{r.program}</td><td>{r.level}</td><td>{r.periode}</td><td className="nw">{r.rata_rata ?? '-'}</td>
                 <td><span className={'status ' + (r.status === 'terbit' ? 'approved' : 'pending')}>{r.status === 'terbit' ? 'Terbit' : 'Draft'}</span></td>
-                <td className="nw"><button onClick={() => { setSel(r.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Lihat</button></td></tr>
+                <td><div className="actions"><Aksi ikon={Eye} label="Lihat" onClick={() => setSel(r.id)} /></div></td></tr>
             ))}
           </tbody>
         </table>
