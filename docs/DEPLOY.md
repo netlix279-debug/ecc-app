@@ -53,7 +53,7 @@ Isi alamat API di kedua `vercel.json` dengan satu perintah: `npm run set-api-hos
 Pengujian manual per peran: lihat `docs/UAT.md`.
 
 - [ ] `/health` API OK; portal dan web terbuka; refresh di halaman dalam (mis. `/siswa`) tidak 404.
-- [ ] Login SA di portal; ubah password; buat akun Admin/Staff/Guru lewat Access Management.
+- [ ] Login SA di portal; ubah password; buat akun Admin/Staff lewat Access Management; guru lewat menu Guru (akun dibuat otomatis).
 - [ ] Atur Pengaturan (biaya registrasi + info pembayaran) dan Tarif.
 - [ ] Daftar siswa uji dari web publik → verifikasi di portal → login siswa di web.
 - [ ] Buat tagihan, catat pembayaran, cek Dashboard keuangan.

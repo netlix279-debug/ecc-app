@@ -3,6 +3,7 @@ import { emailId, namaOrang, phoneId } from '../../core/validators';
 import type { ApprovalObject, Module } from '@ecc/shared';
 import type { Db } from '../../core/db';
 import { conflict, invalid } from '../../core/errors';
+import { activateGuruAccount, attachGuruAccount, syncPendingGuruAccount } from './guru-account';
 
 export type EntityStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'inactive';
 export type Data = Record<string, unknown>;
@@ -24,6 +25,12 @@ export interface EntityDef {
   validate?(db: Db, d: Data, selfId?: string): Promise<void>;
   /** alasan penonaktifan ditolak, atau null jika boleh */
   blockDeactivate?(db: Db, id: string): Promise<string | null>;
+  /** isian tambahan saat membuat (tidak disimpan di tabel maupun payload approval) */
+  createExtra?: z.ZodObject<z.ZodRawShape>;
+  /** efek samping dalam transaksi yang sama */
+  onCreate?(tx: Db, id: string, d: Data, extra: Data): Promise<void>;
+  onDraftUpdate?(tx: Db, id: string): Promise<void>;
+  onApproveCreate?(tx: Db, id: string): Promise<void>;
 }
 
 const money = z.number().int().min(0).max(2_000_000_000);
@@ -81,6 +88,10 @@ export const guruDef: EntityDef = {
     hp: phone.nullable().default(null),
     alamat: z.string().trim().max(300).nullable().default(null),
   }),
+  createExtra: z.object({ password: z.string({ required_error: 'Wajib diisi' }).min(8, 'Minimal 8 karakter').max(72, 'Maksimal 72 karakter') }),
+  onCreate: (tx, id, d, extra) => attachGuruAccount(tx, id, { nama: d.nama as string, email: d.email as string, password: extra.password as string }),
+  onDraftUpdate: syncPendingGuruAccount,
+  onApproveCreate: activateGuruAccount,
   search: `nama || ' ' || email || ' ' || coalesce(hp, '')`,
   summary: (d) => `Guru ${d.nama}`,
   async validate(db, d, selfId) {

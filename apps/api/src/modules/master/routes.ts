@@ -97,7 +97,7 @@ export function masterRoutes(db: Db) {
     }));
   }
 
-  /* ---------- akun login guru: hanya SA ---------- */
+  /* ---------- akun login untuk guru lama yang belum punya akun (guru baru otomatis punya): hanya SA ---------- */
   r.post('/guru/:id/account', h(async (req, res) => {
     const a = actorOf(req);
     if (!a.roles.includes('SA')) throw forbidden('Hanya Super Admin yang boleh membuat akun guru.');

@@ -33,6 +33,13 @@ export const MATRIX = {
   audit: { SA: 'R', Admin: 'R' }, // Admin terbatas (aturan di service)
 } as const satisfies Record<string, Cell>;
 
+/** Akun yang boleh dikelola Admin (bagian 4.3). Akun SA, Admin, dan Principal hanya dikelola SA. */
+export const ADMIN_MANAGEABLE: readonly Role[] = ['Guru', 'Staff', 'Siswa'];
+export function canManageAccount(actorRoles: readonly Role[], targetRoles: readonly Role[]): boolean {
+  if (actorRoles.includes('SA')) return true;
+  return can(actorRoles, 'access', 'update') !== null && targetRoles.every((r) => ADMIN_MANAGEABLE.includes(r));
+}
+
 export type Module = keyof typeof MATRIX;
 export const MODULES = Object.keys(MATRIX) as Module[];
 
@@ -64,7 +71,7 @@ export function can(roles: readonly Role[], module: Module, action: Action): Sco
   return best;
 }
 
-/** Aturan approval (bagian 4.4). SA selalu boleh menyetujui (override), pembuat tidak boleh menyetujui miliknya sendiri. */
+/** Aturan approval (bagian 4.4). SA selalu boleh menyetujui, termasuk buatannya sendiri; peran lain tidak boleh menyetujui miliknya sendiri. */
 export const APPROVAL_RULES = {
   registrasi_siswa: { creators: ['Publik', 'Staff', 'Admin'], approvers: ['Admin', 'SA'] },
   guru: { creators: ['Admin', 'Staff'], approvers: ['Admin', 'SA'] },
@@ -88,6 +95,7 @@ export function canDecide(
   objek: ApprovalObject,
   creatorId: string,
 ): { allowed: boolean; reason?: 'SELF_APPROVAL' | 'NOT_APPROVER' } {
+  if (actor.roles.includes('SA')) return { allowed: true };
   if (actor.id === creatorId) return { allowed: false, reason: 'SELF_APPROVAL' };
   const approvers: readonly Role[] = APPROVAL_RULES[objek].approvers;
   return actor.roles.some((r) => approvers.includes(r)) ? { allowed: true } : { allowed: false, reason: 'NOT_APPROVER' };
