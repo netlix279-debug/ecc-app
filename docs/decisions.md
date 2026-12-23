@@ -209,6 +209,7 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Tanggal daftar = saat formulir pendaftaran masuk (`tanggalDaftar`). Bulan tagihan tidak boleh sebelum bulan daftar, dan jatuh tempo tidak boleh sebelum tanggal daftar. Tagihan massal melewati siswa yang belum mendaftar pada bulan itu.
 - Jatuh tempo biaya kursus tetap tanggal 10. Bila tanggal itu sudah lewat saat tagihan dibuat, jatuh temponya 7 hari setelah dibuat (`jatuhTempoWajar`). Migrasi 018 menggeser tagihan lama yang jatuh tempo sebelum siswa mendaftar.
 - Ubah tagihan (`PATCH /keuangan/tagihan/:id`, pilihan pemilik): Admin/SA, jatuh tempo dan nominal, selama belum ada pembayaran atau konfirmasi yang menunggu, alasan wajib, nilai lama dan baru masuk audit log. Nominal paket terkunci.
+- Alasan diskon (`diskon_alasan`, termasuk "Gratis program" dan alasan buku gratis) adalah catatan internal (keputusan pemilik). API tidak mengirimnya ke siswa; siswa hanya melihat besar potongannya.
 - Kwitansi satu per pembayaran (`GET /keuangan/kwitansi`), bernomor menurut urutan pencatatan supaya nomornya tidak berubah. Tampil di atas halaman (`bukaKwitansi`), bukan di tab baru.
 
 ## Kabar langsung, login, dan formulir (tanpa migrasi)

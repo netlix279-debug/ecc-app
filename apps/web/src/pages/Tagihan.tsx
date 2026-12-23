@@ -9,7 +9,7 @@ import Loading from '../Loading';
 import { CaraBayar } from '../Bayar';
 import Kosong from '../Kosong';
 
-export interface T { id: string; nomor: string; jenis: string; deskripsi: string; jumlah_kotor: number; jumlah: number; dibayar: number; sisa: number; status: string; jatuh_tempo: string; diskon: number; diskon_alasan: string | null; batal_alasan: string | null; klaim_status: string | null; klaim_alasan: string | null }
+export interface T { id: string; nomor: string; jenis: string; deskripsi: string; jumlah_kotor: number; jumlah: number; dibayar: number; sisa: number; status: string; jatuh_tempo: string; diskon: number; batal_alasan: string | null; klaim_status: string | null; klaim_alasan: string | null }
 interface Halaman<X> { items: X[]; total: number; page: number; pageSize: number }
 interface Res extends Halaman<T> { total_sisa: number; telat_n: number; telat_sisa: number }
 interface Kwitansi { id: string; nomor: string; siswa_nama: string; no_induk: string; deskripsi: string; tanggal: string; jumlah: number; metode: string; dicatat_oleh: string | null; total_tagihan: number; sisa_setelah: number }
@@ -61,7 +61,7 @@ function Rincian({ t }: { t: T }) {
   return (
     <div className="bill-rinci">
       <dl>
-        {t.diskon > 0 && <><div><dt>Harga</dt><dd>{rp(t.jumlah_kotor)}</dd></div><div><dt>Diskon{t.diskon_alasan && ` (${t.diskon_alasan})`}</dt><dd>- {rp(t.diskon)}</dd></div></>}
+        {t.diskon > 0 && <><div><dt>Harga</dt><dd>{rp(t.jumlah_kotor)}</dd></div><div><dt>Diskon</dt><dd>- {rp(t.diskon)}</dd></div></>}
         <div><dt>Total tagihan</dt><dd>{rp(t.jumlah)}</dd></div>
         <div><dt>Sudah dibayar</dt><dd>{rp(t.dibayar)}</dd></div>
         {t.status !== 'batal' && <div className="tebal"><dt>Sisa</dt><dd>{rp(t.sisa)}</dd></div>}

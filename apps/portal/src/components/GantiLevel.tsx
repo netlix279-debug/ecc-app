@@ -55,7 +55,7 @@ export default function GantiLevel({ enrollmentId, levelId, levelNama, onClose, 
             ))}
           </div>
         )}
-        {adaGratis && <Field label="Alasan buku digratiskan" name="buku_alasan"><input maxLength={200} required value={alasan} onChange={(e) => setAlasan(e.target.value)} /></Field>}
+        {adaGratis && <Field label="Alasan buku digratiskan" name="buku_alasan" hint="Hanya terlihat oleh staf, tidak oleh siswa."><input maxLength={200} required value={alasan} onChange={(e) => setAlasan(e.target.value)} /></Field>}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="actions end">
           <button onClick={onClose} disabled={busy}>Batal</button>

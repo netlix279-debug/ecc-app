@@ -87,8 +87,11 @@ export function keuanganRoutes(db: Db) {
     const kl = ids.length ? await db.query<{ tagihan_id: string; status: string; alasan_tolak: string | null }>(
       `SELECT DISTINCT ON (tagihan_id) tagihan_id, status, alasan_tolak FROM pembayaran_klaim WHERE tagihan_id = ANY($1::uuid[]) ORDER BY tagihan_id, created_at DESC`, [ids]) : [];
     const klMap = new Map(kl.map((k) => [k.tagihan_id, k]));
-    res.json({ ...paged(items.map(({ siswa_user_id: _u, ...x }: any) => ({ ...x, klaim_status: klMap.get(x.id)?.status ?? null, klaim_alasan: klMap.get(x.id)?.alasan_tolak ?? null })), n, pq), total_sisa, telat_n, telat_sisa, canWrite: !!can(actorOf(req).roles, 'tagihan', 'create'), isAdmin: isAdmin(req) });
+    res.json({ ...paged(items.map((x: any) => ({ ...untukPembaca(x, req), klaim_status: klMap.get(x.id)?.status ?? null, klaim_alasan: klMap.get(x.id)?.alasan_tolak ?? null })), n, pq), total_sisa, telat_n, telat_sisa, canWrite: !!can(actorOf(req).roles, 'tagihan', 'create'), isAdmin: isAdmin(req) });
   }));
+
+  /** Alasan diskon adalah catatan internal; siswa hanya melihat potongannya. */
+  const untukPembaca = ({ siswa_user_id: _u, diskon_alasan, ...x }: any, req: Request) => (req.scope === 'own' ? x : { ...x, diskon_alasan });
 
   async function loadOne(req: Request, id: string) {
     const args: unknown[] = [id];
@@ -96,8 +99,7 @@ export function keuanganRoutes(db: Db) {
     if (req.scope === 'own') { args.push(actorOf(req).userId); own = `AND t.siswa_user_id = $2`; }
     const [t] = await db.query<any>(`SELECT t.* FROM (${TAGIHAN_SQL}) t WHERE t.id = $1 ${own}`, args);
     if (!t) throw new AppError(404, 'NOT_FOUND', 'Tagihan tidak ditemukan.');
-    delete t.siswa_user_id;
-    return t;
+    return untukPembaca(t, req);
   }
 
   klaimRoutes(db, r, loadOne);

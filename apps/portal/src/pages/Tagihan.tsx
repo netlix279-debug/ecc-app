@@ -180,7 +180,7 @@ function DetailPanel({ id, canWrite, isAdmin, onChanged }: { id: string; canWrit
           <h4 style={{ margin: 0 }}>Diskon / beasiswa</h4>
           <div className="grid2">
             <Field label="Nominal diskon (Rp)" name="diskon" error={disk.errors.diskon}><InputRupiah value={dk.diskon} onChange={(diskon) => setDk({ ...dk, diskon })} /></Field>
-            <Field label="Alasan" name="alasan" error={disk.errors.alasan}><input value={dk.alasan} onChange={(e) => setDk({ ...dk, alasan: e.target.value })} placeholder="mis. Beasiswa prestasi" /></Field>
+            <Field label="Alasan" name="alasan" hint="Hanya terlihat oleh staf, tidak oleh siswa." error={disk.errors.alasan}><input value={dk.alasan} onChange={(e) => setDk({ ...dk, alasan: e.target.value })} placeholder="mis. Beasiswa prestasi" /></Field>
           </div>
           {disk.error && <p className="error" role="alert">{disk.error}</p>}
           <div><button className="primary" disabled={disk.busy}>Simpan diskon</button></div>
