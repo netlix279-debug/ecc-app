@@ -12,10 +12,12 @@ if (process.argv.includes('--reset')) {
   await resetDummy(db);
   console.log('Data dummy lama dihapus (akun Admin/SA tidak disentuh).');
 }
-const out = await seedDummy(db, { password });
+const masterOnly = process.argv.includes('--master');
+const out = await seedDummy(db, { password, masterOnly });
 if (out.skipped) console.log('Data dummy sudah ada. Jalankan dengan --reset untuk membuat ulang.');
 else {
   console.log('Data dummy dibuat:', out.counts);
-  console.log(`Login siswa dummy: siswa01${DUMMY_DOMAIN} sampai siswa12${DUMMY_DOMAIN}, password: ${password}`);
+  console.log(`Login guru dummy: guru1${DUMMY_DOMAIN} sampai guru12${DUMMY_DOMAIN}, password: ${password}`);
+  if (!masterOnly) console.log(`Login siswa dummy: siswa01${DUMMY_DOMAIN} sampai siswa12${DUMMY_DOMAIN}, password: ${password}`);
 }
 await pool.end();
