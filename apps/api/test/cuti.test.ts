@@ -148,7 +148,7 @@ describe('cuti siswa: kartu bayaran dan laporan harian', () => {
   it('paket yang sudah dibayar mundur di kartu: bulan cuti Cuti, bulan pengganti lunas', async () => {
     const s = await siswa(); const id = await tagih(s, bl(0), 'paket4'); await bayar(id);
     await setujui(s, bl(1), 2);
-    expect((await Promise.all([0, 1, 2, 3, 4, 5, 6].map((i) => kotak(s, bl(i))))).map((b) => b?.status)).toEqual(['lunas', 'cuti', 'cuti', 'lunas', 'lunas', 'lunas', (await kotak(s, bl(6)))?.status]);
+    expect((await Promise.all([0, 1, 2, 3, 4, 5].map((i) => kotak(s, bl(i))))).map((b) => b?.status)).toEqual(['lunas', 'cuti', 'cuti', 'lunas', 'lunas', 'lunas']);
     expect((await kotak(s, bl(5))).tagihan_id).toBe(id); expect((await kotak(s, bl(6)))?.tagihan_id ?? null).toBeNull();
   });
   it('siswa cuti tidak dihitung di laporan harian, juga bila sudah diabsen sebelum cutinya disetujui', async () => {
