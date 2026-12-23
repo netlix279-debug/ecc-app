@@ -332,3 +332,23 @@ small.error { margin: 0; }
 /* pesan singkat tidak menutupi tombol persetujuan yang menempel di bawah */
 body:has(.setuju-bawah) .toasts { bottom: 84px; }
 @media (max-width: 800px) { body:has(.setuju-bawah) .toasts { bottom: 150px; } .toolbar > .status { align-self: flex-start; } }
+
+/* ---- isi absensi ---- */
+.absen { list-style: none; margin: 0; padding: 0; }
+.absen li { display: flex; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 8px 0; border-top: 1px solid var(--line); } .absen li:first-child { border-top: 0; }
+.absen strong { display: block; font-weight: 600; } .absen small { display: block; }
+.absen .radios span { padding: 7px 14px; font-size: 14px; }
+.absen input[value=izin]:checked + span, .absen input[value=sakit]:checked + span { background: #fff3d6; border-color: #d9a441; color: #7a5300; font-weight: 600; }
+.absen input[value=alpa]:checked + span { background: var(--danger); border-color: var(--danger); }
+.absen input:disabled + span { opacity: .5; cursor: not-allowed; }
+.absen-panel .sticky-save { margin-bottom: -16px; }
+.absen-panel button svg { vertical-align: -3px; }
+@media (max-width: 800px) {
+  .absen li { flex-direction: column; align-items: stretch; } .absen .radios { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; } .absen .radios span { display: grid; place-items: center; min-height: 44px; padding: 0; }
+  .absen-panel .sticky-save { margin-bottom: -12px; }
+}
+
+/* ---- nilai: program lalu level ---- */
+.pilih-nilai { gap: 10px 16px; } .pilih-nilai label { margin: 0; min-width: 220px; }
+td input.num[aria-invalid=true] { border-color: var(--danger); background: #fff7f6; }
+@media (max-width: 800px) { .pilih-nilai label { flex: 1 1 100%; min-width: 0; } }

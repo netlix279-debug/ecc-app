@@ -4,17 +4,18 @@ import { Link } from 'react-router-dom';
 import { tanggalPanjang } from '@ecc/ui';
 import { api } from '../api';
 
-interface Kelas { jadwal_id: string; tanggal: string; jam_mulai: string; jam_selesai: string; program: string; level: string; ruang: string; menggantikan: string | null; terisi: boolean; siswa: number }
-// kelas yang digantikan dipilih di halaman Absensi dengan kunci "jadwal@tanggal"
-const keAbsensi = (k: Kelas) => `/absensi?jadwal=${encodeURIComponent(k.menggantikan ? `${k.jadwal_id}@${k.tanggal}` : k.jadwal_id)}&tanggal=${k.tanggal}`;
+export interface Kelas { jadwal_id: string; tanggal: string; jam_mulai: string; jam_selesai: string; program: string; level: string; ruang: string; guru: string; menggantikan: string | null; terisi: boolean; siswa: number }
+const keAbsensi = (k: Kelas) => `/absensi?jadwal=${k.jadwal_id}&tanggal=${k.tanggal}`;
 
-function Baris({ k, denganTanggal }: { k: Kelas; denganTanggal?: boolean }) {
+/** Satu pertemuan dengan tombol ke absensinya. `guru` = tampilkan nama gurunya (untuk staf). `bolehIsi` = false bila perannya hanya boleh mengubah yang sudah diisi. */
+export function BarisKelas({ k, denganTanggal, guru, bolehIsi = true }: { k: Kelas; denganTanggal?: boolean; guru?: boolean; bolehIsi?: boolean }) {
   return (
     <li>
       <div><strong>{denganTanggal ? tanggalPanjang(k.tanggal) : `${k.jam_mulai}-${k.jam_selesai}`}</strong>
-        <span>{k.program} {k.level}, {denganTanggal ? `${k.jam_mulai}-${k.jam_selesai}` : `ruang ${k.ruang}, ${k.siswa} siswa`}{k.menggantikan && `, menggantikan ${k.menggantikan}`}</span></div>
+        <span>{k.program} {k.level}, {denganTanggal ? `${k.jam_mulai}-${k.jam_selesai}` : `ruang ${k.ruang}, ${k.siswa} siswa`}{guru && `, ${k.guru}`}{k.menggantikan && `, menggantikan ${k.menggantikan}`}</span></div>
       {k.terisi ? <><span className="status approved">Absensi terisi</span><Link className="btn-buka" to={keAbsensi(k)}>Lihat</Link></>
-        : k.siswa === 0 ? <span className="muted">Belum ada siswa</span> : <Link className={'btn-buka' + (denganTanggal ? '' : ' utama')} to={keAbsensi(k)}>Isi absensi</Link>}
+        : k.siswa === 0 ? <span className="muted">Belum ada siswa</span>
+        : !bolehIsi ? <span className="status pending">Belum diisi</span> : <Link className={'btn-buka' + (denganTanggal ? '' : ' utama')} to={keAbsensi(k)}>Isi absensi</Link>}
     </li>
   );
 }
@@ -30,12 +31,12 @@ export function KelasGuru() {
     <>
       <section className="panel stack">
         <h2 style={{ margin: 0 }}>Kelas hari ini</h2>
-        {d.hari_ini.length === 0 ? <p className="muted" style={{ margin: 0 }}>Tidak ada kelas hari ini. <Link to="/kalender">Lihat kalender</Link></p> : <ul className="kelas-list">{d.hari_ini.map((k) => <Baris key={k.jadwal_id} k={k} />)}</ul>}
+        {d.hari_ini.length === 0 ? <p className="muted" style={{ margin: 0 }}>Tidak ada kelas hari ini. <Link to="/kalender">Lihat kalender</Link></p> : <ul className="kelas-list">{d.hari_ini.map((k) => <BarisKelas key={k.jadwal_id} k={k} />)}</ul>}
       </section>
       {d.belum.length > 0 && (
         <section className="panel stack">
           <h2 style={{ margin: 0 }}>Absensi belum diisi ({d.belum.length})</h2>
-          <ul className="kelas-list">{d.belum.map((k) => <Baris key={k.jadwal_id + k.tanggal} k={k} denganTanggal />)}</ul>
+          <ul className="kelas-list">{d.belum.map((k) => <BarisKelas key={k.jadwal_id + k.tanggal} k={k} denganTanggal />)}</ul>
           <small className="muted">Pertemuan 14 hari terakhir.</small>
         </section>
       )}

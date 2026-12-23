@@ -1,5 +1,8 @@
 import type { Db } from '../../core/db';
 import { AppError, forbidden } from '../../core/errors';
+import { pesertaJadwal } from '../siswa/jadwal';
+
+const WIB = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
 
 /** Potongan SQL: tanggal `t` jatuh pada libur yang aktif. */
 const libur = (t: string) => `EXISTS (SELECT 1 FROM kegiatan k WHERE k.jenis = 'libur' AND k.aktif AND ${t} BETWEEN k.tanggal_mulai AND k.tanggal_selesai)`;
@@ -57,4 +60,29 @@ export async function cekGuruPertemuan(db: Db, userId: string, jadwalId: string,
   if (x?.saya || (x?.asli && !x.pengganti_id)) return;
   if (x?.asli) throw forbidden(`Pertemuan ini digantikan ${x.pengganti}. Absensinya diisi guru pengganti.`);
   throw new AppError(404, 'NOT_FOUND', 'Jadwal tidak ditemukan.');
+}
+
+export interface PertemuanAbsensi {
+  jadwal_id: string; tanggal: string; hari_ini: boolean; jam_mulai: string; jam_selesai: string; program: string; level: string; ruang: string;
+  guru: string; menggantikan: string | null; terisi: boolean; siswa: number;
+}
+/**
+ * Pertemuan hari ini dan 14 hari terakhir beserta status absensinya, terbaru dulu. Libur dan pertemuan yang ditiadakan tidak ikut.
+ * `userId` = hanya yang diajar guru itu (termasuk sebagai pengganti); null = semua kelas, untuk staf.
+ */
+export async function pertemuanTerakhir(db: Db, userId: string | null): Promise<PertemuanAbsensi[]> {
+  return db.query<PertemuanAbsensi>(
+    `SELECT j.id AS jadwal_id, d.tgl::date::text AS tanggal, d.tgl::date = ${WIB} AS hari_ini, left(j.jam_mulai::text, 5) AS jam_mulai, left(j.jam_selesai::text, 5) AS jam_selesai,
+            p.name AS program, l.nama AS level, r.kode AS ruang, coalesce(gp.nama, g.nama) AS guru, CASE WHEN gp.id IS NOT NULL THEN g.nama END AS menggantikan,
+            EXISTS (SELECT 1 FROM absensi a WHERE a.jadwal_id = j.id AND a.tanggal = d.tgl::date) AS terisi,
+            (SELECT count(DISTINCT s.id)::int FROM enrollment e JOIN siswa s ON s.id = e.siswa_id
+              WHERE e.program_id = j.program_id AND e.level_id = j.level_id AND e.status = 'active' AND s.status = 'active' AND d.tgl::date >= e.mulai AND ${pesertaJadwal('j.id', 'd.tgl')}) AS siswa
+       FROM jadwal j JOIN guru g ON g.id = j.guru_id JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id JOIN ruang r ON r.id = j.ruang_id
+       CROSS JOIN LATERAL generate_series(greatest(j.tanggal_mulai, ${WIB} - 14)::timestamp, least(j.tanggal_selesai, ${WIB})::timestamp, interval '1 day') AS d(tgl)
+       LEFT JOIN pertemuan pt ON pt.jadwal_id = j.id AND pt.tanggal = d.tgl::date LEFT JOIN guru gp ON gp.id = pt.guru_pengganti_id
+      WHERE j.status = 'approved' AND extract(isodow FROM d.tgl) = j.hari
+        AND (pt.id IS NULL OR gp.id IS NOT NULL)
+        AND ($1::uuid IS NULL OR CASE WHEN pt.id IS NULL THEN g.user_id = $1 ELSE coalesce(gp.user_id = $1, false) END)
+        AND NOT ${libur('d.tgl::date')}
+      ORDER BY d.tgl DESC, j.jam_mulai, l.nama`, [userId]);
 }

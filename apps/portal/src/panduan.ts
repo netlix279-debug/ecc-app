@@ -35,7 +35,7 @@ export const PANDUAN: Record<string, Panduan> = {
     ringkas: 'Pekerjaan hari ini, lalu ringkasan siswa dan keuangan.',
     bagian: [
       { judul: 'Menyiapkan portal pertama kali', untuk: PENYETUJU, langkah: ['Lihat daftar Siapkan portal di bagian atas.', 'Klik langkah yang belum tercentang untuk membuka halamannya, lalu isi datanya.', 'Langkah tercentang sendiri setelah datanya ada dan disetujui. Daftarnya hilang setelah semuanya selesai.'] },
-      { judul: 'Mengisi absensi kelas hari ini', untuk: ['Guru'], langkah: ['Lihat Kelas hari ini, lalu klik Isi absensi. Kelas dan tanggalnya sudah terpilih.', 'Periksa juga Absensi belum diisi, yaitu pertemuan 14 hari terakhir yang terlewat.'] },
+      { judul: 'Mengisi absensi kelas hari ini', untuk: ['Guru'], langkah: ['Lihat Kelas hari ini, lalu klik Isi absensi. Daftar siswanya langsung terbuka.', 'Periksa juga Absensi belum diisi, yaitu pertemuan 14 hari terakhir yang terlewat.'] },
       { judul: 'Melihat yang perlu dikerjakan', untuk: SEMUA_STAF, langkah: ['Klik salah satu kotak di Perlu dikerjakan untuk membuka halamannya.'] },
       { judul: 'Membaca ringkasan siswa', langkah: ['Lihat jumlah siswa aktif, persentase kehadiran 30 hari, dan siswa yang sering alpa.', 'Guru hanya melihat angka dari siswa di kelasnya.'] },
       { judul: 'Membaca ringkasan keuangan', untuk: ['SA', 'Admin', 'Principal'], langkah: ['Pilih bulan di bagian Keuangan.', 'Uang diterima adalah pembayaran yang tercatat pada bulan itu.', 'Pendapatan bulan ini dihitung pada bulan kursusnya. Paket 4 bulan, misalnya, dibagi rata ke 4 bulan.', 'Belum dibayar siswa adalah tagihan yang belum lunas. Terlambat dibayar adalah yang sudah lewat jatuh tempo.'] },
@@ -117,20 +117,21 @@ export const PANDUAN: Record<string, Panduan> = {
   '/absensi': {
     ringkas: 'Mencatat kehadiran siswa di setiap pertemuan.',
     bagian: [
-      { judul: 'Mengisi absensi', untuk: PENGISI, langkah: ['Di tab Input absensi, pilih jadwal. Tanggal pertemuan terakhir terisi otomatis.', 'Pilih kehadiran setiap siswa, atau klik Tandai hadir yang kosong lalu ubah yang tidak hadir.', 'Klik Simpan absensi.'] },
-      { judul: 'Mengisi absensi sebagai guru pengganti', untuk: ['Guru'], langkah: ['Di pilihan Jadwal, cari bagian Kelas yang Anda gantikan. Kelasnya muncul mulai hari pertemuan itu.', 'Pilih kelasnya, isi kehadiran, lalu klik Simpan absensi.'] },
+      { judul: 'Mengisi absensi', untuk: ['SA', 'Staff', 'Guru'], langkah: ['Di tab Isi absensi, cari kelasnya di Kelas hari ini atau Belum diisi, lalu klik Isi absensi.', 'Semua siswa sudah ditandai hadir. Ubah hanya yang izin, sakit, atau alpa.', 'Periksa jumlahnya di bawah, lalu klik Simpan absensi. Anda kembali ke daftar kelas untuk mengisi yang berikutnya.'] },
+      { judul: 'Mengubah absensi atau mengisi tanggal lain', untuk: PENGISI, langkah: ['Untuk kelas hari ini yang sudah terisi, klik Lihat.', 'Untuk tanggal lain, klik Kelas atau tanggal lain, pilih jadwal dan tanggalnya, lalu klik Buka absensi.', 'Ubah kehadiran siswa, lalu klik Simpan absensi.'] },
+      { judul: 'Mengisi absensi sebagai guru pengganti', untuk: ['Guru'], langkah: ['Kelas yang Anda gantikan muncul di daftar yang sama mulai hari pertemuannya, dengan keterangan menggantikan siapa.', 'Klik Isi absensi, ubah yang tidak hadir, lalu klik Simpan absensi.'] },
       { judul: 'Melihat riwayat', langkah: ['Buka tab Riwayat, lalu cari nama siswa atau guru.'] },
     ],
-    catatan: [{ teks: 'Bila Anda pindah halaman, kelas, atau tanggal sebelum menyimpan, portal bertanya dulu supaya isiannya tidak hilang.', untuk: PENGISI }, { teks: 'Tanggal harus sesuai hari jadwal dan tidak boleh di masa depan.', untuk: PENGISI }, { teks: 'Bila pertemuan digantikan, guru aslinya tidak bisa mengisi absensi tanggal itu. Nilai tetap diisi guru asli.', untuk: PENGISI }, { teks: 'Admin hanya bisa mengubah absensi yang sudah pernah diisi.', untuk: ['Admin'] }],
+    catatan: [{ teks: 'Bila Anda pindah halaman, kelas, atau tanggal sebelum menyimpan, portal bertanya dulu supaya isiannya tidak hilang.', untuk: PENGISI }, { teks: 'Tanda hadir otomatis baru tercatat setelah Anda klik Simpan absensi. Siswa yang terdaftar setelah tanggal pertemuan, dan pertemuan pada hari libur, tidak ditandai otomatis.', untuk: ['SA', 'Staff', 'Guru'] }, { teks: 'Tanggal harus sesuai hari jadwal dan tidak boleh di masa depan.', untuk: PENGISI }, { teks: 'Bila pertemuan digantikan, guru aslinya tidak bisa mengisi absensi tanggal itu. Nilai tetap diisi guru asli.', untuk: PENGISI }, { teks: 'Admin hanya bisa mengubah absensi yang sudah pernah diisi.', untuk: ['Admin'] }],
   },
   '/nilai': {
     ringkas: 'Nilai siswa per level, dengan rata-rata yang dihitung otomatis.',
     bagian: [
-      { judul: 'Mengatur komponen dan bobot', untuk: SEMUA_STAF, langkah: ['Pilih level, lalu klik Atur komponen & bobot.', 'Isi nama komponen (misalnya Tugas, UTS, UAS) dan bobotnya. Totalnya harus 100%.', 'Klik Simpan komponen.'] },
-      { judul: 'Mengisi nilai', untuk: PENGISI, langkah: ['Pilih level.', 'Isi nilai 0 sampai 100 di setiap kolom, lalu klik Simpan nilai.', 'Rata-rata muncul setelah semua komponen terisi.'] },
-      { judul: 'Melihat nilai', untuk: ['Principal'], langkah: ['Pilih level untuk menampilkan nilai siswanya.'] },
+      { judul: 'Mengatur komponen dan bobot', untuk: SEMUA_STAF, langkah: ['Pilih program, lalu level, lalu klik Atur komponen & bobot.', 'Isi nama komponen (misalnya Tugas, UTS, UAS) dan bobotnya. Totalnya harus 100%.', 'Klik Simpan komponen.'] },
+      { judul: 'Mengisi nilai', untuk: PENGISI, langkah: ['Pilih program, lalu level. Bila Anda hanya mengajar satu level, keduanya langsung terpilih.', 'Isi nilai 0 sampai 100 di setiap kolom, lalu klik Simpan nilai.', 'Rata-rata muncul setelah semua komponen terisi.'] },
+      { judul: 'Melihat nilai', untuk: ['Principal'], langkah: ['Pilih program, lalu level, untuk menampilkan nilai siswanya.'] },
     ],
-    catatan: [{ teks: 'Bila Anda pindah halaman atau level sebelum menyimpan, portal bertanya dulu supaya nilainya tidak hilang.', untuk: PENGISI }, { teks: 'Admin hanya bisa mengubah nilai yang sudah pernah diisi.', untuk: ['Admin'] }],
+    catatan: [{ teks: 'Bila Anda pindah halaman, program, atau level sebelum menyimpan, portal bertanya dulu supaya nilainya tidak hilang.', untuk: PENGISI }, { teks: 'Admin hanya bisa mengubah nilai yang sudah pernah diisi.', untuk: ['Admin'] }],
   },
   '/ujian': {
     ringkas: 'Ujian dan try out, peserta, serta hasilnya.',

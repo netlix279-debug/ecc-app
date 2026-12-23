@@ -195,3 +195,10 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Tabel portal di HP: atribut `data-kartu` menentukan judul, info penting, dan status di kartu; kolom lain tampil setelah diketuk. Tabel isian (absensi, nilai) sengaja tanpa atribut ini.
 - Isian rupiah memakai `InputRupiah`, tanggal memakai `tgl`/`tglJam`, halaman kosong memakai `Kosong`. Ekspor CSV tetap YYYY-MM-DD.
 - Warna status: hijau selesai atau aktif, kuning menunggu, merah terlambat atau ditolak, abu-abu nonaktif atau batal.
+
+## Isi absensi cepat (2026-12-23, tanpa migrasi)
+- Halaman Absensi dibuka dengan daftar kerja (`GET /akademik/absensi/pertemuan`): kelas hari ini dan pertemuan 14 hari terakhir yang belum diisi. Guru melihat kelasnya sendiri termasuk sebagai pengganti, staf melihat semua kelas. Kueri yang sama dipakai Beranda guru (`pertemuanTerakhir`).
+- Pertemuan yang belum pernah diisi dibuka dengan semua siswa "hadir"; pengisi hanya mengubah yang tidak hadir. Baru tercatat setelah disimpan. Tidak berlaku pada hari libur dan untuk siswa yang terdaftar setelah tanggal itu (`baru`).
+- Baris "hadir" yang tidak disentuh dikirim dengan `bawaan: true`, sehingga tidak menimpa isian orang lain yang lebih dulu tersimpan.
+- Satu kelas tampil penuh tanpa halaman, dan disimpan dengan satu perintah database. Pertemuan yang dibuka ada di alamat halaman (`?jadwal=&tanggal=`).
+- Nilai: pilih program dulu, baru level. Pilihan yang hanya satu langsung terpilih.

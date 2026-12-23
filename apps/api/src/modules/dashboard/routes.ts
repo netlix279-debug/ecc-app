@@ -7,7 +7,7 @@ import { h } from '../../core/http';
 import { authorize } from '../../core/rbac';
 import { siswaScopeSql } from '../../core/scope';
 import { getSetting } from '../siswa/service';
-import { pesertaJadwal } from '../siswa/jadwal';
+import { pertemuanTerakhir } from '../pertemuan/service';
 import { listResetRequests } from '../auth/reset';
 
 const KATEGORI = ['course_fee', 'buku', 'ujian', 'registrasi'] as const;
@@ -97,19 +97,7 @@ export function dashboardRoutes(db: Db) {
   /** Beranda guru: kelas yang ia ajar hari ini (termasuk sebagai pengganti) dan pertemuan 14 hari terakhir yang absensinya belum diisi. */
   r.get('/guru', h(async (req, res) => {
     if (!req.auth!.roles.includes('Guru')) throw forbidden();
-    const rows = await db.query<{ hari_ini: boolean; terisi: boolean; siswa: number }>(
-      `SELECT j.id AS jadwal_id, d.tgl::date::text AS tanggal, d.tgl::date = ${WIB} AS hari_ini, left(j.jam_mulai::text, 5) AS jam_mulai, left(j.jam_selesai::text, 5) AS jam_selesai,
-              p.name AS program, l.nama AS level, r.kode AS ruang, CASE WHEN gp.id IS NOT NULL THEN g.nama END AS menggantikan,
-              EXISTS (SELECT 1 FROM absensi a WHERE a.jadwal_id = j.id AND a.tanggal = d.tgl::date) AS terisi,
-              (SELECT count(DISTINCT s.id)::int FROM enrollment e JOIN siswa s ON s.id = e.siswa_id
-                WHERE e.program_id = j.program_id AND e.level_id = j.level_id AND e.status = 'active' AND s.status = 'active' AND d.tgl::date >= e.mulai AND ${pesertaJadwal('j.id', 'd.tgl')}) AS siswa
-         FROM jadwal j JOIN guru g ON g.id = j.guru_id JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id JOIN ruang r ON r.id = j.ruang_id
-         CROSS JOIN LATERAL generate_series(greatest(j.tanggal_mulai, ${WIB} - 14)::timestamp, least(j.tanggal_selesai, ${WIB})::timestamp, interval '1 day') AS d(tgl)
-         LEFT JOIN pertemuan pt ON pt.jadwal_id = j.id AND pt.tanggal = d.tgl::date LEFT JOIN guru gp ON gp.id = pt.guru_pengganti_id
-        WHERE j.status = 'approved' AND extract(isodow FROM d.tgl) = j.hari
-          AND CASE WHEN pt.id IS NULL THEN g.user_id = $1 ELSE coalesce(gp.user_id = $1, false) END
-          AND NOT EXISTS (SELECT 1 FROM kegiatan k WHERE k.jenis = 'libur' AND k.aktif AND d.tgl::date BETWEEN k.tanggal_mulai AND k.tanggal_selesai)
-        ORDER BY d.tgl DESC, j.jam_mulai`, [req.auth!.userId]);
+    const rows = await pertemuanTerakhir(db, req.auth!.userId);
     res.json({ hari_ini: rows.filter((x) => x.hari_ini), belum: rows.filter((x) => !x.hari_ini && !x.terisi && x.siswa > 0) });
   }));
 
