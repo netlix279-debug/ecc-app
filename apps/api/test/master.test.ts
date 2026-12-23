@@ -177,7 +177,7 @@ describe('guru dan akun', () => {
     expect(u.status).toBe('pending');
     expect((await loginAs(app, 'guru11@x.id')).res.status).toBe(401);
     // approval tidak bisa dilewati lewat Access Management
-    for (const who of ['admin', 'sa']) for (const status of ['active', 'inactive']) await api('patch', `/api/access/users/${u.id}`, who, { status }).expect(409);
+    for (const status of ['active', 'inactive']) await api('patch', `/api/access/users/${u.id}`, 'sa', { status }).expect(409);
     const req = await requestOf(id);
     expect(JSON.stringify(req)).not.toContain('password');
     await api('post', `/api/approvals/${req.id}/decide`, 'admin2', { decision: 'approve' }).expect(204);

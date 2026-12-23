@@ -22,7 +22,7 @@ export function LupaPassword() {
   if (sent) return (
     <Frame><div className="login-card" role="status">
       <h2>Permintaan diterima</h2>
-      <p className="lc-sub">Jika {email} terdaftar sebagai akun staf aktif, Admin atau Super Admin akan melihat permintaan ini dan mengirimkan tautan untuk membuat password baru. Bila mendesak, hubungi mereka langsung.</p>
+      <p className="lc-sub">Jika {email} terdaftar sebagai akun staf aktif, Super Admin (SA) akan melihat permintaan ini dan mengirimkan tautan untuk membuat password baru. Bila mendesak, hubungi SA langsung.</p>
       <p className="lc-help"><AuthLink to="/">Kembali ke halaman masuk</AuthLink></p>
     </div></Frame>
   );
@@ -32,7 +32,7 @@ export function LupaPassword() {
       setSent(true);
     })}>
       <h2>Lupa password</h2>
-      <p className="lc-sub">Masukkan email akun staf Anda. Admin akan mengirimkan tautan untuk membuat password baru.</p>
+      <p className="lc-sub">Masukkan email akun staf Anda. Super Admin (SA) akan mengirimkan tautan untuk membuat password baru.</p>
       {f.error && <Gagal text={f.error} />}
       <Field label="Email" name="email" error={f.errors.email}>
         <IconInput icon={Mail} type="email" required autoFocus autoComplete="username" placeholder="nama@lembaga.id" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -62,7 +62,7 @@ export function AturPassword() {
   if (!token) return (
     <Frame><div className="login-card">
       <h2>Tautan tidak lengkap</h2>
-      <p className="lc-sub">Buka kembali tautan lengkap yang dikirim Admin, atau minta tautan baru.</p>
+      <p className="lc-sub">Buka kembali tautan lengkap yang dikirim SA, atau minta tautan baru.</p>
       <p className="lc-help"><AuthLink to="/lupa-password">Minta tautan baru</AuthLink></p>
     </div></Frame>
   );

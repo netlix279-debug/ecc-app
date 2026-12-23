@@ -1,4 +1,4 @@
-import { canManageAccount, type Role } from '@ecc/shared';
+import type { Role } from '@ecc/shared';
 import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
 import { AppError, conflict, forbidden, invalid } from '../../core/errors';
@@ -70,11 +70,8 @@ export async function updateUser(
   db: Db, actor: Actor, id: string,
   patch: { name?: string; status?: 'active' | 'inactive'; password?: string }, ip?: string,
 ) {
+  if (!isSA(actor)) throw forbidden('Hanya SA yang dapat mengubah akun.');
   const t = await getTarget(db, id);
-  if (!isSA(actor)) {
-    if (!canManageAccount(actor.roles, t.roles)) throw forbidden('Admin hanya dapat mengelola akun Guru, Staff, dan Siswa.');
-    if (patch.name !== undefined) throw forbidden('Admin hanya dapat mengubah status dan password.');
-  }
   // akun 'pending' dibuat bersama master guru dan hanya aktif lewat persetujuan data gurunya
   if (patch.status && t.status === 'pending') throw conflict('Akun ini aktif otomatis setelah data gurunya disetujui.');
   if (patch.status === 'inactive') {
@@ -105,7 +102,7 @@ export async function setRoles(db: Db, actor: Actor, id: string, roles: Role[], 
   await db.transaction(async (tx) => {
     await tx.query('DELETE FROM user_roles WHERE user_id = $1', [id]);
     await tx.query('INSERT INTO user_roles (user_id, role_id) SELECT $1::uuid, id FROM roles WHERE code = ANY($2::text[])', [id, roles]);
-    await clearReset(tx, id); // tautan buatan Admin tidak boleh tetap berlaku bila akun naik menjadi Admin/SA
+    await clearReset(tx, id); // tautan lama tidak boleh tetap berlaku bila akun naik menjadi Admin/SA
     await audit(tx, { actorId: actor.userId, action: 'user_roles_set', entity: 'user', entityId: id, meta: { from: t.roles, to: roles }, ip });
   });
 }

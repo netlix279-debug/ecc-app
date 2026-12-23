@@ -99,10 +99,11 @@ describe('pencarian mengikuti hak akses', () => {
     await request(app).get('/api/cari?q=melati').expect(401);
     await api('get', '/api/cari?q=a', 'sa').expect(400);
   });
-  it('Admin/SA menemukan siswa, guru, jadwal, tagihan, dan akun', async () => {
+  it('Admin/SA menemukan siswa, guru, jadwal, dan tagihan; akun hanya untuk SA', async () => {
     const r = await cari('admin', 'melati');
     expect(r.siswa[0].judul).toBe('Murid Melati'); expect(r.guru).toHaveLength(1); expect(r.jadwal).toHaveLength(1); expect(r.tagihan[0].kunci).toBe('INV-Melati');
-    expect((await cari('admin', 'siswab@x')).access).toHaveLength(1);
+    expect((await cari('sa', 'siswab@x')).access).toHaveLength(1);
+    expect((await cari('admin', 'siswab@x')).access).toBeUndefined();
     const j = await api('get', `/api/master/jadwal?q=${encodeURIComponent(r.jadwal[0].kunci)}`, 'admin').expect(200);
     expect(j.body.items.map((x: any) => x.id)).toEqual([r.jadwal[0].id]); // kunci membuka baris yang sama di halamannya
   });

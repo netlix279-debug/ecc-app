@@ -381,7 +381,8 @@ export function registrasiRoutes(db: Db) {
   r.get('/settings/all', ...canView, h(async (_req, res) => {
     res.json({ biaya_registrasi: Number(await getSetting(db, 'biaya_registrasi')) || 0, info_pembayaran: await getSetting(db, 'info_pembayaran'), kontak_wa: await getSetting(db, 'kontak_wa') });
   }));
-  r.put('/settings/all', authorize('access', 'update'), h(async (req, res) => {
+  r.put('/settings/all', h(async (req, res) => {
+    if (!actorOf(req).roles.some((x) => x === 'SA' || x === 'Admin')) throw forbidden();
     const b = z.object({ biaya_registrasi: z.number().int().min(0).max(100_000_000), info_pembayaran: z.string().trim().max(1000), kontak_wa: z.string().trim().regex(/^(\+?\d{8,15})?$/, 'Isi nomor saja, contoh 6281234567890').optional() }).parse(req.body);
     for (const [k, v] of Object.entries({ biaya_registrasi: String(b.biaya_registrasi), info_pembayaran: b.info_pembayaran, ...(b.kontak_wa !== undefined ? { kontak_wa: b.kontak_wa.replace(/^\+/, '') } : {}) }))
       await db.query(`INSERT INTO settings (key, value, updated_by) VALUES ($1,$2,$3) ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = now(), updated_by = $3`, [k, v, actorOf(req).userId]);
