@@ -9,7 +9,7 @@ import { siswaScopeSql } from '../../core/scope';
 import { listUsers } from '../access/service';
 import { listEntities } from '../approval/engine';
 import { ENTITIES } from '../approval/entities';
-import { audiensUntuk, type Audiens } from '../kalender/routes';
+import { AUDIENS_SQL, audiensUntuk, type Audiens } from '../kalender/routes';
 import { TAGIHAN_SQL } from '../keuangan/service';
 
 /** Hasil per jenis. `kunci` = teks yang bila diketik di pencarian halaman tujuan memunculkan baris ini. */
@@ -22,24 +22,8 @@ const rapikan = (g: Kelompok[]) => g.filter((x) => x.items.length > 0);
 
 const kegiatanCocok = (db: Db, pola: string, audiens: Audiens[]) => db.query<Hasil>(
   `SELECT id, judul, to_char(tanggal_mulai, 'DD-MM-YYYY') || CASE WHEN tanggal_selesai > tanggal_mulai THEN ' s.d. ' || to_char(tanggal_selesai, 'DD-MM-YYYY') ELSE '' END AS sub, tanggal_mulai::text AS kunci
-     FROM kegiatan WHERE aktif AND audiens = ANY($2::text[]) AND (judul ILIKE $1 OR coalesce(keterangan, '') ILIKE $1)
+     FROM kegiatan WHERE aktif AND ${AUDIENS_SQL} = ANY($2::text[]) AND (judul ILIKE $1 OR coalesce(keterangan, '') ILIKE $1)
     ORDER BY (tanggal_selesai < (now() AT TIME ZONE 'Asia/Jakarta')::date), tanggal_mulai LIMIT ${MAKS}`, [pola, audiens]);
-
-/** Pencarian halaman publik: hanya katalog dan kegiatan yang memang terbuka untuk umum. */
-export function publicCariRoutes(db: Db) {
-  const r = Router();
-  r.get('/', h(async (req, res) => {
-    const pola = likePattern(querySchema.parse(req.query).q);
-    const [level, kegiatan] = await Promise.all([
-      db.query<Hasil>(
-        `SELECT l.id, p.name || ' - ' || l.nama AS judul, 'Program yang dibuka' AS sub, l.nama AS kunci FROM levels l JOIN programs p ON p.id = l.program_id
-          WHERE l.status = 'approved' AND (p.name || ' ' || l.nama) ILIKE $1 ORDER BY p.id, l.urutan, l.nama LIMIT 8`, [pola]),
-      kegiatanCocok(db, pola, ['publik']),
-    ]);
-    res.json({ kelompok: rapikan([{ jenis: 'level', label: 'Program dan level', items: level }, { jenis: 'kegiatan', label: 'Kalender', items: kegiatan }]) });
-  }));
-  return r;
-}
 
 /** Pencarian setelah login. Tiap jenis data hanya dicari bila peran punya hak baca, dengan batasan baris yang sama seperti halaman daftarnya. */
 export function cariRoutes(db: Db) {

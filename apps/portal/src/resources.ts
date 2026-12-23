@@ -12,6 +12,8 @@ export interface Field {
   /** hanya diisi saat membuat data baru */
   createOnly?: boolean;
   hint?: string;
+  /** di tabel, kolom ini digabung dengan kolom akhir rentangnya (mis. jam mulai + jam selesai) memakai judul singkat */
+  rentang?: { sampai: string; label: string };
 }
 export interface Resource {
   key: 'level' | 'buku' | 'guru' | 'jadwal';
@@ -43,7 +45,6 @@ export const RESOURCES: Record<Resource['key'], Resource> = {
       { key: 'harga_beli', label: 'Harga beli', type: 'money', required: true },
       { key: 'stok', label: 'Stok', type: 'number', required: true },
       { key: 'hp_sales', label: 'HP sales penerbit', type: 'tel' },
-      { key: 'wajib', label: 'Buku wajib (ditagih otomatis ke siswa level ini)', type: 'bool' },
     ],
   },
   guru: {
@@ -64,10 +65,10 @@ export const RESOURCES: Record<Resource['key'], Resource> = {
       { key: 'guru_id', label: 'Guru', type: 'select', source: 'guru', required: true },
       { key: 'ruang_id', label: 'Ruang', type: 'select', source: 'ruang', required: true },
       { key: 'hari', label: 'Hari', type: 'select', source: 'hari', required: true },
-      { key: 'jam_mulai', label: 'Jam mulai', type: 'time', required: true },
-      { key: 'jam_selesai', label: 'Jam selesai', type: 'time', required: true },
-      { key: 'tanggal_mulai', label: 'Tanggal mulai', type: 'date', required: true },
-      { key: 'tanggal_selesai', label: 'Tanggal selesai', type: 'date', required: true },
+      { key: 'jam_mulai', label: 'Jam mulai', type: 'time', required: true, rentang: { sampai: 'jam_selesai', label: 'Jam' } },
+      { key: 'jam_selesai', label: 'Jam selesai', type: 'time', required: true, hideInTable: true },
+      { key: 'tanggal_mulai', label: 'Tanggal mulai', type: 'date', required: true, rentang: { sampai: 'tanggal_selesai', label: 'Periode' } },
+      { key: 'tanggal_selesai', label: 'Tanggal selesai', type: 'date', required: true, hideInTable: true },
       { key: 'catatan', label: 'Catatan', type: 'text', hideInTable: true },
     ],
   },

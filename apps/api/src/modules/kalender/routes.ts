@@ -15,11 +15,13 @@ const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-
 const actorOf = (req: Request) => req.auth!;
 const MAKS_HARI = 62;
 
-export type Audiens = 'publik' | 'siswa' | 'staf';
-/** Audiens kegiatan yang boleh dilihat: belum login = publik; Siswa = publik + siswa; akun portal = semua. */
+export type Audiens = 'siswa' | 'staf';
+/** Entri lama bisa berisi 'publik' (dulu tampil untuk pengunjung web); sekarang sama dengan 'siswa'. */
+export const AUDIENS_SQL = `CASE audiens WHEN 'publik' THEN 'siswa' ELSE audiens END`;
+/** Kalender hanya untuk yang sudah login. Siswa melihat 'siswa'; akun portal melihat semua. */
 export function audiensUntuk(roles: readonly Role[]): Audiens[] {
-  if (roles.some((r) => r !== 'Siswa' && r !== 'Publik')) return ['publik', 'siswa', 'staf'];
-  return roles.includes('Siswa') ? ['publik', 'siswa'] : ['publik'];
+  if (roles.some((r) => r !== 'Siswa' && r !== 'Publik')) return ['siswa', 'staf'];
+  return roles.includes('Siswa') ? ['siswa'] : [];
 }
 
 /** Satu entri kalender. `selesai` = tanggal terakhir (sama dengan `tanggal` bila sehari). */
@@ -29,6 +31,10 @@ export interface EntriKalender {
   audiens?: Audiens; aktif?: boolean;
   /** hanya untuk kelas: judul libur yang meniadakan pertemuan ini, null = masuk */
   libur?: string | null;
+  /** hanya untuk kelas. `kunci` sama untuk semua pertemuan satu kelas: satu baris jadwal = satu hari, jadi kelas 2x seminggu terdiri dari dua baris */
+  kunci?: string; program?: { kode: string; nama: string }; level?: string; guru?: string; ruang?: string;
+  /** hanya untuk kelas: jadwalnya, dan keterangan guru pengganti sesuai siapa yang melihat */
+  jadwal_id?: string; catatan?: string | null; pengecualian?: 'diganti' | 'ditiadakan' | null;
 }
 
 function rentang(q: unknown) {
@@ -41,18 +47,9 @@ function rentang(q: unknown) {
 
 const kegiatanDi = (db: Db, r: { dari: string; sampai: string }, audiens: Audiens[], termasukTersembunyi: boolean) =>
   db.query<EntriKalender>(
-    `SELECT id, jenis AS tipe, tanggal_mulai::text AS tanggal, tanggal_selesai::text AS selesai, judul, keterangan, audiens, aktif
-       FROM kegiatan WHERE tanggal_mulai <= $2::date AND tanggal_selesai >= $1::date AND audiens = ANY($3::text[]) ${termasukTersembunyi ? '' : 'AND aktif'}
+    `SELECT id, jenis AS tipe, tanggal_mulai::text AS tanggal, tanggal_selesai::text AS selesai, judul, keterangan, ${AUDIENS_SQL} AS audiens, aktif
+       FROM kegiatan WHERE tanggal_mulai <= $2::date AND tanggal_selesai >= $1::date AND ${AUDIENS_SQL} = ANY($3::text[]) ${termasukTersembunyi ? '' : 'AND aktif'}
       ORDER BY tanggal_mulai, judul`, [r.dari, r.sampai, audiens]);
-
-export function publicKalenderRoutes(db: Db) {
-  const r = Router();
-  r.get('/', h(async (req, res) => {
-    const items = await kegiatanDi(db, rentang(req.query), ['publik'], false);
-    res.json({ items: items.map(({ audiens: _a, aktif: _b, ...x }) => x) });
-  }));
-  return r;
-}
 
 export function kalenderRoutes(db: Db) {
   const r = Router();
@@ -63,19 +60,27 @@ export function kalenderRoutes(db: Db) {
     const { roles, userId } = actorOf(req);
     const scope = can(roles, 'jadwal', 'read');
     if (!scope) return [];
-    const args: unknown[] = [rg.dari, rg.sampai];
+    // alasan guru berhalangan hanya untuk yang mengatur jadwal; siswa dan guru cukup tahu siapa yang mengajar
+    const kelola = can(roles, 'jadwal', 'update') === 'all';
+    const args: unknown[] = [rg.dari, rg.sampai, userId, kelola, scope === 'own' && !roles.includes('Guru')];
     let w = '';
     if (scope !== 'all') {
-      args.push(userId);
-      w = `AND (g.user_id = $3 OR EXISTS (SELECT 1 FROM enrollment e JOIN siswa s ON s.id = e.siswa_id
+      w = `AND (g.user_id = $3 OR gp.user_id = $3 OR EXISTS (SELECT 1 FROM enrollment e JOIN siswa s ON s.id = e.siswa_id
              WHERE s.user_id = $3 AND s.status = 'active' AND e.status = 'active' AND e.program_id = j.program_id AND e.level_id = j.level_id AND d.tgl::date >= e.mulai AND ${pesertaJadwal('j.id', 'd.tgl')}))`;
     }
     return db.query<EntriKalender>(
-      `SELECT j.id || ':' || d.tgl::date::text AS id, 'kelas' AS tipe, d.tgl::date::text AS tanggal, d.tgl::date::text AS selesai, p.name || ' - ' || l.nama AS judul,
+      `SELECT j.id AS jadwal_id, CASE WHEN pt.id IS NULL THEN NULL WHEN gp.id IS NULL THEN 'ditiadakan' ELSE 'diganti' END AS pengecualian,
+              CASE WHEN pt.id IS NULL THEN NULL WHEN $4::boolean THEN coalesce('Digantikan ' || gp.nama || '. ', '') || 'Alasan: ' || pt.alasan
+                   WHEN gp.id IS NULL THEN NULL WHEN $5::boolean THEN 'Guru pengganti: ' || gp.nama
+                   WHEN gp.user_id = $3::uuid THEN 'Menggantikan ' || g.nama ELSE 'Digantikan ' || gp.nama END AS catatan,
+              j.id || ':' || d.tgl::date::text AS id, 'kelas' AS tipe, d.tgl::date::text AS tanggal, d.tgl::date::text AS selesai, p.name || ' - ' || l.nama AS judul,
               'Guru ' || g.nama || ', ruang ' || r.kode AS keterangan, left(j.jam_mulai::text, 5) || '-' || left(j.jam_selesai::text, 5) AS jam,
-              (SELECT string_agg(k.judul, ', ' ORDER BY k.tanggal_mulai, k.judul) FROM kegiatan k WHERE k.jenis = 'libur' AND k.aktif AND d.tgl::date BETWEEN k.tanggal_mulai AND k.tanggal_selesai) AS libur
+              concat_ws(':', j.level_id, j.guru_id, j.jam_mulai, j.jam_selesai) AS kunci, json_build_object('kode', p.code, 'nama', p.name) AS program, l.nama AS level, g.nama AS guru, r.kode AS ruang,
+              coalesce((SELECT string_agg(k.judul, ', ' ORDER BY k.tanggal_mulai, k.judul) FROM kegiatan k WHERE k.jenis = 'libur' AND k.aktif AND d.tgl::date BETWEEN k.tanggal_mulai AND k.tanggal_selesai),
+                CASE WHEN pt.id IS NOT NULL AND gp.id IS NULL THEN 'pertemuan ditiadakan' END) AS libur
          FROM jadwal j JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id JOIN guru g ON g.id = j.guru_id JOIN ruang r ON r.id = j.ruang_id
          CROSS JOIN LATERAL generate_series(greatest(j.tanggal_mulai, $1::date)::timestamp, least(j.tanggal_selesai, $2::date)::timestamp, interval '1 day') AS d(tgl)
+         LEFT JOIN pertemuan pt ON pt.jadwal_id = j.id AND pt.tanggal = d.tgl::date LEFT JOIN guru gp ON gp.id = pt.guru_pengganti_id
         WHERE j.status = 'approved' AND extract(isodow FROM d.tgl) = j.hari ${w} ORDER BY d.tgl, j.jam_mulai, g.nama`, args);
   }
 
@@ -94,7 +99,7 @@ export function kalenderRoutes(db: Db) {
     tanggal_mulai: dateStr,
     tanggal_selesai: dateStr,
     keterangan: z.string().trim().max(500).nullable().default(null),
-    audiens: z.enum(['publik', 'siswa', 'staf']).default('siswa'),
+    audiens: z.enum(['siswa', 'staf']).default('siswa'),
     aktif: z.boolean().default(true),
   });
   const cek = (d: z.infer<typeof schema>) => {
@@ -115,7 +120,7 @@ export function kalenderRoutes(db: Db) {
   r.patch('/kegiatan/:id', authorize('kalender', 'update'), h(async (req, res) => {
     const id = idSchema.parse(req.params.id);
     const [cur] = await db.query(
-      'SELECT judul, jenis, tanggal_mulai::text AS tanggal_mulai, tanggal_selesai::text AS tanggal_selesai, keterangan, audiens, aktif FROM kegiatan WHERE id = $1', [id]);
+      `SELECT judul, jenis, tanggal_mulai::text AS tanggal_mulai, tanggal_selesai::text AS tanggal_selesai, keterangan, ${AUDIENS_SQL} AS audiens, aktif FROM kegiatan WHERE id = $1`, [id]);
     if (!cur) throw new AppError(404, 'NOT_FOUND', 'Kegiatan tidak ditemukan.');
     const patch = z.record(z.unknown()).parse(req.body);
     const d = cek(schema.parse({ ...cur, ...patch }));

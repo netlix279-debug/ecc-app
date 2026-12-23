@@ -18,7 +18,7 @@ export interface RegistrasiFormProps {
   /** Kirim ke API. Boleh melempar Error; bila punya `fields` (nama field -> pesan) ditampilkan di bawah input. */
   onSubmit: (body: Record<string, unknown>) => Promise<void>;
   onCancel?: () => void;
-  /** Memuat rincian biaya per program (registrasi, course fee, buku). Bila ada, ringkasan biaya dan pilihan buku opsional ditampilkan. */
+  /** Memuat rincian biaya per program (registrasi, course fee, buku). Bila ada, ringkasan biaya dan pilihan buku ditampilkan. */
   loadBiaya?: (picks: Pick[]) => Promise<BiayaResp>;
 }
 
@@ -92,9 +92,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
         ...(password ? { password } : {}),
         programs: picks.map((p) => ({ program_id: Number(p.program_id), level_id: p.level_id, tipe: p.tipe })),
         bukti: bukti ?? undefined,
-        // API hanya memakai buku_opsional untuk buku opsional dan buku_tidak untuk buku wajib
-        buku_opsional: Object.keys(buku).filter((id) => buku[id] === 'beli'),
-        buku_tidak: Object.keys(buku).filter((id) => buku[id] === 'tidak'),
+        buku_beli: Object.keys(buku).filter((id) => buku[id] === 'beli'),
         ...(staf ? {} : { setuju: true }),
       });
     } catch (err) {

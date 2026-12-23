@@ -34,6 +34,7 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 ## Keuangan
 - [ ] Tarif program/level; buat tagihan course fee; pembayaran sebagian lalu lunas; status ikut berubah.
 - [ ] Diskon dan pembatalan hanya Admin/SA; tagihan buku mengurangi stok.
+- [ ] Ganti level atau tetapkan level Placement Test: dialog menampilkan buku level baru; hanya buku yang dipilih Beli atau Gratis yang ditagihkan. Staff tidak melihat pilihan Gratis.
 - [ ] Dashboard: akrual dan kas bulan berjalan masuk akal; piutang cocok dengan daftar tagihan.
 
 ## Pesan
@@ -46,7 +47,13 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Tautan reset mengganti password satu kali; dibuka kedua kali ditolak; password lama tidak berlaku.
 
 ## Pencarian, kalender, dan user manual
-- [ ] Pencarian: Guru hanya menemukan siswa dan jadwal kelasnya; siswa hanya menemukan tagihan, ujian, pesan, dan kalendernya; pengunjung hanya program dan kegiatan publik.
+- [ ] Pencarian: Guru hanya menemukan siswa dan jadwal kelasnya; siswa hanya menemukan tagihan, ujian, pesan, dan kalendernya.
+- [ ] Web tanpa login: header hanya berisi Daftar, Cek status, dan Masuk, tanpa pencarian dan Kalender. Setelah siswa masuk, keduanya muncul.
+- [ ] Papan mingguan: klik satu kelas yang bertemu 2x seminggu, kedua pertemuannya menyala. Filter program dan guru bekerja, dan tombol Per kelas menampilkan satu baris per kelas (portal saja).
 - [ ] Staff mengatur libur di menu Kalender: siswa dan guru melihat kelas pada tanggal itu sebagai "Tidak masuk". Setelah disembunyikan, kelas kembali masuk.
 - [ ] Guru, Principal, dan siswa tidak punya tombol untuk mengatur libur.
+- [ ] Staff menunjuk guru pengganti dari Kalender: langsung tampil bagi siswa ("Guru pengganti"), guru asli ("Digantikan"), dan pengganti ("Menggantikan"). Minggu berikutnya kembali ke guru asli.
+- [ ] Guru yang jamnya bentrok tidak bisa dipilih sebagai pengganti.
+- [ ] Guru pengganti mengisi absensi tanggal itu; guru asli ditolak; riwayat mencatat pengganti.
+- [ ] Pertemuan yang ditiadakan tampil "Tidak masuk" dan absensinya tidak bisa diisi.
 - [ ] Ikon tanda tanya membuka panduan halaman yang sedang dibuka, dan isinya sesuai peran.

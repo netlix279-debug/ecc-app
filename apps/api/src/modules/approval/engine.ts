@@ -1,4 +1,5 @@
 import { canCreateRequest, canDecide, can, type Role } from '@ecc/shared';
+import { ZodError } from 'zod';
 import { audit } from '../../core/audit';
 import { likePattern, offsetOf, paged, type PageQuery } from '../../core/paging';
 import type { Db } from '../../core/db';
@@ -152,7 +153,7 @@ export interface RequestRow {
   requested_by: string | null; decided_by: string | null; reason: string | null; created_at: string; decided_at: string | null;
 }
 
-export async function listRequests(db: Db, actor: Actor, view: 'pending' | 'mine' | 'history', pq: PageQuery) {
+export async function listRequests(db: Db, actor: Actor, view: 'pending' | 'mine' | 'history', pq: PageQuery, jenis?: EntityKey) {
   const isApprover = actor.roles.some((r) => r === 'SA' || r === 'Admin');
   if (view !== 'mine' && !isApprover) throw forbidden();
   const params: unknown[] = [];
@@ -160,6 +161,9 @@ export async function listRequests(db: Db, actor: Actor, view: 'pending' | 'mine
   if (view === 'pending') where.push(`a.status = 'pending'`);
   else if (view === 'history') where.push(`a.status <> 'pending'`);
   else { params.push(actor.userId); where.push(`a.requested_by = $1`); }
+  // angka di tiap tab jenis: menurut tampilan yang dibuka, sebelum disaring jenis dan pencarian
+  const jumlah = Object.fromEntries((await db.query<{ t: string; n: number }>(`SELECT a.entity_type AS t, count(*)::int AS n FROM approval_requests a WHERE ${where.join(' AND ')} GROUP BY 1`, params)).map((r) => [r.t, r.n]));
+  if (jenis) { params.push(jenis); where.push(`a.entity_type = $${params.length}`); }
   if (pq.q) { params.push(likePattern(pq.q)); where.push(`(a.summary ILIKE $${params.length} OR a.entity_type ILIKE $${params.length} OR ru.name ILIKE $${params.length})`); }
   const from = `FROM approval_requests a LEFT JOIN users ru ON ru.id = a.requested_by LEFT JOIN users du ON du.id = a.decided_by WHERE ${where.join(' AND ')}`;
   const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, params);
@@ -168,7 +172,7 @@ export async function listRequests(db: Db, actor: Actor, view: 'pending' | 'mine
     `SELECT a.id, a.entity_type, a.entity_id, a.action, a.summary, a.payload_before, a.payload_after, a.status, a.requested_by,
             a.decided_by, a.reason, a.created_at, a.decided_at, ru.name AS requested_by_name, du.name AS decided_by_name
        ${from} ORDER BY ${order} LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, params);
-  return { ...paged(items, n!, pq), rujukan: await namaRujukan(db, items) };
+  return { ...paged(items, n!, pq), rujukan: await namaRujukan(db, items), jumlah };
 }
 
 const RUJUKAN = { program_id: ['programs', 'name'], level_id: ['levels', 'nama'], guru_id: ['guru', 'nama'], ruang_id: ['ruang', 'kode'] } as const;
@@ -183,7 +187,8 @@ async function namaRujukan(db: Db, items: RequestRow[]) {
 }
 
 async function lockRequest(tx: Db, id: string): Promise<RequestRow> {
-  const [r] = await tx.query<RequestRow>('SELECT * FROM approval_requests WHERE id = $1', [id]);
+  // dikunci agar dua keputusan bersamaan (mis. "Setujui semua" oleh dua Admin) tidak diterapkan dua kali
+  const [r] = await tx.query<RequestRow>('SELECT * FROM approval_requests WHERE id = $1 FOR UPDATE', [id]);
   if (!r) throw new AppError(404, 'NOT_FOUND', 'Pengajuan tidak ditemukan.');
   if (r.status !== 'pending') throw conflict('Pengajuan ini sudah diputuskan atau dibatalkan.');
   return r;
@@ -243,6 +248,49 @@ export async function decide(
     await tx.query(`UPDATE approval_requests SET status = $2, decided_by = $3, reason = $4, decided_at = now() WHERE id = $1`, [requestId, newRequestStatus, actor.userId, reason?.trim() ?? null]);
     await audit(tx, { actorId: actor.userId, action: `approval_${newRequestStatus}`, entity: def.type, entityId: req.entity_id, meta: { requestId, action: req.action }, ip });
   });
+}
+
+export const MAKS_MASSAL = 200;
+
+/** Pengajuan menunggu yang boleh disetujui pengguna ini (tanpa buatan sendiri, kecuali SA). Dipakai popup "Setujui semua" agar yang disetujui persis yang ditampilkan. */
+export async function listApprovable(db: Db, actor: Actor, jenis?: EntityKey) {
+  if (!actor.roles.some((r) => r === 'SA' || r === 'Admin')) throw forbidden();
+  const rows = await db.query<Pick<RequestRow, 'id' | 'entity_type' | 'action' | 'summary' | 'requested_by'>>(
+    `SELECT id, entity_type, action, summary, requested_by FROM approval_requests WHERE status = 'pending' AND ($1::text IS NULL OR entity_type = $1) ORDER BY created_at, id`, [jenis ?? null]);
+  const boleh = rows.filter((r) => canDecide({ id: actor.userId, roles: actor.roles }, r.entity_type, r.requested_by ?? '').allowed);
+  return { items: boleh.slice(0, MAKS_MASSAL).map(({ requested_by: _, ...r }) => r), total: boleh.length, dilewati: rows.length - boleh.length };
+}
+
+const URUTAN: EntityKey[] = ['level', 'guru', 'buku', 'jadwal'];
+const alasanGagal = (e: unknown) => {
+  if (e instanceof AppError) return e.message;
+  if (e instanceof ZodError) return e.issues[0]?.message ?? 'Isian tidak valid.';
+  if ((e as { code?: string })?.code === '23505') return 'Data sudah ada.';
+  console.error(e);
+  return 'Terjadi kesalahan pada server.';
+};
+
+/**
+ * Menyetujui beberapa pengajuan. Tiap pengajuan punya transaksi sendiri, jadi satu yang gagal tidak membatalkan yang lain.
+ * Pengajuan bisa saling bergantung (jadwal baru butuh gurunya disetujui dulu; guru nonaktif butuh jadwalnya nonaktif dulu),
+ * maka yang gagal dicoba lagi selama putaran sebelumnya masih menyetujui sesuatu.
+ */
+export async function approveMany(db: Db, actor: Actor, ids: string[], ip?: string) {
+  const rows = await db.query<Pick<RequestRow, 'id' | 'entity_type' | 'summary'>>('SELECT id, entity_type, summary FROM approval_requests WHERE id = ANY($1::uuid[]) ORDER BY created_at, id', [ids]);
+  let sisa = rows.sort((a, b) => URUTAN.indexOf(a.entity_type) - URUTAN.indexOf(b.entity_type));
+  let disetujui = 0;
+  let gagal: { id: string; entity_type: EntityKey; summary: string; alasan: string }[] = [];
+  while (sisa.length) {
+    gagal = [];
+    for (const r of sisa) {
+      try { await decide(db, actor, r.id, 'approve', undefined, ip); disetujui++; }
+      catch (e) { gagal.push({ ...r, alasan: alasanGagal(e) }); }
+    }
+    if (gagal.length === sisa.length) break;
+    const ulang = new Set(gagal.map((g) => g.id));
+    sisa = sisa.filter((r) => ulang.has(r.id));
+  }
+  return { disetujui, gagal };
 }
 
 export async function cancelRequest(db: Db, actor: Actor, requestId: string, ip?: string) {

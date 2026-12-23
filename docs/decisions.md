@@ -127,10 +127,13 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Persetujuan memilih jadwal per program (`enrollment_jadwal`, boleh lebih dari satu). Hanya jadwal disetujui, sesuai level, dan belum berakhir; ruang penuh dan jadwal bentrok ditolak. Bila ada jadwal, staf wajib memilih atau menandai "Tentukan nanti" (API: `jadwal_ids: []`). Jadwal bisa diisi atau dipindah di detail siswa. Ganti level melepas jadwal level lama.
 - Daftar absensi hanya memuat siswa jadwal itu. Siswa yang belum punya jadwal berlaku tetap muncul di semua jadwal levelnya, supaya data lama tidak hilang. Akses guru ke nilai dan data siswa tetap berdasarkan level.
 - Cara bayar course fee dipilih saat daftar (`registrasi_program.tipe`): bulanan, paket 4, atau paket 6. Paket hanya muncul bila tarifnya ada; harga dari menu Tarif. Harga paket sudah termasuk diskon (keputusan pemilik): tagihan paket tidak bisa diberi diskon manual, dan diskon per siswa hanya memotong tagihan bulanan. Program gratis tetap Rp 0.
-- Buku (`registrasi_buku.pilihan`): pendaftar boleh tidak membeli, termasuk buku wajib. Gratis hanya ditetapkan Admin/SA saat persetujuan, dengan alasan; tercatat sebagai tagihan Rp 0. Buku yang ditolak tidak ditagihkan lagi saat ganti level.
+- Buku (`registrasi_buku.pilihan`): tidak ada lagi buku wajib/opsional (keputusan pemilik). Pendaftar mencentang buku yang dibeli, dan buku tanpa pilihan tidak ditagihkan. Gratis hanya ditetapkan Admin/SA, dengan alasan; tercatat sebagai tagihan Rp 0.
+- Ganti level dan penetapan level Placement Test: staf memilih beli atau tidak beli per buku di dialog (`GET /keuangan/enrollment/:id/buku`, lalu `POST .../level` dengan `buku`); gratis hanya Admin/SA. Tidak ada buku yang ditagihkan otomatis, dan buku yang sudah pernah ditagihkan ke siswa tidak ditagihkan lagi.
+- Kolom `buku.wajib` tidak dipakai lagi dan tidak dihapus dari database. Hanya dibaca untuk pendaftaran lama yang belum mencatat pilihan bukunya, supaya totalnya tidak berubah.
 - Stok buku berkurang di semua jalur penagihan, termasuk pendaftaran, ganti level, dan buku gratis. Stok habis: persetujuan ditolak dengan pesan (pilih "Tidak beli" atau tambah stok); ganti level tetap jalan dengan peringatan dan bukunya tidak ditagihkan.
 
 ## Paket 13 (biaya buku, course fee per siswa, satu pembayaran saat daftar)
+- Aturan buku wajib/opsional di bagian ini sudah diganti; lihat "Pendaftaran: jadwal, paket, dan buku".
 - Migrasi 012: `buku.wajib`; `enrollment.diskon_cf` + `diskon_cf_alasan` (diskon course fee melekat ke program siswa, berlaku seterusnya, nominal Rp per bulan + alasan teks bebas); tagihan jenis `registrasi`; tabel `registrasi_buku` (buku opsional yang dipilih pendaftar).
 - Ringkasan biaya pendaftaran (`GET /public/biaya`): registrasi (sekali) + course fee bulan pertama + buku wajib + buku opsional terpilih = satu pembayaran, satu bukti. Placement Test hanya membayar registrasi (tidak ada biaya placement test).
 - Bulan course fee pertama: tanggal (WIB) lebih dari 25 berarti bulan depan, selain itu bulan berjalan. Staf bisa mengganti bulan saat persetujuan. Aturan ini hanya untuk tagihan course fee pertama.
@@ -140,9 +143,11 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Diskon course fee per siswa (`PUT /keuangan/enrollment/:id/biaya`) hanya Admin/SA, sama seperti diskon tagihan. Staff tetap bisa menetapkan atau menaikkan level (menagih buku wajib), tetapi tidak mengubah diskon.
 
 ## Pencarian dan kalender (migrasi 016)
-- Pencarian di navbar (`CariGlobal` di `packages/ui`): hasil menu dihitung di browser, data dari `GET /api/cari` (setelah login) atau `GET /api/public/cari` (pengunjung). Tiap jenis data hanya dicari bila peran punya hak baca, dengan batasan baris yang sama seperti halaman daftarnya. Siswa hanya menemukan tagihan, pesan, ujian, dan kalendernya. Jenis baru: tambah di `modules/cari/routes.ts` dan `TUJUAN` di `CariPortal.tsx`.
+- Pencarian di navbar (`CariGlobal` di `packages/ui`): hasil menu dihitung di browser, data dari `GET /api/cari`. Hanya setelah login: header web untuk pengunjung tidak memuat pencarian dan Kalender (permintaan pemilik), dan API publiknya dihapus. Tiap jenis data hanya dicari bila peran punya hak baca, dengan batasan baris yang sama seperti halaman daftarnya. Siswa hanya menemukan tagihan, pesan, ujian, dan kalendernya. Jenis baru: tambah di `modules/cari/routes.ts` dan `TUJUAN` di `CariPortal.tsx`.
 - Hasil pencarian membuka halaman daftar dengan `?q=` terisi (`dariUrl` di `paging.tsx`).
 - Kalender: SA/Admin/Staff mengatur waktu libur dan kegiatan (`kegiatan`), tanpa approval, tercatat di audit log. Pertemuan kelas dibaca langsung dari jadwal; pada tanggal libur ditandai tidak masuk. Guru dan siswa hanya melihat kelasnya sendiri. Sesuai pola matriks, hanya SA yang menghapus; Admin/Staff bisa menyembunyikan.
+- Audiens kegiatan tinggal `siswa` dan `staf`. Nilai lama `publik` di tabel dibaca sebagai `siswa`.
+- Tampilan kalender (pilihan pemilik, 2026-12-23): papan mingguan, hari menyamping dan jam ke bawah, warna per program; staf dan guru bisa beralih ke satu baris per kelas. Tampilan bulanan dihapus karena penuh bila banyak kelas sehari. `jadwal` tetap satu baris per hari; pertemuan satu kelas dikenali dari level, guru, dan jam yang sama (`kunci`).
 - Libur selalu terlihat siswa (tidak bisa "staf saja"). Ujian dan jatuh tempo tagihan tidak ditampilkan di kalender karena tidak diminta. Libur belum memblokir pengisian absensi.
 
 ## Paket 14 (menu siswa, hak akses, akun guru)
@@ -163,3 +168,17 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 
 ## User manual
 - Ikon tanda tanya di navbar portal (sebelah lonceng) membuka `/panduan`, langsung ke panduan halaman yang sedang dibuka. Isinya di `apps/portal/src/panduan.ts`, satu kunci per alamat menu, disaring menurut peran. Mengubah alur atau nama tombol = perbarui juga file ini.
+
+## Guru pengganti (migrasi 017)
+- SA/Admin/Staff menunjuk pengganti tanpa approval (keputusan pemilik). Tercatat di audit log.
+- Tabel `pertemuan` hanya menyimpan pengecualian per jadwal + tanggal: `guru_pengganti_id` terisi = diganti, NULL = ditiadakan. Jadwal utama tidak berubah.
+- Bentrok dihitung per tanggal (`guruSibuk`): guru yang sedang digantikan atau kelasnya ditiadakan dianggap bebas. Jadwal baru atau perubahan jam jadwal juga diperiksa terhadap penunjukan yang akan datang.
+- Absensi tanggal itu hanya diisi pengganti (selain staf). Nilai tetap mengikuti guru jadwal, karena dicatat per level. Riwayat absensi menampilkan guru yang mengajar.
+- Alasan hanya terlihat oleh SA/Admin/Staff. Honor guru tidak dihitung.
+- Pertemuan yang ditiadakan memakai kolom `libur` di respons kalender, jadi tampil dan dihitung seperti hari tidak masuk.
+## Aksi tabel dan persetujuan massal
+- Aksi di baris tabel memakai komponen `Aksi` (ikon + nama saat diarahkan; di HP namanya tertulis). Aksi yang mengubah data atau membuka formulir ubah wajib punya `tanya` (popup klarifikasi). Aksi yang hanya menampilkan data (Lihat, Peserta & hasil) langsung terbuka.
+- Formulir tambah/ubah dibuka di `Drawer isian`, yang tidak tertutup oleh klik di luar panel atau Esc.
+- Role akun diubah lewat popup, bukan centang langsung di tabel.
+- Approval massal (`POST /approvals/setujui-banyak`, maks. 200) memproses id yang ditampilkan di popup (`GET /approvals/bisa-disetujui`). Tiap pengajuan punya transaksi sendiri; yang gagal tetap menunggu dengan alasannya. Buatan sendiri dilewati, kecuali untuk SA.
+- Pendaftaran siswa, ubah data siswa, dan pesan tidak ikut "Setujui semua": pendaftaran perlu jadwal dan verifikasi pembayaran per siswa, pesan langsung terkirim ke siswa.

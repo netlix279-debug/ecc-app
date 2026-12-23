@@ -3,7 +3,7 @@ import { CheckCircle2, AlertCircle, X } from 'lucide-react';
 
 type Kind = 'ok' | 'error';
 interface Toast { id: number; kind: Kind; text: string }
-interface AskOpts { title: string; message?: string; label?: string; required?: boolean; confirmLabel: string; danger?: boolean; input?: boolean; secret?: boolean; minLength?: number }
+interface AskOpts { title: string; message?: ReactNode; label?: string; required?: boolean; confirmLabel: string; danger?: boolean; input?: boolean; secret?: boolean; minLength?: number }
 interface Ctx {
   toast: (text: string, kind?: Kind) => void;
   /** Dialog konfirmasi. Mengembalikan true bila dikonfirmasi. */
@@ -27,7 +27,7 @@ function Dialog({ o, onDone }: { o: AskOpts; onDone: (v: string | null) => void 
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>(o.input ? 'textarea, input' : 'button.primary, button.danger')?.focus();
+    ref.current?.querySelector<HTMLElement>(o.input ? 'textarea, input' : o.danger ? 'button' : 'button.primary')?.focus();
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onDone(null); };
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('keydown', onKey); prev?.focus?.(); };
@@ -42,7 +42,7 @@ function Dialog({ o, onDone }: { o: AskOpts; onDone: (v: string | null) => void 
     <div className="modal-scrim" onMouseDown={(e) => e.target === e.currentTarget && onDone(null)}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="dlg-t" ref={ref}>
         <h2 id="dlg-t">{o.title}</h2>
-        {o.message && <p className="muted">{o.message}</p>}
+        {o.message && <div className="modal-isi">{o.message}</div>}
         {o.input && (
           <div className={'field' + (err ? ' has-error' : '')}>
             <label htmlFor="dlg-i">{o.label ?? 'Keterangan'}</label>
@@ -93,16 +93,17 @@ export function UiProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Panel detail dari sisi kanan (layar penuh di HP). Selalu terlihat di mana pun baris diklik. */
-export function Drawer({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+/** Panel detail dari sisi kanan (layar penuh di HP). Selalu terlihat di mana pun baris diklik. `isian`: berisi formulir, jadi klik di luar panel atau Esc tidak menutupnya. */
+export function Drawer({ onClose, isian, children }: { onClose: () => void; isian?: boolean; children: ReactNode }) {
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    // Esc saat popup terbuka hanya menutup popupnya
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !isian && !document.querySelector('.modal')) onClose(); };
     document.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
     return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
   }, []);
   return (
-    <div className="drawer-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="drawer-scrim" onMouseDown={(e) => e.target === e.currentTarget && !isian && onClose()}>
       <aside className="drawer" role="dialog" aria-modal="true">{children}</aside>
     </div>
   );

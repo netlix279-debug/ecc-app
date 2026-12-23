@@ -122,6 +122,16 @@ describe('buku', () => {
     await api('post', '/api/master/buku', 'staff', { ...buku, harga_jual: -1 }).expect(400);
     await api('post', '/api/master/buku', 'staff', { ...buku, program_id: programs.coding, level_id: level.id }).expect(409);
   });
+  it('pengajuan lama yang masih memuat penanda wajib tetap bisa disetujui', async () => {
+    const pending = async (id: string) => ((await api('get', '/api/approvals?view=pending&pageSize=500', 'admin')).body.items as any[]).find((x) => x.entity_id === id).id;
+    const id = (await api('post', '/api/master/buku?submit=1', 'staff', { ...buku, judul: 'Lama' })).body.id;
+    await api('post', `/api/approvals/${await pending(id)}/decide`, 'admin', { decision: 'approve' }).expect(204);
+    await api('patch', `/api/master/buku/${id}`, 'staff', { harga_jual: 90000 }).expect((r: any) => expect(r.status).toBeLessThan(300));
+    const rid = await pending(id);
+    await db.query(`UPDATE approval_requests SET payload_before = payload_before || '{"wajib":false}', payload_after = payload_after || '{"wajib":true}' WHERE id = $1`, [rid]);
+    await api('post', `/api/approvals/${rid}/decide`, 'admin', { decision: 'approve' }).expect(204);
+    expect((await api('get', `/api/master/buku/${id}`, 'admin')).body.item).toMatchObject({ harga_jual: 90000 });
+  });
   it('Siswa tidak bisa membuat buku; draft tidak terlihat Siswa', async () => {
     await api('post', '/api/master/buku', 'siswa', buku).expect(403);
     const id = (await api('post', '/api/master/buku', 'staff', { ...buku, judul: 'Draft' })).body.id;
@@ -306,5 +316,72 @@ describe('paging dan pencarian', () => {
     const u = (await api('get', '/api/access/users?q=admin2', 'sa')).body;
     expect(u.total).toBe(1);
     expect((await api('get', '/api/audit', 'sa')).body.items.length).toBe(8);
+  });
+});
+
+describe('setujui banyak', () => {
+  const bisa = async (who: string, jenis = '') => (await api('get', `/api/approvals/bisa-disetujui${jenis && `?jenis=${jenis}`}`, who).expect(200)).body as { items: any[]; total: number; dilewati: number };
+  const status = async (key: string, id: string) => (await api('get', `/api/master/${key}/${id}`, 'sa')).body.item.status;
+  // sisa pengajuan dari tes lain dibatalkan agar jumlah di bawah pasti
+  const bersihkan = () => db.query(`UPDATE approval_requests SET status = 'cancelled', decided_at = now() WHERE status = 'pending'`);
+
+  it('per jenis hanya menyetujui jenis itu; angka tab dan saringan jenis benar', async () => {
+    await bersihkan();
+    const lv = (await api('post', '/api/master/level?submit=1', 'admin', { program_id: programs.coding, nama: 'Massal A' })).body.id;
+    const gr = (await api('post', '/api/master/guru?submit=1', 'admin', guruBody(71))).body.id;
+    const d = (await api('get', '/api/approvals?view=pending&jenis=guru', 'admin2')).body;
+    expect(d.items.every((i: any) => i.entity_type === 'guru')).toBe(true);
+    expect(d.jumlah.level).toBeGreaterThanOrEqual(1);
+    const g = await bisa('admin2', 'guru');
+    expect(g.items.map((i) => i.entity_type)).toEqual(g.items.map(() => 'guru'));
+    const r = (await api('post', '/api/approvals/setujui-banyak', 'admin2', { ids: g.items.map((i) => i.id) }).expect(200)).body;
+    expect(r).toMatchObject({ disetujui: g.items.length, gagal: [] });
+    expect(await status('guru', gr)).toBe('approved');
+    expect(await status('level', lv)).toBe('pending');
+  });
+  it('buatan sendiri: Admin melewatinya (dan ditolak bila dipaksa), SA tidak', async () => {
+    await bersihkan();
+    const id = (await api('post', '/api/master/level?submit=1', 'admin', { program_id: programs.coding, nama: 'Massal B' })).body.id;
+    const punya = await bisa('admin');
+    expect(punya).toMatchObject({ total: 0, dilewati: 1 });
+    const rid = (await bisa('admin2')).items[0].id;
+    const r = (await api('post', '/api/approvals/setujui-banyak', 'admin', { ids: [rid] })).body;
+    expect(r.disetujui).toBe(0);
+    expect(r.gagal[0].alasan).toMatch(/buatan sendiri/);
+    expect(await status('level', id)).toBe('pending');
+    const sa = (await api('post', '/api/master/level?submit=1', 'sa', { program_id: programs.coding, nama: 'Massal C' })).body.id;
+    const s = await bisa('sa');
+    await api('post', '/api/approvals/setujui-banyak', 'sa', { ids: s.items.map((i) => i.id) }).expect(200);
+    expect(await status('level', sa)).toBe('approved');
+  });
+  it('yang saling bergantung disetujui berurutan, yang gagal tidak membatalkan yang lain', async () => {
+    await bersihkan();
+    const guru = await makeGuru(72);
+    const ruang = (await api('post', '/api/master/ruang', 'admin', { kode: 'MASSAL-1' })).body.id;
+    const jadwal = (await api('post', '/api/master/jadwal?submit=1', 'admin', { program_id: level.program_id, level_id: level.id, guru_id: guru, ruang_id: ruang, hari: 7, ...jam })).body.id;
+    await api('post', '/api/approvals/setujui-banyak', 'admin2', { ids: (await bisa('admin2')).items.map((i) => i.id) }).expect(200);
+    // jadwal dan gurunya sama-sama diajukan nonaktif: guru baru bisa setelah jadwalnya
+    await api('post', `/api/master/jadwal/${jadwal}/deactivate`, 'admin').expect(202);
+    await db.query(`INSERT INTO approval_requests (entity_type, entity_id, action, summary, requested_by) SELECT 'guru', $1, 'deactivate', 'Guru uji', id FROM users WHERE email = 'admin@x.id'`, [guru]);
+    // buku dengan stok yang tidak cukup lagi: gagal
+    const buku = (await api('post', '/api/master/buku?submit=1', 'admin', { judul: 'Buku Massal', penerbit: 'Penerbit', harga_jual: 1, harga_beli: 1, stok: 5 })).body.id;
+    const b1 = (await bisa('admin2', 'buku')).items.map((i) => i.id);
+    await api('post', '/api/approvals/setujui-banyak', 'admin2', { ids: b1 });
+    await api('patch', `/api/master/buku/${buku}`, 'admin', { stok: 0 }).expect(202);
+    await db.query('UPDATE buku SET stok = 2 WHERE id = $1', [buku]);
+    const p = await bisa('admin2');
+    const r = (await api('post', '/api/approvals/setujui-banyak', 'admin2', { ids: p.items.map((i) => i.id) }).expect(200)).body;
+    expect(r.disetujui).toBe(2);
+    expect(r.gagal).toHaveLength(1);
+    expect(r.gagal[0].entity_type).toBe('buku');
+    expect(await status('jadwal', jadwal)).toBe('inactive');
+    expect(await status('guru', guru)).toBe('inactive');
+  });
+  it('Staff tidak boleh', async () => {
+    await api('get', '/api/approvals/bisa-disetujui', 'staff').expect(403);
+    const id = (await api('post', '/api/master/level?submit=1', 'admin', { program_id: programs.coding, nama: 'Massal D' })).body.id;
+    const rid = (await bisa('sa')).items.at(-1).id;
+    expect((await api('post', '/api/approvals/setujui-banyak', 'staff', { ids: [rid] })).body.disetujui).toBe(0);
+    expect(await status('level', id)).toBe('pending');
   });
 });

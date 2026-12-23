@@ -10,7 +10,7 @@ import { h } from '../../core/http';
 import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import {
-  alokasiPembayaran, BULAN, billEnrollment, bukuUntuk, createRegistrasiTagihan, defaultPeriode, findTarif, isPlacement, pilihanBuku, TIPE_LABEL, type PilihanBuku, type TarifTipe,
+  alokasiPembayaran, BULAN, billEnrollment, bukuUntuk, createRegistrasiTagihan, defaultPeriode, findTarif, isPlacement, periksaPilihanBuku, pilihanBuku, pilihanBukuSchema, TIPE_LABEL, type PilihanBuku, type TarifTipe,
 } from '../keuangan/service';
 import { jadwalUntuk, setJadwal } from './jadwal';
 import {
@@ -36,24 +36,19 @@ const createSchema = z.object({
   programs: z.array(programPick.extend({ tipe: tipeBayar.default('bulanan') })).min(1).max(3),
   password: z.string().min(8).max(72).optional(),
   bukti: buktiSchema.optional(),
-  buku_opsional: z.array(z.string().uuid()).max(30).optional(),
-  /** Buku wajib yang tidak dibeli pendaftar (misalnya sudah punya). */
-  buku_tidak: z.array(z.string().uuid()).max(30).optional(),
+  /** Buku yang dibeli pendaftar. Buku lain di level itu tercatat tidak dibeli. */
+  buku_beli: z.array(z.string().uuid()).max(30).optional(),
 });
 
 async function insertRegistrasi(db: Db, input: z.infer<typeof createSchema>, requestedBy: string | null, ip?: string) {
-  const { programs, password, bukti, buku_opsional, buku_tidak, ...bio } = input;
+  const { programs, password, bukti, buku_beli, ...bio } = input;
   validateBiodata(bio as Biodata);
   if (ageOn(bio.tgl_lahir) >= 18 && !bio.hp) throw invalid('Wajib diisi untuk pendaftar dewasa (agar admin bisa menghubungi).', 'hp');
   await assertLevelsValid(db, programs);
   const rincian = await ringkasanBiaya(db, programs);
   for (const [i, p] of programs.entries())
     if (p.tipe !== 'bulanan' && !rincian.items[i]!.opsi.some((o) => o.tipe === p.tipe)) throw invalid(`${TIPE_LABEL[p.tipe]} tidak tersedia untuk program ini.`, 'programs');
-  const pilihan = new Map<string, PilihanBuku>();
-  for (const b of rincian.items.flatMap((i) => i.buku)) {
-    if (b.wajib && buku_tidak?.includes(b.id)) pilihan.set(b.id, 'tidak');
-    if (!b.wajib && buku_opsional?.includes(b.id)) pilihan.set(b.id, 'beli');
-  }
+  const pilihan = new Map<string, PilihanBuku>(rincian.items.flatMap((i) => i.buku).map((b) => [b.id, buku_beli?.includes(b.id) ? 'beli' : 'tidak']));
   if (await emailTaken(db, bio.email)) throw conflict('Email sudah terdaftar atau sedang diproses.', 'email');
   const biaya = Number(await getSetting(db, 'biaya_registrasi')) || 0;
   const kode = newKode();
@@ -78,8 +73,14 @@ async function simpanPilihanBuku(tx: Db, regId: string, m: Map<string, PilihanBu
   for (const [id, p] of m)
     await tx.query('INSERT INTO registrasi_buku (registrasi_id, buku_id, pilihan) VALUES ($1,$2,$3) ON CONFLICT (registrasi_id, buku_id) DO UPDATE SET pilihan = $3', [regId, id, p]);
 }
+/** Pendaftaran sebelum pembedaan wajib/opsional dihapus tidak mencatat buku wajib yang dibeli; `buku.wajib` hanya dibaca di sini agar totalnya tidak berubah. */
 const bacaPilihanBuku = async (db: Db, regId: string) =>
-  new Map((await db.query<{ buku_id: string; pilihan: PilihanBuku }>('SELECT buku_id, pilihan FROM registrasi_buku WHERE registrasi_id = $1', [regId])).map((x) => [x.buku_id, x.pilihan]));
+  new Map((await db.query<{ buku_id: string; pilihan: PilihanBuku }>(
+    `SELECT buku_id, pilihan FROM registrasi_buku WHERE registrasi_id = $1
+     UNION ALL
+     SELECT DISTINCT b.id, 'beli' FROM registrasi_program rp JOIN levels l ON l.id = rp.level_id AND l.nama <> 'Placement Test'
+       JOIN buku b ON b.program_id = rp.program_id AND (b.level_id = rp.level_id OR b.level_id IS NULL) AND b.status = 'approved' AND b.wajib
+      WHERE rp.registrasi_id = $1 AND NOT EXISTS (SELECT 1 FROM registrasi_buku x WHERE x.registrasi_id = $1 AND x.buku_id = b.id)`, [regId])).map((x) => [x.buku_id, x.pilihan]));
 const bacaPicks = (db: Db, regId: string) =>
   db.query<{ program_id: number; level_id: string; tipe: TarifTipe }>('SELECT program_id, level_id, tipe FROM registrasi_program WHERE registrasi_id = $1 ORDER BY program_id', [regId]);
 
@@ -105,7 +106,7 @@ export async function ringkasanBiaya(db: Db, picks: { program_id: number; level_
     items.push({
       ...p, tipe: p.tipe ?? 'bulanan', opsi, program: row.program, level: row.level, placement,
       course_fee: opsi.find((o) => o.tipe === 'bulanan')?.harga ?? null,
-      buku: placement ? [] : (await bukuUntuk(db, p.program_id, p.level_id)).map(({ id, judul, harga_jual, wajib }) => ({ id, judul, harga: harga_jual, wajib })),
+      buku: placement ? [] : (await bukuUntuk(db, p.program_id, p.level_id)).map(({ id, judul, harga_jual }) => ({ id, judul, harga: harga_jual })),
     });
   }
   return { biaya_registrasi: Number(await getSetting(db, 'biaya_registrasi')) || 0, periode: defaultPeriode(), items };
@@ -195,10 +196,8 @@ async function tagihanAwal(tx: Db, o: { siswaId: string; reg: any; bebas: boolea
   const enrs = await tx.query<any>(
     `SELECT e.id, e.siswa_id, e.program_id, e.level_id, e.gratis, p.name AS program, l.nama AS level FROM enrollment e
        JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id WHERE e.siswa_id = $1 ORDER BY e.program_id`, [siswaId]);
-  const tersedia = new Set((await Promise.all(enrs.filter((e) => !isPlacement(e.level)).map((e) => bukuUntuk(tx, e.program_id, e.level_id)))).flat().map((x) => x.id));
-  const keputusan = new Map((b.buku ?? []).map((x) => [x.buku_id, x.pilihan]));
-  if ([...keputusan.keys()].some((x) => !tersedia.has(x))) throw invalid('Ada buku yang tidak berlaku untuk level ini.', 'buku');
-  if ([...keputusan.values()].includes('gratis') && !b.buku_alasan) throw invalid('Alasan buku digratiskan wajib diisi.', 'buku_alasan');
+  const tersedia = (await Promise.all(enrs.filter((e) => !isPlacement(e.level)).map((e) => bukuUntuk(tx, e.program_id, e.level_id)))).flat();
+  const keputusan = periksaPilihanBuku(tersedia, b.buku ?? [], b.buku_alasan);
   await simpanPilihanBuku(tx, reg.id, keputusan);
   for (const [k, v] of keputusan) pilihan.set(k, v);
   for (const e of enrs) {
@@ -302,8 +301,7 @@ export function registrasiRoutes(db: Db) {
       dibayar: z.number().int().min(0).max(1_000_000_000).optional(),
       diskon: z.array(z.object({ program_id: z.number().int().positive(), nominal: z.number().int().min(0).max(100_000_000), alasan: z.string().trim().max(200).optional() })).max(3).optional(),
       jadwal: z.array(z.object({ program_id: z.number().int().positive(), jadwal_ids: z.array(z.string().uuid()).max(10) })).max(3).optional(),
-      buku: z.array(z.object({ buku_id: z.string().uuid(), pilihan: z.enum(['beli', 'tidak', 'gratis']) })).max(60).optional(),
-      buku_alasan: z.string().trim().max(200).optional(),
+      ...pilihanBukuSchema,
     }).parse(req.body);
     if (b.decision !== 'approve' && !b.reason) throw new AppError(400, 'VALIDATION', 'Alasan wajib diisi untuk penolakan atau permintaan revisi.');
     await db.transaction(async (tx) => {

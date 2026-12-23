@@ -1,4 +1,6 @@
-import { ui } from '../components/Ui';
+import { Pencil, Trash2, UserPlus, Users } from 'lucide-react';
+import Aksi from '../components/Aksi';
+import { Drawer } from '../components/Ui';
 import { useState } from 'react';
 import { api } from '../api';
 import Field from '../components/Field';
@@ -11,7 +13,7 @@ interface U { id: string; nama: string; jenis: 'ujian' | 'tryout'; program_id: n
 interface P { siswa_id: string; nama: string; no_induk: string; nilai: number | null; catatan: string | null }
 const rp = (n: number) => (n ? 'Rp ' + n.toLocaleString('id-ID') : 'Gratis');
 
-function Peserta({ u, canManage, canGrade, onChanged }: { u: U; canManage: boolean; canGrade: boolean; onChanged: () => void }) {
+function Peserta({ u, canManage, canGrade, onChanged, onClose }: { u: U; canManage: boolean; canGrade: boolean; onChanged: () => void; onClose: () => void }) {
   const list = usePaged<P>(`/akademik/ujian/${u.id}/peserta`);
   const [pending, setPending] = useState<Record<string, number | null>>({});
   const [cari, setCari] = useState('');
@@ -23,20 +25,20 @@ function Peserta({ u, canManage, canGrade, onChanged }: { u: U; canManage: boole
   const n = Object.keys(pending).length;
   return (
     <div className="panel stack">
-      <h3>Peserta: {u.nama}</h3>
+      <div className="toolbar"><h3 style={{ margin: 0 }}>Peserta: {u.nama}</h3><button onClick={onClose}>Tutup</button></div>
       {(error || list.error) && <p className="error" role="alert">{error || list.error}</p>}{msg && <p className="notice" role="status">{msg}</p>}
       {canManage && (
         <div className="stack">
           <SearchBox value={cari} onChange={search} placeholder="Cari siswa untuk didaftarkan (min. 2 huruf)…" />
           {hasil.map((s) => (
             <div className="actions" key={s.id}><span>{s.nama} <span className="muted">{s.no_induk} · {s.program_aktif ?? 'tanpa program'}</span></span>
-              <button onClick={() => run(async () => { await api(`/akademik/ujian/${u.id}/peserta`, { method: 'POST', body: JSON.stringify({ siswa_ids: [s.id] }) }); setHasil([]); setCari(''); }, `${s.nama} didaftarkan.`)}>Daftarkan</button></div>
+              <Aksi ikon={UserPlus} label="Daftarkan" tanya={{ judul: `Daftarkan ${s.nama}?`, isi: u.biaya ? `Tagihan ${rp(u.biaya)} dibuat otomatis untuk siswa ini.` : `Siswa menjadi peserta ${u.nama}.` }} onClick={() => run(async () => { await api(`/akademik/ujian/${u.id}/peserta`, { method: 'POST', body: JSON.stringify({ siswa_ids: [s.id] }) }); setHasil([]); setCari(''); }, `${s.nama} didaftarkan.`)} /></div>
           ))}
         </div>
       )}
       <SearchBox value={list.q} onChange={list.setQ} placeholder="Cari peserta…" />
       <table>
-        <thead><tr><th>No. induk</th><th>Nama</th><th>Hasil (0–100)</th>{canManage && <th />}</tr></thead>
+        <thead><tr><th>No. induk</th><th>Nama</th><th>Hasil (0–100)</th>{canManage && <th className="kol-aksi">Aksi</th>}</tr></thead>
         <tbody>
           {list.items.length === 0 && <tr><td colSpan={4} className="muted">Belum ada peserta.</td></tr>}
           {list.items.map((p) => (
@@ -46,7 +48,7 @@ function Peserta({ u, canManage, canGrade, onChanged }: { u: U; canManage: boole
                 ? <input className="num" type="number" min={0} max={100} step="0.01" aria-label={`Hasil ${p.nama}`} value={p.siswa_id in pending ? (pending[p.siswa_id] ?? '') : (p.nilai ?? '')}
                     onChange={(e) => setPending({ ...pending, [p.siswa_id]: e.target.value === '' ? null : Number(e.target.value) })} />
                 : (p.nilai ?? '-')}</td>
-              {canManage && <td>{p.nilai === null && <button onClick={async () => (await ui.confirm({ title: 'Hapus peserta?', message: `${p.nama ?? 'Peserta'} dikeluarkan dari ujian ini.`, confirmLabel: 'Hapus', danger: true })) && run(() => api(`/akademik/ujian/${u.id}/peserta/${p.siswa_id}`, { method: 'DELETE' }))}>Hapus</button>}</td>}
+              {canManage && <td>{p.nilai === null && <div className="actions"><Aksi ikon={Trash2} label="Hapus" bahaya tanya={{ judul: 'Hapus peserta?', isi: `${p.nama ?? 'Peserta'} dikeluarkan dari ujian ini.` }} onClick={() => run(() => api(`/akademik/ujian/${u.id}/peserta/${p.siswa_id}`, { method: 'DELETE' }))} /></div>}</td>}
             </tr>
           ))}
         </tbody>
@@ -66,7 +68,7 @@ function Form({ u, onDone }: { u: U | null; onDone: () => void }) {
     onDone();
   });
   return (
-    <form className="panel narrow" onSubmit={submit} noValidate>
+    <form className="panel" onSubmit={submit} noValidate>
       <h2>{u ? 'Ubah' : 'Tambah'} ujian / try out</h2>
       <Field label="Nama *" name="nama" error={fm.errors.nama}><input required minLength={3} maxLength={150} value={f.nama ?? ''} onChange={(e) => setF({ ...f, nama: e.target.value })} /></Field>
       <Field label="Jenis" name="jenis" error={fm.errors.jenis}><select value={f.jenis} onChange={(e) => setF({ ...f, jenis: e.target.value })}><option value="ujian">Ujian</option><option value="tryout">Try out</option></select></Field>
@@ -99,17 +101,17 @@ export default function Ujian() {
         </div>
       </div>
       {list.error && <p className="error" role="alert">{list.error}</p>}
-      {form && <Form u={form === 'new' ? null : form} onDone={() => { setForm(null); list.reload(); }} />}
-      {open && <Peserta key={open.id} u={open} canManage={canWrite} canGrade={canGrade} onChanged={list.reload} />}
+      {form && <Drawer isian onClose={() => setForm(null)}><Form u={form === 'new' ? null : form} onDone={() => { setForm(null); list.reload(); }} /></Drawer>}
+      {open && <Drawer isian={canGrade} onClose={() => setOpen(null)}><Peserta key={open.id} u={open} canManage={canWrite} canGrade={canGrade} onChanged={list.reload} onClose={() => setOpen(null)} /></Drawer>}
       <div className="panel scroll"><table>
-        <thead><tr><th>Nama</th><th>Jenis</th><th>Program</th><th>Tanggal</th><th>Biaya</th><th>Peserta</th><th>Status</th><th /></tr></thead>
+        <thead><tr><th>Nama</th><th>Jenis</th><th>Program</th><th>Tanggal</th><th>Biaya</th><th>Peserta</th><th>Status</th><th className="kol-aksi">Aksi</th></tr></thead>
         <tbody>
           {list.items.length === 0 && <tr><td colSpan={8} className="muted">{list.q ? 'Tidak ada yang cocok.' : 'Belum ada ujian atau try out.'}</td></tr>}
           {list.items.map((u) => (
             <tr key={u.id} className={u.aktif ? '' : 'dim'}>
               <td>{u.nama}</td><td>{u.jenis === 'tryout' ? 'Try out' : 'Ujian'}</td><td>{u.program}{u.level ? ` - ${u.level}` : ''}</td><td>{u.tanggal}</td><td>{rp(u.biaya)}</td><td>{u.peserta}</td>
               <td>{u.aktif ? 'Aktif' : 'Nonaktif'}</td>
-              <td><div className="actions"><button onClick={() => setOpen(u)}>Peserta & hasil</button>{canWrite && <button onClick={() => setForm(u)}>Ubah</button>}</div></td>
+              <td><div className="actions"><Aksi ikon={Users} label="Peserta & hasil" onClick={() => setOpen(u)} />{canWrite && <Aksi ikon={Pencil} label="Ubah" tanya={{ judul: `Ubah ${u.jenis === 'tryout' ? 'try out' : 'ujian'}?`, isi: <strong>{u.nama}, {u.tanggal}</strong>, tombol: 'Ya, ubah' }} onClick={() => setForm(u)} />}</div></td>
             </tr>
           ))}
         </tbody>

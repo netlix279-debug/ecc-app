@@ -1,13 +1,16 @@
 import { useState } from 'react';
-import { hariIniWib, Kalender, type EntriKalender, type TipeKalender } from '@ecc/ui';
+import { Eye, EyeOff, Pencil, Trash2 } from 'lucide-react';
+import { hariIniWib, Kalender, type EntriKalender } from '@ecc/ui';
 import { api } from '../api';
 import { useAuth } from '../auth';
+import Aksi from '../components/Aksi';
 import Field from '../components/Field';
+import GuruPengganti from '../components/GuruPengganti';
 import { Drawer, ui } from '../components/Ui';
 import { useForm } from '../form';
 import { dariUrl } from '../paging';
 
-const AUDIENS = { publik: 'Semua orang, termasuk pengunjung web', siswa: 'Siswa dan staf', staf: 'Staf dan guru saja' } as const;
+const AUDIENS = { siswa: 'Siswa dan staf', staf: 'Staf dan guru saja' } as const;
 interface Isi { id?: string; judul: string; jenis: 'libur' | 'kegiatan'; tanggal_mulai: string; tanggal_selesai: string; keterangan: string; audiens: keyof typeof AUDIENS }
 
 function Form({ awal, onDone, onClose }: { awal: Isi; onDone: () => void; onClose: () => void }) {
@@ -37,29 +40,32 @@ export default function KalenderPage() {
   const { allowed } = useAuth();
   const [versi, setVersi] = useState(0);
   const [form, setForm] = useState<Isi | null>(null);
+  const [atur, setAtur] = useState<EntriKalender | null>(null);
   const [tanggal, setTanggal] = useState(hariIniWib());
   const canWrite = allowed('kalender', 'update');
+  const canAtur = allowed('jadwal', 'update');
   const canDelete = allowed('kalender', 'delete');
-  const tipe: TipeKalender[] = ['libur', 'kegiatan', 'kelas'];
   const run = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); ui.toast(ok); setVersi((v) => v + 1); } catch (e) { ui.toast((e as Error).message, 'error'); } };
 
   const aksi = (e: EntriKalender) => {
-    if (!canWrite || e.tipe === 'kelas') return null;
+    if (e.tipe === 'kelas') return canAtur && e.jadwal_id && (!e.libur || e.pengecualian === 'ditiadakan') ? <div className="actions"><button onClick={() => setAtur(e)}>{e.pengecualian === 'diganti' ? 'Ubah guru pengganti' : e.pengecualian ? 'Ubah pertemuan' : 'Guru berhalangan'}</button></div> : null;
+    if (!canWrite) return null;
     const url = `/kalender/kegiatan/${e.id}`;
     return (
       <div className="actions">
-        <button onClick={() => setForm({ id: e.id, judul: e.judul, jenis: e.tipe as Isi['jenis'], tanggal_mulai: e.tanggal, tanggal_selesai: e.selesai, keterangan: e.keterangan ?? '', audiens: e.audiens ?? 'siswa' })}>Ubah</button>
-        <button onClick={() => run(() => api(url, { method: 'PATCH', body: JSON.stringify({ aktif: e.aktif === false }) }), e.aktif === false ? 'Ditampilkan kembali.' : 'Disembunyikan dari siswa dan pengunjung.')}>{e.aktif === false ? 'Tampilkan' : 'Sembunyikan'}</button>
-        {canDelete && <button className="danger" onClick={async () => (await ui.confirm({ title: `Hapus “${e.judul}”?`, message: 'Data dihapus permanen dari kalender.', confirmLabel: 'Hapus', danger: true })) && run(() => api(url, { method: 'DELETE' }), 'Dihapus dari kalender.')}>Hapus</button>}
+        <Aksi ikon={Pencil} label="Ubah" tanya={{ judul: `Ubah “${e.judul}”?`, tombol: 'Ya, ubah' }} onClick={() => setForm({ id: e.id, judul: e.judul, jenis: e.tipe as Isi['jenis'], tanggal_mulai: e.tanggal, tanggal_selesai: e.selesai, keterangan: e.keterangan ?? '', audiens: e.audiens ?? 'siswa' })} />
+        <Aksi ikon={e.aktif === false ? Eye : EyeOff} label={e.aktif === false ? 'Tampilkan' : 'Sembunyikan'} tanya={{ judul: `${e.aktif === false ? 'Tampilkan' : 'Sembunyikan'} “${e.judul}”?`, isi: e.aktif === false ? 'Siswa dan guru akan melihatnya lagi.' : e.tipe === 'libur' ? 'Kelas pada tanggal itu kembali ditandai masuk.' : 'Siswa dan guru tidak melihatnya lagi.' }} onClick={() => run(() => api(url, { method: 'PATCH', body: JSON.stringify({ aktif: e.aktif === false }) }), e.aktif === false ? 'Ditampilkan kembali.' : 'Disembunyikan dari siswa dan guru.')} />
+        {canDelete && <Aksi ikon={Trash2} label="Hapus" bahaya tanya={{ judul: `Hapus “${e.judul}”?`, isi: 'Data dihapus permanen dari kalender.' }} onClick={() => run(() => api(url, { method: 'DELETE' }), 'Dihapus dari kalender.')} />}
       </div>
     );
   };
   return (
     <section className="stack">
-      {canWrite && <div className="toolbar"><span className="muted">Tentukan waktu libur di sini. Kelas pada tanggal itu otomatis ditandai libur di kalender siswa dan guru.</span>
+      {canWrite && <div className="toolbar"><span className="muted">Tentukan waktu libur di sini. Bila seorang guru berhalangan, klik kelasnya lalu Guru berhalangan.</span>
         <button className="primary" onClick={() => setForm({ judul: '', jenis: 'libur', tanggal_mulai: tanggal, tanggal_selesai: tanggal, keterangan: '', audiens: 'siswa' })}>Atur libur atau kegiatan</button></div>}
-      {form && <Drawer onClose={() => setForm(null)}><Form awal={form} onClose={() => setForm(null)} onDone={() => { setForm(null); setVersi((v) => v + 1); }} /></Drawer>}
-      <div className="panel"><Kalender tipe={tipe} awal={dariUrl('tanggal')} versi={versi} aksi={aksi} onTanggal={setTanggal} muat={async (dari, sampai) => (await api<{ items: EntriKalender[] }>(`/kalender?dari=${dari}&sampai=${sampai}`)).items} /></div>
+      {form && <Drawer isian onClose={() => setForm(null)}><Form awal={form} onClose={() => setForm(null)} onDone={() => { setForm(null); setVersi((v) => v + 1); }} /></Drawer>}
+      {atur && <Drawer isian onClose={() => setAtur(null)}><GuruPengganti jadwalId={atur.jadwal_id!} tanggal={atur.tanggal} judul={atur.judul} onClose={() => setAtur(null)} onDone={() => { setAtur(null); setVersi((v) => v + 1); }} /></Drawer>}
+      <div className="panel"><Kalender perKelas awal={dariUrl('tanggal')} versi={versi} aksi={aksi} onTanggal={setTanggal} muat={async (dari, sampai) => (await api<{ items: EntriKalender[] }>(`/kalender?dari=${dari}&sampai=${sampai}`)).items} /></div>
     </section>
   );
 }

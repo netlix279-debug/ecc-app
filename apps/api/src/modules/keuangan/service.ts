@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { Db } from '../../core/db';
 import { AppError, conflict, invalid } from '../../core/errors';
 
@@ -99,19 +100,33 @@ export function defaultPeriode(todayIso = todayJakarta()): string {
 
 export const isPlacement = (levelNama: string) => levelNama === 'Placement Test';
 
-export interface BukuRow { id: string; judul: string; harga_jual: number; wajib: boolean; stok: number }
+export interface BukuRow { id: string; judul: string; harga_jual: number; stok: number }
 
 /** Buku yang berlaku untuk program + level: level sama, atau buku program tanpa level. Hanya yang disetujui. */
 export async function bukuUntuk(db: Db, programId: number, levelId: string): Promise<BukuRow[]> {
   return db.query<BukuRow>(
-    `SELECT id, judul, harga_jual::float8 AS harga_jual, wajib, stok FROM buku
-      WHERE status = 'approved' AND program_id = $1 AND (level_id = $2 OR level_id IS NULL) ORDER BY wajib DESC, judul`, [programId, levelId]);
+    `SELECT id, judul, harga_jual::float8 AS harga_jual, stok FROM buku
+      WHERE status = 'approved' AND program_id = $1 AND (level_id = $2 OR level_id IS NULL) ORDER BY judul`, [programId, levelId]);
 }
+
+/** Pilihan buku dari staf: hanya buku level itu, dan buku gratis perlu alasan. */
+export function periksaPilihanBuku(tersedia: { id: string }[], pilihan: { buku_id: string; pilihan: PilihanBuku }[], alasan?: string): Map<string, PilihanBuku> {
+  const m = new Map(pilihan.map((x) => [x.buku_id, x.pilihan]));
+  if ([...m.keys()].some((id) => !tersedia.some((b) => b.id === id))) throw invalid('Ada buku yang tidak berlaku untuk level ini.', 'buku');
+  if ([...m.values()].includes('gratis') && !alasan) throw invalid('Alasan buku digratiskan wajib diisi.', 'buku_alasan');
+  return m;
+}
+
+/** Pilihan buku yang dikirim staf saat persetujuan pendaftaran dan saat ganti level. */
+export const pilihanBukuSchema = {
+  buku: z.array(z.object({ buku_id: z.string().uuid(), pilihan: z.enum(['beli', 'tidak', 'gratis']) })).max(60).optional(),
+  buku_alasan: z.string().trim().max(200).optional(),
+};
 
 /** beli = ditagihkan, tidak = tidak membeli, gratis = ditagihkan Rp 0 (diskon penuh). */
 export type PilihanBuku = 'beli' | 'tidak' | 'gratis';
-/** Tanpa pilihan eksplisit: buku wajib dibeli, buku opsional tidak. */
-export const pilihanBuku = (b: { id: string; wajib: boolean }, m: Map<string, PilihanBuku>): PilihanBuku => m.get(b.id) ?? (b.wajib ? 'beli' : 'tidak');
+/** Buku hanya ditagihkan bila dipilih; tanpa pilihan berarti tidak dibeli. */
+export const pilihanBuku = (b: { id: string }, m: Map<string, PilihanBuku>): PilihanBuku => m.get(b.id) ?? 'tidak';
 
 /**
  * Tagihan buku (qty 1) dan pengurangan stoknya, termasuk buku gratis karena bukunya tetap diserahkan. `gratis` = alasan buku digratiskan.
@@ -137,7 +152,7 @@ export async function createRegistrasiTagihan(db: Db, siswaId: string, biaya: nu
 }
 
 /**
- * Membuat tagihan awal untuk satu enrollment: course fee pertama (bulanan atau paket) + buku menurut `buku` (default: hanya buku wajib).
+ * Membuat tagihan awal untuk satu enrollment: course fee pertama (bulanan atau paket) + buku yang dipilih di `buku`.
  * Level Placement Test tidak ditagih apa pun; tagihannya dibuat setelah level sebenarnya ditetapkan.
  */
 export async function billEnrollment(db: Db, e: Enr, o: { periode: string; actor: string | null; tipe?: TarifTipe; buku?: Map<string, PilihanBuku>; alasanGratis?: string; courseFee?: boolean }): Promise<{ ids: string[]; peringatan: string[]; bukuHabis: string[] }> {
@@ -176,10 +191,10 @@ export async function alokasiPembayaran(db: Db, ids: string[], jumlah: number, o
 
 /**
  * Ganti level enrollment (naik level, atau penetapan level setelah Placement Test).
- * Buku wajib level baru langsung ditagihkan. Course fee ikut dibuat hanya bila enrollment belum pernah punya course fee;
+ * Buku level baru ditagihkan menurut pilihan staf di `buku`. Course fee ikut dibuat hanya bila enrollment belum pernah punya course fee;
  * setelah itu tagihan bulanan memakai tarif level baru (dikurangi diskon enrollment) lewat generate bulanan.
  */
-export async function gantiLevel(db: Db, eid: string, levelId: string, o: { actor: string | null; periode?: string }): Promise<{ tagihan_baru: number; peringatan: string[] }> {
+export async function gantiLevel(db: Db, eid: string, levelId: string, o: { actor: string | null; periode?: string; buku?: Map<string, PilihanBuku>; alasanGratis?: string }): Promise<{ tagihan_baru: number; peringatan: string[] }> {
   await db.query('UPDATE enrollment SET level_id = $2 WHERE id = $1', [eid, levelId]);
   const [e] = await db.query<Enr>(
     `SELECT e.id, e.siswa_id, e.program_id, e.level_id, e.gratis, p.name AS program, l.nama AS level FROM enrollment e
@@ -188,9 +203,6 @@ export async function gantiLevel(db: Db, eid: string, levelId: string, o: { acto
   await db.query('DELETE FROM enrollment_jadwal ej USING jadwal j WHERE j.id = ej.jadwal_id AND ej.enrollment_id = $1 AND j.level_id <> $2', [eid, levelId]);
   if (!e || e.level === 'Placement Test') return { tagihan_baru: 0, peringatan: [] };
   const [ada] = await db.query(`SELECT 1 FROM tagihan WHERE enrollment_id = $1 AND jenis = 'course_fee' AND NOT batal LIMIT 1`, [eid]);
-  // buku yang sengaja tidak dibeli saat daftar tidak ditagihkan lagi saat ganti level
-  const buku = new Map((await db.query<{ buku_id: string }>(
-    `SELECT rb.buku_id FROM registrasi_buku rb JOIN registrasi r ON r.id = rb.registrasi_id WHERE r.siswa_id = $1 AND rb.pilihan = 'tidak'`, [e.siswa_id])).map((x) => [x.buku_id, 'tidak' as const]));
-  const r = await billEnrollment(db, e, { periode: o.periode ? `${o.periode.slice(0, 7)}-01` : defaultPeriode(), actor: o.actor, courseFee: !ada, buku });
+  const r = await billEnrollment(db, e, { periode: o.periode ? `${o.periode.slice(0, 7)}-01` : defaultPeriode(), actor: o.actor, courseFee: !ada, buku: o.buku, alasanGratis: o.alasanGratis });
   return { tagihan_baru: r.ids.length, peringatan: [...r.peringatan, ...r.bukuHabis.map((j) => `Stok buku ${j} habis, bukunya belum ditagihkan. Buat tagihannya setelah stok ada.`)] };
 }

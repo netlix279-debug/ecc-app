@@ -1,4 +1,7 @@
+import { CircleStop, Gift } from 'lucide-react';
+import Aksi from '../components/Aksi';
 import BiayaSiswa from '../components/BiayaSiswa';
+import GantiLevel, { type TujuanLevel } from '../components/GantiLevel';
 import JadwalSiswa from '../components/JadwalSiswa';
 import { Drawer, ui } from '../components/Ui';
 import Loading from '../components/Loading';
@@ -31,6 +34,7 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
   const fm = useForm();
   const [add, setAdd] = useState({ program_id: '', level_id: '' });
   const [ver, setVer] = useState(0);
+  const [ganti, setGanti] = useState<TujuanLevel | null>(null);
   const lk = useLookups();
   const canEdit = hasRole('SA', 'Admin', 'Staff');
   const isAdmin = hasRole('SA', 'Admin');
@@ -69,22 +73,23 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
           </div>
         </>
       )}
+      {ganti && <GantiLevel {...ganti} onClose={() => setGanti(null)} onDone={() => run(async () => setGanti(null))} />}
       <h3>Program</h3>
       <table>
-        <thead><tr><th>Program</th><th>Level</th><th>Mulai</th><th>Status</th><th>Gratis</th>{canEdit && <th />}</tr></thead>
+        <thead><tr><th>Program</th><th>Level</th><th>Mulai</th><th>Status</th><th>Gratis</th>{canEdit && <th className="kol-aksi">Aksi</th>}</tr></thead>
         <tbody>
           {d.enrollments.length === 0 && <tr><td colSpan={6} className="muted">Belum ada program.</td></tr>}
           {d.enrollments.map((e) => (
             <tr key={e.id} className={e.status === 'active' ? '' : 'dim'}>
               <td>{e.program}</td>
               <td>{canEdit && e.status === 'active'
-                ? <select value={e.level_id} onChange={(ev) => run(async () => { const r = await api<{ tagihan_baru: number; peringatan: string[] } | undefined>(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ level_id: ev.target.value }) }); if (r) ui.toast(`Level diubah. ${r.tagihan_baru} tagihan baru dibuat.${r.peringatan.length ? ' ' + r.peringatan.join(' ') : ''}`); })}>
+                ? <select aria-label={`Level ${e.program}`} value={e.level_id} onChange={(ev) => setGanti({ enrollmentId: e.id, levelId: ev.target.value, levelNama: ev.target.selectedOptions[0]!.text })}>
                     {lk.levels.filter((l) => l.group === e.program_id).map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
                   </select> : e.level}</td>
               <td>{e.mulai}</td><td>{e.status}</td><td>{e.gratis ? 'Ya' : '-'}</td>
               {canEdit && <td><div className="actions">
-                {e.status === 'active' && <button onClick={() => run(() => api(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'berhenti' }) }))}>Hentikan</button>}
-                {e.status === 'active' && isAdmin && <button onClick={() => run(() => api(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ gratis: !e.gratis }) }))}>{e.gratis ? 'Batal gratis' : 'Tandai gratis'}</button>}
+                {e.status === 'active' && <Aksi ikon={CircleStop} label="Hentikan program" bahaya tanya={{ judul: `Hentikan ${e.program} - ${e.level}?`, isi: `${s.nama} tidak lagi mengikuti program ini.` }} onClick={() => run(() => api(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'berhenti' }) }))} />}
+                {e.status === 'active' && isAdmin && <Aksi ikon={Gift} label={e.gratis ? 'Batal gratis' : 'Tandai gratis'} tanya={{ judul: e.gratis ? 'Batalkan program gratis?' : 'Jadikan program ini gratis?', isi: `${e.program} - ${e.level} untuk ${s.nama}. ${e.gratis ? 'Course fee berikutnya ditagih seperti biasa.' : 'Course fee berikutnya mendapat diskon penuh.'}` }} onClick={() => run(() => api(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ gratis: !e.gratis }) }))} />}
               </div></td>}
             </tr>
           ))}
@@ -92,7 +97,7 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
       </table>
       {canEdit && d.enrollments.some((e) => e.status === 'active') && <h3>Jadwal siswa</h3>}
       {canEdit && d.enrollments.filter((e) => e.status === 'active').map((e) => <JadwalSiswa key={e.id} enrollmentId={e.id} judul={`${e.program} - ${e.level}`} version={ver} />)}
-      {canEdit && <BiayaSiswa siswaId={id} version={ver} onChanged={onChanged} />}
+      {canEdit && <BiayaSiswa siswaId={id} version={ver} onChanged={() => run(async () => {})} />}
       {canEdit && (
         <div className="actions">
           <select value={add.program_id} onChange={(e) => setAdd({ program_id: e.target.value, level_id: '' })}><option value="">Program…</option>{lk.programs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select>

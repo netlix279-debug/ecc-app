@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 export type TipeBayar = 'bulanan' | 'paket4' | 'paket6';
 export type PilihanBuku = 'beli' | 'tidak' | 'gratis';
-export interface BukuBiaya { id: string; judul: string; harga: number; wajib: boolean; /** Hanya dikirim ke staf. */ stok?: number }
+export interface BukuBiaya { id: string; judul: string; harga: number; /** Hanya dikirim ke staf. */ stok?: number }
 export interface ItemBiaya {
   program_id: number; level_id: string; program: string; level: string; placement: boolean; course_fee: number | null;
   /** Pilihan pembayaran yang tarifnya sudah diatur. Kosong bila API belum versi terbaru. */
@@ -18,8 +18,8 @@ export const bulanLabel = (iso: string) => `${BULAN[Number(iso.slice(5, 7)) - 1]
 const tambahBulan = (iso: string, n: number) => new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1 + n, 1)).toISOString().slice(0, 10);
 const cakupan = (periode: string, bulan: number) => (bulan === 1 ? bulanLabel(periode) : `${bulanLabel(periode)} s.d. ${bulanLabel(tambahBulan(periode, bulan - 1))}`);
 
-/** Tanpa pilihan eksplisit: buku wajib dibeli, buku opsional tidak. Sama dengan aturan di API. */
-export const pilihanBuku = (b: BukuBiaya, m: Record<string, PilihanBuku>): PilihanBuku => m[b.id] ?? (b.wajib ? 'beli' : 'tidak');
+/** Tanpa pilihan berarti tidak dibeli. Sama dengan aturan di API. */
+export const pilihanBuku = (b: BukuBiaya, m: Record<string, PilihanBuku>): PilihanBuku => m[b.id] ?? 'tidak';
 
 /** Harga course fee menurut pilihan pembayaran; null bila tarifnya belum diatur. */
 export const hargaCourseFee = (i: ItemBiaya, tipe: TipeBayar = 'bulanan') => (tipe === 'bulanan' ? i.course_fee : i.opsi?.find((o) => o.tipe === tipe)?.harga ?? null);
@@ -104,10 +104,10 @@ function FragmentRows({ i, periode, tipe, buku, onBuku, onTipe, bolehGratis }: {
                 </tr>
               );
             })}
-            {!bolehGratis && i.buku.length > 0 && <tr><td colSpan={2}>Buku yang dibeli (hapus centang bila tidak membeli, misalnya sudah punya):</td></tr>}
+            {!bolehGratis && i.buku.length > 0 && <tr><td colSpan={2}>Buku level ini. Centang yang ingin dibeli:</td></tr>}
             {i.buku.map((b) => {
               const p = pilihanBuku(b, buku);
-              const nama = <>{b.judul} <span className="badge">{b.wajib ? 'wajib' : 'opsional'}</span>{b.stok !== undefined && <small className="muted"> {b.stok > 0 ? `stok ${b.stok}` : 'stok habis'}</small>}</>;
+              const nama = <>{b.judul}{b.stok !== undefined && <small className="muted"> {b.stok > 0 ? `stok ${b.stok}` : 'stok habis'}</small>}</>;
               return (
                 <tr key={b.id}>
                   <td>{bolehGratis
@@ -119,7 +119,7 @@ function FragmentRows({ i, periode, tipe, buku, onBuku, onTipe, bolehGratis }: {
                       </label>
                     )
                     : <label className="rf-check"><input type="checkbox" checked={p === 'beli'} onChange={() => onBuku(b.id, p === 'beli' ? 'tidak' : 'beli')} /><span>{nama}</span></label>}</td>
-                  <td className="num">{p === 'beli' ? rp(b.harga) : p === 'gratis' ? 'Gratis' : <span className="muted">Tidak beli</span>}</td>
+                  <td className="num">{p === 'beli' ? rp(b.harga) : p === 'gratis' ? 'Gratis' : <span className="muted">{rp(b.harga)}</span>}</td>
                 </tr>
               );
             })}
