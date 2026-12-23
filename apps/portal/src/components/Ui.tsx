@@ -21,6 +21,11 @@ export const ui: Ctx = {
 };
 export const useUi = () => { const c = useContext(UiCtx); if (!c) throw new Error('UiProvider belum dipasang'); return c; };
 
+/** Tombol silang di pojok kanan atas popup. Diletakkan terakhir di DOM supaya fokus awal tetap ke isi atau tombol utama. */
+export const TutupX = ({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) => (
+  <button type="button" className="icon-btn modal-x" aria-label="Tutup" title="Tutup" disabled={disabled} onClick={onClick}><X size={20} aria-hidden /></button>
+);
+
 function Dialog({ o, onDone }: { o: AskOpts; onDone: (v: string | null) => void }) {
   const [v, setV] = useState('');
   const [err, setErr] = useState('');
@@ -56,6 +61,7 @@ function Dialog({ o, onDone }: { o: AskOpts; onDone: (v: string | null) => void 
           <button onClick={() => onDone(null)}>Batal</button>
           <button className={o.danger ? 'danger solid' : 'primary'} onClick={ok}>{o.confirmLabel}</button>
         </div>
+        <TutupX onClick={() => onDone(null)} />
       </div>
     </div>
   );
@@ -93,7 +99,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Panel detail dari sisi kanan (layar penuh di HP). Selalu terlihat di mana pun baris diklik. `isian`: berisi formulir, jadi klik di luar panel atau Esc tidak menutupnya. */
+/** Panel detail dari sisi kanan (layar penuh di HP). Selalu terlihat di mana pun baris diklik. `isian`: berisi formulir, jadi klik di luar panel atau Esc tidak menutupnya. Tombol Tutup selalu ada di atas, jadi isinya tidak perlu membuat sendiri. */
 export function Drawer({ onClose, isian, children }: { onClose: () => void; isian?: boolean; children: ReactNode }) {
   useEffect(() => {
     // Esc saat popup terbuka hanya menutup popupnya
@@ -104,7 +110,10 @@ export function Drawer({ onClose, isian, children }: { onClose: () => void; isia
   }, []);
   return (
     <div className="drawer-scrim" onMouseDown={(e) => e.target === e.currentTarget && !isian && onClose()}>
-      <aside className="drawer" role="dialog" aria-modal="true">{children}</aside>
+      <aside className="drawer" role="dialog" aria-modal="true">
+        <div className="drawer-atas"><button type="button" onClick={onClose}><X size={18} aria-hidden />Tutup</button></div>
+        {children}
+      </aside>
     </div>
   );
 }

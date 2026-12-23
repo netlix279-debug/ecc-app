@@ -18,3 +18,5 @@ export { default as Kalender, hariIniWib, tanggalPanjang } from './Kalender';
 export type { EntriKalender, TipeKalender } from './Kalender';
 export { tgl, tglJam, selisihHari, ketTempo, rupiah } from './format';
 export { default as InputRupiah } from './InputRupiah';
+export { mulaiRealtime, useRealtime, satuPerSatu } from './realtime';
+export type { Kabar } from './realtime';

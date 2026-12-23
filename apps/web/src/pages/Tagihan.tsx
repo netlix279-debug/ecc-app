@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { InputRupiah, ketTempo, prepareBukti, printKwitansi, rupiah as rp, selisihHari, tgl, type Upload } from '@ecc/ui';
+import { InputRupiah, ketTempo, prepareBukti, printKwitansi, rupiah as rp, selisihHari, tgl, useRealtime, type Upload } from '@ecc/ui';
 import { api } from '../api';
 import Field from '../Field';
 import { useForm } from '../form';
@@ -55,6 +55,7 @@ export default function Tagihan() {
   const [msg, setMsg] = useState('');
   const [tick, setTick] = useState(0);
   useEffect(() => { api<Res>(`/keuangan/tagihan?page=${page}`).then((r) => { setD(r); setErr(''); }).catch((e) => setErr(e.message)); }, [page, tick]);
+  useRealtime(['keuangan', 'ujian', 'siswa'], () => setTick((x) => x + 1));
   const kwitansi = async (id: string) => {
     try {
       const x = await api<Detail>(`/keuangan/tagihan/${id}`);

@@ -1,5 +1,9 @@
+import { satuPerSatu } from '@ecc/ui';
+
 const BASE = ((import.meta as unknown as { env: Record<string, string | undefined> }).env.VITE_API_URL ?? '').replace(/\/$/, '');
 let accessToken: string | null = null;
+/** `diam` = tanpa penanda "sedang memuat" (permintaan latar belakang). */
+type Opsi = RequestInit & { diam?: boolean };
 let refreshing: Promise<boolean> | null = null;
 
 
@@ -25,18 +29,20 @@ export function fieldsOf(data: { error?: { details?: Record<string, string[]> } 
   return Object.fromEntries(Object.entries(d).filter(([, v]) => v?.[0]).map(([k, v]) => [k, v[0]!]));
 }
 
-async function raw(path: string, init: RequestInit = {}) {
+async function raw(path: string, init: Opsi = {}) {
   const headers = new Headers(init.headers);
   if (init.body) headers.set('Content-Type', 'application/json');
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
-  return tracked(fetch(BASE + '/api' + path, { ...init, headers, credentials: 'include' }));
+  const { diam, ...opsi } = init;
+  const p = fetch(BASE + '/api' + path, { ...opsi, headers, credentials: 'include' });
+  return diam ? p : tracked(p);
 }
 
 /** Mencoba memperbarui access token lewat cookie refresh. Satu proses refresh dipakai bersama. */
 export function refreshSession(): Promise<boolean> {
   refreshing ??= (async () => {
     try {
-      const res = await raw('/auth/refresh', { method: 'POST' });
+      const res = await satuPerSatu(() => raw('/auth/refresh', { method: 'POST' }));
       if (!res.ok) return false;
       accessToken = (await res.json()).accessToken;
       return true;
@@ -49,7 +55,7 @@ export function refreshSession(): Promise<boolean> {
   return refreshing;
 }
 
-export async function api<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
+export async function api<T = unknown>(path: string, init: Opsi = {}): Promise<T> {
   let res = await raw(path, init);
   if (res.status === 401 && !path.startsWith('/auth/') && (await refreshSession())) res = await raw(path, init);
   if (res.status === 204) return undefined as T;

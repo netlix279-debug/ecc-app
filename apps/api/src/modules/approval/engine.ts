@@ -51,7 +51,7 @@ export async function listEntities(db: Db, def: EntityDef, actor: Actor, pq: Pag
   const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, params);
   const rows = await db.query<Data>(
     `SELECT t.*, EXISTS (SELECT 1 FROM approval_requests a WHERE a.entity_type = '${def.type}' AND a.entity_id = t.id AND a.status = 'pending') AS has_pending
-       ${from} ORDER BY t._c, t.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`,
+       ${from} ORDER BY ${def.order ? `${def.order}, ` : ''}t._c, t.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`,
     params,
   );
   return paged(rows.map((r) => { const { _c, _s, ...rest } = r as Data; return sanitize(def, actor.roles, rest); }), n!, pq);

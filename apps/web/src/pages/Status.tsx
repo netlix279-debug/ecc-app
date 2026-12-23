@@ -22,9 +22,17 @@ export default function Status() {
   const [msg, setMsg] = useState('');
   const fm = useForm();
   const auto = useRef(false);
-  const check = async (x = q) => { setSt(await api<St>('/public/registrasi/status', { method: 'POST', body: JSON.stringify(x) })); };
+  const diperiksa = useRef(q);
+  const check = async (x = q, diam = false) => { const r = await api<St>('/public/registrasi/status', { method: 'POST', body: JSON.stringify(x), diam }); diperiksa.current = x; setSt(r); };
   // datang dari halaman "Pendaftaran terkirim" (kode+email di alamat): langsung tampilkan status
   useEffect(() => { if (!auto.current && sp.get('kode') && sp.get('email')) { auto.current = true; check().catch(() => {}); } }, []);
+  // selama menunggu admin, status diperiksa ulang sendiri supaya hasilnya muncul tanpa memuat ulang halaman
+  const menunggu = st?.status === 'pending' || st?.status === 'needs_revision';
+  useEffect(() => {
+    if (!menunggu) return;
+    const t = setInterval(() => { if (!document.hidden) check(diperiksa.current, true).catch(() => {}); }, 20_000);
+    return () => clearInterval(t);
+  }, [menunggu]);
   const butuhBukti = st && (st.status === 'pending' || st.status === 'needs_revision') && totalOf(st) > 0;
   const [langkah, kini] = st ? tahap(st) : [[], 0];
   return (
@@ -49,7 +57,7 @@ export default function Status() {
           {st.status === 'needs_revision' && <p className="banner warn"><strong>Perlu perbaikan.</strong> {st.reason ?? ''} Unggah ulang bukti pembayaran di bawah ini.</p>}
           {st.status === 'pending' && (butuhBukti && !st.has_bukti
             ? <p className="banner warn"><strong>Menunggu pembayaran.</strong> Pendaftaran diperiksa admin setelah Anda membayar dan mengunggah buktinya.</p>
-            : <p className="muted">Admin sedang memeriksa pendaftaran Anda. Buka halaman ini lagi nanti.</p>)}
+            : <p className="muted">Admin sedang memeriksa pendaftaran Anda. Hasilnya muncul sendiri di halaman ini, atau buka lagi nanti.</p>)}
           {st.status === 'approved' && <p className="banner good"><strong>Disetujui.</strong> Anda sudah bisa masuk dengan email dan password yang dibuat saat mendaftar. <Link className="btn-link primary" to="/masuk">Masuk sekarang</Link></p>}
           {st.reason && st.status === 'pending' && <p className="muted">Catatan admin: {st.reason}</p>}
           {butuhBukti && <BayarPendaftaran kode={q.kode} email={q.email} total={totalOf(st)} ganti={st.has_bukti && st.status !== 'needs_revision'} onTerkirim={async () => { setMsg('Bukti pembayaran terkirim. Admin akan memeriksanya.'); await check(); }} />}

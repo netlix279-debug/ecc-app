@@ -195,3 +195,14 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Tabel portal di HP: atribut `data-kartu` menentukan judul, info penting, dan status di kartu; kolom lain tampil setelah diketuk. Tabel isian (absensi, nilai) sengaja tanpa atribut ini.
 - Isian rupiah memakai `InputRupiah`, tanggal memakai `tgl`/`tglJam`, halaman kosong memakai `Kosong`. Ekspor CSV tetap YYYY-MM-DD.
 - Warna status: hijau selesai atau aktif, kuning menunggu, merah terlambat atau ditolak, abu-abu nonaktif atau batal.
+
+## Kabar langsung, login, dan formulir (tanpa migrasi)
+- Kabar langsung (`core/realtime.ts`, `packages/ui/src/realtime.ts`): browser menahan satu permintaan `GET /api/realtime` (long polling, maks. 25 detik). Server menjawab begitu ada data yang berubah, hanya dengan nama topiknya, lalu layar memuat ulang datanya lewat endpoint biasa. Dipilih daripada SSE/WebSocket karena melewati rewrite Vercel tanpa masalah buffering. Catatannya di memori satu proses; bila API dijalankan lebih dari satu instance, kabar perlu lewat database. Pembaruan tiap 60 detik tetap ada sebagai cadangan.
+- Endpoint baru yang mengubah data: pastikan awalan alamatnya ada di `topikDari`. Daftar baru yang perlu segar sendiri: tambah di `SEGAR` (`paging.tsx`). Halaman yang sedang diisi (absensi, nilai, peserta ujian) sengaja tidak dimuat ulang.
+- Halaman Cek status (tanpa login) memeriksa ulang tiap 20 detik selama menunggu. Batas percobaannya hanya menghitung kode atau email yang salah.
+- Siswa yang mengganti password dikeluarkan dan diarahkan ke halaman masuk. Setelah memakai tautan reset, siswa mendapat tautan ke halaman masuk web; alamatnya diambil dari `CORS_ORIGINS` (asal selain portal), dan tidak ditampilkan bila isinya bukan tepat dua alamat.
+- Web memperbarui sesi yang habis (15 menit) sendiri, seperti portal. Pembaruan sesi antar-tab bergantian (`satuPerSatu`), karena token lama yang dipakai dua kali mengakhiri semua sesi.
+- Tanggal lahir: umur 2 sampai 60 tahun menurut tanggal WIB, tepat di batasnya boleh (`checkTglLahir` di `packages/shared`, dipakai API dan form). Data lama di luar batas tetap bisa diubah isian lainnya.
+- Level diurutkan menurut program lalu `urutan` di semua daftar dan dropdown.
+- Peran akun siswa tidak bisa diubah dan tidak bisa digabung; akun lain tidak bisa menjadi Siswa. Akun siswa yang terlanjur berubah perannya bisa dikembalikan dari Akun pengguna.
+- `Drawer` dan semua popup punya tombol tutup bawaan di kanan atas.

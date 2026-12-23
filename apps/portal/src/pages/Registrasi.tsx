@@ -6,7 +6,7 @@ import { useAuth } from '../auth';
 import { dariUrl, Pager, SearchBox, usePaged } from '../paging';
 import { STATUS_LABEL } from '../resources';
 import { useLookups } from './Lookups';
-import { RegistrasiForm, prepareBukti, rupiah as rp, tgl, type BiayaResp } from '@ecc/ui';
+import { RegistrasiForm, prepareBukti, rupiah as rp, tgl, useRealtime, type BiayaResp } from '@ecc/ui';
 import { Drawer, ui } from '../components/Ui';
 import ApprovePanel from '../components/ApprovePanel';
 
@@ -24,7 +24,7 @@ function Bukti({ id }: { id: string }) {
   return type === 'application/pdf' ? <a href={url} target="_blank" rel="noreferrer">Buka bukti (PDF)</a> : <img className="bukti" src={url} alt="Bukti pembayaran" />;
 }
 
-function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+function DetailPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
   const { user, hasRole } = useAuth();
   const [d, setD] = useState<Detail | null>(null);
   const [error, setError] = useState('');
@@ -32,6 +32,7 @@ function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => vo
   const isApprover = hasRole('SA', 'Admin');
   const load = () => api<Detail>(`/registrasi/${id}`).then(setD).catch((e) => setError(e.message));
   useEffect(() => { load(); }, [id]);
+  useRealtime(['registrasi'], load);
   const run = async (fn: () => Promise<unknown>) => { setError(''); try { await fn(); await load(); onChanged(); } catch (e) { setError((e as Error).message); } };
   if (!d) return <div className="panel">{error ? <p className="error">{error}</p> : <Loading />}</div>;
   const r = d.item;
@@ -70,7 +71,7 @@ function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => vo
   );
   return (
     <div className="panel stack">
-      <div className="toolbar"><h2 style={{ margin: 0 }}>{r.nama} <span className="badge">{r.kode}</span> <span className={`status ${r.status}`}>{STATUS_LABEL[r.status]}</span></h2><button onClick={onClose}>Tutup</button></div>
+      <div className="toolbar"><h2 style={{ margin: 0 }}>{r.nama} <span className="badge">{r.kode}</span> <span className={`status ${r.status}`}>{STATUS_LABEL[r.status]}</span></h2></div>
       {error && <p className="error" role="alert">{error}</p>}
       {pending && bolehPutus ? (
         <ApprovePanel id={id} waive={waive || r.dibebaskan} adaBukti={r.has_bukti} kurangBukti={kurangBukti} periksa={periksa}
@@ -121,7 +122,7 @@ export default function Registrasi() {
       </div>
       {list.error && <p className="error" role="alert">{list.error}</p>}
       {creating && <Drawer isian onClose={() => setCreating(false)}><CreateForm onDone={() => { setCreating(false); list.reload(); }} /></Drawer>}
-      {open && <Drawer onClose={() => setOpen(null)}><DetailPanel id={open} onClose={() => setOpen(null)} onChanged={list.reload} /></Drawer>}
+      {open && <Drawer onClose={() => setOpen(null)}><DetailPanel id={open} onChanged={list.reload} /></Drawer>}
       <div className="panel scroll"><table data-kartu="Nama,Bukti,Status">
         <thead><tr><th>Kode</th><th>Nama</th><th>Email</th><th>Biaya</th><th>Bukti</th><th>Masuk</th><th>Status</th></tr></thead>
         <tbody>

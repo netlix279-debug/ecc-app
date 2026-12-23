@@ -16,7 +16,7 @@ const SISWA: [string, ReactNode][] = [
   ['Kapan kelas saya berikutnya?', <>Lihat di <Link to="/akun/beranda">Beranda</Link>, atau buka <Link to="/akun/kalender">Kalender</Link> untuk jadwal seminggu. Hari libur berwarna merah.</>],
   ['Di mana saya melihat nilai?', <>Buka <Link to="/akun/raport">Raport</Link> untuk raport yang sudah terbit, dan <Link to="/akun/ujian">Ujian</Link> untuk hasil ujian.</>],
   ['Data saya salah', <>Buka <Link to="/akun/profil">Data saya</Link> dan ajukan perubahannya. Data berubah setelah disetujui admin.</>],
-  ['Saya ingin mengganti password', <>Buka <Link to="/akun/profil">Data saya</Link>, lalu isi bagian Ganti password.</>],
+  ['Saya ingin mengganti password', <>Buka <Link to="/akun/profil">Data saya</Link>, lalu isi bagian Ganti password. Setelah itu Anda diarahkan ke halaman masuk untuk masuk dengan password baru.</>],
 ];
 
 /** Bantuan singkat. Siswa yang sudah masuk melihat pertanyaan seputar akunnya, pengunjung melihat pertanyaan seputar pendaftaran. */

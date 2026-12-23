@@ -22,6 +22,8 @@ export interface EntityDef {
   select: string;
   /** ekspresi SQL teks yang dicari oleh kolom pencarian (boleh memakai kolom tabel) */
   search: string;
+  /** urutan daftar dan dropdown (kolom dari `select`); bawaan: yang dibuat lebih dulu di atas */
+  order?: string;
   schema: z.ZodObject<z.ZodRawShape>;
   summary(d: Data): string;
   /** validasi aturan bisnis lintas tabel (dipanggil saat simpan, ajukan, dan setujui) */
@@ -49,6 +51,7 @@ export const levelDef: EntityDef = {
   type: 'level', table: 'levels', module: 'level', label: 'Level',
   columns: ['program_id', 'nama', 'urutan'],
   select: 'id, program_id, nama, urutan, status, created_by, created_at',
+  order: 't.program_id, t.urutan, t.nama',
   schema: z.object({ program_id: z.number().int().positive(), nama: z.string().trim().min(1).max(80), urutan: z.number().int().min(0).max(999).default(0) }),
   search: `nama || ' ' || (SELECT name FROM programs p WHERE p.id = program_id)`,
   summary: (d) => `Level ${d.nama}`,

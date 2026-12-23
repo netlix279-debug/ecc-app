@@ -2,7 +2,7 @@ import { Eye, Printer } from 'lucide-react';
 import Aksi from '../components/Aksi';
 import { Drawer, ui } from '../components/Ui';
 import { useEffect, useState } from 'react';
-import { InputRupiah, ketTempo, printKwitansi, rupiah, selisihHari, tgl } from '@ecc/ui';
+import { InputRupiah, ketTempo, printKwitansi, rupiah, selisihHari, tgl, useRealtime } from '@ecc/ui';
 import { BarisKosong } from '../components/Kosong';
 import { api, apiBlob } from '../api';
 import ExportButton from '../components/ExportButton';
@@ -53,6 +53,7 @@ function KlaimQueue({ onChanged }: { onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const load = () => api<{ items: Klaim[] }>('/keuangan/klaim?pageSize=50').then((d) => setRows(d.items)).catch(() => setRows([]));
   useEffect(() => { load(); }, []);
+  useRealtime(['keuangan'], load);
   if (!rows || rows.length === 0) return null;
   const decide = async (k: Klaim, decision: 'approve' | 'reject') => {
     let alasan: string | undefined;
@@ -82,7 +83,7 @@ function KlaimQueue({ onChanged }: { onChanged: () => void }) {
   );
 }
 
-function DetailPanel({ id, canWrite, isAdmin, onChanged, onClose }: { id: string; canWrite: boolean; isAdmin: boolean; onChanged: () => void; onClose: () => void }) {
+function DetailPanel({ id, canWrite, isAdmin, onChanged }: { id: string; canWrite: boolean; isAdmin: boolean; onChanged: () => void }) {
   const [d, setD] = useState<Detail | null>(null);
   const [tick, setTick] = useState(0);
   const [msg, setMsg] = useState('');
@@ -99,7 +100,7 @@ function DetailPanel({ id, canWrite, isAdmin, onChanged, onClose }: { id: string
   const aktif = d.status !== 'batal';
   return (
     <div className="panel stack">
-      <div className="toolbar"><h3 style={{ margin: 0 }}>{d.nomor} <StatusBadge t={d} /></h3><button onClick={onClose}>Tutup</button></div>
+      <div className="toolbar"><h3 style={{ margin: 0 }}>{d.nomor} <StatusBadge t={d} /></h3></div>
       {msg && <p className="notice" role="status">{msg}</p>}
       <dl className="kv">
         <div><dt>Siswa</dt><dd>{d.siswa_nama} <span className="muted">{d.no_induk}</span></dd></div>
@@ -265,7 +266,7 @@ export default function Tagihan() {
       )}
       {canWrite && <KlaimQueue onChanged={list.reload} />}
       {creating && <CreateForm onClose={() => setCreating(false)} onDone={(m) => { setMsg(m); setCreating(false); list.reload(); }} />}
-      {sel && <Drawer onClose={() => setSel(null)}><DetailPanel id={sel} canWrite={canWrite} isAdmin={list.data?.isAdmin ?? false} onChanged={list.reload} onClose={() => setSel(null)} /></Drawer>}
+      {sel && <Drawer onClose={() => setSel(null)}><DetailPanel id={sel} canWrite={canWrite} isAdmin={list.data?.isAdmin ?? false} onChanged={list.reload} /></Drawer>}
       <div className="panel">
         <table data-kartu="Siswa,Sisa,Status">
           <thead><tr><th>No. tagihan</th><th>Siswa</th><th>Keterangan</th><th>Total</th><th>Sisa</th><th>Status</th><th>Jatuh tempo</th><th className="kol-aksi">Aksi</th></tr></thead>

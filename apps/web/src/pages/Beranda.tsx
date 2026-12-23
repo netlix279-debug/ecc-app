@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bell, CalendarDays, Receipt } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { hariIniWib, ketTempo, rupiah, selisihHari, tanggalPanjang, type EntriKalender } from '@ecc/ui';
+import { hariIniWib, ketTempo, rupiah, selisihHari, tanggalPanjang, useRealtime, type EntriKalender } from '@ecc/ui';
 import { api } from '../api';
 import Loading from '../Loading';
 import type { T } from './Tagihan';
@@ -29,6 +29,7 @@ export default function Beranda() {
   const [d, setD] = useState<Isi | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => { muat().then(setD).catch((e) => setErr(e.message)); }, []);
+  useRealtime(['keuangan', 'pesan', 'kalender', 'pertemuan', 'siswa', 'ujian'], () => { muat().then(setD).catch(() => {}); });
   if (err) return <p className="error" role="alert">{err}</p>;
   if (!d) return <Loading />;
   const { kelas } = d;

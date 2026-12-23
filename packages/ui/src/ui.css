@@ -191,3 +191,4 @@
 .jadwal-level { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .jadwal-level li { display: flex; justify-content: space-between; gap: 12px; } .jadwal-level b { font-weight: 600; white-space: nowrap; }
 .rf-simpan { flex-basis: 100%; }
+.lc-alert.lc-ok { background: #ecfdf3; border-color: #b7e4c7; color: #14532d; }
