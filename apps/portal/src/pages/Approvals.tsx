@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { Pager, SearchBox, usePaged } from '../paging';
-import { ACTION_LABEL, RESOURCES, STATUS_LABEL } from '../resources';
+import { ACTION_LABEL, HARI, RESOURCES, STATUS_LABEL } from '../resources';
 
 interface Req {
   id: string; entity_type: keyof typeof RESOURCES; action: string; summary: string; status: string;
@@ -13,7 +13,17 @@ interface Req {
 type View = 'pending' | 'mine' | 'history';
 
 const label = (type: Req['entity_type'], key: string) => RESOURCES[type].fields.find((f) => f.key === key)?.label ?? key;
-const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '-' : String(v));
+type Rujukan = Record<string, Record<string, string>>;
+/** Nilai yang bisa dibaca penyetuju: nama (bukan id), nama hari, rupiah, ya/tidak. */
+const fmt = (type: Req['entity_type'], key: string, v: unknown, rujukan: Rujukan) => {
+  if (v === null || v === undefined || v === '') return '-';
+  if (key === 'hari') return HARI[Number(v)] ?? String(v);
+  const f = RESOURCES[type].fields.find((x) => x.key === key);
+  if (f?.type === 'bool') return v ? 'Ya' : 'Tidak';
+  if (f?.type === 'money') return 'Rp ' + Number(v).toLocaleString('id-ID');
+  return rujukan[key]?.[String(v)] ?? String(v);
+};
+const selisih = (a: unknown, b: unknown) => { const d = Number(b) - Number(a); return ` (${d > 0 ? '+' : ''}${d})`; };
 const when = (s: string | null) => (s ? new Date(s).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '-');
 
 export default function Approvals() {
@@ -23,7 +33,8 @@ export default function Approvals() {
   const [view, setView] = useState<View>(isApprover ? 'pending' : 'mine');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const list = usePaged<Req>('/approvals', { view });
+  const list = usePaged<Req, { rujukan?: Rujukan }>('/approvals', { view });
+  const rujukan = list.data?.rujukan ?? {};
   const items = list.items;
   const load = list.reload;
 
@@ -68,7 +79,7 @@ export default function Approvals() {
               {Object.entries(r.payload_after).map(([k, v]) => (
                 <div key={k}>
                   <dt>{label(r.entity_type, k)}</dt>
-                  <dd>{r.payload_before && k in r.payload_before ? <><s>{fmt(r.payload_before[k])}</s> → <b>{fmt(v)}</b></> : fmt(v)}</dd>
+                  <dd>{r.payload_before && k in r.payload_before ? <><s>{fmt(r.entity_type, k, r.payload_before[k], rujukan)}</s> → <b>{fmt(r.entity_type, k, v, rujukan)}</b>{k === 'stok' && selisih(r.payload_before[k], v)}</> : fmt(r.entity_type, k, v, rujukan)}</dd>
                 </div>
               ))}
             </dl>

@@ -164,11 +164,22 @@ export async function listRequests(db: Db, actor: Actor, view: 'pending' | 'mine
   const from = `FROM approval_requests a LEFT JOIN users ru ON ru.id = a.requested_by LEFT JOIN users du ON du.id = a.decided_by WHERE ${where.join(' AND ')}`;
   const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, params);
   const order = view === 'pending' ? 'a.created_at' : view === 'history' ? 'a.decided_at DESC NULLS LAST, a.created_at DESC' : 'a.created_at DESC';
-  const items = await db.query(
+  const items = await db.query<RequestRow>(
     `SELECT a.id, a.entity_type, a.entity_id, a.action, a.summary, a.payload_before, a.payload_after, a.status, a.requested_by,
             a.decided_by, a.reason, a.created_at, a.decided_at, ru.name AS requested_by_name, du.name AS decided_by_name
        ${from} ORDER BY ${order} LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, params);
-  return paged(items, n!, pq);
+  return { ...paged(items, n!, pq), rujukan: await namaRujukan(db, items) };
+}
+
+const RUJUKAN = { program_id: ['programs', 'name'], level_id: ['levels', 'nama'], guru_id: ['guru', 'nama'], ruang_id: ['ruang', 'kode'] } as const;
+/** Nama untuk id di payload, termasuk data yang kini nonaktif: { guru_id: { '<id>': 'Pak Budi' } }. */
+async function namaRujukan(db: Db, items: RequestRow[]) {
+  const out: Record<string, Record<string, string>> = {};
+  for (const [kolom, [tabel, nama]] of Object.entries(RUJUKAN)) {
+    const ids = [...new Set(items.flatMap((i) => [i.payload_before?.[kolom], i.payload_after?.[kolom]]).filter((v) => v != null).map(String))];
+    if (ids.length) out[kolom] = Object.fromEntries((await db.query<{ id: string; n: string }>(`SELECT id::text AS id, ${nama} AS n FROM ${tabel} WHERE id::text = ANY($1::text[])`, [ids])).map((r) => [r.id, r.n]));
+  }
+  return out;
 }
 
 async function lockRequest(tx: Db, id: string): Promise<RequestRow> {
@@ -198,17 +209,32 @@ export async function decide(
         await tx.query(`UPDATE ${def.table} SET status = 'approved', updated_at = now() WHERE id = $1`, [req.entity_id]);
         await def.onApproveCreate?.(tx, req.entity_id);
       } else if (req.action === 'update') {
-        const data = def.schema.parse({ ...pick(entity, def.columns), ...(req.payload_after ?? {}) }) as Data;
+        const after: Data = { ...(req.payload_after ?? {}) };
+        const beda = new Map<string, number>();
+        for (const c of def.selisih ?? []) if (c in after) {
+          const d = Number(after[c]) - Number(req.payload_before?.[c] ?? 0);
+          beda.set(c, d);
+          after[c] = Number(entity[c]) + d;
+          if (Number(after[c]) < 0) throw conflict(`Pengurangan ${c} (${-d}) melebihi ${c} sekarang (${entity[c]}). Tolak pengajuan ini, lalu ajukan angka baru.`);
+        }
+        const data = def.schema.parse({ ...pick(entity, def.columns), ...after }) as Data;
         await def.validate?.(tx, data, req.entity_id);
-        const cols = Object.keys(req.payload_after ?? {});
-        await tx.query(`UPDATE ${def.table} SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')}, updated_at = now() WHERE id = $1`, [req.entity_id, ...cols.map((c) => data[c] ?? null)]);
+        const cols = Object.keys(after);
+        // ditambahkan di SQL (bukan nilai hasil hitungan di atas) agar penjualan yang bersamaan tidak hilang
+        const [ok] = await tx.query(
+          `UPDATE ${def.table} SET ${cols.map((c, i) => (beda.has(c) ? `${c} = ${c} + $${i + 2}` : `${c} = $${i + 2}`)).join(', ')}, updated_at = now()
+            WHERE id = $1${[...beda.keys()].map((c) => ` AND ${c} + $${cols.indexOf(c) + 2} >= 0`).join('')} RETURNING id`,
+          [req.entity_id, ...cols.map((c) => beda.get(c) ?? data[c] ?? null)]);
+        if (!ok) throw conflict('Data baru saja berubah. Muat ulang, lalu coba lagi.');
       } else if (req.action === 'deactivate') {
         const why = await def.blockDeactivate?.(tx, req.entity_id);
         if (why) throw conflict(why);
         await tx.query(`UPDATE ${def.table} SET status = 'inactive', updated_at = now() WHERE id = $1`, [req.entity_id]);
+        await def.onToggle?.(tx, req.entity_id, false);
       } else {
         await def.validate?.(tx, pick(entity, def.columns), req.entity_id);
         await tx.query(`UPDATE ${def.table} SET status = 'approved', updated_at = now() WHERE id = $1`, [req.entity_id]);
+        await def.onToggle?.(tx, req.entity_id, true);
       }
     } else if (req.action === 'create') {
       // pengajuan pembuatan ditolak / perlu revisi: kembali ke pemilik untuk diperbaiki
