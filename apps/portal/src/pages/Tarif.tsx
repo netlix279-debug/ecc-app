@@ -34,7 +34,7 @@ export default function Tarif() {
           setMsg('Tarif disimpan.'); setTick((t) => t + 1);
         })}>
           <h3 style={{ margin: 0 }}>Atur tarif</h3>
-          <div className="grid2">
+          <div className="grid2 empat">
             <Field label="Program *" name="program_id" error={fm.errors.program_id}><select required value={f.program_id} onChange={(e) => setF({ ...f, program_id: e.target.value, level_id: '' })}><option value="">Pilih program</option>{lk.programs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select></Field>
             <Field label="Level" name="level_id" hint="Kosongkan untuk semua level" error={fm.errors.level_id}><select value={f.level_id} onChange={(e) => setF({ ...f, level_id: e.target.value })}><option value="">Semua level</option>{levels.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select></Field>
             <Field label="Jenis tarif *" name="tipe" error={fm.errors.tipe}><select value={f.tipe} onChange={(e) => setF({ ...f, tipe: e.target.value })}>{Object.entries(TIPE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>

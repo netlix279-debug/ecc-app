@@ -23,7 +23,7 @@ export default function NotifBell() {
   const total = totalAntrean(a);
   const rows = a ? ANTREAN_ITEMS.filter(([k]) => a[k] > 0) : [];
   return (
-    <div className="notif" ref={ref}>
+    <div className="notif" data-tur="notif" ref={ref}>
       <button className={'icon-btn bell' + (total > 0 ? ' has' : '')} onClick={() => setOpen(!open)} aria-haspopup="true" aria-expanded={open} aria-label={total > 0 ? `Notifikasi: ${total} pekerjaan menunggu` : 'Notifikasi: tidak ada yang menunggu'}>
         <Bell size={20} />
         {total > 0 && <span className="bell-badge">{total > 99 ? '99+' : total}</span>}

@@ -263,3 +263,9 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 ## Vercel hanya men-deploy `main`
 - Pemilik setuju (2026-12-23) push ke PR tidak lagi membuat preview, untuk menghemat kuota 100 deployment sehari. Pola `**` mencakup nama branch yang memakai garis miring; `main: true` menang karena satu aturan `true` cukup.
 - Branch yang belum memuat pengaturan ini masih ikut di-deploy.
+
+## Tur pertama login dan perapian tata letak (2026-12-23, tanpa migrasi)
+- Tur portal (`Tur.tsx`) punya empat langkah: menu, notifikasi, user manual, profil. Bagian yang ditunjuk diberi atribut `data-tur`; langkah untuk bagian yang tidak ada pada peran itu dilewati (Principal tidak punya lonceng).
+- Tur tampil sekali per pengguna di tiap perangkat, dicatat di localStorage (`ecc.tur.<id pengguna>`), jadi tidak perlu kolom baru. Bisa diulang dari menu profil. Skrip uji browser perlu menutupnya dulu atau mengisi kunci itu.
+- `.toolbar`: isi pertama di kiri, sisanya berkumpul di kanan, berapa pun jumlahnya. Di HP, pencarian selebar layar dan sisanya berbagi baris berikutnya. Halaman baru cukup memakai `.toolbar` tanpa pengaturan sendiri.
+- Web: judul halaman akun memakai `h2`. Tombol yang berdampingan dengan isian berlabel mengikuti pola `.cek-form`.

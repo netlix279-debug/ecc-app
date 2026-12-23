@@ -30,7 +30,7 @@ function DataSaya() {
   });
   return (
     <section>
-      <h3>Data saya</h3>
+      <h2>Data saya</h2>
       <p className="muted">Email akun: {d.siswa.email}. Perubahan data harus disetujui admin sebelum berlaku.</p>
       {msg && <p className="ok" role="status">{msg}</p>}
       {d.terakhir && !d.pending && <p className={d.terakhir.status === 'approved' ? 'ok' : 'error'}>Pengajuan terakhir {d.terakhir.status === 'approved' ? 'disetujui' : `ditolak${d.terakhir.reason ? `: ${d.terakhir.reason}` : ''}`}.</p>}
@@ -73,7 +73,7 @@ function GantiPassword({ onSelesai }: { onSelesai: () => Promise<void> }) {
       await onSelesai();
     })}>
       <h3>Ganti password</h3>
-      <div className="grid">
+      <div className="grid satu-kolom">
         <Field label="Password saat ini" name="current" error={fm.errors.current}><PasswordInput required autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
         <Field label="Password baru" name="next" hint="Minimal 8 karakter" error={fm.errors.next}><PasswordInput required minLength={8} autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
         <Field label="Ulangi password baru" name="ulang" error={fm.errors.ulang}><PasswordInput required autoComplete="new-password" value={pw.ulang} onChange={(e) => setPw({ ...pw, ulang: e.target.value })} /></Field>

@@ -28,12 +28,12 @@ export default function Ujian() {
   const buka = list.filter((u) => u.tanggal >= today);
   return (
     <section>
-      <h3>Ujian &amp; try out</h3>
+      <h2>Ujian &amp; try out</h2>
       {msg && <p className="ok" role="status">{msg}</p>}{err && <p className="error" role="alert">{err}</p>}
-      <h4>Hasil saya</h4>
+      <h3>Hasil saya</h3>
       {mine.length === 0 && <p className="muted">Anda belum mengikuti ujian. Hasilnya muncul di sini setelah dinilai.</p>}
       <ul className="bills">{mine.map((m) => <li className="bill" key={m.ujian_id}><div className="bill-head"><strong>{m.nama}</strong><span>{m.nilai ?? 'Belum ada hasil'}</span></div><div className="bill-meta"><span>{tgl(m.tanggal)}</span></div></li>)}</ul>
-      <h4>Daftar ujian</h4>
+      <h3>Daftar ujian</h3>
       {buka.length === 0 && <Kosong judul="Belum ada ujian yang dibuka" ke="/akun/kalender" tombol="Lihat kalender">Ujian dan try out yang bisa Anda ikuti muncul di sini.</Kosong>}
       <ul className="bills">
         {buka.map((u) => (
