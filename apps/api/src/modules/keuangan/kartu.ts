@@ -46,10 +46,10 @@ export async function kartuBayaran(db: Db, siswaId: string, tahunDiminta?: numbe
   const daftar = await tanggalDaftar(db, siswaId);
   const kursus = tagihan.filter((t) => t.jenis === 'course_fee' && t.periode_mulai).map((t) => ({ ...t, bulan: cakupan(t) }));
   const tahunIni = Number(hariIni.slice(0, 4));
-  const semua = [Number(daftar.slice(0, 4)), tahunIni, ...kursus.flatMap((t) => t.bulan.map((b: string) => Number(b.slice(0, 4)))), ...tagihan.map((t) => Number(t.dibuat.slice(0, 4)))];
+  const cuti = await bulanCuti(db, siswaId);
+  const semua = [Number(daftar.slice(0, 4)), tahunIni, ...kursus.flatMap((t) => t.bulan.map((b: string) => Number(b.slice(0, 4)))), ...tagihan.map((t) => Number(t.dibuat.slice(0, 4))), ...[...cuti].map((b) => Number(b.slice(0, 4)))];
   const tahunAwal = Math.min(...semua), tahunAkhir = Math.max(...semua);
   const tahun = Math.min(tahunAkhir, Math.max(tahunAwal, tahunDiminta ?? tahunIni));
-  const cuti = await bulanCuti(db, siswaId);
 
   // satu kartu per program, walau siswa pernah berhenti lalu mendaftar lagi
   const program = [...new Set(enr.map((e) => e.program_id))].map((pid) => {

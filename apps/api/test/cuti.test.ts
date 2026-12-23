@@ -166,6 +166,12 @@ describe('cuti siswa: kartu bayaran dan laporan harian', () => {
     await api('post', `/api/cuti/siswa/${id}/kembali`, s.k, { tanggal: hariIni }).expect(200);
     expect((await kotak(s, bl(0))).tagihan_id).not.toBeNull();
   });
+  it('tahun yang hanya berisi bulan cuti tetap bisa dibuka di kartu', async () => {
+    const s = await siswa(), depan = `${Number(hariIni.slice(0, 4)) + 1}-02-01`;
+    await db.query(`INSERT INTO cuti_siswa (siswa_id, tanggal_mulai, bulan_mulai, lama, alasan, status) VALUES ($1,$2,$2,1,'Tes','approved')`, [s.id, depan]);
+    const k = (await api('get', `/api/keuangan/kartu/${s.id}?tahun=${depan.slice(0, 4)}`, 'staff').expect(200)).body;
+    expect(k.tahun).toBe(Number(depan.slice(0, 4))); expect(k.program[0].bulan[1].status).toBe('cuti');
+  });
   it('paket yang sudah dibayar mundur di kartu: bulan cuti Cuti, bulan pengganti lunas', async () => {
     const s = await siswa(); const id = await tagih(s, bl(0), 'paket4'); await bayar(id);
     await setujui(s, bl(1), 2);
