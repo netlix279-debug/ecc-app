@@ -128,6 +128,24 @@ describe('pembayaran bundling saat registrasi', () => {
     expect((await tagihanOf(await siswaId(d.email))).filter((x) => x.jenis === 'course_fee').length).toBe(1);
   });
 
+  it('paket tidak bisa diberi diskon manual; diskon siswa hanya memotong tagihan bulanan', async () => {
+    const diskon = [{ program_id: prog, nominal: 50000, alasan: 'Promo' }];
+    const a = await daftar([beg('paket4')]);
+    expect((await setujui(a.regId, { ...pilih(), diskon }).expect(400)).body.error.message).toMatch(/sudah termasuk diskon/);
+    await setujui(a.regId, pilih()).expect(204);
+    const cf = (await tagihanOf(await siswaId(a.email))).find((x) => x.jenis === 'course_fee');
+    await api('post', `/api/keuangan/tagihan/${cf.id}/diskon`, 'admin', { diskon: 50000, alasan: 'x' }).expect(409);
+
+    const b = await daftar([beg()]);
+    await setujui(b.regId, { ...pilih(), periode: '2027-01', diskon, dibayar: 0 }).expect(204);
+    const sid = await siswaId(b.email);
+    const eid = (await api('get', `/api/siswa/${sid}`, 'admin')).body.enrollments[0].id;
+    await api('post', '/api/keuangan/tagihan', 'staff', { jenis: 'course_fee', siswa_id: sid, enrollment_id: eid, tipe: 'paket4', periode: '2027-02' }).expect(201);
+    const tg = (await tagihanOf(sid)).filter((x) => x.jenis === 'course_fee');
+    expect(tg.find((x) => x.periode_bulan === 1)).toMatchObject({ diskon: 50000, jumlah: 250000 });
+    expect(tg.find((x) => x.periode_bulan === 4)).toMatchObject({ diskon: 0, jumlah: 1000000 });
+  });
+
   it('tarif paket dihapus sebelum persetujuan: ditolak, tidak diam-diam tanpa course fee', async () => {
     const d = await daftar([beg('paket4')]);
     await db.query(`DELETE FROM tarif WHERE tipe = 'paket4'`);

@@ -36,7 +36,7 @@ function Kartu({ it, reload }: { it: Item; reload: () => Promise<void> }) {
   const fm = useForm();
   const simpan = fm.submit(async () => {
     await api(`/keuangan/enrollment/${it.id}/biaya`, { method: 'PUT', body: JSON.stringify({ diskon: Number(f.diskon) || 0, alasan: f.alasan || undefined }) });
-    ui.toast('Diskon disimpan. Berlaku untuk tagihan course fee berikutnya.'); setEdit(false); await reload();
+    ui.toast('Diskon disimpan. Berlaku untuk tagihan bulanan berikutnya.'); setEdit(false); await reload();
   });
   const ganti = async () => {
     const nama = it.levels.find((l) => l.id === level)?.nama ?? '';
@@ -60,7 +60,7 @@ function Kartu({ it, reload }: { it: Item; reload: () => Promise<void> }) {
       )}
       {!it.placement && !it.gratis && (edit ? (
         <form className="stack" onSubmit={simpan} noValidate>
-          <Field label="Diskon course fee (Rp per bulan)" name="diskon" error={fm.errors.diskon} hint="0 untuk menghapus diskon. Tidak mengubah tagihan yang sudah dibuat.">
+          <Field label="Diskon course fee (Rp per bulan)" name="diskon" error={fm.errors.diskon} hint="0 untuk menghapus diskon. Hanya memotong tagihan bulanan, tidak untuk paket. Tidak mengubah tagihan yang sudah dibuat.">
             <input type="number" min={0} max={it.tarif ?? undefined} value={f.diskon} onChange={(e) => setF({ ...f, diskon: e.target.value })} />
           </Field>
           <Field label="Alasan diskon" name="alasan" error={fm.errors.alasan}>

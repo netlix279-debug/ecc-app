@@ -33,7 +33,7 @@ export default function ApprovePanel({ id, waive, onCancel, onSubmit }: {
   const picks = d.items.map((i) => ({ program_id: i.program_id, level_id: i.level_id, tipe: i.tipe }));
   const adaGratis = d.items.some((i) => i.buku.some((b) => buku[b.id] === 'gratis'));
   const registrasi = d.dibebaskan || waive ? 0 : d.biaya_registrasi;
-  const potongan = d.items.reduce((s, i) => s + (i.placement ? 0 : Math.min(hargaCourseFee(i, i.tipe) ?? 0, Number(diskon[i.program_id]?.nominal) || 0)), 0);
+  const potongan = d.items.reduce((s, i) => s + (i.placement || i.tipe !== 'bulanan' ? 0 : Math.min(hargaCourseFee(i, i.tipe) ?? 0, Number(diskon[i.program_id]?.nominal) || 0)), 0);
   const total = totalBiaya(d, picks, buku, registrasi) - potongan;
   const nilaiDibayar = dibayar ?? String(d.ada_bukti ? total : 0);
 
@@ -49,7 +49,7 @@ export default function ApprovePanel({ id, waive, onCancel, onSubmit }: {
         buku: Object.entries(buku).filter(([id]) => d.items.some((i) => i.buku.some((b) => b.id === id))).map(([buku_id, pilihan]) => ({ buku_id, pilihan })),
         buku_alasan: adaGratis ? alasanBuku.trim() : undefined,
         dibayar: Number(nilaiDibayar) || 0,
-        diskon: d.items.filter((i) => !i.placement && Number(diskon[i.program_id]?.nominal) > 0).map((i) => ({ program_id: i.program_id, nominal: Number(diskon[i.program_id]!.nominal), alasan: diskon[i.program_id]!.alasan })),
+        diskon: d.items.filter((i) => !i.placement && i.tipe === 'bulanan' && Number(diskon[i.program_id]?.nominal) > 0).map((i) => ({ program_id: i.program_id, nominal: Number(diskon[i.program_id]!.nominal), alasan: diskon[i.program_id]!.alasan })),
       });
     } catch (e) { setError((e as Error).message); setBusy(false); }
   };
@@ -75,9 +75,10 @@ export default function ApprovePanel({ id, waive, onCancel, onSubmit }: {
       <Field label="Bulan course fee pertama" name="periode" hint="Otomatis: lewat tanggal 25 berarti bulan depan. Ubah bila perlu.">
         <input type="month" required value={periode} onChange={(e) => setPeriode(e.target.value)} />
       </Field>
-      {d.items.filter((i) => !i.placement).map((i) => (
+      {d.items.some((i) => i.tipe !== 'bulanan') && <p className="muted">Harga paket sudah termasuk diskon, jadi tidak ada diskon manual.</p>}
+      {d.items.filter((i) => !i.placement && i.tipe === 'bulanan').map((i) => (
         <div key={i.program_id} className="grid2">
-          <Field label={`Diskon course fee ${i.program} (${i.tipe === 'bulanan' ? 'Rp per bulan' : 'Rp, dipotong sekali per paket'})`} name={`diskon${i.program_id}`} hint="Berlaku untuk semua tagihan course fee berikutnya">
+          <Field label={`Diskon course fee ${i.program} (Rp per bulan)`} name={`diskon${i.program_id}`} hint="Berlaku untuk semua tagihan bulanan berikutnya, tidak untuk paket">
             <input type="number" min={0} max={hargaCourseFee(i, i.tipe) ?? undefined} value={diskon[i.program_id]?.nominal ?? ''} onChange={(e) => setDiskon({ ...diskon, [i.program_id]: { nominal: e.target.value, alasan: diskon[i.program_id]?.alasan ?? '' } })} />
           </Field>
           <Field label="Alasan diskon" name={`alasan${i.program_id}`}>
