@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Trash2 } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
+import Aksi from '../components/Aksi';
 import { Pager, SearchBox, usePaged } from '../paging';
 import { useLookups } from './Lookups';
 
@@ -27,7 +29,7 @@ function KomponenEditor({ levelId, onSaved }: { levelId: string; onSaved: () => 
         <div className="actions" key={r.id ?? i}>
           <input aria-label="Nama komponen" value={r.nama} onChange={(e) => upd(i, { nama: e.target.value })} />
           <input aria-label="Bobot (%)" className="num" type="number" min={1} max={100} value={r.bobot} onChange={(e) => upd(i, { bobot: e.target.value })} />%
-          <button type="button" onClick={() => setRows(rows.filter((_, k) => k !== i))} disabled={rows.length <= 1}>Hapus</button>
+          <Aksi ikon={Trash2} label="Hapus" bahaya disabled={rows.length <= 1} tanya={{ judul: `Hapus komponen ${r.nama || 'ini'}?`, isi: 'Baru berlaku setelah Anda klik Simpan komponen.' }} onClick={() => setRows(rows.filter((_, k) => k !== i))} />
         </div>
       ))}
       <div className="actions"><button type="button" onClick={() => setRows([...rows, { nama: '', bobot: 0 }])}>Tambah komponen</button>

@@ -1,3 +1,5 @@
+import { Trash2 } from 'lucide-react';
+import Aksi from '../components/Aksi';
 import { ui } from '../components/Ui';
 import { useState } from 'react';
 import { api } from '../api';
@@ -42,13 +44,13 @@ export default function Tarif() {
       )}
       <div className="panel">
         <table>
-          <thead><tr><th>Program</th><th>Level</th><th>Jenis</th><th>Harga</th>{canWrite && <th />}</tr></thead>
+          <thead><tr><th>Program</th><th>Level</th><th>Jenis</th><th>Harga</th>{canWrite && <th className="kol-aksi">Aksi</th>}</tr></thead>
           <tbody>
             {rows && rows.length === 0 && <tr><td colSpan={5} className="muted">Belum ada tarif.</td></tr>}
             {!rows && <tr><td colSpan={5} className="muted">Memuat…</td></tr>}
             {rows?.map((r) => (
               <tr key={r.id}><td>{r.program}</td><td>{r.level ?? 'Semua level'}</td><td>{TIPE[r.tipe]}</td><td>{rp(r.harga)}</td>
-                {canWrite && <td><button className="danger" onClick={async () => { if (!(await ui.confirm({ title: 'Hapus tarif ini?', confirmLabel: 'Hapus', danger: true }))) return; await api(`/keuangan/tarif/${r.id}`, { method: 'DELETE' }); setTick((t) => t + 1); }}>Hapus</button></td>}</tr>
+                {canWrite && <td><div className="actions"><Aksi ikon={Trash2} label="Hapus" bahaya tanya={{ judul: 'Hapus tarif ini?', isi: <strong>{r.program}, {r.level ?? 'semua level'}, {TIPE[r.tipe]}: {rp(r.harga)}</strong>, tombol: 'Hapus tarif' }} onClick={async () => { try { await api(`/keuangan/tarif/${r.id}`, { method: 'DELETE' }); setTick((t) => t + 1); } catch (e) { ui.toast((e as Error).message, 'error'); } }} /></div></td>}</tr>
             ))}
           </tbody>
         </table>

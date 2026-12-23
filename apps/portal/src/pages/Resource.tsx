@@ -1,4 +1,6 @@
-import { ui } from '../components/Ui';
+import { KeyRound, Pencil, Power, PowerOff, Send } from 'lucide-react';
+import Aksi from '../components/Aksi';
+import { Drawer, ui } from '../components/Ui';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth';
@@ -12,9 +14,12 @@ type Row = Record<string, any> & { id: string; status: string; has_pending: bool
 
 const rupiah = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
 
+const tanggal = (s: string) => new Date(`${s}T00:00:00Z`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
 function display(f: Field, row: Row, lk: Lookups): string {
   const v = row[f.key];
   if (v === null || v === undefined || v === '') return '-';
+  if (f.rentang) { const isi = (x: string) => (f.type === 'date' ? tanggal(x) : x); return `${isi(v)} - ${isi(row[f.rentang.sampai])}`; }
   if (f.type === 'money') return rupiah(v);
   if (f.type === 'bool') return v ? 'Ya' : 'Tidak';
   if (f.type === 'select' && f.source) return String(lk[f.source].find((o) => o.value === v)?.label ?? '-');
@@ -120,6 +125,14 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
     if (password) run(async () => { await api(`/master/guru/${row.id}/account`, { method: 'POST', body: JSON.stringify({ password }) }); return 'Akun guru dibuat.'; });
   };
 
+  const jenis = res.title.toLowerCase();
+  /** Sebutan satu baris di popup, supaya terlihat data mana yang diklik. */
+  const sebut = (r: Row) => {
+    const v = (k: string) => { const f = res.fields.find((x) => x.key === k); return f ? display(f, r, lk) : ''; };
+    if (res.key === 'jadwal') return `${v('program_id')} ${v('level_id')}, ${HARI[r.hari]} ${r.jam_mulai}-${r.jam_selesai}, ${v('guru_id')}`;
+    return res.key === 'level' ? `${v('program_id')} ${r.nama}` : r.judul ?? r.nama;
+  };
+
   return (
     <section className="stack">
       {(error || list.error) && <p className="error" role="alert">{error || list.error}</p>}
@@ -130,7 +143,7 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
       </div>
 
       {editing && (
-        <form className="panel narrow" noValidate onSubmit={fm.submit(() => save(true))}>
+        <Drawer isian onClose={() => setEditing(null)}><form className="panel" noValidate onSubmit={fm.submit(() => save(true))}>
           <h2>{editing === 'new' ? `Tambah ${res.title.toLowerCase()}` : `Ubah ${res.title.toLowerCase()}`}</h2>
           {editing !== 'new' && editing.status === 'approved' && <p className="muted">Data ini sudah disetujui. Perubahan akan menunggu approval; data lama tetap berlaku.</p>}
           {res.fields.filter((f) => editing === 'new' || !f.createOnly).map((f) => (
@@ -146,28 +159,28 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
             )}
             <button type="button" onClick={() => setEditing(null)}>Batal</button>
           </div>
-        </form>
+        </form></Drawer>
       )}
 
       <div className="panel scroll"><table>
-        <thead><tr>{cols.map((f) => <th key={f.key}>{f.label}</th>)}<th>Status</th>{canWrite && <th />}</tr></thead>
+        <thead><tr>{cols.map((f) => <th key={f.key}>{f.rentang?.label ?? f.label}</th>)}<th>Status</th>{canWrite && <th className="kol-aksi">Aksi</th>}</tr></thead>
         <tbody>
           {rows.length === 0 && <tr><td colSpan={cols.length + 2} className="muted">{list.q ? 'Tidak ada data yang cocok.' : 'Belum ada data.'}</td></tr>}
           {rows.map((r) => (
             <tr key={r.id} className={r.status === 'inactive' ? 'dim' : ''}>
-              {cols.map((f) => <td key={f.key}>{f.key === 'hari' ? HARI[r.hari] : display(f, r, lk)}</td>)}
+              {cols.map((f) => <td key={f.key} className={f.type === 'money' || f.type === 'time' || f.key === 'ruang_id' ? 'nw' : undefined}>{f.key === 'hari' ? HARI[r.hari] : display(f, r, lk)}</td>)}
               <td>
                 <span className={`status ${r.status}`}>{STATUS_LABEL[r.status]}</span>
                 {r.has_pending && r.status === 'approved' && <span className="status pending">Ada pengajuan</span>}
+                {canWrite && res.guruAccount && r.user_id && <span className="badge">Punya akun</span>}
               </td>
               {canWrite && (
                 <td><div className="actions">
-                  {r.status !== 'pending' && r.status !== 'inactive' && !r.has_pending && <button onClick={() => open(r)}>Ubah</button>}
-                  {(r.status === 'draft' || r.status === 'rejected') && <button onClick={() => act(r, 'submit', 'Diajukan untuk approval.')}>Ajukan</button>}
-                  {r.status === 'approved' && !r.has_pending && <button onClick={async () => (await ui.confirm({ title: 'Ajukan penonaktifan?', message: 'Perlu persetujuan Admin/SA sebelum berlaku.', confirmLabel: 'Ajukan' })) && act(r, 'deactivate', 'Penonaktifan diajukan.')}>Nonaktifkan</button>}
-                  {r.status === 'inactive' && !r.has_pending && <button onClick={() => act(r, 'activate', 'Pengaktifan diajukan.')}>Aktifkan</button>}
-                  {res.guruAccount && r.status === 'approved' && !r.user_id && hasRole('SA') && <button onClick={() => makeAccount(r)}>Buat akun</button>}
-                  {res.guruAccount && r.user_id && <span className="badge">Punya akun</span>}
+                  {r.status !== 'pending' && r.status !== 'inactive' && !r.has_pending && <Aksi ikon={Pencil} label="Ubah" tanya={{ judul: `Ubah ${jenis}?`, isi: <><p><strong>{sebut(r)}</strong></p>{r.status === 'approved' && <p>Perubahan perlu disetujui. Data lama tetap dipakai sampai saat itu.</p>}</>, tombol: 'Ya, ubah' }} onClick={() => open(r)} />}
+                  {(r.status === 'draft' || r.status === 'rejected') && <Aksi ikon={Send} label="Ajukan" tanya={{ judul: `Ajukan ${jenis} untuk approval?`, isi: <strong>{sebut(r)}</strong>, tombol: 'Ya, ajukan' }} onClick={() => act(r, 'submit', 'Diajukan untuk approval.')} />}
+                  {r.status === 'approved' && !r.has_pending && <Aksi ikon={PowerOff} label="Nonaktifkan" bahaya tanya={{ judul: `Nonaktifkan ${jenis}?`, isi: <><p><strong>{sebut(r)}</strong></p><p>Perlu persetujuan Admin/SA sebelum berlaku.{res.guruAccount ? ' Setelah disetujui, akun guru ini juga tidak bisa masuk.' : ''}</p></>, tombol: 'Ajukan penonaktifan' }} onClick={() => act(r, 'deactivate', 'Penonaktifan diajukan.')} />}
+                  {r.status === 'inactive' && !r.has_pending && <Aksi ikon={Power} label="Aktifkan" tanya={{ judul: `Aktifkan kembali ${jenis}?`, isi: <><p><strong>{sebut(r)}</strong></p><p>Perlu persetujuan Admin/SA sebelum berlaku.</p></>, tombol: 'Ajukan pengaktifan' }} onClick={() => act(r, 'activate', 'Pengaktifan diajukan.')} />}
+                  {res.guruAccount && r.status === 'approved' && !r.user_id && hasRole('SA') && <Aksi ikon={KeyRound} label="Buat akun" onClick={() => makeAccount(r)} />}
                 </div></td>
               )}
             </tr>

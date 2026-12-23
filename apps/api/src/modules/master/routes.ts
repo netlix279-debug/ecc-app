@@ -10,7 +10,7 @@ import { authorize } from '../../core/rbac';
 import { insertUser } from '../access/service';
 import { ENTITIES, type EntityKey } from '../approval/entities';
 import {
-  cancelRequest, createEntity, decide, getEntity, listEntities, listRequests, mayWrite, sanitize, submitEntity, toggleActive, updateEntity,
+  approveMany, cancelRequest, createEntity, decide, getEntity, listApprovable, listEntities, listRequests, MAKS_MASSAL, mayWrite, sanitize, submitEntity, toggleActive, updateEntity,
 } from '../approval/engine';
 
 const idSchema = z.string().uuid();
@@ -120,9 +120,17 @@ export function masterRoutes(db: Db) {
 export function approvalRoutes(db: Db) {
   const r = Router();
   r.use(authenticate(db));
+  const jenisSchema = z.enum(Object.keys(ENTITIES) as [EntityKey, ...EntityKey[]]).optional();
   r.get('/', h(async (req, res) => {
     const view = z.enum(['pending', 'mine', 'history']).default('pending').parse(req.query.view);
-    res.json(await listRequests(db, actorOf(req), view, pageQuery.parse(req.query)));
+    res.json(await listRequests(db, actorOf(req), view, pageQuery.parse(req.query), jenisSchema.parse(req.query.jenis)));
+  }));
+  r.get('/bisa-disetujui', h(async (req, res) => {
+    res.json(await listApprovable(db, actorOf(req), jenisSchema.parse(req.query.jenis)));
+  }));
+  r.post('/setujui-banyak', h(async (req, res) => {
+    const { ids } = z.object({ ids: z.array(idSchema).min(1).max(MAKS_MASSAL) }).parse(req.body);
+    res.json(await approveMany(db, actorOf(req), ids, req.ip));
   }));
   r.post('/:id/decide', h(async (req, res) => {
     const b = z.object({ decision: z.enum(['approve', 'reject', 'revise']), reason: z.string().trim().max(500).optional() }).parse(req.body);

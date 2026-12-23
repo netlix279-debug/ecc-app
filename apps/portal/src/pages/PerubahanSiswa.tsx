@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api';
-import { useForm } from '../form';
+import { ui } from '../components/Ui';
 import { Pager, SearchBox, usePaged } from '../paging';
 
 interface Row { id: string; status: string; payload: Record<string, string | null>; reason: string | null; created_at: string; nama: string; no_induk: string; sebelum: Record<string, string | null> }
@@ -10,13 +10,22 @@ const STATUS: Record<string, [string, string]> = { pending: ['Menunggu', 'pendin
 export default function PerubahanSiswa() {
   const [status, setStatus] = useState('pending');
   const list = usePaged<Row, { canDecide: boolean }>('/siswa-perubahan', { status });
-  const [reasons, setReasons] = useState<Record<string, string>>({});
-  const fm = useForm();
-  const decide = (id: string, decision: 'approve' | 'reject') => fm.submit(async () => { await api(`/siswa-perubahan/${id}/decide`, { method: 'POST', body: JSON.stringify({ decision, reason: reasons[id] }) }); list.reload(); });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const decide = async (c: Row, decision: 'approve' | 'reject') => {
+    let reason: string | undefined;
+    if (decision === 'reject') {
+      const t = await ui.ask({ title: `Tolak perubahan data ${c.nama}?`, message: 'Siswa akan melihat alasan ini.', label: 'Alasan penolakan', required: true, confirmLabel: 'Tolak', danger: true });
+      if (!t) return;
+      reason = t;
+    } else if (!(await ui.confirm({ title: `Setujui perubahan data ${c.nama}?`, message: `Data yang berubah: ${Object.keys(c.payload).map((k) => LABEL[k] ?? k).join(', ')}.`, confirmLabel: 'Setujui' }))) return;
+    setBusy(true); setError('');
+    try { await api(`/siswa-perubahan/${c.id}/decide`, { method: 'POST', body: JSON.stringify({ decision, reason }) }); ui.toast(decision === 'approve' ? 'Perubahan diterapkan.' : 'Permintaan ditolak.'); list.reload(); }
+    catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  };
   return (
     <div className="stack">
-      {(list.error || fm.error) && <p className="error" role="alert">{list.error || fm.error}</p>}
-      {Object.values(fm.errors)[0] && <p className="error" role="alert">{Object.values(fm.errors)[0]}</p>}
+      {(list.error || error) && <p className="error" role="alert">{list.error || error}</p>}
       <div className="toolbar">
         <SearchBox value={list.q} onChange={list.setQ} placeholder="Cari siswa…" />
         <select aria-label="Filter status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="pending">Menunggu</option><option value="approved">Disetujui</option><option value="rejected">Ditolak</option><option value="all">Semua</option></select>
@@ -31,12 +40,9 @@ export default function PerubahanSiswa() {
           </table>
           {c.reason && <p className="muted">Alasan penolakan: {c.reason}</p>}
           {c.status === 'pending' && list.data?.canDecide && (
-            <div className="stack">
-              <label>Alasan (wajib bila menolak)<input value={reasons[c.id] ?? ''} onChange={(e) => setReasons({ ...reasons, [c.id]: e.target.value })} /></label>
-              <div className="actions">
-                <form onSubmit={decide(c.id, 'approve')}><button className="primary" disabled={fm.busy}>Setujui</button></form>
-                <form onSubmit={decide(c.id, 'reject')}><button className="danger" disabled={fm.busy}>Tolak</button></form>
-              </div>
+            <div className="actions">
+              <button className="primary" disabled={busy} onClick={() => decide(c, 'approve')}>Setujui</button>
+              <button className="danger" disabled={busy} onClick={() => decide(c, 'reject')}>Tolak</button>
             </div>
           )}
         </div>); })}

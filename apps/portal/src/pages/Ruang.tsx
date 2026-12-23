@@ -1,6 +1,9 @@
 import { useState } from 'react';
+import { Power, PowerOff } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
+import Aksi from '../components/Aksi';
+import { Drawer } from '../components/Ui';
 import Field from '../components/Field';
 import { useForm } from '../form';
 import { Pager, SearchBox, usePaged } from '../paging';
@@ -11,6 +14,7 @@ export default function Ruang() {
   const { allowed } = useAuth();
   const [error, setError] = useState('');
   const [form, setForm] = useState({ kode: '', nama: '', kapasitas: '' });
+  const [creating, setCreating] = useState(false);
   const list = usePaged<Row>('/master/ruang');
   const rows = list.items;
   const load = async () => list.reload();
@@ -19,30 +23,31 @@ export default function Ruang() {
   const add = fm.submit(async () => {
     await api('/master/ruang', { method: 'POST', body: JSON.stringify({ kode: form.kode, nama: form.nama || null, kapasitas: form.kapasitas ? Number(form.kapasitas) : null }) });
     setForm({ kode: '', nama: '', kapasitas: '' });
+    setCreating(false);
     list.reload();
   });
   return (
     <section className="stack">
       {(error || list.error) && <p className="error" role="alert">{error || list.error}</p>}
-      {allowed('jadwal', 'create') && (
-        <form className="panel narrow" onSubmit={add} noValidate>
+      {creating && (
+        <Drawer isian onClose={() => setCreating(false)}><form className="panel" onSubmit={add} noValidate>
           <h2>Tambah ruang</h2>
           <Field label="Nomor / kode ruang *" name="kode" error={fm.errors.kode}><input value={form.kode} onChange={(e) => setForm({ ...form, kode: e.target.value })} required maxLength={30} /></Field>
           <Field label="Nama (opsional)" name="nama" error={fm.errors.nama}><input value={form.nama} onChange={(e) => setForm({ ...form, nama: e.target.value })} /></Field>
           <Field label="Kapasitas" name="kapasitas" error={fm.errors.kapasitas}><input type="number" min={1} max={500} value={form.kapasitas} onChange={(e) => setForm({ ...form, kapasitas: e.target.value })} /></Field>
           {fm.error && <p className="error" role="alert">{fm.error}</p>}
-          <button className="primary" disabled={fm.busy}>Simpan</button>
-        </form>
+          <div className="actions"><button className="primary" disabled={fm.busy}>Simpan</button><button type="button" onClick={() => { fm.clear(); setCreating(false); }}>Batal</button></div>
+        </form></Drawer>
       )}
-      <div className="toolbar"><SearchBox value={list.q} onChange={list.setQ} placeholder="Cari ruang…" /></div>
+      <div className="toolbar"><SearchBox value={list.q} onChange={list.setQ} placeholder="Cari ruang…" />{allowed('jadwal', 'create') && <button className="primary" onClick={() => setCreating(true)}>Tambah ruang</button>}</div>
       <div className="panel"><table>
-        <thead><tr><th>Ruang</th><th>Nama</th><th>Kapasitas</th><th>Status</th><th /></tr></thead>
+        <thead><tr><th>Ruang</th><th>Nama</th><th>Kapasitas</th><th>Status</th><th className="kol-aksi">Aksi</th></tr></thead>
         <tbody>
           {rows.length === 0 && <tr><td colSpan={5} className="muted">Belum ada ruang.</td></tr>}
           {rows.map((r) => (
             <tr key={r.id} className={r.aktif ? '' : 'dim'}>
               <td>{r.kode}</td><td>{r.nama ?? '-'}</td><td>{r.kapasitas ?? '-'}</td><td>{r.aktif ? 'Aktif' : 'Nonaktif'}</td>
-              <td>{allowed('jadwal', 'update') && <div className="actions"><button onClick={() => run(() => api(`/master/ruang/${r.id}`, { method: 'PATCH', body: JSON.stringify({ aktif: !r.aktif }) }))}>{r.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button></div>}</td>
+              <td>{allowed('jadwal', 'update') && <div className="actions"><Aksi ikon={r.aktif ? PowerOff : Power} label={r.aktif ? 'Nonaktifkan' : 'Aktifkan'} bahaya={r.aktif} tanya={{ judul: `${r.aktif ? 'Nonaktifkan' : 'Aktifkan kembali'} ruang ${r.kode}?`, isi: r.aktif ? 'Ruang ini tidak bisa dipilih lagi untuk jadwal baru.' : 'Ruang ini bisa dipilih lagi untuk jadwal.' }} onClick={() => run(() => api(`/master/ruang/${r.id}`, { method: 'PATCH', body: JSON.stringify({ aktif: !r.aktif }) }))} /></div>}</td>
             </tr>
           ))}
         </tbody>

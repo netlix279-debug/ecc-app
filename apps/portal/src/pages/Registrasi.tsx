@@ -121,7 +121,7 @@ export default function Registrasi() {
         </div>
       </div>
       {list.error && <p className="error" role="alert">{list.error}</p>}
-      {creating && <Drawer onClose={() => setCreating(false)}><CreateForm onDone={() => { setCreating(false); list.reload(); }} /></Drawer>}
+      {creating && <Drawer isian onClose={() => setCreating(false)}><CreateForm onDone={() => { setCreating(false); list.reload(); }} /></Drawer>}
       {open && <Drawer onClose={() => setOpen(null)}><DetailPanel id={open} onClose={() => setOpen(null)} onChanged={list.reload} /></Drawer>}
       <div className="panel scroll"><table>
         <thead><tr><th>Kode</th><th>Nama</th><th>Email</th><th>Biaya</th><th>Bukti</th><th>Masuk</th><th>Status</th></tr></thead>

@@ -1,7 +1,9 @@
 import type { Role } from '@ecc/shared';
 import { useCallback, useEffect, useState } from 'react';
+import { BellOff, KeyRound } from 'lucide-react';
 import { api } from '../api';
 import type { User } from '../auth';
+import Aksi from './Aksi';
 import { ui } from './Ui';
 
 interface Target { id: string; name: string; email: string }
@@ -55,6 +57,10 @@ export function LinkDialog({ link, onClose }: { link: Link; onClose: () => void 
   );
 }
 
+export const AksiReset = ({ r, onCreate }: { r: Target; onCreate: (t: Target) => void }) => (
+  <Aksi ikon={KeyRound} label="Reset password" tanya={{ judul: `Reset password ${r.name}?`, isi: `Tautan untuk membuat password baru dibuat untuk ${r.email}. Tautan sebelumnya tidak berlaku lagi.`, tombol: 'Buat tautan reset' }} onClick={() => onCreate(r)} />
+);
+
 /** Permintaan dari halaman "Lupa password". Tidak tampil bila kosong. */
 export function ResetRequests({ onCreate, version }: { onCreate: (t: Target) => void; version: number }) {
   const [items, setItems] = useState<ResetRequest[]>([]);
@@ -72,11 +78,11 @@ export function ResetRequests({ onCreate, version }: { onCreate: (t: Target) => 
       <h2>Permintaan reset password</h2>
       <p className="muted">Pastikan permintaan ini memang dari pemilik akun, lalu buat tautan dan kirimkan kepadanya.</p>
       <table>
-        <thead><tr><th>Nama</th><th>Email</th><th>Role</th><th>Diminta</th><th /></tr></thead>
+        <thead><tr><th>Nama</th><th>Email</th><th>Role</th><th>Diminta</th><th className="kol-aksi">Aksi</th></tr></thead>
         <tbody>{items.map((r) => (
           <tr key={r.id}>
             <td>{r.name}</td><td>{r.email}</td><td>{r.roles.join(', ')}</td><td>{waktu(r.requested_at)}</td>
-            <td><div className="actions"><button onClick={() => onCreate(r)}>Buat tautan reset</button><button onClick={() => dismiss(r)}>Abaikan</button></div></td>
+            <td><div className="actions"><AksiReset r={r} onCreate={onCreate} /><Aksi ikon={BellOff} label="Abaikan" bahaya tanya={{ judul: `Abaikan permintaan ${r.name}?`, isi: 'Permintaan hilang dari daftar. Password akun ini tidak berubah.' }} onClick={() => dismiss(r)} /></div></td>
           </tr>
         ))}</tbody>
       </table>

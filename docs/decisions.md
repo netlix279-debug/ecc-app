@@ -176,3 +176,9 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Absensi tanggal itu hanya diisi pengganti (selain staf). Nilai tetap mengikuti guru jadwal, karena dicatat per level. Riwayat absensi menampilkan guru yang mengajar.
 - Alasan hanya terlihat oleh SA/Admin/Staff. Honor guru tidak dihitung.
 - Pertemuan yang ditiadakan memakai kolom `libur` di respons kalender, jadi tampil dan dihitung seperti hari tidak masuk.
+## Aksi tabel dan persetujuan massal
+- Aksi di baris tabel memakai komponen `Aksi` (ikon + nama saat diarahkan; di HP namanya tertulis). Aksi yang mengubah data atau membuka formulir ubah wajib punya `tanya` (popup klarifikasi). Aksi yang hanya menampilkan data (Lihat, Peserta & hasil) langsung terbuka.
+- Formulir tambah/ubah dibuka di `Drawer isian`, yang tidak tertutup oleh klik di luar panel atau Esc.
+- Role akun diubah lewat popup, bukan centang langsung di tabel.
+- Approval massal (`POST /approvals/setujui-banyak`, maks. 200) memproses id yang ditampilkan di popup (`GET /approvals/bisa-disetujui`). Tiap pengajuan punya transaksi sendiri; yang gagal tetap menunggu dengan alasannya. Buatan sendiri dilewati, kecuali untuk SA.
+- Pendaftaran siswa, ubah data siswa, dan pesan tidak ikut "Setujui semua": pendaftaran perlu jadwal dan verifikasi pembayaran per siswa, pesan langsung terkirim ke siswa.
