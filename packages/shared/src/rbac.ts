@@ -31,16 +31,9 @@ export const MATRIX = {
   tagihan: { SA: 'CRUD', Admin: 'CRU', Staff: 'CRU', Principal: 'R', Siswa: 'R@own' },
   pesan: { SA: 'CRUD', Admin: 'CRU', Guru: 'CR@own', Staff: 'CR@own', Principal: 'CR@own', Siswa: 'R@own' },
   blast_tagihan: { SA: 'CRUD', Admin: 'CR', Staff: 'CR', Principal: 'R' },
-  access: { SA: 'CRUD', Admin: 'R U' }, // Admin terbatas: hanya akun Guru/Staff/Siswa (aturan di service)
+  access: { SA: 'CRUD' }, // akun pengguna dan reset password: hanya SA
   audit: { SA: 'R', Admin: 'R' }, // Admin terbatas (aturan di service)
 } as const satisfies Record<string, Cell>;
-
-/** Akun yang boleh dikelola Admin (bagian 4.3). Akun SA, Admin, dan Principal hanya dikelola SA. */
-export const ADMIN_MANAGEABLE: readonly Role[] = ['Guru', 'Staff', 'Siswa'];
-export function canManageAccount(actorRoles: readonly Role[], targetRoles: readonly Role[]): boolean {
-  if (actorRoles.includes('SA')) return true;
-  return can(actorRoles, 'access', 'update') !== null && targetRoles.every((r) => ADMIN_MANAGEABLE.includes(r));
-}
 
 export type Module = keyof typeof MATRIX;
 export const MODULES = Object.keys(MATRIX) as Module[];

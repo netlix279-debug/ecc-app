@@ -12,9 +12,8 @@ interface Link extends Target { url: string; expiresAt: string }
 interface ResetRequest extends Target { roles: Role[]; requested_at: string }
 
 
-/** Sama dengan aturan server: SA semua akun lain, Admin hanya Guru, Staff, dan Siswa. Akun sendiri lewat Profil. */
-export const bolehReset = (user: User, r: { id: string; status: string; roles: Role[] }) =>
-  r.id !== user.id && r.status === 'active' && (user.roles.includes('SA') || r.roles.every((x) => ['Guru', 'Staff', 'Siswa'].includes(x)));
+/** Halaman ini hanya untuk SA. Password akun sendiri diganti lewat Profil. */
+export const bolehReset = (user: User, r: { id: string; status: string }) => r.id !== user.id && r.status === 'active';
 
 export function useResetLink() {
   const [link, setLink] = useState<Link | null>(null);

@@ -153,7 +153,7 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 ## Paket 14 (menu siswa, hak akses, akun guru)
 - Web: siswa yang sudah masuk tidak melihat menu Daftar, Cek status, Masuk; `/daftar` dan `/status` dialihkan ke `/akun`. Akun staf yang membuka web tetap melihatnya.
 - SA boleh menyetujui buatannya sendiri untuk semua jenis pengajuan (`canDecide`). Ini menggantikan larangan di Fase 3. Peran lain tidak boleh, termasuk Admin untuk pendaftaran siswa (menggantikan pengecualian di Revisi Paket 2).
-- Admin tidak bisa menonaktifkan SA, Admin, atau Principal: aturan `canManageAccount` di `packages/shared` dipakai API dan tombol di portal.
+- Admin tidak bisa menonaktifkan SA, Admin, atau Principal. (Diperketat: lihat "Akun pengguna hanya untuk SA".)
 - Membuat master guru sekaligus membuat akun role Guru (password awal di form yang sama). Akun berstatus `pending` sampai data guru disetujui, dan tidak bisa diaktifkan lewat Access Management. Akun Guru yang sudah ada dengan email sama dihubungkan tanpa mengubah password. Tombol "Buat akun" tinggal untuk guru lama yang belum punya akun.
 - Menghapus akun guru melepas hubungannya dari master guru, sehingga akun bisa dibuat lagi.
 - Status akun mengikuti status master guru: penonaktifan yang disetujui menutup akun dan sesinya, pengaktifan membukanya lagi. Akun yang juga punya role lain (mis. Admin) tidak disentuh.
@@ -223,3 +223,8 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Level diurutkan menurut program lalu `urutan` di semua daftar dan dropdown.
 - Peran akun siswa tidak bisa diubah dan tidak bisa digabung; akun lain tidak bisa menjadi Siswa. Akun siswa yang terlanjur berubah perannya bisa dikembalikan dari Akun pengguna.
 - `Drawer` dan semua popup punya tombol tutup bawaan di kanan atas.
+
+## Akun pengguna hanya untuk SA (tanpa migrasi)
+- Menu Akun pengguna, API `/api/access`, hasil pencarian akun, dan antrean permintaan reset password hanya untuk SA. Sebelumnya Admin bisa menonaktifkan dan mereset akun Guru, Staff, dan Siswa. Ini menggantikan aturan lama di bagian "Lupa password".
+- Tetap boleh untuk Admin: Pengaturan (dulu menumpang izin `access`, sekarang diperiksa langsung sebagai SA/Admin), menambah guru beserta akunnya, dan menonaktifkan siswa dari menu Siswa.
+- Admin yang menerima laporan lupa password meneruskannya ke SA. Sebaiknya ada minimal dua akun SA aktif.

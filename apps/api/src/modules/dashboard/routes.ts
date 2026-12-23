@@ -129,7 +129,7 @@ export function dashboardRoutes(db: Db) {
       pesan: approver ? await n(`SELECT count(*)::int AS n FROM pesan WHERE status = 'pending' AND jenis = 'umum' AND ($2::boolean OR created_by IS DISTINCT FROM $1::uuid)`, [uid, sa]) : 0,
       klaim_bayar: staff ? await n(`SELECT count(*)::int AS n FROM pembayaran_klaim WHERE status = 'pending'`) : 0,
       blast_tagihan: approver ? await n(`SELECT count(*)::int AS n FROM pesan WHERE status = 'pending' AND jenis = 'tagihan' AND ($2::boolean OR created_by IS DISTINCT FROM $1::uuid)`, [uid, sa]) : 0,
-      reset_password: approver ? (await listResetRequests(db, req.auth!)).length : 0,
+      reset_password: sa ? (await listResetRequests(db)).length : 0,
     };
     res.json(out);
   }));
