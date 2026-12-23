@@ -128,7 +128,7 @@ function DaftarKelas({ tanggal, onTanggal, bolehBaru }: { tanggal: string; onTan
   const [q, setQ] = useState('');
   const [semua, setSemua] = useState(false);
   const [tick, setTick] = useState(0);
-  useRealtime(['absensi', 'pertemuan', 'kalender'], () => setTick((t) => t + 1));
+  useRealtime(['absensi', 'pertemuan', 'kalender', 'cuti'], () => setTick((t) => t + 1));
   useEffect(() => {
     let batal = false;
     setError('');

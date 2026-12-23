@@ -1,5 +1,6 @@
 import type { Db } from '../../core/db';
 import { AppError } from '../../core/errors';
+import { bulanCuti } from '../cuti/tagihan';
 import { TAGIHAN_SQL, tanggalDaftar, todayJakarta } from './service';
 
 export type StatusBulan = 'lunas' | 'gratis' | 'sebagian' | 'belum_bayar' | 'terlambat' | 'diperiksa' | 'cuti' | 'belum_ditagih' | 'kosong';
@@ -9,11 +10,6 @@ const geser = (bulan: string, n: number) => {
   const d = new Date(Date.UTC(Number(bulan.slice(0, 4)), Number(bulan.slice(5, 7)) - 1 + n, 1));
   return d.toISOString().slice(0, 7);
 };
-
-/** Bulan (YYYY-MM-01) yang tidak ditagih karena siswa cuti. Diisi bersama fitur cuti; sebelum itu selalu kosong. */
-export async function bulanCuti(_db: Db, _siswaId: string): Promise<Set<string>> {
-  return new Set();
-}
 
 /** Bulan (YYYY-MM) yang dicakup satu tagihan kursus. `bulan_dilewati` (fitur cuti) memundurkan sisa bulannya. */
 export function cakupan(t: { periode_mulai: string; periode_bulan: number | null; bulan_dilewati?: string[] | null }): string[] {
@@ -41,7 +37,7 @@ export async function kartuBayaran(db: Db, siswaId: string, tahunDiminta?: numbe
        FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
       WHERE e.siswa_id = $1 ORDER BY p.id, (e.status = 'active') DESC, e.created_at DESC`, [siswaId]);
   const tagihan = await db.query<any>(
-    `SELECT t.*, (t.created_at AT TIME ZONE 'Asia/Jakarta')::date::text AS dibuat,
+    `SELECT t.*, (SELECT x.bulan_dilewati::text[] FROM tagihan x WHERE x.id = t.id) AS bulan_dilewati, (t.created_at AT TIME ZONE 'Asia/Jakarta')::date::text AS dibuat,
             (SELECT max(p.tanggal)::text FROM pembayaran p WHERE p.tagihan_id = t.id) AS bayar_terakhir, k.status AS klaim_status, k.alasan_tolak AS klaim_alasan
        FROM (${TAGIHAN_SQL}) t
        LEFT JOIN LATERAL (SELECT status, alasan_tolak FROM pembayaran_klaim WHERE tagihan_id = t.id ORDER BY created_at DESC LIMIT 1) k ON true

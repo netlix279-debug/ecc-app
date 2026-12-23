@@ -10,7 +10,7 @@ import { ANTREAN_ITEMS, useAntrean } from '../components/antrean';
 const KAT: [string, string][] = [['course_fee', 'Biaya kursus'], ['buku', 'Buku'], ['ujian', 'Ujian / try out'], ['registrasi', 'Registrasi']];
 type Agg = Record<string, number>;
 interface Keu { bulan: string; bulan_ini: { akrual: Agg; kas: Agg }; seri: { bulan: string; akrual: number; kas: number }[]; piutang: { total: number; jumlah_tagihan: number; lewat_jatuh_tempo: { jumlah_tagihan: number; total: number } } }
-interface Sis { siswa_aktif: number; per_program: { program: string; siswa: number }[]; registrasi_menunggu: number | null; absensi: { hadir: number; izin: number; sakit: number; alpa: number; total: number; persen_hadir: number | null }; nilai_per_level: { program: string; level: string; rata_rata: number; siswa: number }[]; sering_alpa: { nama: string; no_induk: string; alpa: number }[] }
+interface Sis { siswa_aktif: number; siswa_cuti: number; per_program: { program: string; siswa: number }[]; registrasi_menunggu: number | null; absensi: { hadir: number; izin: number; sakit: number; alpa: number; total: number; persen_hadir: number | null }; nilai_per_level: { program: string; level: string; rata_rata: number; siswa: number }[]; sering_alpa: { nama: string; no_induk: string; alpa: number }[] }
 const bulanLabel = (m: string) => new Date(m + '-01T00:00:00Z').toLocaleDateString('id-ID', { month: 'short', year: '2-digit', timeZone: 'UTC' });
 
 const Stat = ({ label, value, hint }: { label: string; value: string | number; hint?: string }) => (
@@ -75,7 +75,7 @@ function Siswa() {
     <section className="stack">
       <h2 style={{ margin: 0 }}>Siswa</h2>
       <div className="stats">
-        <Stat label="Siswa aktif" value={d.siswa_aktif} />
+        <Stat label="Siswa aktif" value={d.siswa_aktif} hint={d.siswa_cuti > 0 ? `${d.siswa_cuti} sedang cuti` : undefined} />
         <Stat label="Kehadiran 30 hari" value={d.absensi.persen_hadir === null ? '-' : d.absensi.persen_hadir + '%'} hint={`${d.absensi.total} catatan absensi`} />
         {d.registrasi_menunggu !== null && <Stat label="Registrasi menunggu" value={d.registrasi_menunggu} />}
         <Stat label="Alpa 30 hari" value={d.absensi.alpa} />

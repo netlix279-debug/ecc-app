@@ -149,7 +149,7 @@ describe('antrean tindakan', () => {
     const a = (await api('get', '/api/dashboard/antrean', 'admin').expect(200)).body;
     expect(a.pesan).toBeGreaterThanOrEqual(1); expect(a).toHaveProperty('registrasi');
     const g = (await api('get', '/api/dashboard/antrean', 'guru').expect(200)).body;
-    expect(g).toEqual({ registrasi: 0, approval: 0, perubahan_siswa: 0, pesan: 0, blast_tagihan: 0, klaim_bayar: 0, reset_password: 0, absensi: 0 });
+    expect(g).toEqual({ registrasi: 0, approval: 0, cuti: 0, perubahan_siswa: 0, pesan: 0, blast_tagihan: 0, klaim_bayar: 0, reset_password: 0, absensi: 0 });
     await api('post', `/api/pesan/${id}/decide`, 'admin', { decision: 'reject', reason: 'tes' }).expect(204);
     expect((await api('get', '/api/dashboard/antrean', 'admin')).body.pesan).toBe(a.pesan - 1);
   });

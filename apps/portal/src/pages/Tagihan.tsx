@@ -125,7 +125,7 @@ export function KartuSiswa({ siswaId, onKembali, onChanged }: { siswaId: string;
     api<DataKartu & { canWrite: boolean; isAdmin: boolean }>(`/keuangan/kartu/${siswaId}${tahun ? `?tahun=${tahun}` : ''}`).then((r) => { if (live) { setD(r); setErr(''); } }).catch((e) => { if (live) setErr(e.message); });
     return () => { live = false; };
   }, [siswaId, tahun, tick]);
-  useRealtime(['keuangan'], () => setTick((x) => x + 1));
+  useRealtime(['keuangan', 'cuti'], () => setTick((x) => x + 1));
   useEffect(() => { if (pilih) rinci.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, [pilih]);
   return (
     <div className="stack">

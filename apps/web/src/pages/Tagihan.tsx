@@ -154,7 +154,7 @@ export default function Tagihan() {
     else api<Res>(`/keuangan/tagihan?page=${page}${tab === 'bayar' ? '&status=belum_lunas' : ''}`).then((r) => { if (live) { setD(r); setErr(''); } }).catch(gagal);
     return () => { live = false; };
   }, [page, tick, tab]);
-  useRealtime(['keuangan', 'ujian', 'siswa'], () => setTick((x) => x + 1));
+  useRealtime(['keuangan', 'cuti', 'ujian', 'siswa'], () => setTick((x) => x + 1));
   const pindah = (x: Tab) => { setPage(1); setMsg(''); setD(null); setKw(null); setSp(x === 'bayar' ? {} : { tab: x }, { replace: true }); };
   const isi = tab === 'kwitansi' ? kw : d;
   const terkirim = () => { setMsg('Terima kasih. Pembayaran Anda akan diperiksa admin, lalu kwitansinya muncul di tab Kwitansi.'); setTick((x) => x + 1); window.scrollTo({ top: 0 }); };

@@ -235,3 +235,16 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Laporan harian (`GET /akademik/absensi/laporan?tanggal=`): tidak masuk = izin, sakit, atau alpa. Disorot bila 2 kali atau lebih berturut-turut, atau 3 kali atau lebih dalam 30 hari terakhir (bukan bulan kalender). Dihitung per program dari absensi yang tercatat saja, jadi libur dan pertemuan yang belum diisi tidak memutus hitungan.
 - Notifikasi absensi: lonceng, badge menu, dan "Perlu dikerjakan" menghitung pertemuan 14 hari terakhir yang sudah selesai jamnya tetapi absensinya belum disimpan (`antrean.absensi`). Guru untuk kelasnya sendiri, SA dan Staff untuk semua kelas; Admin tidak, karena tidak bisa mengisi absensi baru. Guru kini juga punya lonceng.
 - `VersiBaru` di portal menawarkan muat ulang bila tab masih menjalankan versi lama setelah deploy.
+
+## Cuti siswa, guru, dan staf (migrasi 020)
+- Aturan pemilik (2026-12-23): cuti diajukan siswa, guru, dan staf; siswa paling lama 2 bulan, lebih dari itu akun nonaktif dan harus membayar pendaftaran lagi; bulan cuti tidak ditagihkan. Sisanya di bawah ini pilihan Claude.
+- Masing-masing mengajukan cutinya sendiri. Admin/SA memutuskan (`cuti_siswa`, `cuti_pegawai` di `APPROVAL_RULES`).
+- Cuti siswa per bulan kalender, karena tagihannya per bulan, dan berlaku untuk semua programnya. `lama` = jumlah bulan yang tidak ditagih. Batasnya `CUTI_MAKS_BULAN` di `packages/shared`.
+- Kembali dari cuti harus dinyatakan (siswa atau staf menekan Masuk lagi), hari ini atau tanggal 1 bulan depan. Bulan masuknya ditagih penuh. Bila masuk lebih awal dari rencana, tagihan bulan berikutnya yang telanjur dibatalkan juga dibuat lagi. Tanpa pernyataan itu siswa tetap dihitung cuti sampai 2 bulan, lalu siswa dan akunnya dinonaktifkan oleh `prosesCutiLewat` (saat API menyala dan tiap jam).
+- Cuti berikutnya paling cepat setelah satu bulan belajar, supaya batas 2 bulan tidak dilewati dengan cuti yang disambung.
+- Tagihan (`modules/cuti/tagihan.ts`): yang belum dibayar dan mulai di bulan cuti dibatalkan dengan alasan "Siswa cuti". Yang sudah dibayar, dan paket yang mulai sebelum cuti, masanya mundur; bulan yang dilewati disimpan di `tagihan.bulan_dilewati`. Siapa pun yang menghitung cakupan bulan sebuah tagihan harus memakai kolom ini.
+- Kartu bayaran menandai bulan cuti sebagai "Cuti" dan memundurkan sisa paket memakai `bulan_dilewati`.
+- Laporan harian dan rekap absensi tidak menghitung catatan yang jatuh pada masa cuti, misalnya bila cutinya disetujui setelah kelas hari itu diabsen. Catatannya sendiri tidak dihapus.
+- Siswa cuti tidak ada di absensi dan kalender selama cutinya (`sedangCuti`, dipakai `pesertaJadwal`). Kursinya di jadwal tetap dihitung terisi.
+- Mengaktifkan lagi siswa yang lewat batas mencatat tagihan registrasi yang langsung lunas, atau dibebaskan dengan alasan. Akunnya tidak bisa diaktifkan lewat Akun pengguna selama data siswanya nonaktif.
+- Cuti guru dan staf per tanggal, tanpa batas jumlah hari. Menyetujuinya tidak menunjuk pengganti; kelas yang terdampak ditampilkan dengan tombol ke formulir guru pengganti. Guru yang cuti tidak bisa dipilih menjadi pengganti. Staff melihat cuti guru yang disetujui tanpa alasannya.

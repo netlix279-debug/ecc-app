@@ -14,7 +14,7 @@ interface Data { items: Pertemuan[]; guru: { id: string; nama: string; bentrok: 
 const kunci = (p: Pertemuan) => `${p.jadwal_id}:${p.tanggal}`;
 
 /** Guru berhalangan: tunjuk pengganti atau tiadakan pertemuan, untuk satu atau beberapa tanggal. Jadwal utama tidak berubah. */
-export default function GuruPengganti({ jadwalId, tanggal, judul, onDone, onClose }: { jadwalId: string; tanggal: string; judul: string; onDone: () => void; onClose: () => void }) {
+export default function GuruPengganti({ jadwalId, tanggal, judul, cutiSampai, onDone, onClose }: { jadwalId: string; tanggal: string; judul: string; /** gurunya cuti sampai tanggal ini: pertemuan selama cuti langsung tercentang */ cutiSampai?: string; onDone: () => void; onClose: () => void }) {
   const fm = useForm();
   const [data, setData] = useState<Data | null>(null);
   const [gagal, setGagal] = useState('');
@@ -25,10 +25,11 @@ export default function GuruPengganti({ jadwalId, tanggal, judul, onDone, onClos
   useEffect(() => {
     api<Data>(`/pertemuan?jadwal_id=${jadwalId}&tanggal=${tanggal}`).then((d) => {
       setData(d);
+      if (cutiSampai) { setPilih(d.items.filter((x) => (!x.libur && !x.status && x.tanggal <= cutiSampai) || kunci(x) === `${jadwalId}:${tanggal}`).map(kunci)); setAlasan('Cuti'); }
       const p = d.items.find((x) => kunci(x) === `${jadwalId}:${tanggal}`);
       if (p?.status) { setCara(p.status === 'diganti' ? 'ganti' : 'tiada'); setGuru(p.pengganti_id ?? ''); setAlasan(p.alasan ?? ''); }
     }).catch((e) => setGagal((e as Error).message));
-  }, [jadwalId, tanggal]);
+  }, [jadwalId, tanggal, cutiSampai]);
   if (gagal) return <div className="panel"><p className="error" role="alert">{gagal}</p></div>;
   if (!data) return <div className="panel"><Loading /></div>;
 
@@ -71,10 +72,10 @@ export default function GuruPengganti({ jadwalId, tanggal, judul, onDone, onClos
       <Field label="Tindakan" name="cara"><select value={cara} onChange={(e) => { const c = e.target.value as typeof cara; setCara(c); if (c === 'tiada') setPilih(pilih.filter((k) => k === kunci(ini) || !data.items.find((p) => kunci(p) === k)?.ada_absensi)); }}>
         <option value="ganti">Tunjuk guru pengganti</option><option value="tiada">Tiadakan pertemuan</option></select></Field>
       {cara === 'ganti' && (
-        <Field label="Guru pengganti *" name="guru_id" error={fm.errors.guru_id ?? (terpilih && bentrok(terpilih) ? 'Guru ini mengajar kelas lain di salah satu tanggal yang dipilih.' : undefined)}>
+        <Field label="Guru pengganti *" name="guru_id" error={fm.errors.guru_id ?? (terpilih && bentrok(terpilih) ? 'Guru ini cuti atau mengajar kelas lain di salah satu tanggal yang dipilih.' : undefined)}>
           <select required value={guru} onChange={(e) => setGuru(e.target.value)}>
             <option value="">— pilih guru —</option>
-            {data.guru.map((g) => <option key={g.id} value={g.id} disabled={bentrok(g)}>{g.nama}{bentrok(g) ? ' (bentrok)' : ''}</option>)}
+            {data.guru.map((g) => <option key={g.id} value={g.id} disabled={bentrok(g)}>{g.nama}{bentrok(g) ? ' (cuti atau bentrok)' : ''}</option>)}
           </select>
         </Field>
       )}

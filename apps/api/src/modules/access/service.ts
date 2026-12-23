@@ -74,6 +74,10 @@ export async function updateUser(
   const t = await getTarget(db, id);
   // akun 'pending' dibuat bersama master guru dan hanya aktif lewat persetujuan data gurunya
   if (patch.status && t.status === 'pending') throw conflict('Akun ini aktif otomatis setelah data gurunya disetujui.');
+  if (patch.status === 'active' && t.siswa) {
+    const [s] = await db.query<{ status: string }>('SELECT status FROM siswa WHERE user_id = $1', [id]);
+    if (s?.status === 'inactive') throw conflict('Data siswanya juga nonaktif. Aktifkan dari menu Siswa, dan akunnya ikut aktif.');
+  }
   if (patch.status === 'inactive') {
     if (id === actor.userId) throw conflict('Tidak bisa menonaktifkan akun sendiri.');
     if (t.roles.includes('SA') && (await otherActiveSA(db, id)) === 0) throw conflict('Tidak bisa menonaktifkan SA aktif terakhir.');

@@ -1,6 +1,6 @@
 import type { Db } from '../../core/db';
 import { AppError, forbidden } from '../../core/errors';
-import { pesertaJadwal } from '../siswa/jadwal';
+import { pesertaJadwal, sedangCuti } from '../siswa/jadwal';
 
 const WIB = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
 
@@ -10,16 +10,19 @@ const libur = (t: string) => `EXISTS (SELECT 1 FROM kegiatan k WHERE k.jenis = '
 /**
  * Guru yang sudah mengajar pada tanggal dan jam tertentu: lewat jadwalnya sendiri (kecuali pertemuan itu sedang digantikan atau ditiadakan)
  * atau sebagai guru pengganti di kelas lain. `kecuali` = jadwal yang sedang diatur.
+ * `denganCuti` = guru yang cuti pada tanggal itu ikut dianggap tidak bisa.
  */
-export async function guruSibuk(db: Db, o: { tanggal: string; mulai: string; selesai: string; kecuali: string; guruId?: string }): Promise<Set<string>> {
+export async function guruSibuk(db: Db, o: { tanggal: string; mulai: string; selesai: string; kecuali: string; guruId?: string; denganCuti?: boolean }): Promise<Set<string>> {
   const rows = await db.query<{ guru_id: string }>(
     `SELECT coalesce(p.guru_pengganti_id, j.guru_id) AS guru_id
        FROM jadwal j LEFT JOIN pertemuan p ON p.jadwal_id = j.id AND p.tanggal = $1::date
       WHERE j.status = 'approved' AND j.id <> $4::uuid AND j.hari = extract(isodow FROM $1::date) AND $1::date BETWEEN j.tanggal_mulai AND j.tanggal_selesai
         AND j.jam_mulai < $3::time AND j.jam_selesai > $2::time
         AND (p.id IS NULL OR p.guru_pengganti_id IS NOT NULL) AND NOT ${libur('$1::date')}
-        AND ($5::uuid IS NULL OR coalesce(p.guru_pengganti_id, j.guru_id) = $5::uuid)`,
-    [o.tanggal, o.mulai, o.selesai, o.kecuali, o.guruId ?? null]);
+        AND ($5::uuid IS NULL OR coalesce(p.guru_pengganti_id, j.guru_id) = $5::uuid)
+      UNION SELECT gc.id FROM guru gc JOIN cuti_pegawai c ON c.user_id = gc.user_id AND c.status = 'approved' AND $1::date BETWEEN c.tanggal_mulai AND c.tanggal_selesai
+       WHERE $6::boolean AND ($5::uuid IS NULL OR gc.id = $5::uuid)`,
+    [o.tanggal, o.mulai, o.selesai, o.kecuali, o.guruId ?? null, !!o.denganCuti]);
   return new Set(rows.map((r) => r.guru_id));
 }
 
@@ -85,7 +88,7 @@ export async function pertemuanAntara(db: Db, userId: string | null, dari: strin
        LEFT JOIN pertemuan pt ON pt.jadwal_id = j.id AND pt.tanggal = d.tgl::date LEFT JOIN guru gp ON gp.id = pt.guru_pengganti_id
        CROSS JOIN LATERAL (SELECT count(*)::int AS n, count(*) FILTER (WHERE status = 'hadir')::int AS hadir, count(*) FILTER (WHERE status = 'izin')::int AS izin,
                                   count(*) FILTER (WHERE status = 'sakit')::int AS sakit, count(*) FILTER (WHERE status = 'alpa')::int AS alpa
-                             FROM absensi WHERE jadwal_id = j.id AND tanggal = d.tgl::date) a
+                             FROM absensi b WHERE b.jadwal_id = j.id AND b.tanggal = d.tgl::date AND NOT ${sedangCuti('b.siswa_id', 'b.tanggal')}) a
       WHERE j.status = 'approved' AND extract(isodow FROM d.tgl) = j.hari
         AND ($1::uuid IS NULL OR CASE WHEN gp.id IS NULL THEN g.user_id = $1 ELSE coalesce(gp.user_id = $1, false) END)
       ORDER BY d.tgl DESC, j.jam_mulai, l.nama`, [userId, dari, sampai]);
@@ -118,7 +121,7 @@ export async function siswaTidakMasuk(db: Db, userId: string | null, tanggal: st
     `SELECT s.id AS siswa_id, s.nama, s.no_induk, p.name AS program, l.nama AS level, coalesce(gp.nama, g.nama) AS guru, left(j.jam_mulai::text, 5) AS jam_mulai, a.status, a.catatan, j.program_id
        FROM absensi a JOIN siswa s ON s.id = a.siswa_id JOIN jadwal j ON j.id = a.jadwal_id JOIN guru g ON g.id = j.guru_id JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id
        LEFT JOIN pertemuan pt ON pt.jadwal_id = j.id AND pt.tanggal = a.tanggal LEFT JOIN guru gp ON gp.id = pt.guru_pengganti_id
-      WHERE a.tanggal = $1 AND a.status <> 'hadir' AND ($2::uuid IS NULL OR g.user_id = $2 OR gp.user_id = $2)
+      WHERE a.tanggal = $1 AND a.status <> 'hadir' AND NOT ${sedangCuti('a.siswa_id', 'a.tanggal')} AND ($2::uuid IS NULL OR g.user_id = $2 OR gp.user_id = $2)
       ORDER BY s.nama, j.jam_mulai`, [tanggal, userId]);
   if (!rows.length) return [];
   const riwayat = await db.query<{ siswa_id: string; program_id: number; tanggal: string; jam_mulai: string; status: string }>(

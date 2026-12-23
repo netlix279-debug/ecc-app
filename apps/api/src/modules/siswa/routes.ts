@@ -11,10 +11,13 @@ import { authorize } from '../../core/rbac';
 import { siswaScopeSql } from '../../core/scope';
 import { assertLevelsValid, biodataSchema, emailTaken, validateBiodata } from './service';
 import { gantiLevel } from '../keuangan/service';
-import { jadwalUntuk, setJadwal } from './jadwal';
+import { daftarUlangBilaPerlu } from '../cuti/service';
+import { metodeBayar } from '../../core/validators';
+import { jadwalUntuk, sedangCuti, setJadwal } from './jadwal';
 
 const idSchema = z.string().uuid();
-const COLS = `s.id, s.no_induk, s.nama, s.tgl_lahir::text AS tgl_lahir, s.jenis_kelamin, s.alamat, s.hp, s.email, s.sekolah, s.wali_nama, s.wali_hp, s.wali_hubungan, s.status, s.user_id IS NOT NULL AS punya_akun, s.created_at`;
+const COLS = `s.id, s.no_induk, s.nama, s.tgl_lahir::text AS tgl_lahir, s.jenis_kelamin, s.alamat, s.hp, s.email, s.sekolah, s.wali_nama, s.wali_hp, s.wali_hubungan, s.status, s.user_id IS NOT NULL AS punya_akun, s.created_at,
+  ${sedangCuti('s.id', `(now() AT TIME ZONE 'Asia/Jakarta')`)} AS cuti, EXISTS (SELECT 1 FROM cuti_siswa x WHERE x.siswa_id = s.id AND x.nonaktif_at IS NOT NULL AND x.daftar_ulang_at IS NULL) AS perlu_daftar_ulang`;
 const actorOf = (req: Request) => req.auth!;
 
 export function siswaRoutes(db: Db) {
@@ -87,10 +90,12 @@ export function siswaRoutes(db: Db) {
     needWrite(req);
     if (!actorOf(req).roles.some((x) => x === 'SA' || x === 'Admin')) throw forbidden('Hanya Admin atau SA yang boleh mengubah status siswa.');
     const id = idSchema.parse(req.params.id);
-    const { status } = z.object({ status: z.enum(['active', 'inactive']) }).parse(req.body);
+    const { status, daftar_ulang } = z.object({ status: z.enum(['active', 'inactive']),
+      daftar_ulang: z.object({ metode: metodeBayar.optional(), bebas: z.boolean().optional(), alasan: z.string().trim().max(300).optional() }).optional() }).parse(req.body);
     await load(req, id);
     await db.transaction(async (tx) => {
       await tx.query('UPDATE siswa SET status = $2, updated_at = now() WHERE id = $1', [id, status]);
+      if (status === 'active') await daftarUlangBilaPerlu(tx, id, daftar_ulang, actorOf(req).userId, req.ip);
       // akun login ikut dinonaktifkan dan sesi berjalan dicabut
       await tx.query(`UPDATE users SET status = $2, updated_at = now() WHERE id = (SELECT user_id FROM siswa WHERE id = $1) AND status <> 'pending'`, [id, status]);
       if (status === 'inactive')
