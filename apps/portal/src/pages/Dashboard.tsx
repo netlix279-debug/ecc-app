@@ -3,10 +3,11 @@ import { api } from '../api';
 import { useAuth } from '../auth';
 import Loading from '../components/Loading';
 import { Link } from 'react-router-dom';
+import { rupiah as rp } from '@ecc/ui';
+import { KelasGuru, Persiapan } from '../components/BerandaPeran';
 import { ANTREAN_ITEMS, useAntrean } from '../components/antrean';
 
-const rp = (n: number) => 'Rp ' + Math.round(n).toLocaleString('id-ID');
-const KAT: [string, string][] = [['course_fee', 'Course fee'], ['buku', 'Buku'], ['ujian', 'Ujian / try out'], ['registrasi', 'Registrasi']];
+const KAT: [string, string][] = [['course_fee', 'Biaya kursus'], ['buku', 'Buku'], ['ujian', 'Ujian / try out'], ['registrasi', 'Registrasi']];
 type Agg = Record<string, number>;
 interface Keu { bulan: string; bulan_ini: { akrual: Agg; kas: Agg }; seri: { bulan: string; akrual: number; kas: number }[]; piutang: { total: number; jumlah_tagihan: number; lewat_jatuh_tempo: { jumlah_tagihan: number; total: number } } }
 interface Sis { siswa_aktif: number; per_program: { program: string; siswa: number }[]; registrasi_menunggu: number | null; absensi: { hadir: number; izin: number; sakit: number; alpa: number; total: number; persen_hadir: number | null }; nilai_per_level: { program: string; level: string; rata_rata: number; siswa: number }[]; sering_alpa: { nama: string; no_induk: string; alpa: number }[] }
@@ -29,36 +30,36 @@ function Keuangan() {
     <section className="stack">
       <div className="toolbar"><h2 style={{ margin: 0 }}>Keuangan</h2><label className="inline">Bulan <input type="month" value={bulan} onChange={(e) => e.target.value && setBulan(e.target.value)} /></label></div>
       <div className="stats">
-        <Stat label="Pendapatan akrual" value={rp(akrual.total ?? 0)} hint="diakui pada bulan layanan" />
-        <Stat label="Kas diterima" value={rp(kas.total ?? 0)} hint="uang masuk pada bulan ini" />
-        <Stat label="Piutang berjalan" value={rp(d.piutang.total)} hint={`${d.piutang.jumlah_tagihan} tagihan belum lunas`} />
-        <Stat label="Lewat jatuh tempo" value={rp(d.piutang.lewat_jatuh_tempo.total)} hint={`${d.piutang.lewat_jatuh_tempo.jumlah_tagihan} tagihan`} />
+        <Stat label="Pendapatan bulan ini" value={rp(akrual.total ?? 0)} hint="paket dibagi rata per bulan" />
+        <Stat label="Uang diterima" value={rp(kas.total ?? 0)} hint="pembayaran yang tercatat bulan ini" />
+        <Stat label="Belum dibayar siswa" value={rp(d.piutang.total)} hint={`${d.piutang.jumlah_tagihan} tagihan belum lunas`} />
+        <Stat label="Terlambat dibayar" value={rp(d.piutang.lewat_jatuh_tempo.total)} hint={`${d.piutang.lewat_jatuh_tempo.jumlah_tagihan} tagihan`} />
       </div>
       <div className="panel">
         <h3 style={{ marginTop: 0 }}>Enam bulan terakhir</h3>
-        <div className="chart" role="img" aria-label="Grafik pendapatan akrual dan kas enam bulan terakhir">
+        <div className="chart" role="img" aria-label="Grafik pendapatan dan uang diterima enam bulan terakhir">
           {d.seri.map((s) => (
             <div className="chart-col" key={s.bulan}>
               <div className="bars">
-                <span className="bar akrual" style={{ height: `${(s.akrual / max) * 100}%` }} title={`Akrual ${rp(s.akrual)}`} />
-                <span className="bar kas" style={{ height: `${(s.kas / max) * 100}%` }} title={`Kas ${rp(s.kas)}`} />
+                <span className="bar akrual" style={{ height: `${(s.akrual / max) * 100}%` }} title={`Pendapatan ${rp(s.akrual)}`} />
+                <span className="bar kas" style={{ height: `${(s.kas / max) * 100}%` }} title={`Uang diterima ${rp(s.kas)}`} />
               </div>
               <small>{bulanLabel(s.bulan)}</small>
             </div>
           ))}
         </div>
-        <p className="legend"><span className="dot akrual" /> Akrual <span className="dot kas" /> Kas</p>
+        <p className="legend"><span className="dot akrual" /> Pendapatan <span className="dot kas" /> Uang diterima</p>
       </div>
       <div className="panel">
         <h3 style={{ marginTop: 0 }}>Rincian bulan ini</h3>
         <table>
-          <thead><tr><th>Sumber</th><th>Akrual</th><th>Kas</th></tr></thead>
+          <thead><tr><th>Sumber</th><th>Pendapatan</th><th>Uang diterima</th></tr></thead>
           <tbody>
             {KAT.map(([k, l]) => <tr key={k}><td>{l}</td><td className="nw">{rp(akrual[k] ?? 0)}</td><td className="nw">{rp(kas[k] ?? 0)}</td></tr>)}
             <tr><td><strong>Total</strong></td><td className="nw"><strong>{rp(akrual.total ?? 0)}</strong></td><td className="nw"><strong>{rp(kas.total ?? 0)}</strong></td></tr>
           </tbody>
         </table>
-        <p className="muted">Akrual: course fee dibagi rata ke bulan yang dicakup (termasuk paket 4/6 bulan), buku saat dibeli, ujian pada bulan ujian, registrasi saat diverifikasi; tagihan batal dan diskon tidak dihitung. Kas: pembayaran yang benar-benar dicatat pada bulan tersebut.</p>
+        <p className="muted">Pendapatan dihitung pada bulan kursusnya: paket 4 atau 6 bulan dibagi rata, buku saat dibeli, ujian pada bulan ujian. Tagihan batal dan diskon tidak dihitung. Uang diterima adalah pembayaran yang tercatat pada bulan itu, untuk tagihan bulan mana pun.</p>
       </div>
     </section>
   );
@@ -105,7 +106,7 @@ function Todo() {
   const rows = ANTREAN_ITEMS.filter(([k]) => a[k] > 0);
   return (
     <section className="stack">
-      <h2 style={{ margin: 0 }}>Perlu tindakan</h2>
+      <h2 style={{ margin: 0 }}>Perlu dikerjakan</h2>
       {rows.length === 0
         ? <p className="todo-empty panel">Semua beres. Tidak ada yang menunggu.</p>
         : <div className="todo">{rows.map(([k, l, to]) => <Link key={k} to={to}><span>{l}</span><strong>{a[k]}</strong></Link>)}</div>}
@@ -114,10 +115,12 @@ function Todo() {
 }
 
 export default function Dashboard() {
-  const { user, allowed } = useAuth();
+  const { user, allowed, hasRole } = useAuth();
   return (
     <div className="stack">
       <h2 style={{ margin: 0 }}>Halo, {user?.name}</h2>
+      {hasRole('SA', 'Admin') && <Persiapan />}
+      {hasRole('Guru') && <KelasGuru />}
       <Todo />
       {allowed('dashboard_keuangan', 'read') && <Keuangan />}
       {allowed('dashboard_siswa', 'read') && <Siswa />}

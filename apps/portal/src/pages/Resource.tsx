@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { HARI, RESOURCES, STATUS_LABEL, type Field, type Resource } from '../resources';
+import { InputRupiah, rupiah, tgl } from '@ecc/ui';
+import { BarisKosong } from '../components/Kosong';
 import FormField from '../components/Field';
 import { useForm } from '../form';
 import { dariUrl, Pager, SearchBox, usePaged } from '../paging';
@@ -12,15 +14,13 @@ import { useLookups, type Lookups } from './Lookups';
 
 type Row = Record<string, any> & { id: string; status: string; has_pending: boolean };
 
-const rupiah = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
-
-const tanggal = (s: string) => new Date(`${s}T00:00:00Z`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 function display(f: Field, row: Row, lk: Lookups): string {
   const v = row[f.key];
   if (v === null || v === undefined || v === '') return '-';
-  if (f.rentang) { const isi = (x: string) => (f.type === 'date' ? tanggal(x) : x); return `${isi(v)} - ${isi(row[f.rentang.sampai])}`; }
+  if (f.rentang) { const isi = (x: string) => (f.type === 'date' ? tgl(x) : x); return `${isi(v)} - ${isi(row[f.rentang.sampai])}`; }
   if (f.type === 'money') return rupiah(v);
+  if (f.type === 'date') return tgl(v);
   if (f.type === 'bool') return v ? 'Ya' : 'Tidak';
   if (f.type === 'select' && f.source) return String(lk[f.source].find((o) => o.value === v)?.label ?? '-');
   return String(v);
@@ -42,7 +42,8 @@ function Input({ f, value, onChange, lk, form, ...attrs }: { f: Field; value: an
     );
   }
   if (f.type === 'bool') return <label className="check"><input {...attrs} type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />Ya</label>;
-  const numeric = f.type === 'number' || f.type === 'money';
+  if (f.type === 'money') return <InputRupiah {...attrs} required={f.required} value={value} onChange={(x) => onChange(x === '' ? null : Number(x))} />;
+  const numeric = f.type === 'number';
   return (
     <input
       {...attrs}
@@ -97,7 +98,7 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
     await runForm(async () => {
       if (editing === 'new') {
         await api(`/master/${res.key}${submit ? '?submit=1' : ''}`, { method: 'POST', body: JSON.stringify(form) });
-        return submit ? 'Data dibuat dan diajukan untuk approval.' : 'Draft tersimpan.';
+        return submit ? 'Data dibuat dan diajukan untuk disetujui.' : 'Draft tersimpan.';
       }
       const row = editing as Row;
       const patch = Object.fromEntries(Object.entries(form).filter(([k, v]) => (v ?? null) !== (row[k] ?? null)));
@@ -145,7 +146,7 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
       {editing && (
         <Drawer isian onClose={() => setEditing(null)}><form className="panel" noValidate onSubmit={fm.submit(() => save(true))}>
           <h2>{editing === 'new' ? `Tambah ${res.title.toLowerCase()}` : `Ubah ${res.title.toLowerCase()}`}</h2>
-          {editing !== 'new' && editing.status === 'approved' && <p className="muted">Data ini sudah disetujui. Perubahan akan menunggu approval; data lama tetap berlaku.</p>}
+          {editing !== 'new' && editing.status === 'approved' && <p className="muted">Data ini sudah disetujui. Perubahan perlu disetujui dulu; data lama tetap berlaku.</p>}
           {res.fields.filter((f) => editing === 'new' || !f.createOnly).map((f) => (
             <FormField key={f.key} hint={f.hint} label={f.label + (f.required ? ' *' : '')} name={f.key} error={fm.errors[f.key]}>
               <Input f={f} lk={lk} form={form} value={form[f.key]} onChange={(v) => setForm((s) => ({ ...s, [f.key]: v, ...(f.key === 'program_id' ? { level_id: null } : {}) }))} />
@@ -162,10 +163,12 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
         </form></Drawer>
       )}
 
-      <div className="panel scroll"><table>
+      <div className="panel scroll"><table data-kartu={res.kartu}>
         <thead><tr>{cols.map((f) => <th key={f.key}>{f.rentang?.label ?? f.label}</th>)}<th>Status</th>{canWrite && <th className="kol-aksi">Aksi</th>}</tr></thead>
         <tbody>
-          {rows.length === 0 && <tr><td colSpan={cols.length + 2} className="muted">{list.q ? 'Tidak ada data yang cocok.' : 'Belum ada data.'}</td></tr>}
+          {list.data && rows.length === 0 && (list.q
+            ? <BarisKosong kolom={cols.length + 2} judul="Tidak ada yang cocok" tombol="Hapus pencarian" onClick={() => list.setQ('')}>Periksa ejaannya atau coba kata yang lebih pendek.</BarisKosong>
+            : <BarisKosong kolom={cols.length + 2} judul={`Belum ada ${jenis}`} {...(canWrite && !editing ? { tombol: `Tambah ${jenis}`, onClick: () => open('new') } : {})}>{canWrite ? res.kosong : 'Data yang boleh Anda lihat muncul di sini.'}</BarisKosong>)}
           {rows.map((r) => (
             <tr key={r.id} className={r.status === 'inactive' ? 'dim' : ''}>
               {cols.map((f) => <td key={f.key} className={f.type === 'money' || f.type === 'time' || f.key === 'ruang_id' ? 'nw' : undefined}>{f.key === 'hari' ? HARI[r.hari] : display(f, r, lk)}</td>)}
@@ -177,7 +180,7 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
               {canWrite && (
                 <td><div className="actions">
                   {r.status !== 'pending' && r.status !== 'inactive' && !r.has_pending && <Aksi ikon={Pencil} label="Ubah" tanya={{ judul: `Ubah ${jenis}?`, isi: <><p><strong>{sebut(r)}</strong></p>{r.status === 'approved' && <p>Perubahan perlu disetujui. Data lama tetap dipakai sampai saat itu.</p>}</>, tombol: 'Ya, ubah' }} onClick={() => open(r)} />}
-                  {(r.status === 'draft' || r.status === 'rejected') && <Aksi ikon={Send} label="Ajukan" tanya={{ judul: `Ajukan ${jenis} untuk approval?`, isi: <strong>{sebut(r)}</strong>, tombol: 'Ya, ajukan' }} onClick={() => act(r, 'submit', 'Diajukan untuk approval.')} />}
+                  {(r.status === 'draft' || r.status === 'rejected') && <Aksi ikon={Send} label="Ajukan" tanya={{ judul: `Ajukan ${jenis} untuk disetujui?`, isi: <strong>{sebut(r)}</strong>, tombol: 'Ya, ajukan' }} onClick={() => act(r, 'submit', 'Diajukan untuk disetujui.')} />}
                   {r.status === 'approved' && !r.has_pending && <Aksi ikon={PowerOff} label="Nonaktifkan" bahaya tanya={{ judul: `Nonaktifkan ${jenis}?`, isi: <><p><strong>{sebut(r)}</strong></p><p>Perlu persetujuan Admin/SA sebelum berlaku.{res.guruAccount ? ' Setelah disetujui, akun guru ini juga tidak bisa masuk.' : ''}</p></>, tombol: 'Ajukan penonaktifan' }} onClick={() => act(r, 'deactivate', 'Penonaktifan diajukan.')} />}
                   {r.status === 'inactive' && !r.has_pending && <Aksi ikon={Power} label="Aktifkan" tanya={{ judul: `Aktifkan kembali ${jenis}?`, isi: <><p><strong>{sebut(r)}</strong></p><p>Perlu persetujuan Admin/SA sebelum berlaku.</p></>, tombol: 'Ajukan pengaktifan' }} onClick={() => act(r, 'activate', 'Pengaktifan diajukan.')} />}
                   {res.guruAccount && r.status === 'approved' && !r.user_id && hasRole('SA') && <Aksi ikon={KeyRound} label="Buat akun" onClick={() => makeAccount(r)} />}

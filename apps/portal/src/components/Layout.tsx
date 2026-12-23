@@ -21,14 +21,36 @@ function initialCollapsed() {
   return window.innerWidth < 900;
 }
 
-/** Di layar sempit tabel ditampilkan sebagai kartu: judul kolom disalin ke atribut data-label tiap sel. */
-function labelCells(root: ParentNode) {
+/**
+ * Di layar sempit tabel ditampilkan sebagai kartu: judul kolom disalin ke atribut data-label tiap sel.
+ * `<table data-kartu="Nama,No. HP,Status">` = kartu ringkas: kolom pertama jadi judul, kolom terakhir di kanan atas, di antaranya info penting.
+ * Kolom lain baru tampil setelah kartunya diketuk. Baris `row-click` membuka panel rincian, jadi tidak dilipat.
+ */
+function labelCells(root: ParentNode, mobile: boolean) {
   root.querySelectorAll('table').forEach((t) => {
     const heads = Array.from(t.querySelectorAll('thead th')).map((h) => (h.textContent ?? '').trim());
-    t.querySelectorAll('tbody tr').forEach((tr) => Array.from(tr.children).forEach((td, i) => {
-      if (heads[i] !== undefined && td.getAttribute('data-label') !== heads[i]) td.setAttribute('data-label', heads[i]);
-    }));
+    const kartu = t.dataset.kartu?.split(',');
+    t.querySelectorAll('tbody tr').forEach((tr) => {
+      Array.from(tr.children).forEach((td, i) => {
+        if (heads[i] === undefined || td.hasAttribute('colspan')) return;
+        if (td.getAttribute('data-label') !== heads[i]) td.setAttribute('data-label', heads[i]);
+        if (!kartu) return;
+        const k = kartu.indexOf(heads[i]);
+        td.setAttribute('data-hp', k < 0 ? 'rinci' : k === 0 ? 'judul' : k === kartu.length - 1 ? 'status' : 'info');
+      });
+      if (!kartu || tr.classList.contains('row-click') || tr.querySelector('td[colspan]')) return;
+      if (mobile && !tr.hasAttribute('data-lipat')) { tr.setAttribute('data-lipat', ''); tr.setAttribute('tabindex', '0'); tr.setAttribute('aria-expanded', 'false'); }
+      else if (!mobile && tr.hasAttribute('data-lipat')) for (const a of ['data-lipat', 'tabindex', 'aria-expanded']) tr.removeAttribute(a);
+    });
   });
+}
+/** Ketuk kartu ringkas = buka atau tutup rinciannya; tombol dan isian di dalamnya tetap bekerja sendiri. */
+function lipat(e: MouseEvent | KeyboardEvent) {
+  const el = e.target as HTMLElement;
+  const tr = el.closest<HTMLElement>('tr[data-lipat]');
+  if (!tr || el.closest('a, button, input, select, textarea, label') || (e instanceof KeyboardEvent && (el !== tr || (e.key !== 'Enter' && e.key !== ' ')))) return;
+  if (e instanceof KeyboardEvent) e.preventDefault();
+  tr.setAttribute('aria-expanded', String(tr.getAttribute('aria-expanded') !== 'true'));
 }
 
 function useMobile() {
@@ -53,12 +75,13 @@ function LayoutInner() {
   const [drawer, setDrawer] = useState(false);
   useEffect(() => setDrawer(false), [pathname]);
   useEffect(() => {
-    const el = document.querySelector('main.page'); if (!el) return;
-    labelCells(el);
-    const mo = new MutationObserver(() => labelCells(el));
+    const el = document.querySelector<HTMLElement>('main.page'); if (!el) return;
+    labelCells(el, mobile);
+    const mo = new MutationObserver(() => labelCells(el, mobile));
     mo.observe(el, { childList: true, subtree: true });
-    return () => mo.disconnect();
-  }, []);
+    el.addEventListener('click', lipat); el.addEventListener('keydown', lipat);
+    return () => { mo.disconnect(); el.removeEventListener('click', lipat); el.removeEventListener('keydown', lipat); };
+  }, [mobile]);
   const isCollapsed = collapsed && !mobile;
   const total = totalAntrean(antrean);
   // jumlah antrean juga di judul tab browser, agar terlihat walau tab sedang di latar belakang

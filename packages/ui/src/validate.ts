@@ -10,6 +10,10 @@ export function validateField(el: El): string {
   if (v.valueMissing) return el instanceof HTMLSelectElement ? 'Wajib dipilih' : el.type === 'file' ? 'Wajib memilih file' : el.type === 'checkbox' ? 'Wajib dicentang' : 'Wajib diisi';
   const value = el.type === 'checkbox' || el.type === 'file' ? '' : el.value;
   if (value.trim() !== '') {
+    if (el.dataset.kind === 'rupiah') {
+      const n = Number(value.replace(/\D/g, '')), { min, max } = el.dataset, rp = (x: string) => `Rp ${Number(x).toLocaleString('id-ID')}`;
+      return min && n < Number(min) ? `Minimal ${rp(min)}` : max && n > Number(max) ? `Maksimal ${rp(max)}` : '';
+    }
     if (el.dataset.kind === 'nama') { const m = checkNama(value, el.dataset.label ?? 'Nama'); if (m) return m; }
     else if (isPhone(el)) { const m = checkPhone(value); if (m) return m; }
     else if (el instanceof HTMLInputElement && el.type === 'email') { const m = checkEmail(value); if (m) return m; }

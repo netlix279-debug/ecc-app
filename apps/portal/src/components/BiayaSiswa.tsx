@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { InputRupiah } from '@ecc/ui';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { useForm } from '../form';
@@ -45,7 +46,7 @@ function Kartu({ it, reload }: { it: Item; reload: () => Promise<void> }) {
   return (
     <div className="card-lite">
       <p><strong>{it.program}</strong> - {it.level}{it.gratis && <span className="badge">gratis</span>}</p>
-      {it.placement ? <p className="muted">Level masih Placement Test. Tetapkan level setelah tes untuk menagih course fee dan buku.</p> : (
+      {it.placement ? <p className="muted">Level masih Placement Test. Tetapkan level setelah tes untuk menagih biaya kursus dan buku.</p> : (
         <dl className="kv">
           <div><dt>Tarif bulanan</dt><dd>{it.tarif === null ? 'Belum diatur' : rp(it.tarif)}</dd></div>
           <div><dt>Diskon per bulan</dt><dd>{it.diskon > 0 ? `${rp(it.diskon)} (${it.alasan ?? '-'})` : '-'}</dd></div>
@@ -55,8 +56,8 @@ function Kartu({ it, reload }: { it: Item; reload: () => Promise<void> }) {
       )}
       {!it.placement && !it.gratis && hasRole('SA', 'Admin') && (edit ? (
         <form className="stack" onSubmit={simpan} noValidate>
-          <Field label="Diskon course fee (Rp per bulan)" name="diskon" error={fm.errors.diskon} hint="0 untuk menghapus diskon. Hanya memotong tagihan bulanan, tidak untuk paket. Tidak mengubah tagihan yang sudah dibuat.">
-            <input type="number" min={0} max={it.tarif ?? undefined} value={f.diskon} onChange={(e) => setF({ ...f, diskon: e.target.value })} />
+          <Field label="Diskon biaya kursus (Rp per bulan)" name="diskon" error={fm.errors.diskon} hint="0 untuk menghapus diskon. Hanya memotong tagihan bulanan, tidak untuk paket. Tidak mengubah tagihan yang sudah dibuat.">
+            <InputRupiah max={it.tarif ?? undefined} value={f.diskon} onChange={(diskon) => setF({ ...f, diskon })} />
           </Field>
           <Field label="Alasan diskon" name="alasan" error={fm.errors.alasan}>
             <input maxLength={200} required={Number(f.diskon) > 0} value={f.alasan} onChange={(e) => setF({ ...f, alasan: e.target.value })} />

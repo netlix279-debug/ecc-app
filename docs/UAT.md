@@ -16,7 +16,7 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 ## Portal per peran
 | Peran | Harus bisa | Tidak boleh |
 |---|---|---|
-| SA | Semua, termasuk Access Management dan Audit | - |
+| SA | Semua, termasuk Akun pengguna dan Riwayat perubahan | - |
 | Admin | Setujui/tolak pendaftaran dan approval, tarif, diskon, batalkan tagihan, terbitkan raport | Mengubah atau menonaktifkan akun SA, Admin lain, dan Principal; menyetujui perubahan buatannya sendiri |
 | Staff | Buat pendaftaran, buat tagihan, catat pembayaran | Dashboard keuangan, setujui apa pun, diskon |
 | Guru | Absensi, nilai, catatan raport untuk kelasnya | Data siswa kelas lain, blast tagihan |
@@ -24,8 +24,8 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 | Siswa | Melihat tagihan, raport, ujian, pesan sendiri; ajukan ubah data | Portal, data siswa lain, pendaftaran orang lain |
 
 - [ ] SA mengubah level/buku/guru/jadwal lalu menyetujuinya sendiri: berhasil. Admin melakukan hal sama: tombol Setujui tidak ada. Berlaku juga untuk pendaftaran yang dibuat di portal.
-- [ ] Access Management sebagai Admin: baris SA tidak punya tombol Nonaktifkan.
-- [ ] Tambah guru (dengan password awal): akun muncul di Access Management sebagai "Menunggu approval guru", belum bisa masuk; setelah disetujui bisa masuk.
+- [ ] Akun pengguna sebagai Admin: baris SA tidak punya tombol Nonaktifkan.
+- [ ] Tambah guru (dengan password awal): akun muncul di Akun pengguna sebagai "Menunggu data guru disetujui", belum bisa masuk; setelah disetujui bisa masuk.
 - [ ] Badge antrean di sidebar sesuai jumlah; kartu "Perlu tindakan" di Dashboard bisa diklik.
 - [ ] Tolak/minta revisi tanpa alasan menampilkan "Wajib diisi" (tidak diam-diam batal).
 - [ ] Detail baris terbuka sebagai panel kanan (layar penuh di HP); Esc menutup.

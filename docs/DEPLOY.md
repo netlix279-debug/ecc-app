@@ -62,7 +62,7 @@ Isi alamat API di kedua `vercel.json` dengan satu perintah: `npm run set-api-hos
 Pengujian manual per peran: lihat `docs/UAT.md`.
 
 - [ ] `/health` API OK; portal dan web terbuka; refresh di halaman dalam (mis. `/siswa`) tidak 404.
-- [ ] Login SA di portal; ubah password; buat akun Admin/Staff lewat Access Management; guru lewat menu Guru (akun dibuat otomatis).
+- [ ] Login SA di portal; ubah password; buat akun Admin/Staff lewat menu Akun pengguna; guru lewat menu Guru (akun dibuat otomatis).
 - [ ] Atur Pengaturan (biaya registrasi + info pembayaran) dan Tarif.
 - [ ] Daftar siswa uji dari web publik → verifikasi di portal → login siswa di web.
 - [ ] Buat tagihan, catat pembayaran, cek Dashboard keuangan.
@@ -95,7 +95,7 @@ DATABASE_URL='<string ecc-prod>' npm run db:migrate -w @ecc/api
 ```
 
 ## Migrasi 013 (lupa password portal)
-Jalankan manual ke database produksi sebelum merge (hanya menambah tabel, aman untuk kode lama). Tanpa migrasi ini lonceng notifikasi dan halaman Access Management gagal memuat datanya:
+Jalankan manual ke database produksi sebelum merge (hanya menambah tabel, aman untuk kode lama). Tanpa migrasi ini lonceng notifikasi dan halaman Akun pengguna gagal memuat datanya:
 
 ```
 DATABASE_URL='<string ecc-prod>' npm run db:migrate -w @ecc/api

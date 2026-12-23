@@ -2,6 +2,8 @@ import { Eye } from 'lucide-react';
 import Aksi from '../components/Aksi';
 import { Drawer, ui } from '../components/Ui';
 import { useEffect, useState } from 'react';
+import { tglJam as tgl } from '@ecc/ui';
+import { BarisKosong } from '../components/Kosong';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import Field from '../components/Field';
@@ -14,9 +16,8 @@ interface Row { id: string; jenis: Jenis; judul: string; kanal: string[]; status
 interface Extra { me: string; canCreate: { umum: boolean; tagihan: boolean }; canDecide: boolean }
 interface Det extends Row { isi: string; reason: string | null; target: { tipe: string }; ringkasan: { terkirim: number; gagal: number } }
 interface Pn { id: string; nama: string; no_induk: string; kanal: string; untuk: string; status: string; error: string | null }
-const STATUS: Record<string, [string, string]> = { pending: ['Menunggu approval', 'pending'], terkirim: ['Terkirim', 'approved'], rejected: ['Ditolak', 'rejected'], cancelled: ['Dibatalkan', 'cancelled'] };
+const STATUS: Record<string, [string, string]> = { pending: ['Menunggu persetujuan', 'pending'], terkirim: ['Terkirim', 'approved'], rejected: ['Ditolak', 'rejected'], cancelled: ['Dibatalkan', 'cancelled'] };
 const KANAL: Record<string, string> = { inapp: 'Di aplikasi' };
-const tgl = (s: string | null) => (s ? new Date(s).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '-');
 
 function Detail({ id, x, onChanged, onClose }: { id: string; x: Extra; onChanged: () => void; onClose: () => void }) {
   const [d, setD] = useState<Det | null>(null);
@@ -87,9 +88,9 @@ function Create({ jenis, onDone, onClose }: { jenis: Jenis; onDone: (m: string) 
   return (
     <form className="panel stack" noValidate onSubmit={fm.submit(async () => {
       const r = await api<{ penerima: number }>('/pesan', { method: 'POST', body: JSON.stringify(body()) });
-      onDone(`Pengajuan dikirim ke approval (${r.penerima} siswa akan menerima setelah disetujui).`);
+      onDone(`Diajukan untuk disetujui. ${r.penerima} siswa akan menerimanya setelah disetujui.`);
     })}>
-      <h3 style={{ margin: 0 }}>{jenis === 'tagihan' ? 'Buat blast tagihan' : 'Buat pesan'}</h3>
+      <h3 style={{ margin: 0 }}>{jenis === 'tagihan' ? 'Buat pengingat tagihan' : 'Buat pesan'}</h3>
       {jenis === 'tagihan' && <p className="muted" style={{ margin: 0 }}>Hanya siswa yang masih punya tagihan belum lunas yang akan menerima.</p>}
       <Field label="Judul *" name="judul" error={fm.errors.judul}><input required maxLength={150} value={f.judul} onChange={set('judul')} /></Field>
       <Field label="Isi pesan *" name="isi" hint={`Penanda otomatis: ${hint}`} error={fm.errors.isi}><textarea required rows={5} maxLength={2000} value={f.isi} onChange={set('isi')} /></Field>
@@ -111,7 +112,7 @@ function Create({ jenis, onDone, onClose }: { jenis: Jenis; onDone: (m: string) 
       {fm.error && <p className="error" role="alert">{fm.error}</p>}
       <div className="actions">
         <button type="button" disabled={fm.busy} onClick={async () => { try { setPv(await api('/pesan/preview', { method: 'POST', body: JSON.stringify(body()) })); fm.clear(); } catch (e) { fm.fail(e); } }}>Lihat jumlah penerima</button>
-        <button className="primary" disabled={fm.busy}>Ajukan untuk approval</button><button type="button" onClick={onClose}>Batal</button>
+        <button className="primary" disabled={fm.busy}>Ajukan untuk disetujui</button><button type="button" onClick={onClose}>Batal</button>
       </div>
     </form>
   );
@@ -132,16 +133,16 @@ export default function Pesan({ jenis }: { jenis: Jenis }) {
         <SearchBox value={list.q} onChange={list.setQ} placeholder="Cari judul / isi…" />
         <div className="actions">
           <select aria-label="Filter status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Semua status</option>{Object.entries(STATUS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select>
-          {x.canCreate[jenis] && <button className="primary" onClick={() => setCreating(true)}>{jenis === 'tagihan' ? 'Buat tagihan' : 'Buat pesan'}</button>}
+          {x.canCreate[jenis] && <button className="primary" onClick={() => setCreating(true)}>{jenis === 'tagihan' ? 'Buat pengingat' : 'Buat pesan'}</button>}
         </div>
       </div>
       {creating && <Create jenis={jenis} onClose={() => setCreating(false)} onDone={(m) => { setMsg(m); setCreating(false); list.reload(); }} />}
       {sel && <Drawer onClose={() => setSel(null)}><Detail key={sel} id={sel} x={x} onChanged={list.reload} onClose={() => setSel(null)} /></Drawer>}
       <div className="panel">
-        <table>
+        <table data-kartu="Judul,Dibuat,Status">
           <thead><tr><th>Judul</th><th>Pembuat</th><th>Kanal</th><th>Dibuat</th><th>Status</th><th className="kol-aksi">Aksi</th></tr></thead>
           <tbody>
-            {list.items.length === 0 && <tr><td colSpan={6} className="muted">{list.data ? 'Belum ada pesan.' : 'Memuat…'}</td></tr>}
+            {list.items.length === 0 && (list.data ? <BarisKosong kolom={6} judul={list.q || status ? 'Tidak ada yang cocok' : jenis === 'tagihan' ? 'Belum ada pengingat' : 'Belum ada pesan'} {...(x.canCreate[jenis] && !list.q && !status ? { tombol: jenis === 'tagihan' ? 'Buat pengingat' : 'Buat pesan', onClick: () => setCreating(true) } : {})}>{jenis === 'tagihan' ? 'Pengingat dikirim ke siswa yang tagihannya belum lunas.' : 'Pesan masuk ke akun siswa di web setelah disetujui.'}</BarisKosong> : <tr><td colSpan={6} className="muted">Memuat…</td></tr>)}
             {list.items.map((p) => { const [l, c] = STATUS[p.status] ?? [p.status, '']; return (
               <tr key={p.id}><td>{p.judul}</td><td>{p.pembuat ?? '-'}</td><td>{p.kanal.map((k) => KANAL[k]).join(', ')}</td><td>{tgl(p.created_at)}</td><td><span className={'status ' + c}>{l}</span></td>
                 <td><div className="actions"><Aksi ikon={Eye} label="Lihat" onClick={() => setSel(p.id)} /></div></td></tr>); })}

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { tgl } from '@ecc/ui';
+import Kosong from '../Kosong';
 import Loading from '../Loading';
 
 interface Row { id: string; program: string; level: string; periode: string; rata_rata: number | null }
@@ -24,7 +26,7 @@ export default function Raport() {
           {s.komponen.map((k) => <li className="bill" key={k.nama}><div className="bill-head"><strong>{k.nama}</strong><span>{k.nilai ?? '-'}</span></div><div className="bill-meta"><span>Bobot {k.bobot}%</span></div></li>)}
         </ul>
         <p>Kehadiran: <strong>{s.absensi.persen === null ? '-' : s.absensi.persen + '%'}</strong> <span className="muted">(hadir {s.absensi.hadir}, izin {s.absensi.izin}, sakit {s.absensi.sakit}, alpa {s.absensi.alpa})</span></p>
-        {s.ujian.length > 0 && <><h4>Ujian / try out</h4><ul className="bills">{s.ujian.map((u) => <li className="bill" key={u.nama + u.tanggal}><div className="bill-head"><strong>{u.nama}</strong><span>{u.nilai}</span></div><div className="bill-meta"><span>{u.tanggal}</span></div></li>)}</ul></>}
+        {s.ujian.length > 0 && <><h4>Ujian / try out</h4><ul className="bills">{s.ujian.map((u) => <li className="bill" key={u.nama + u.tanggal}><div className="bill-head"><strong>{u.nama}</strong><span>{u.nilai}</span></div><div className="bill-meta"><span>{tgl(u.tanggal)}</span></div></li>)}</ul></>}
         {d.catatan && <p><strong>Catatan guru:</strong> {d.catatan}</p>}
       </section>
     );
@@ -32,7 +34,7 @@ export default function Raport() {
   return (
     <section>
       <h3>Raport</h3>
-      {rows.length === 0 && <p className="muted">Belum ada raport yang diterbitkan.</p>}
+      {rows.length === 0 && <Kosong judul="Belum ada raport" ke="/akun/ujian" tombol="Lihat hasil ujian">Raport muncul di sini setelah diterbitkan di akhir periode belajar.</Kosong>}
       <ul className="bills">
         {rows.map((r) => (
           <li className="bill" key={r.id}>

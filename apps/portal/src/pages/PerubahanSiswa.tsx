@@ -1,11 +1,15 @@
 import { useState } from 'react';
 import { api } from '../api';
+import { tgl } from '@ecc/ui';
+import Kosong from '../components/Kosong';
 import { ui } from '../components/Ui';
 import { Pager, SearchBox, usePaged } from '../paging';
 
 interface Row { id: string; status: string; payload: Record<string, string | null>; reason: string | null; created_at: string; nama: string; no_induk: string; sebelum: Record<string, string | null> }
 const LABEL: Record<string, string> = { nama: 'Nama', tgl_lahir: 'Tanggal lahir', jenis_kelamin: 'Jenis kelamin', alamat: 'Alamat', hp: 'No. HP', sekolah: 'Sekolah', wali_nama: 'Nama wali', wali_hp: 'HP wali', wali_hubungan: 'Hubungan wali' };
 const STATUS: Record<string, [string, string]> = { pending: ['Menunggu', 'pending'], approved: ['Disetujui', 'approved'], rejected: ['Ditolak', 'rejected'], cancelled: ['Dibatalkan', 'cancelled'] };
+
+const isi = (k: string, v?: string | null) => (k === 'tgl_lahir' ? tgl(v) : v ?? '-');
 
 export default function PerubahanSiswa() {
   const [status, setStatus] = useState('pending');
@@ -30,13 +34,13 @@ export default function PerubahanSiswa() {
         <SearchBox value={list.q} onChange={list.setQ} placeholder="Cari siswa…" />
         <select aria-label="Filter status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="pending">Menunggu</option><option value="approved">Disetujui</option><option value="rejected">Ditolak</option><option value="all">Semua</option></select>
       </div>
-      {list.items.length === 0 && <div className="panel muted">{list.data ? 'Tidak ada pengajuan.' : 'Memuat…'}</div>}
+      {list.items.length === 0 && <div className="panel">{list.data ? <Kosong judul="Tidak ada pengajuan">Siswa yang mengubah data dirinya di web muncul di sini untuk disetujui.</Kosong> : 'Memuat…'}</div>}
       {list.items.map((c) => { const [l, cls] = STATUS[c.status] ?? [c.status, '']; return (
         <div className="panel stack" key={c.id}>
           <div className="toolbar"><strong>{c.nama} <span className="muted">{c.no_induk}</span></strong><span className={'status ' + cls}>{l}</span></div>
           <table>
             <thead><tr><th>Data</th><th>Sekarang</th><th>Diajukan</th></tr></thead>
-            <tbody>{Object.entries(c.payload).map(([k, v]) => <tr key={k}><td>{LABEL[k] ?? k}</td><td>{c.sebelum[k] ?? '-'}</td><td><strong>{v ?? '-'}</strong></td></tr>)}</tbody>
+            <tbody>{Object.entries(c.payload).map(([k, v]) => <tr key={k}><td>{LABEL[k] ?? k}</td><td>{isi(k, c.sebelum[k])}</td><td><strong>{isi(k, v)}</strong></td></tr>)}</tbody>
           </table>
           {c.reason && <p className="muted">Alasan penolakan: {c.reason}</p>}
           {c.status === 'pending' && list.data?.canDecide && (

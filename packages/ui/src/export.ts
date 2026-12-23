@@ -1,3 +1,5 @@
+import { tgl } from './format';
+
 /** Ekspor CSV dan kwitansi cetak, dipakai portal dan web. */
 
 /** Sel CSV: kutip bila perlu, dan awalan ' pada sel yang diawali = + - @ agar tidak dibaca sebagai rumus di Excel. */
@@ -45,7 +47,7 @@ button{margin:16px auto 0;display:block;padding:8px 16px;border-radius:8px;borde
 <div class="k"><h1>ECC &mdash; Kwitansi Pembayaran</h1><p class="sub">No. ${esc(d.nomorTagihan)}-${d.urut}</p>
 <div class="row"><span>Diterima dari</span><span>${esc(d.siswa)}${d.noInduk ? ' (' + esc(d.noInduk) + ')' : ''}</span></div>
 <div class="row"><span>Untuk pembayaran</span><span>${esc(d.deskripsi)}</span></div>
-<div class="row"><span>Tanggal</span><span>${esc(d.tanggal)}</span></div>
+<div class="row"><span>Tanggal</span><span>${esc(tgl(d.tanggal))}</span></div>
 <div class="row"><span>Metode</span><span>${esc(METODE[d.metode] ?? d.metode)}</span></div>
 <div class="row"><span>Total tagihan</span><span>${rp(d.totalTagihan)}</span></div>
 <div class="row"><span>Sisa tagihan setelah pembayaran ini</span><span>${rp(d.sisa)}</span></div>

@@ -39,7 +39,7 @@ export default function GantiLevel({ enrollmentId, levelId, levelNama, onClose, 
     <div className="modal-scrim">
       <div className="modal stack" style={{ maxHeight: '100%', overflowY: 'auto' }} role="dialog" aria-modal="true" aria-labelledby="gl-t">
         <h2 id="gl-t">Ubah level ke {levelNama}?</h2>
-        <p className="muted">Course fee berikutnya memakai tarif level baru. Bila siswa belum pernah ditagih course fee, tagihan pertamanya dibuat sekarang. Jadwal level lama dilepas.</p>
+        <p className="muted">Biaya kursus berikutnya memakai tarif level baru. Bila siswa belum pernah ditagih biaya kursus, tagihan pertamanya dibuat sekarang. Jadwal level lama dilepas.</p>
         {!items ? !error && <Loading /> : items.length > 0 && (
           <div className="stack" role="group" aria-label="Buku level baru">
             <strong>Buku level ini</strong>

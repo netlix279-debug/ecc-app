@@ -74,8 +74,10 @@ export function keuanganRoutes(db: Db) {
     const where = w.length ? `WHERE ${w.join(' AND ')}` : '';
     const [{ n, total_sisa }] = await db.query<{ n: number; total_sisa: number }>(
       `SELECT count(*)::int AS n, COALESCE(sum(CASE WHEN t.status IN ('belum_bayar','sebagian') THEN t.sisa END), 0)::float8 AS total_sisa FROM (${TAGIHAN_SQL}) t ${where}`, args) as any;
+    // siswa melihat yang perlu dibayar dulu, mulai dari jatuh tempo paling lama; staf melihat yang terbaru
+    const urut = req.scope === 'own' ? `(t.status IN ('belum_bayar','sebagian')) DESC, CASE WHEN t.status IN ('belum_bayar','sebagian') THEN t.jatuh_tempo END ASC, ` : '';
     const items = await db.query(
-      `SELECT t.* FROM (${TAGIHAN_SQL}) t ${where} ORDER BY t.created_at DESC, t.nomor DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+      `SELECT t.* FROM (${TAGIHAN_SQL}) t ${where} ORDER BY ${urut}t.created_at DESC, t.nomor DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     const ids = items.map((x: any) => x.id);
     const kl = ids.length ? await db.query<{ tagihan_id: string; status: string; alasan_tolak: string | null }>(
       `SELECT DISTINCT ON (tagihan_id) tagihan_id, status, alasan_tolak FROM pembayaran_klaim WHERE tagihan_id = ANY($1::uuid[]) ORDER BY tagihan_id, created_at DESC`, [ids]) : [];

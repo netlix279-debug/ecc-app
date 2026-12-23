@@ -59,7 +59,7 @@ export function siswaRoutes(db: Db) {
   }));
 
   function needWrite(req: Request) {
-    if (req.scope !== 'all') throw forbidden('Perubahan data siswa oleh siswa sendiri diajukan lewat approval.');
+    if (req.scope !== 'all') throw forbidden('Perubahan data siswa oleh siswa sendiri perlu diajukan dan disetujui dulu.');
   }
 
   r.patch('/:id', authorize('siswa', 'update'), h(async (req, res) => {

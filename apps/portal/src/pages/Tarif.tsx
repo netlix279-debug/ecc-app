@@ -3,6 +3,8 @@ import Aksi from '../components/Aksi';
 import { ui } from '../components/Ui';
 import { useState } from 'react';
 import { api } from '../api';
+import { InputRupiah } from '@ecc/ui';
+import { BarisKosong } from '../components/Kosong';
 import Field from '../components/Field';
 import { useForm } from '../form';
 import { useLookups } from './Lookups';
@@ -36,17 +38,17 @@ export default function Tarif() {
             <Field label="Program *" name="program_id" error={fm.errors.program_id}><select required value={f.program_id} onChange={(e) => setF({ ...f, program_id: e.target.value, level_id: '' })}><option value="">Pilih program</option>{lk.programs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select></Field>
             <Field label="Level" name="level_id" hint="Kosongkan untuk semua level" error={fm.errors.level_id}><select value={f.level_id} onChange={(e) => setF({ ...f, level_id: e.target.value })}><option value="">Semua level</option>{levels.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select></Field>
             <Field label="Jenis tarif *" name="tipe" error={fm.errors.tipe}><select value={f.tipe} onChange={(e) => setF({ ...f, tipe: e.target.value })}>{Object.entries(TIPE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
-            <Field label="Harga (Rp) *" name="harga" error={fm.errors.harga}><input type="number" inputMode="numeric" min={0} required value={f.harga} onChange={(e) => setF({ ...f, harga: e.target.value })} /></Field>
+            <Field label="Harga (Rp) *" name="harga" error={fm.errors.harga}><InputRupiah required value={f.harga} onChange={(harga) => setF({ ...f, harga })} /></Field>
           </div>
           {fm.error && <p className="error" role="alert">{fm.error}</p>}
           <div><button className="primary" disabled={fm.busy}>Simpan tarif</button></div>
         </form>
       )}
       <div className="panel">
-        <table>
+        <table data-kartu="Program,Level,Jenis,Harga">
           <thead><tr><th>Program</th><th>Level</th><th>Jenis</th><th>Harga</th>{canWrite && <th className="kol-aksi">Aksi</th>}</tr></thead>
           <tbody>
-            {rows && rows.length === 0 && <tr><td colSpan={5} className="muted">Belum ada tarif.</td></tr>}
+            {rows && rows.length === 0 && <BarisKosong kolom={5} judul="Belum ada tarif">Tagihan biaya kursus baru bisa dibuat setelah tarifnya ada.{canWrite && ' Isi formulir Atur tarif di atas.'}</BarisKosong>}
             {!rows && <tr><td colSpan={5} className="muted">Memuat…</td></tr>}
             {rows?.map((r) => (
               <tr key={r.id}><td>{r.program}</td><td>{r.level ?? 'Semua level'}</td><td>{TIPE[r.tipe]}</td><td>{rp(r.harga)}</td>

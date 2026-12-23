@@ -20,13 +20,13 @@ function RoleDialog({ r, onClose, onSave }: { r: Row; onClose: () => void; onSav
   return (
     <div className="modal-scrim">
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="role-t">
-        <h2 id="role-t">Ubah role {r.name}</h2>
-        <div className="modal-isi">Role menentukan menu dan data yang bisa dibuka {r.email}.</div>
+        <h2 id="role-t">Ubah peran {r.name}</h2>
+        <div className="modal-isi">Peran menentukan menu dan data yang bisa dibuka {r.email}.</div>
         <fieldset className="role-pilih">
           {ASSIGNABLE.map((x) => <label key={x} className="check"><input type="checkbox" checked={roles.includes(x)} onChange={() => setRoles(roles.includes(x) ? roles.filter((y) => y !== x) : [...roles, x])} />{x}</label>)}
         </fieldset>
-        {!roles.length && <small className="field-error" role="alert">Pilih minimal satu role.</small>}
-        <div className="actions end"><button onClick={onClose}>Batal</button><button className="primary" disabled={!roles.length || sama} onClick={() => onSave(roles)}>Simpan role</button></div>
+        {!roles.length && <small className="field-error" role="alert">Pilih minimal satu peran.</small>}
+        <div className="actions end"><button onClick={onClose}>Batal</button><button className="primary" disabled={!roles.length || sama} onClick={() => onSave(roles)}>Simpan peran</button></div>
       </div>
     </div>
   );
@@ -71,7 +71,7 @@ export default function AccessUsers() {
           <Field label="Email" name="email" error={fm.errors.email}><input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></Field>
           <Field label="Password" name="password" hint="Minimal 8 karakter" error={fm.errors.password}><input type="password" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required autoComplete="new-password" /></Field>
           <fieldset>
-            <legend>Role</legend>
+            <legend>Peran</legend>
             {ASSIGNABLE.map((role) => (
               <label key={role} className="check">
                 <input type="checkbox" checked={form.roles.includes(role)} onChange={() => {
@@ -87,8 +87,8 @@ export default function AccessUsers() {
         </form></Drawer>
       )}
       <div className="toolbar"><SearchBox value={list.q} onChange={list.setQ} placeholder="Cari nama atau email…" />{canCreate && <button className="primary" onClick={() => setCreating(true)}>Tambah akun</button>}</div>
-      <div className="panel scroll"><table>
-        <thead><tr><th>Nama</th><th>Email</th><th>Role</th><th>Status</th><th className="kol-aksi">Aksi</th></tr></thead>
+      <div className="panel scroll"><table data-kartu="Nama,Peran,Status">
+        <thead><tr><th>Nama</th><th>Email</th><th>Peran</th><th>Status</th><th className="kol-aksi">Aksi</th></tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.id}>
@@ -97,9 +97,9 @@ export default function AccessUsers() {
               <td>
                 <div className="badges">{r.roles.map((x) => <span key={x} className="badge">{x}</span>)}</div>
               </td>
-              <td>{r.status === 'active' ? 'Aktif' : r.status === 'pending' ? 'Menunggu approval guru' : 'Nonaktif'}</td>
+              <td><span className={`status ${{ active: 'approved', pending: 'pending' }[r.status] ?? 'inactive'}`}>{r.status === 'active' ? 'Aktif' : r.status === 'pending' ? 'Menunggu data guru disetujui' : 'Nonaktif'}</span></td>
               <td><div className="actions">
-                {canCreate && <Aksi ikon={UserCog} label="Ubah role" onClick={() => setRole(r)} />}
+                {canCreate && <Aksi ikon={UserCog} label="Ubah peran" onClick={() => setRole(r)} />}
                 {user && bolehReset(user, r) && <AksiReset r={r} onCreate={reset.create} />}
                 {r.id !== user?.id && canManageAccount(user?.roles ?? [], r.roles) && (
                   <>

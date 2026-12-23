@@ -1,11 +1,11 @@
-import { Router, type Response } from 'express';
-import rateLimit from 'express-rate-limit';
+import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { env } from '../../config';
 import { authenticate } from '../../core/authenticate';
 import type { Db } from '../../core/db';
 import { AppError } from '../../core/errors';
 import { h } from '../../core/http';
+import { batasi } from '../../core/limit';
 import { verifyPassword } from '../../core/security';
 import { emailId } from '../../core/validators';
 import { completeReset, requestReset } from './reset';
@@ -25,9 +25,15 @@ const loginSchema = z.object({ email: z.string().email(), password: z.string().m
 
 export function authRoutes(db: Db) {
   const r = Router();
-  const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: env.LOGIN_RATE_LIMIT_MAX, standardHeaders: true, legacyHeaders: false });
+  // Yang dihitung hanya password salah, per akun: satu orang yang salah ketik tidak mengunci orang lain di jaringan yang sama.
+  // Batas per IP yang lebih longgar menahan percobaan ke banyak akun sekaligus.
+  const max = env.LOGIN_RATE_LIMIT_MAX;
+  const salah = (status: number) => (res: Response) => res.statusCode === status;
+  const akunLogin = (req: Request) => `${req.ip}|${String(req.body?.email ?? '').trim().toLowerCase().slice(0, 200)}`;
+  const loginLimiter = [batasi({ limit: max * 10, gagal: salah(401) }), batasi({ limit: max, key: akunLogin, gagal: salah(401) })];
+  const passwordLimiter = batasi({ limit: max, key: (req) => req.auth!.userId, gagal: salah(400) });
 
-  r.post('/login', limiter, h(async (req, res) => {
+  r.post('/login', loginLimiter, h(async (req, res) => {
     const { email, password } = loginSchema.parse(req.body);
     const result = await login(db, email, password, req.ip);
     if (!result) {
@@ -45,7 +51,7 @@ export function authRoutes(db: Db) {
     res.json({ accessToken: result.accessToken, user: result.user });
   }));
 
-  const resetLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: env.LOGIN_RATE_LIMIT_MAX, standardHeaders: true, legacyHeaders: false });
+  const resetLimiter = batasi({ limit: max });
   r.post('/forgot', resetLimiter, h(async (req, res) => {
     const { email } = z.object({ email: emailId }).strict().parse(req.body);
     await requestReset(db, email, req.ip);
@@ -84,7 +90,7 @@ export function authRoutes(db: Db) {
     res.json({ user: await loadAuthUser(db, req.auth!.userId) });
   }));
 
-  r.post('/password', authenticate(db), limiter, h(async (req, res) => {
+  r.post('/password', authenticate(db), passwordLimiter, h(async (req, res) => {
     const { current, next } = z.object({ current: z.string().min(1), next: z.string().min(8).max(72) }).strict().parse(req.body);
     if (!(await changePassword(db, req.auth!.userId, current, next, req.ip)))
       throw new AppError(400, 'WRONG_PASSWORD', 'Password saat ini salah.');

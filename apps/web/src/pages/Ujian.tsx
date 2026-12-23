@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { tgl } from '@ecc/ui';
+import Kosong from '../Kosong';
 import Loading from '../Loading';
 
 interface U { id: string; nama: string; jenis: string; program: string; level: string | null; tanggal: string; biaya: number }
@@ -20,23 +22,24 @@ export default function Ujian() {
   const today = new Date().toISOString().slice(0, 10);
   async function daftar(u: U) {
     setErr(''); setMsg('');
-    try { await api(`/akademik/ujian/${u.id}/peserta`, { method: 'POST', body: '{}' }); setMsg(`Terdaftar di ${u.nama}.${u.biaya ? ' Tagihan sudah dibuat di menu Course fee.' : ''}`); load(); } catch (e) { setErr((e as Error).message); }
+    try { await api(`/akademik/ujian/${u.id}/peserta`, { method: 'POST', body: '{}' }); setMsg(`Terdaftar di ${u.nama}.${u.biaya ? ' Tagihannya ada di menu Tagihan.' : ''}`); load(); } catch (e) { setErr((e as Error).message); }
   }
   if (!list) return err ? <p className="error" role="alert">{err}</p> : <Loading />;
+  const buka = list.filter((u) => u.tanggal >= today);
   return (
     <section>
       <h3>Ujian &amp; try out</h3>
       {msg && <p className="ok" role="status">{msg}</p>}{err && <p className="error" role="alert">{err}</p>}
       <h4>Hasil saya</h4>
-      {mine.length === 0 && <p className="muted">Belum mengikuti ujian.</p>}
-      <ul className="bills">{mine.map((m) => <li className="bill" key={m.ujian_id}><div className="bill-head"><strong>{m.nama}</strong><span>{m.nilai ?? 'Belum ada hasil'}</span></div><div className="bill-meta"><span>{m.tanggal}</span></div></li>)}</ul>
+      {mine.length === 0 && <p className="muted">Anda belum mengikuti ujian. Hasilnya muncul di sini setelah dinilai.</p>}
+      <ul className="bills">{mine.map((m) => <li className="bill" key={m.ujian_id}><div className="bill-head"><strong>{m.nama}</strong><span>{m.nilai ?? 'Belum ada hasil'}</span></div><div className="bill-meta"><span>{tgl(m.tanggal)}</span></div></li>)}</ul>
       <h4>Daftar ujian</h4>
-      {list.length === 0 && <p className="muted">Belum ada ujian yang dibuka.</p>}
+      {buka.length === 0 && <Kosong judul="Belum ada ujian yang dibuka" ke="/akun/kalender" tombol="Lihat kalender">Ujian dan try out yang bisa Anda ikuti muncul di sini.</Kosong>}
       <ul className="bills">
-        {list.filter((u) => u.tanggal >= today).map((u) => (
+        {buka.map((u) => (
           <li className="bill" key={u.id}>
-            <div className="bill-head"><strong>{u.nama}</strong><span className="pill lunas">{u.jenis === 'tryout' ? 'Try out' : 'Ujian'}</span></div>
-            <div className="bill-meta"><span>{u.program}{u.level ? ` - ${u.level}` : ''} · {u.tanggal}</span><span>{rp(u.biaya)}</span></div>
+            <div className="bill-head"><strong>{u.nama}</strong><span className="pill netral">{u.jenis === 'tryout' ? 'Try out' : 'Ujian'}</span></div>
+            <div className="bill-meta"><span>{u.program}{u.level ? ` - ${u.level}` : ''} · {tgl(u.tanggal)}</span><span>{rp(u.biaya)}</span></div>
             {joined.has(u.id) ? <span className="muted">Sudah terdaftar</span> : <button className="primary" onClick={() => daftar(u)}>Daftar</button>}
           </li>
         ))}

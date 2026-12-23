@@ -6,8 +6,8 @@ import { api } from './api';
 interface Resp { kelompok: { jenis: string; label: string; items: { id: string; judul: string; sub: string; kunci: string }[] }[] }
 /** [nama halaman, alamat, kata lain yang mungkin diketik] */
 const SISWA: [string, string, string][] = [
-  ['Tagihan', '/akun/tagihan', 'pembayaran bayar course fee bukti kwitansi'], ['Kalender', '/akun/kalender', 'jadwal kelas libur kegiatan'], ['Raport', '/akun/raport', 'nilai rapor'],
-  ['Ujian', '/akun/ujian', 'try out tryout hasil'], ['Pesan', '/akun/pesan', 'pengumuman'], ['Data saya', '/akun/profil', 'profil password alamat'],
+  ['Beranda', '/akun/beranda', 'kelas berikutnya ringkasan home'], ['Tagihan', '/akun/tagihan', 'pembayaran bayar biaya kursus course fee bukti kwitansi'], ['Kalender', '/akun/kalender', 'jadwal kelas libur kegiatan'], ['Raport', '/akun/raport', 'nilai rapor'],
+  ['Ujian', '/akun/ujian', 'try out tryout hasil'], ['Pesan', '/akun/pesan', 'pengumuman'], ['Data saya', '/akun/profil', 'profil password alamat'], ['Bantuan', '/akun/bantuan', 'cara tolong panduan help'],
 ];
 const tujuan = (jenis: string, kunci: string) => (jenis === 'kegiatan' ? `/akun/kalender?tanggal=${kunci}`
   : ({ tagihan: '/akun/tagihan', ujian: '/akun/ujian', pesan: '/akun/pesan' } as Record<string, string>)[jenis]);

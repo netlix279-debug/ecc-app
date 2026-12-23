@@ -37,7 +37,7 @@ html[data-busy] body { cursor: progress; }
 .bill-meta, .bill-amt { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
 .bill-amt { color: var(--ink); }
 .pill { border-radius: 999px; padding: 1px 10px; font-size: 12px; background: #fff3d6; color: #7a5300; align-self: start; }
-.pill.lunas { background: #e3ecfd; color: #1e4fb5; } .pill.batal { background: #eee; color: #555; }
+.pill.lunas { background: #e3f6ec; color: #14532d; } .pill.terlambat { background: #fbe4e4; color: #8a1f1f; } .pill.netral { background: #e3ecfd; color: #1e4fb5; } .pill.batal { background: #eee; color: #555; }
 .bill.batal { opacity: .6; }
 .pager { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .bill-btn { all: unset; cursor: pointer; display: grid; gap: 6px; width: 100%; }
@@ -50,7 +50,7 @@ html[data-busy] body { cursor: progress; }
 .prog { list-style: none; display: flex; gap: 6px; padding: 0; margin: 8px 0 12px; }
 .prog li { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; font-size: 13px; color: var(--muted); }
 .prog li span { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; background: #fff; }
-.prog li.done span { background: var(--accent); border-color: var(--accent); color: #fff; }
+.prog li.done span { background: #15803d; border-color: #15803d; color: #fff; }
 .prog li.now span { border-color: var(--accent); color: var(--accent); font-weight: 700; } .prog li.now { color: var(--ink); font-weight: 600; }
 
 /* ---- paket 9: logo, fokus, hover ---- */
@@ -122,3 +122,37 @@ input:focus, select:focus, textarea:focus { outline: 0; border-color: var(--acce
 .akun-wa { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 10px; padding: 8px 12px; border-radius: 8px; color: #fff; background: #1f9d55; text-decoration: none; font-weight: 500; }
 .akun-wa:hover { filter: brightness(1.08); }
 .akun-top { gap: 8px; } .akun-top span { margin-right: auto; }
+
+/* ---- halaman depan ---- */
+.depan { display: grid; gap: 28px; } .depan h2 { font-size: 21px; margin-bottom: 14px; }
+.depan-hero { padding: 36px 32px; border-radius: 16px; color: #fff; background: linear-gradient(160deg, #1d4ed8, #0f2a5e); }
+.depan-hero h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.15; margin: 0 0 8px; } .depan-hero p { margin: 0 0 20px; font-size: 17px; color: #dbe7fb; }
+.depan-hero .btn-link.primary { background: #fff; border-color: #fff; color: #1d4ed8; font-weight: 600; } .depan-hero .btn-link:not(.primary) { background: transparent; color: #fff; border-color: rgba(255,255,255,.5); }
+.btn-link.besar { min-height: 46px; padding: 8px 18px; font-size: 16px; }
+.depan-program { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 12px; }
+.depan-program article { display: flex; flex-direction: column; gap: 10px; align-items: stretch; } .depan-program h3 { margin: 0; font-size: 19px; } .depan-program p { margin: 0; }
+.depan-program .btn-link { margin-top: auto; justify-content: center; } .harga strong { font-size: 21px; } .harga small { display: block; }
+.depan-program summary { cursor: pointer; color: var(--accent); padding: 6px 0; } .depan-program details > div { padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; display: grid; gap: 4px; }
+.depan-langkah { list-style: none; counter-reset: l; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 18px; }
+.depan-langkah li { counter-increment: l; display: grid; grid-template-columns: 34px 1fr; column-gap: 12px; } .depan-langkah li > * { grid-column: 2; } .depan-langkah li span { color: var(--muted); }
+.depan-langkah li::before { content: counter(l); grid-row: 1 / span 2; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #e3ecfd; color: #1e4fb5; font-weight: 700; }
+
+/* ---- pembayaran pendaftaran ---- */
+.bayar-box { border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 0 0 14px; }
+.bayar-box ol { margin: 0; padding-left: 22px; display: grid; gap: 14px; } .bayar-box li::marker { color: var(--accent); font-weight: 700; } .bayar-box li > span { display: block; }
+.bayar-total { font-size: 22px; } .bayar-box .pay { margin: 6px 0 0; font-size: 16px; overflow-wrap: anywhere; } .bayar-box .banner { margin: 6px 0 0; } .bayar-form > p { margin: 0; } .bayar-form .pay { margin: 0; }
+
+/* ---- beranda siswa, bantuan, halaman kosong ---- */
+.beranda { display: grid; gap: 14px; } .beranda h2 { font-size: 21px; margin: 0; }
+.beranda article { border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 8px; justify-items: start; } .beranda article p { margin: 0; }
+.beranda h3 { margin: 0; font-size: 15px; font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 8px; } .beranda-utama { font-size: 20px; font-weight: 700; }
+.beranda ul { list-style: none; margin: 0; padding: 0; width: 100%; } .beranda li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); } .beranda li small { display: block; } .beranda li b { white-space: nowrap; }
+.bantuan details { border-top: 1px solid var(--line); } .bantuan details:last-of-type { border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.bantuan summary { cursor: pointer; padding: 13px 4px; font-weight: 600; } .bantuan details p { margin: 0; padding: 0 4px 14px 20px; max-width: 65ch; }
+.kosong { text-align: center; padding: 26px 16px; border: 1px dashed var(--line); border-radius: 12px; margin: 0 0 12px; } .kosong p { margin: 4px auto 12px; color: var(--muted); max-width: 46ch; } .kosong p:last-child { margin-bottom: 0; }
+.lainnya { display: grid; gap: 8px; } .lainnya a { display: flex; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); text-decoration: none; font-weight: 500; } .lainnya svg { color: var(--accent); }
+.akun-nav .hp-saja { display: none; }
+@media (max-width: 760px) {
+  .akun-nav .lain { display: none; } .akun-nav .hp-saja { display: flex; } .akun-wa { display: none; }
+  .depan-hero { padding: 26px 20px; } .prog li { font-size: 12px; }
+}

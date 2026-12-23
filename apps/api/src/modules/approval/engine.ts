@@ -124,7 +124,7 @@ export async function updateEntity(db: Db, def: EntityDef, actor: Actor, id: str
     });
     return 'updated';
   }
-  if (e.status !== 'approved') throw conflict('Data yang sedang menunggu approval atau nonaktif tidak bisa diubah.');
+  if (e.status !== 'approved') throw conflict('Data yang sedang menunggu persetujuan atau nonaktif tidak bisa diubah.');
   const before = Object.fromEntries(Object.keys(changed).map((c) => [c, e[c] ?? null]));
   await insertRequest(db, def, actor, id, 'update', before, changed, def.summary(e));
   await audit(db, { actorId: actor.userId, action: `${def.type}_change_request`, entity: def.type, entityId: id, meta: { fields: Object.keys(changed) }, ip });

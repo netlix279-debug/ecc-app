@@ -1,8 +1,9 @@
-import { cloneElement, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type InputHTMLAttributes, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type InputHTMLAttributes } from 'react';
 import { WALI_HUBUNGAN, isMinor } from '@ecc/shared';
 import { prepareBukti, type Upload } from './image';
 import Field from './Field';
 import { collectErrors } from './validate';
+import JadwalLevel, { type JadwalPublik } from './JadwalLevel';
 import RingkasanBiaya, { type BiayaResp, type Pick, type PilihanBuku, type TipeBayar } from './RingkasanBiaya';
 
 export interface RegInfo {
@@ -20,11 +21,34 @@ export interface RegistrasiFormProps {
   onCancel?: () => void;
   /** Memuat rincian biaya per program (registrasi, course fee, buku). Bila ada, ringkasan biaya dan pilihan buku ditampilkan. */
   loadBiaya?: (picks: Pick[]) => Promise<BiayaResp>;
+  /** Pilihan hari dan jam per level, ditampilkan setelah level dipilih. */
+  jadwal?: JadwalPublik[];
+  /** Program yang sudah dipilih sejak halaman depan. */
+  programAwal?: number;
+  /** Kunci penyimpanan draf di perangkat (kecuali password dan bukti). Kosong = tidak disimpan. */
+  draf?: string;
 }
 
 const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
 const STEPS = ['Data diri', 'Program', 'Akun & pembayaran'];
 const STEP_OF = (name: string) => (/^(program|level|programs)/.test(name) ? 1 : /^(email|password|bukti|setuju)$/.test(name) ? 2 : 0);
+
+type PickForm = { program_id: string; level_id: string; tipe: TipeBayar };
+interface Draf { waktu: number; step: number; f: Record<string, string>; picks: PickForm[]; buku: Record<string, PilihanBuku> }
+const UMUR_DRAF = 7 * 864e5;
+/** Draf yang masih berlaku. Program dan level yang sudah tidak dibuka dibuang supaya pilihannya diisi ulang. */
+function bacaDraf(kunci: string | undefined, info: RegInfo): Draf | null {
+  if (!kunci) return null;
+  try {
+    const d = JSON.parse(localStorage.getItem(kunci) ?? 'null') as Draf | null;
+    if (!d || Date.now() - d.waktu > UMUR_DRAF) { localStorage.removeItem(kunci); return null; }
+    const picks = d.picks.filter((p) => !p.program_id || info.programs.some((x) => String(x.id) === p.program_id))
+      .map((p) => (info.levels.some((l) => l.id === p.level_id) ? p : { ...p, level_id: '' }));
+    const lengkap = picks.length === d.picks.length && picks.every((p) => p.program_id && p.level_id);
+    return { ...d, picks: picks.length ? picks : [KOSONG], step: lengkap ? d.step : Math.min(d.step, 1) };
+  } catch { return null; }
+}
+const KOSONG: PickForm = { program_id: '', level_id: '', tipe: 'bulanan' };
 
 /** Input password dengan tombol tampilkan/sembunyikan. id, name, dan aria-* dari Field diteruskan ke <input>, bukan ke pembungkus. */
 export function PasswordInput(props: InputHTMLAttributes<HTMLInputElement>) {
@@ -37,14 +61,17 @@ export function PasswordInput(props: InputHTMLAttributes<HTMLInputElement>) {
   );
 }
 
-export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBiaya }: RegistrasiFormProps) {
+export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBiaya, jadwal, programAwal, draf }: RegistrasiFormProps) {
   const staf = mode === 'staf';
-  const [step, setStep] = useState(0);
-  const [f, setF] = useState<Record<string, string>>({});
-  const [picks, setPicks] = useState<{ program_id: string; level_id: string; tipe: TipeBayar }[]>([{ program_id: '', level_id: '', tipe: 'bulanan' }]);
+  const [awal] = useState(() => bacaDraf(draf, info));
+  const [pulih, setPulih] = useState(!!awal);
+  const [step, setStep] = useState(awal?.step ?? 0);
+  const [f, setF] = useState<Record<string, string>>(awal?.f ?? {});
+  const pilihAwal = { ...KOSONG, program_id: programAwal && info.programs.some((p) => p.id === programAwal) ? String(programAwal) : '' };
+  const [picks, setPicks] = useState<PickForm[]>(awal && awal.picks.some((p) => p.program_id) ? awal.picks : [pilihAwal]);
   const [bukti, setBukti] = useState<Upload | null>(null);
   const [setuju, setSetuju] = useState(false);
-  const [buku, setBuku] = useState<Record<string, PilihanBuku>>({});
+  const [buku, setBuku] = useState<Record<string, PilihanBuku>>(awal?.buku ?? {});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -53,7 +80,22 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
   const formRef = useRef<HTMLFormElement>(null);
 
   const minor = useMemo(() => isMinor(f.tgl_lahir ?? ''), [f.tgl_lahir]);
-  const set = (k: string) => (e: { target: { value: string } }) => { setF({ ...f, [k]: e.target.value }); if (errors[k]) setErrors({ ...errors, [k]: '' }); };
+  const set = (k: string) => (e: { target: { value: string } }) => {
+    const v = e.target.value;
+    setF({ ...f, [k]: v });
+    // No. HP tidak wajib untuk siswa di bawah 18 tahun, jadi peringatannya ikut hilang begitu tanggal lahirnya terisi
+    const bersih = [k, ...(k === 'tgl_lahir' && isMinor(v) ? ['hp'] : [])].filter((x) => errors[x]);
+    if (bersih.length) setErrors({ ...errors, ...Object.fromEntries(bersih.map((x) => [x, ''])) });
+  };
+  const selesai = useRef(false);
+  useEffect(() => {
+    if (!draf || selesai.current) return;
+    const { password: _p, ...isi } = f;
+    if (!Object.values(isi).some(Boolean) && !picks.some((p) => p.level_id)) return;
+    try { localStorage.setItem(draf, JSON.stringify({ waktu: Date.now(), step, f: isi, picks, buku } satisfies Draf)); } catch { /* penyimpanan tidak tersedia */ }
+  }, [draf, f, picks, buku, step]);
+  const hapusDraf = () => { if (draf) try { localStorage.removeItem(draf); } catch { /* abaikan */ } };
+  const ulang = () => { hapusDraf(); setF({}); setPicks([KOSONG]); setBuku({}); setErrors({}); setStep(0); setPulih(false); };
   const biaya = info.biaya_registrasi ?? 0;
   const showBayar = staf || biaya > 0 || !!loadBiaya;
   const taken = new Set(picks.map((p) => p.program_id));
@@ -85,6 +127,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
       focusFirst(); return;
     }
     setErrors({}); setError(''); setBusy(true);
+    selesai.current = true; // jangan menyimpan draf lagi selama dan setelah pengiriman
     try {
       const { password, ...rest } = f;
       await onSubmit({
@@ -95,7 +138,9 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
         buku_beli: Object.keys(buku).filter((id) => buku[id] === 'beli'),
         ...(staf ? {} : { setuju: true }),
       });
+      hapusDraf();
     } catch (err) {
+      selesai.current = false;
       const fields = ((err as { fields?: Record<string, string> }).fields) ?? {};
       if (Object.keys(fields).length) {
         setErrors(fields); setError('');
@@ -117,12 +162,14 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
         </ol>
       )}
 
+      {pulih && <p className="rf-draf" role="status">Isian Anda sebelumnya dipulihkan. Password dan bukti bayar perlu diisi lagi. <button type="button" className="link" onClick={ulang}>Hapus dan mulai dari awal</button></p>}
+
       <div ref={(el) => { stepRefs.current[0] = el; }} hidden={!show(0)} className="rf-sec">
         <fieldset><legend>Data siswa</legend>
           <div className="rf-grid">
             <Field label="Nama lengkap *" name="nama" error={errors.nama}><input required data-kind="nama" maxLength={100} value={f.nama ?? ''} onChange={set('nama')} autoComplete="name" /></Field>
             <Field label="Tanggal lahir *" name="tgl_lahir" error={errors.tgl_lahir}><input type="date" required value={f.tgl_lahir ?? ''} onChange={set('tgl_lahir')} autoComplete="bday" /></Field>
-            <Field label={minor ? 'No. HP siswa' : 'No. HP *'} name="hp" hint={minor ? 'Boleh dikosongkan; admin akan menghubungi wali.' : 'Admin menghubungi Anda lewat nomor ini.'} error={errors.hp}>
+            <Field key={minor ? 'hp-anak' : 'hp'} label={minor ? 'No. HP siswa' : 'No. HP *'} name="hp" hint={minor ? 'Boleh dikosongkan; admin akan menghubungi wali.' : 'Admin menghubungi Anda lewat nomor ini.'} error={errors.hp}>
               <input type="tel" inputMode="tel" required={!minor} value={f.hp ?? ''} onChange={set('hp')} autoComplete="tel" placeholder="08xxxxxxxxxx" />
             </Field>
             {minor && <Field label="Sekolah" name="sekolah" error={errors.sekolah}><input value={f.sekolah ?? ''} onChange={set('sekolah')} /></Field>}
@@ -167,10 +214,14 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
                   {info.levels.filter((l) => l.program_id === Number(p.program_id)).map((l) => <option key={l.id} value={l.id}>{l.nama}</option>)}
                 </select>
               </Field>
+              {jadwal && p.level_id && !/^placement/i.test(lvl(p.level_id)) && (() => {
+                const j = jadwal.filter((x) => x.level_id === p.level_id);
+                return <div className="rf-jadwal"><strong>Pilihan jadwal {lvl(p.level_id)}</strong>{j.length ? <><JadwalLevel jadwal={j} /><small className="hint">Jadwal dipilihkan admin saat pendaftaran disetujui.</small></> : <small className="hint">Jadwal kelas ini belum dibuka. Jadwalnya ditentukan admin nanti.</small>}</div>;
+              })()}
               {picks.length > 1 && <button type="button" className="link" onClick={() => setPicks(picks.filter((_, k) => k !== i))}>Hapus program ini</button>}
             </div>
           ))}
-          {picks.length < Math.min(3, info.programs.length) && <button type="button" className="link" onClick={() => setPicks([...picks, { program_id: '', level_id: '', tipe: 'bulanan' }])}>Tambah program lain</button>}
+          {picks.length < Math.min(3, info.programs.length) && <button type="button" className="link" onClick={() => setPicks([...picks, KOSONG])}>Tambah program lain</button>}
         </fieldset>
       </div>
 
@@ -218,6 +269,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
 
       {error && <p className="error" role="alert">{error}</p>}
       <div className="rf-actions">
+        {draf && <small className="hint rf-simpan">Isian tersimpan di perangkat ini, kecuali password.</small>}
         {!staf && step > 0 && <button type="button" onClick={() => { setErrors({}); setStep(step - 1); }}>Kembali</button>}
         {onCancel && <button type="button" onClick={onCancel}>Batal</button>}
         {!staf && step < 2

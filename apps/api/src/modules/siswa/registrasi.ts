@@ -1,12 +1,12 @@
 import { canCreateRequest, canDecide, can, type Role } from '@ecc/shared';
 import { Router, type Request, type RequestHandler } from 'express';
-import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
 import { authenticate } from '../../core/authenticate';
 import type { Db } from '../../core/db';
 import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { h } from '../../core/http';
+import { batasi } from '../../core/limit';
 import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import {
@@ -115,7 +115,7 @@ export async function ringkasanBiaya(db: Db, picks: { program_id: number; level_
 /* ================= publik (tanpa login) ================= */
 export function publicRoutes(db: Db) {
   const r = Router();
-  const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false });
+  const limiter = batasi({ limit: 30 });
 
   r.get('/info', h(async (_req, res) => {
     res.json({
@@ -125,6 +125,24 @@ export function publicRoutes(db: Db) {
       info_pembayaran: await getSetting(db, 'info_pembayaran'),
       kontak_wa: await getSetting(db, 'kontak_wa'),
     });
+  }));
+
+  /** Halaman depan dan formulir: harga mulai dan pilihan jadwal per program. Tanpa nama guru, ruang, dan jumlah siswa. */
+  r.get('/program', h(async (_req, res) => {
+    const programs = await db.query<{ id: number; code: string; name: string; mulai: number | null; paket: boolean }>(
+      `SELECT p.id, p.code, p.name,
+              (SELECT min(coalesce(k.harga, u.harga))::float8 FROM levels l
+                 LEFT JOIN tarif k ON k.program_id = p.id AND k.level_id = l.id AND k.tipe = 'bulanan'
+                 LEFT JOIN tarif u ON u.program_id = p.id AND u.level_id IS NULL AND u.tipe = 'bulanan'
+                WHERE l.program_id = p.id AND l.status = 'approved' AND l.nama <> 'Placement Test') AS mulai,
+              EXISTS (SELECT 1 FROM tarif t WHERE t.program_id = p.id AND t.tipe <> 'bulanan') AS paket
+         FROM programs p ORDER BY p.id`);
+    const jadwal = await db.query<{ program_id: number; level_id: string; level: string; hari: number; jam_mulai: string; jam_selesai: string }>(
+      `SELECT j.program_id, j.level_id, l.nama AS level, j.hari, left(j.jam_mulai::text, 5) AS jam_mulai, left(j.jam_selesai::text, 5) AS jam_selesai
+         FROM jadwal j JOIN levels l ON l.id = j.level_id
+        WHERE j.status = 'approved' AND l.status = 'approved' AND j.tanggal_selesai >= (now() AT TIME ZONE 'Asia/Jakarta')::date
+        GROUP BY j.program_id, j.level_id, l.nama, l.urutan, j.hari, j.jam_mulai, j.jam_selesai ORDER BY l.urutan, l.nama, j.hari, j.jam_mulai`);
+    res.json({ biaya_registrasi: Number(await getSetting(db, 'biaya_registrasi')) || 0, programs: programs.map((p) => ({ ...p, jadwal: jadwal.filter((j) => j.program_id === p.id) })) });
   }));
 
   r.get('/biaya', h(async (req, res) => {
