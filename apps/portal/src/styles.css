@@ -370,3 +370,5 @@ tr.sorot td { background: #fff8e6; } tr.sorot td:first-child { box-shadow: inset
 .versi-baru { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 16px; padding: 8px 16px; background: #10244a; color: #fff; }
 .versi-baru button { border-color: #fff; background: #fff; color: #10244a; font-weight: 600; }
 @media (max-width: 800px) { .kelas-list li:has(.status) > div { flex-basis: 100%; } .kelas-list li:has(.status) .btn-buka { margin-left: auto; } .stats.ringkas { grid-template-columns: 1fr 1fr; } }
+.pilih-siswa { display: grid; justify-items: start; gap: 0; width: 100%; text-align: left; white-space: normal; }
+.jual-buku { grid-template-columns: minmax(0, 1fr) auto; align-items: center; } .jual-buku .check { margin: 0; gap: 10px; } .jual-buku input[type=number] { width: 76px; }
