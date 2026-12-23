@@ -57,3 +57,9 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Guru pengganti mengisi absensi tanggal itu; guru asli ditolak; riwayat mencatat pengganti.
 - [ ] Pertemuan yang ditiadakan tampil "Tidak masuk" dan absensinya tidak bisa diisi.
 - [ ] Ikon tanda tanya membuka panduan halaman yang sedang dibuka, dan isinya sesuai peran.
+
+## Absensi dan nilai
+- [ ] Guru membuka Absensi: kelas hari ini dan yang belum diisi tampil; satu klik membuka daftar siswa dengan semua bertanda hadir. Ubah satu siswa, simpan, dan kelasnya berubah menjadi "Absensi terisi".
+- [ ] Tanggal yang bukan hari kelas, belum terjadi, atau ditiadakan: tidak ada isian. Admin tidak bisa mengisi absensi yang belum pernah diisi.
+- [ ] Meninggalkan absensi yang sudah diubah tanpa menyimpan memunculkan pertanyaan.
+- [ ] Nilai: level baru bisa dipilih setelah program; mengganti program mengosongkan level. Nilai di atas 100 tidak bisa disimpan.
