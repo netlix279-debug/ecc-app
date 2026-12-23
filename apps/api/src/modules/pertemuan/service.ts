@@ -10,16 +10,19 @@ const libur = (t: string) => `EXISTS (SELECT 1 FROM kegiatan k WHERE k.jenis = '
 /**
  * Guru yang sudah mengajar pada tanggal dan jam tertentu: lewat jadwalnya sendiri (kecuali pertemuan itu sedang digantikan atau ditiadakan)
  * atau sebagai guru pengganti di kelas lain. `kecuali` = jadwal yang sedang diatur.
+ * `denganCuti` = guru yang cuti pada tanggal itu ikut dianggap tidak bisa.
  */
-export async function guruSibuk(db: Db, o: { tanggal: string; mulai: string; selesai: string; kecuali: string; guruId?: string }): Promise<Set<string>> {
+export async function guruSibuk(db: Db, o: { tanggal: string; mulai: string; selesai: string; kecuali: string; guruId?: string; denganCuti?: boolean }): Promise<Set<string>> {
   const rows = await db.query<{ guru_id: string }>(
     `SELECT coalesce(p.guru_pengganti_id, j.guru_id) AS guru_id
        FROM jadwal j LEFT JOIN pertemuan p ON p.jadwal_id = j.id AND p.tanggal = $1::date
       WHERE j.status = 'approved' AND j.id <> $4::uuid AND j.hari = extract(isodow FROM $1::date) AND $1::date BETWEEN j.tanggal_mulai AND j.tanggal_selesai
         AND j.jam_mulai < $3::time AND j.jam_selesai > $2::time
         AND (p.id IS NULL OR p.guru_pengganti_id IS NOT NULL) AND NOT ${libur('$1::date')}
-        AND ($5::uuid IS NULL OR coalesce(p.guru_pengganti_id, j.guru_id) = $5::uuid)`,
-    [o.tanggal, o.mulai, o.selesai, o.kecuali, o.guruId ?? null]);
+        AND ($5::uuid IS NULL OR coalesce(p.guru_pengganti_id, j.guru_id) = $5::uuid)
+      UNION SELECT gc.id FROM guru gc JOIN cuti_pegawai c ON c.user_id = gc.user_id AND c.status = 'approved' AND $1::date BETWEEN c.tanggal_mulai AND c.tanggal_selesai
+       WHERE $6::boolean AND ($5::uuid IS NULL OR gc.id = $5::uuid)`,
+    [o.tanggal, o.mulai, o.selesai, o.kecuali, o.guruId ?? null, !!o.denganCuti]);
   return new Set(rows.map((r) => r.guru_id));
 }
 

@@ -66,7 +66,7 @@ export const PANDUAN: Record<string, Panduan> = {
       { judul: 'Memilih atau memindah jadwal', untuk: SEMUA_STAF, langkah: ['Buka rincian siswa, lalu cari bagian Jadwal.', 'Klik Pilih jadwal atau Ubah jadwal, centang jadwalnya, lalu klik Simpan.', 'Jadwal yang penuh atau bentrok tidak bisa dipilih.'] },
       { judul: 'Menetapkan atau menaikkan level', untuk: SEMUA_STAF, langkah: ['Di bagian Biaya siswa, pilih level baru.', 'Klik Tetapkan level untuk siswa Placement Test, atau Naik / ubah level untuk siswa lain.', 'Di jendela yang muncul, pilih setiap buku: beli atau tidak beli. Admin dan SA juga bisa memilih gratis, dengan alasan.', 'Klik Ubah level. Buku yang tidak dipilih tidak ditagihkan. Pilih lagi jadwalnya setelah level berubah.'] },
       { judul: 'Memberi diskon biaya kursus', untuk: PENYETUJU, langkah: ['Di bagian Biaya siswa, klik Atur diskon.', 'Isi nominal dan alasan. Diskon memotong tagihan bulanan berikutnya, bukan tagihan yang sudah dibuat.', 'Paket tidak mendapat diskon ini, karena harga paket sudah termasuk diskon.'] },
-      { judul: 'Menonaktifkan siswa', untuk: PENYETUJU, langkah: ['Buka rincian siswa, lalu klik Nonaktifkan. Siswa tidak bisa masuk lagi sampai diaktifkan kembali.'] },
+      { judul: 'Menonaktifkan siswa', untuk: PENYETUJU, langkah: ['Buka rincian siswa, lalu klik Nonaktifkan. Siswa tidak bisa masuk lagi sampai diaktifkan kembali.', 'Siswa yang nonaktif karena cuti lebih dari 2 bulan harus membayar biaya registrasi lagi saat diaktifkan.'] },
     ],
     catatan: [{ teks: 'Siswa baru ditambahkan lewat menu Registrasi, bukan dari halaman ini.', untuk: SEMUA_STAF }, { teks: 'Anda hanya melihat siswa di kelas yang Anda ajar.', untuk: ['Guru'] }],
   },
@@ -115,6 +115,18 @@ export const PANDUAN: Record<string, Panduan> = {
     ],
     catatan: [{ teks: 'Ruang langsung bisa dipakai tanpa persetujuan.', untuk: SEMUA_STAF }],
   },
+  '/cuti': {
+    ringkas: 'Pengajuan cuti siswa, guru, dan staf, beserta akibatnya pada tagihan dan kelas.',
+    bagian: [
+      { judul: 'Mengajukan cuti sendiri', untuk: ['Guru', 'Staff'], langkah: ['Buka tab Cuti saya, lalu isi tanggal mulai, tanggal selesai, dan alasannya.', 'Klik Ajukan cuti. Admin atau SA yang memutuskan.', 'Selama menunggu atau sebelum cuti mulai, Anda bisa klik Batalkan.'] },
+      { judul: 'Memutuskan cuti siswa', untuk: PENYETUJU, langkah: ['Buka tab Siswa. Baca bulan cutinya, alasannya, dan tagihan yang akan berubah.', 'Klik Setujui lalu konfirmasi, atau klik Tolak dan isi alasannya.', 'Tagihan bulan cuti yang belum dibayar dibatalkan. Paket atau bulan yang sudah dibayar tidak hangus, tetapi berlaku setelah cuti.'] },
+      { judul: 'Siswa masuk lagi setelah cuti', untuk: SEMUA_STAF, langkah: ['Siswa bisa menekan Masuk lagi di akunnya. Staf juga bisa: di tab Siswa, saring Sedang cuti, lalu klik Masuk lagi.', 'Pilih mulai hari ini atau tanggal 1 bulan depan. Bulan saat siswa masuk ditagih penuh dan tagihannya langsung dibuat.', 'Siswa muncul lagi di absensi mulai tanggal itu.'] },
+      { judul: 'Cuti siswa lewat 2 bulan', untuk: PENYETUJU, langkah: ['Siswa yang belum masuk lagi setelah 2 bulan dinonaktifkan otomatis, termasuk akunnya. Lihat di saringan Lewat batas.', 'Bila siswa kembali, buka menu Siswa, buka rinciannya, lalu klik Aktifkan.', 'Pilih cara bayar biaya registrasinya, atau bebaskan dengan alasan. Setelah itu siswa bisa masuk lagi dengan password lamanya.'] },
+      { judul: 'Memutuskan cuti guru dan staf', untuk: PENYETUJU, langkah: ['Buka tab Guru dan staf. Untuk guru, kelas yang terdampak tampil di bawah tanggalnya.', 'Klik Setujui lalu konfirmasi, atau klik Tolak dan isi alasannya.'] },
+      { judul: 'Mengatur kelas guru yang cuti', untuk: SEMUA_STAF, langkah: ['Buka cuti gurunya, dengan saringan Disetujui.', 'Klik Atur pengganti pada kelas yang belum ada penggantinya. Pertemuan lain selama cuti langsung tercentang.', 'Pilih guru pengganti atau tiadakan pertemuannya, lalu klik Simpan.'] },
+    ],
+    catatan: [{ teks: 'Siswa boleh cuti lagi setelah satu bulan penuh belajar.', untuk: SEMUA_STAF }, { teks: 'Siswa yang rencananya cuti 1 bulan tetapi belum menekan Masuk lagi tetap dihitung cuti sampai 2 bulan.', untuk: SEMUA_STAF }, { teks: 'Menyetujui cuti guru tidak otomatis menunjuk pengganti. Kelas yang belum diatur tetap tercatat atas nama guru itu.', untuk: SEMUA_STAF }],
+  },
   '/absensi': {
     ringkas: 'Mencatat kehadiran siswa di setiap pertemuan.',
     bagian: [
@@ -162,7 +174,7 @@ export const PANDUAN: Record<string, Panduan> = {
       { judul: 'Melihat dan mencetak kwitansi', langkah: ['Buka tab Kwitansi, lalu cari nama siswa atau nomor kwitansinya.', 'Klik ikon kwitansi, lalu klik Cetak / simpan PDF.'] },
       { judul: 'Mengubah tagihan', untuk: PENYETUJU, langkah: ['Buka rincian tagihan, lalu klik Ubah tagihan.', 'Ubah jatuh tempo atau nominalnya, isi alasannya, lalu klik Simpan perubahan.', 'Tagihan yang sudah ada pembayarannya tidak bisa diubah. Nominal paket mengikuti menu Tarif.'] },
       { judul: 'Membuat satu tagihan', untuk: SEMUA_STAF, langkah: ['Klik Buat tagihan, lalu cari dan pilih siswanya.', 'Pilih jenis tagihan dan lengkapi isiannya, lalu klik Buat tagihan.'] },
-      { judul: 'Membuat tagihan bulanan sekaligus', untuk: SEMUA_STAF, langkah: ['Klik Buat tagihan bulanan dan pilih bulannya.', 'Siswa yang sudah ditagih, masih tercakup paket, atau baru mendaftar setelah bulan itu dilewati otomatis.'] },
+      { judul: 'Membuat tagihan bulanan sekaligus', untuk: SEMUA_STAF, langkah: ['Klik Buat tagihan bulanan dan pilih bulannya.', 'Siswa yang sudah ditagih, masih tercakup paket, sedang cuti, atau baru mendaftar setelah bulan itu dilewati otomatis.'] },
       { judul: 'Memberi diskon atau membatalkan', untuk: PENYETUJU, langkah: ['Buka rincian tagihan.', 'Klik Diskon / beasiswa lalu isi nominal dan alasannya, atau klik Batalkan tagihan lalu isi alasannya.', 'Tagihan paket tidak bisa diberi diskon, karena harga paket sudah termasuk diskon.', 'Tagihan yang sudah ada pembayarannya tidak bisa dibatalkan.'] },
       { judul: 'Melihat dan mengunduh', langkah: ['Saring dengan status atau jenis tagihan.', 'Klik Ekspor CSV untuk mengunduh daftar sesuai saringan, dan buka dengan Excel.'] },
     ],

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { usePublicInfo, waLink } from '../contact';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { MessageCircle, Bell, CalendarRange, FileText, Receipt, UserRound, ClipboardList, LogOut, House, CircleHelp, Ellipsis } from 'lucide-react';
+import { MessageCircle, Bell, CalendarOff, CalendarRange, FileText, Receipt, UserRound, ClipboardList, LogOut, House, CircleHelp, Ellipsis } from 'lucide-react';
 import { mulaiRealtime, useRealtime } from '@ecc/ui';
 import { api, setToken } from '../api';
 import type { InfoMasuk, Me } from '../App';
@@ -11,6 +11,7 @@ import Tagihan from './Tagihan';
 import Raport from './Raport';
 import Kalender from './Kalender';
 import Ujian from './Ujian';
+import Cuti from './Cuti';
 import Pesan from './Pesan';
 import Profil from './Profil';
 
@@ -47,7 +48,7 @@ export default function Akun({ me, siswa, onKeluar }: { me: Me; siswa: boolean; 
   // di HP empat menu pertama tampil di bawah, sisanya di halaman Lainnya
   const items: [string, string, typeof Receipt, number][] = [
     ['beranda', 'Beranda', House, 0], ['tagihan', 'Tagihan', Receipt, badge.tagihan], ['kalender', 'Kalender', CalendarRange, 0], ['pesan', 'Pesan', Bell, badge.pesan],
-    ['raport', 'Raport', FileText, 0], ['ujian', 'Ujian', ClipboardList, 0], ['profil', 'Data saya', UserRound, 0], ['bantuan', 'Bantuan', CircleHelp, 0],
+    ['raport', 'Raport', FileText, 0], ['ujian', 'Ujian', ClipboardList, 0], ['cuti', 'Cuti', CalendarOff, 0], ['profil', 'Data saya', UserRound, 0], ['bantuan', 'Bantuan', CircleHelp, 0],
   ];
   const lain = items.slice(4);
   const diLain = lain.some(([to]) => pathname.startsWith(`/akun/${to}`));
@@ -76,6 +77,7 @@ export default function Akun({ me, siswa, onKeluar }: { me: Me; siswa: boolean; 
           <Route path="kalender" element={<><h2>Kalender saya</h2><Kalender /></>} />
           <Route path="raport" element={<Raport />} />
           <Route path="ujian" element={<Ujian />} />
+          <Route path="cuti" element={<Cuti />} />
           <Route path="pesan" element={<Pesan />} />
           <Route path="profil" element={<Profil onPasswordDiganti={() => logout({ info: 'Password sudah diganti. Masuk lagi dengan password baru.', email: me.email })} />} />
           <Route path="*" element={<Navigate to="beranda" replace />} />

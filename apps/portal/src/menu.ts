@@ -1,5 +1,5 @@
 import {
-  Award, BadgeCheck, DoorOpen, BookOpen, CalendarDays, CalendarRange, ClipboardCheck, ClipboardList, GraduationCap, Layers, LayoutDashboard,
+  Award, BadgeCheck, DoorOpen, BookOpen, CalendarDays, CalendarOff, CalendarRange, ClipboardCheck, ClipboardList, GraduationCap, Layers, LayoutDashboard,
   Megaphone, MessageSquare, Settings, UserPlus, Presentation, Receipt, ScrollText, ShieldCheck, Tag, UserCog, Users, type LucideIcon,
 } from 'lucide-react';
 import type { AuthState } from './auth';
@@ -33,6 +33,7 @@ export const MENU: MenuSegment[] = [
       { label: 'Persetujuan', kata: 'approval', to: '/approval', icon: BadgeCheck, visible: (a) => a.hasRole('SA', 'Admin', 'Staff') },
       { label: 'Ubah data siswa', to: '/perubahan-siswa', icon: UserCog, visible: (a) => a.hasRole('SA', 'Admin', 'Staff') },
       { label: 'Tagihan', kata: 'pembayaran invoice', to: '/tagihan', icon: Receipt, visible: read('tagihan') },
+      { label: 'Cuti', kata: 'izin libur guru staf siswa berhalangan', to: '/cuti', icon: CalendarOff, visible: (a) => a.hasRole('SA', 'Admin', 'Staff', 'Guru') },
       { label: 'Absensi', kata: 'kehadiran', to: '/absensi', icon: ClipboardCheck, visible: read('absensi') },
     ],
   },

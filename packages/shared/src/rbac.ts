@@ -83,6 +83,8 @@ export const APPROVAL_RULES = {
   pesan: { creators: ['Guru', 'Staff', 'Principal', 'Admin'], approvers: ['Admin', 'SA'] },
   blast_tagihan: { creators: ['Staff', 'Admin'], approvers: ['Admin', 'SA'] },
   ubah_data_siswa: { creators: ['Siswa'], approvers: ['Admin', 'SA'] },
+  cuti_siswa: { creators: ['Siswa'], approvers: ['Admin', 'SA'] },
+  cuti_pegawai: { creators: ['Guru', 'Staff'], approvers: ['Admin', 'SA'] },
 } as const satisfies Record<string, { creators: readonly Role[]; approvers: readonly Role[] }>;
 
 export type ApprovalObject = keyof typeof APPROVAL_RULES;

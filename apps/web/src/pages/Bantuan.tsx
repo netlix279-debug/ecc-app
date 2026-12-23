@@ -16,6 +16,8 @@ const SISWA: [string, ReactNode][] = [
   ['Di mana kwitansi saya?', <>Buka <Link to="/akun/tagihan?tab=kwitansi">Tagihan, tab Kwitansi</Link>. Setiap pembayaran punya kwitansi yang bisa dicetak atau disimpan sebagai PDF.</>],
   ['Kapan kelas saya berikutnya?', <>Lihat di <Link to="/akun/beranda">Beranda</Link>, atau buka <Link to="/akun/kalender">Kalender</Link> untuk jadwal seminggu. Hari libur berwarna merah.</>],
   ['Di mana saya melihat nilai?', <>Buka <Link to="/akun/raport">Raport</Link> untuk raport yang sudah terbit, dan <Link to="/akun/ujian">Ujian</Link> untuk hasil ujian.</>],
+  ['Bagaimana cara cuti?', <>Buka <Link to="/akun/cuti">Cuti</Link>, pilih bulan mulai dan lamanya, lalu ajukan. Paling lama 2 bulan. Setelah disetujui, bulan cuti tidak ditagihkan. Saat siap belajar lagi, tekan Masuk lagi di halaman yang sama.</>],
+  ['Apa yang terjadi bila cuti lebih dari 2 bulan?', <>Akun menjadi nonaktif. Hubungi admin dan bayar biaya pendaftaran lagi supaya akun aktif kembali.</>],
   ['Data saya salah', <>Buka <Link to="/akun/profil">Data saya</Link> dan ajukan perubahannya. Data berubah setelah disetujui admin.</>],
   ['Saya ingin mengganti password', <>Buka <Link to="/akun/profil">Data saya</Link>, lalu isi bagian Ganti password. Setelah itu Anda diarahkan ke halaman masuk untuk masuk dengan password baru.</>],
 ];

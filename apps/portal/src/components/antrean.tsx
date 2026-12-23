@@ -4,14 +4,14 @@ import { mulaiRealtime, useRealtime } from '@ecc/ui';
 import { api } from '../api';
 import { ui } from './Ui';
 
-export interface Antrean { registrasi: number; approval: number; perubahan_siswa: number; pesan: number; blast_tagihan: number; klaim_bayar: number; reset_password: number }
-const KEY_OF: Record<string, keyof Antrean> = { '/registrasi': 'registrasi', '/approval': 'approval', '/perubahan-siswa': 'perubahan_siswa', '/pesan': 'pesan', '/blast-tagihan': 'blast_tagihan', '/tagihan': 'klaim_bayar', '/access': 'reset_password' };
+export interface Antrean { registrasi: number; approval: number; perubahan_siswa: number; pesan: number; blast_tagihan: number; klaim_bayar: number; cuti: number; reset_password: number }
+const KEY_OF: Record<string, keyof Antrean> = { '/registrasi': 'registrasi', '/approval': 'approval', '/perubahan-siswa': 'perubahan_siswa', '/pesan': 'pesan', '/blast-tagihan': 'blast_tagihan', '/tagihan': 'klaim_bayar', '/cuti': 'cuti', '/access': 'reset_password' };
 export const antreanKey = (to: string) => KEY_OF[to];
 
 const Ctx = createContext<Antrean | null>(null);
 export const useAntrean = () => useContext(Ctx);
 
-const TOPIK = ['registrasi', 'approvals', 'master', 'siswa-perubahan', 'pesan', 'keuangan', 'access'];
+const TOPIK = ['registrasi', 'approvals', 'master', 'siswa-perubahan', 'pesan', 'keuangan', 'cuti', 'access'];
 
 /** Memuat jumlah pekerjaan menunggu: begitu ada perubahan di server, saat pindah halaman, dan tiap 60 detik sebagai cadangan. Gagal memuat tidak mengganggu halaman. */
 export function AntreanProvider({ children }: { children: ReactNode }) {
@@ -46,6 +46,6 @@ export function AntreanProvider({ children }: { children: ReactNode }) {
 /** Daftar pekerjaan menunggu: kunci data, label, dan halaman tujuan (dipakai lonceng, badge menu, dan Dashboard). */
 export const ANTREAN_ITEMS: [keyof Antrean, string, string][] = [
   ['registrasi', 'Pendaftaran menunggu', '/registrasi'], ['approval', 'Pengajuan data master', '/approval'], ['perubahan_siswa', 'Ubah data siswa', '/perubahan-siswa'],
-  ['pesan', 'Pesan menunggu persetujuan', '/pesan'], ['blast_tagihan', 'Pengingat tagihan menunggu', '/blast-tagihan'], ['klaim_bayar', 'Pembayaran siswa perlu diperiksa', '/tagihan'], ['reset_password', 'Permintaan reset password', '/access'],
+  ['pesan', 'Pesan menunggu persetujuan', '/pesan'], ['blast_tagihan', 'Pengingat tagihan menunggu', '/blast-tagihan'], ['klaim_bayar', 'Pembayaran siswa perlu diperiksa', '/tagihan'], ['cuti', 'Pengajuan cuti', '/cuti'], ['reset_password', 'Permintaan reset password', '/access'],
 ];
-export const totalAntrean = (a: Antrean | null) => (a ? a.registrasi + a.approval + a.perubahan_siswa + a.pesan + a.blast_tagihan + (a.klaim_bayar ?? 0) + (a.reset_password ?? 0) : 0);
+export const totalAntrean = (a: Antrean | null) => (a ? a.registrasi + a.approval + a.perubahan_siswa + a.pesan + a.blast_tagihan + (a.klaim_bayar ?? 0) + (a.cuti ?? 0) + (a.reset_password ?? 0) : 0);
