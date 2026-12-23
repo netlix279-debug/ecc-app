@@ -22,17 +22,16 @@ beforeAll(async () => {
 });
 
 describe('setujui semua: izin', () => {
-  it('hanya yang boleh memutuskan; id wajib, maksimal 200; pendaftaran tidak punya setujui semua', async () => {
+  it('hanya yang boleh memutuskan; id wajib, maksimal 200; pendaftaran dan pembayaran siswa tidak punya setujui semua', async () => {
     for (const d of ['/api/siswa-perubahan', '/api/pesan', '/api/cuti/siswa', '/api/cuti/pegawai']) for (const w of ['staff', 'guru', 's1']) {
       await api('get', `${d}/bisa-disetujui?jenis=umum`, w).expect(403);
       await api('post', `${d}/setujui-banyak`, w, { ids: [uid.sa] }).expect(403);
     }
-    for (const w of ['guru', 's1']) { await api('get', '/api/keuangan/klaim/bisa-disetujui', w).expect(403); await api('post', '/api/keuangan/klaim/setujui-banyak', w, { ids: [uid.sa] }).expect(403); }
     await api('post', '/api/pesan/setujui-banyak', 'admin', { ids: [] }).expect(400);
     await api('post', '/api/pesan/setujui-banyak', 'admin', { ids: ['bukan-id'] }).expect(400);
     await api('post', '/api/pesan/setujui-banyak', 'admin', { ids: Array(201).fill(uid.sa) }).expect(400);
     expect((await setujui('/api/cuti/siswa', 'admin', [uid.sa!])).gagal).toEqual([{ id: uid.sa, alasan: 'Pengajuan cuti tidak ditemukan.' }]);
-    await api('post', '/api/registrasi/setujui-banyak', 'admin', { ids: [uid.sa] }).expect(404);
+    for (const d of ['registrasi', 'keuangan/klaim']) await api('post', `/api/${d}/setujui-banyak`, 'admin', { ids: [uid.sa] }).expect(404);
   });
 });
 
@@ -84,20 +83,5 @@ describe('setujui semua: cuti', () => {
     expect(d).toMatchObject({ total: 2, dilewati: 1 });
     const h = await setujui('/api/cuti/pegawai', 'ga', ids(await daftar('/api/cuti/pegawai', 'sa')));
     expect(h.disetujui).toBe(1); expect(h.gagal.map((g: any) => g.alasan).sort()).toEqual(['Anda tidak boleh menyetujui cuti sendiri.', 'Tanggal cutinya sudah lewat.']);
-  });
-});
-
-describe('setujui semua: pembayaran dari siswa', () => {
-  it('staf bisa; yang melebihi sisa tetap menunggu, yang lain tercatat sekali', async () => {
-    const tag = async (k: string) => (await db.query<{ id: string }>(`INSERT INTO tagihan (nomor, siswa_id, jenis, deskripsi, jumlah_kotor, jumlah, jatuh_tempo) VALUES ($1,$2,'ujian','Ujian',100000,100000,'2026-12-31') RETURNING id`, [`INV-${k}`, sid[k]]))[0]!.id;
-    const a = await tag('s1'), b = await tag('s3');
-    for (const [k, x] of [['s1', a], ['s3', b]] as const) await api('post', `/api/keuangan/tagihan/${x}/klaim`, k, { jumlah: 100000, metode: 'qris' }).expect(201);
-    await api('post', `/api/keuangan/tagihan/${b}/pembayaran`, 'staff', { jumlah: 40000, metode: 'tunai' }).expect(201);
-    const d = await daftar('/api/keuangan/klaim', 'staff');
-    expect(d.items[0]).toMatchObject({ judul: 'Murid Satu, Rp 100.000', ket: 'QRIS, INV-s1, tanpa bukti' });
-    const h = await setujui('/api/keuangan/klaim', 'staff', ids(d));
-    expect(h.disetujui).toBe(1); expect(h.gagal[0].alasan).toMatch(/melebihi sisa/);
-    expect(await setujui('/api/keuangan/klaim', 'staff', ids(d))).toMatchObject({ disetujui: 0 });
-    expect((await db.query<any>('SELECT sum(jumlah)::float8 AS n FROM pembayaran GROUP BY tagihan_id ORDER BY n')).map((x) => x.n)).toEqual([40000, 100000]);
   });
 });
