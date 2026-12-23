@@ -169,3 +169,11 @@ input:focus, select:focus, textarea:focus { outline: 0; border-color: var(--acce
 .bill-rinci li span, .kw-daftar li span { display: grid; min-width: 0; } .bill-rinci li button, .kw-daftar li button { flex: none; }
 .bayar-box { display: grid; gap: 12px; } .bayar-box > p { margin: 0; } .bayar-box .bayar-total { display: block; }
 @media (max-width: 420px) { .tab-isi button { padding-inline: 9px; } } .kb-rinci { margin-top: 12px; }
+
+/* ---- cek status: tombol sebaris dengan isiannya, termasuk saat ada pesan salah di bawah isian ---- */
+.cek-form { display: grid; gap: 4px 16px; margin-bottom: 8px; } .cek-form > .error { grid-column: 1 / -1; margin: 0; }
+@media (min-width: 641px) {
+  .cek-form { grid-template-columns: 1fr 1fr auto; align-items: start; }
+  .cek-tombol { display: grid; gap: 4px; } .cek-tombol::before { content: "\00a0"; font-size: 14px; } .cek-tombol button { padding-block: 8px; border-color: transparent; }
+}
+.grid.satu-kolom { grid-template-columns: minmax(0, 420px); }
