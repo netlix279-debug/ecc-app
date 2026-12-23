@@ -64,7 +64,7 @@ describe('persetujuan = satu pembayaran', () => {
     const opsional = (await db.query<{ id: string }>(`SELECT id FROM buku WHERE judul = 'Buku Opsional Beginner'`))[0]!.id;
     const d = await daftar(lvBeg, { buku_opsional: [opsional] });
     const rs = (await api('get', `/api/registrasi/${d.regId}/ringkasan`, 'admin')).body;
-    expect(rs.buku_dipilih).toEqual([opsional]);
+    expect(rs.buku_pilihan).toEqual({ [opsional]: 'beli' });
     await api('post', `/api/registrasi/${d.regId}/decide`, 'admin', { decision: 'approve', periode: '2027-02' }).expect(204);
     const tg = await tagihanOf(await siswaId(d.email));
     expect(tg.map((x) => x.jenis).sort()).toEqual(['buku', 'buku', 'course_fee', 'registrasi']);

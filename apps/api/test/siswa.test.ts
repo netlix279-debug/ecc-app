@@ -17,11 +17,14 @@ const dewasa = (n: number, extra: object = {}) => ({
   programs: [{ program_id: progInggris, level_id: lvBeginner }], ...extra,
 });
 
+/** Beginner punya jadwal aktif di fixture; yang lain dikirim kosong (tentukan nanti). */
+const jadwalUji = () => [{ program_id: progInggris, jadwal_ids: [jadwalId] }, { program_id: progCoding, jadwal_ids: [] }];
+
 async function daftarDanSetujui(n: number, extra: object = {}) {
   const reg = await request(app).post('/api/public/registrasi').send(dewasa(n, { bukti: png, ...extra }));
   expect(reg.status).toBe(201);
   const list = (await api('get', `/api/registrasi?q=siswa${n}@x.id`, 'staff')).body.items;
-  await api('post', `/api/registrasi/${list[0].id}/decide`, 'admin', { decision: 'approve' }).expect(204);
+  await api('post', `/api/registrasi/${list[0].id}/decide`, 'admin', { decision: 'approve', jadwal: jadwalUji() }).expect(204);
   return (await api('get', `/api/siswa?q=siswa${n}@x.id`, 'admin')).body.items[0] as { id: string };
 }
 
@@ -42,7 +45,7 @@ beforeAll(async () => {
   const [rg] = await db.query<{ id: string }>(`INSERT INTO ruang (kode) VALUES ('A1') RETURNING id`);
   const [j] = await db.query<{ id: string }>(
     `INSERT INTO jadwal (program_id, level_id, guru_id, ruang_id, hari, jam_mulai, jam_selesai, tanggal_mulai, tanggal_selesai, status)
-     VALUES ($1,$2,$3,$4,1,'09:00','10:00','2026-01-01','2026-12-31','approved') RETURNING id`, [progInggris, lvBeginner, guruId, rg!.id]);
+     VALUES ($1,$2,$3,$4,1,'09:00','10:00','2026-01-01','2099-12-31','approved') RETURNING id`, [progInggris, lvBeginner, guruId, rg!.id]);
   jadwalId = j!.id;
 });
 
@@ -97,14 +100,14 @@ describe('approval registrasi', () => {
     await api('post', `/api/registrasi/${row.id}/decide`, 'admin', { decision: 'approve' }).expect(409);
     await request(app).post('/api/public/registrasi/bukti').send({ kode: reg.body.kode, email: 'siswa5@x.id', bukti: png }).expect(204);
     await api('get', `/api/registrasi/${row.id}/bukti`, 'admin').expect(200).expect('Content-Type', /image\/png/);
-    await api('post', `/api/registrasi/${row.id}/decide`, 'admin', { decision: 'approve' }).expect(204);
+    await api('post', `/api/registrasi/${row.id}/decide`, 'admin', { decision: 'approve', jadwal: jadwalUji() }).expect(204);
     await api('put', '/api/registrasi/settings/all', 'admin', { biaya_registrasi: 0, info_pembayaran: '' }).expect(204);
   });
   it('dibebaskan Admin: tanpa bukti boleh. Siswa + akun + enrollment terbentuk, bisa login', async () => {
     await api('put', '/api/registrasi/settings/all', 'admin', { biaya_registrasi: 100000, info_pembayaran: '' }).expect(204);
     await request(app).post('/api/public/registrasi').send(dewasa(6)).expect(201);
     const row = (await api('get', '/api/registrasi?q=siswa6@x.id', 'staff')).body.items[0];
-    await api('post', `/api/registrasi/${row.id}/decide`, 'admin', { decision: 'approve', waive: true }).expect(204);
+    await api('post', `/api/registrasi/${row.id}/decide`, 'admin', { decision: 'approve', waive: true, jadwal: jadwalUji() }).expect(204);
     const s = (await api('get', '/api/siswa?q=siswa6@x.id', 'admin')).body.items[0];
     expect(s.no_induk).toMatch(/^ECC\d{8}$/);
     expect(s.punya_akun).toBe(true);
@@ -129,7 +132,7 @@ describe('approval registrasi', () => {
     const r = await api('post', '/api/registrasi', 'staff', body);
     expect(r.status).toBe(201);
     await api('post', '/api/registrasi', 'principal', body).expect(403);
-    await api('post', `/api/registrasi/${r.body.id}/decide`, 'admin2', { decision: 'approve' }).expect(204);
+    await api('post', `/api/registrasi/${r.body.id}/decide`, 'admin2', { decision: 'approve', jadwal: jadwalUji() }).expect(204);
     expect((await api('get', '/api/siswa?q=siswa8@x.id', 'admin')).body.items[0].punya_akun).toBe(false);
   });
 });
@@ -139,7 +142,7 @@ describe('registrasi oleh Admin/SA', () => {
     for (const [who, n] of [['admin', 71], ['sa', 72]] as const) {
       const { password: _p, ...body } = dewasa(n);
       const r = await api('post', '/api/registrasi', who, body).expect(201);
-      await api('post', `/api/registrasi/${r.body.id}/decide`, who, { decision: 'approve' }).expect(204);
+      await api('post', `/api/registrasi/${r.body.id}/decide`, who, { decision: 'approve', jadwal: jadwalUji() }).expect(204);
       expect((await api('get', `/api/siswa?q=siswa${n}@x.id`, 'admin')).body.total).toBe(1);
     }
     const { password: _p, ...body } = dewasa(73);

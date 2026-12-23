@@ -1,4 +1,5 @@
 import BiayaSiswa from '../components/BiayaSiswa';
+import JadwalSiswa from '../components/JadwalSiswa';
 import { Drawer, ui } from '../components/Ui';
 import Loading from '../components/Loading';
 import { useEffect, useState } from 'react';
@@ -89,6 +90,8 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
           ))}
         </tbody>
       </table>
+      {canEdit && d.enrollments.some((e) => e.status === 'active') && <h3>Jadwal siswa</h3>}
+      {canEdit && d.enrollments.filter((e) => e.status === 'active').map((e) => <JadwalSiswa key={e.id} enrollmentId={e.id} judul={`${e.program} - ${e.level}`} version={ver} />)}
       {canEdit && <BiayaSiswa siswaId={id} version={ver} onChanged={onChanged} />}
       {canEdit && (
         <div className="actions">

@@ -10,6 +10,7 @@ import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import { guruKelasSiswa } from '../../core/scope';
 import { cancelUjianTagihan, createUjianTagihan } from '../keuangan/service';
+import { pesertaJadwal } from '../siswa/jadwal';
 
 const idSchema = z.string().uuid();
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-DD');
@@ -53,7 +54,7 @@ export function akademikRoutes(db: Db) {
     let w = '';
     if (pq.q) { args.push(likePattern(pq.q)); w = `AND (s.nama ILIKE $5 OR s.no_induk ILIKE $5)`; }
     const from = `FROM enrollment e JOIN siswa s ON s.id = e.siswa_id LEFT JOIN absensi a ON a.siswa_id = s.id AND a.jadwal_id = $3 AND a.tanggal = $4::date
-      WHERE e.program_id = $1 AND e.level_id = $2 AND e.status = 'active' AND s.status = 'active' ${w}`;
+      WHERE e.program_id = $1 AND e.level_id = $2 AND e.status = 'active' AND s.status = 'active' AND ${pesertaJadwal('$3', '$4')} ${w}`;
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
     const items = await db.query(
       `SELECT s.id AS siswa_id, s.nama, s.no_induk, a.status, a.catatan ${from}
@@ -78,7 +79,7 @@ export function akademikRoutes(db: Db) {
     if (chk!.future) throw new AppError(400, 'VALIDATION', 'Absensi tidak bisa diisi untuk tanggal yang belum terjadi.');
     const ids = [...new Set(b.rows.map((x) => x.siswa_id))];
     const ok = await db.query<{ id: string }>(
-      `SELECT s.id FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE e.program_id = $1 AND e.level_id = $2 AND e.status = 'active' AND s.id = ANY($3::uuid[])`, [j.program_id, j.level_id, ids]);
+      `SELECT s.id FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE e.program_id = $1 AND e.level_id = $2 AND e.status = 'active' AND s.id = ANY($3::uuid[]) AND ${pesertaJadwal('$4', '$5')}`, [j.program_id, j.level_id, ids, b.jadwal_id, b.tanggal]);
     if (ok.length !== ids.length) throw new AppError(400, 'VALIDATION', 'Ada siswa yang bukan peserta jadwal ini.');
     await db.transaction(async (tx) => {
       const existing = new Set((await tx.query<{ siswa_id: string }>('SELECT siswa_id FROM absensi WHERE jadwal_id = $1 AND tanggal = $2', [b.jadwal_id, b.tanggal])).map((x) => x.siswa_id));
