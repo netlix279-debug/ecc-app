@@ -118,8 +118,8 @@ export default function ApprovePanel({ id, waive, adaBukti, tanpaBukti, metode: 
       {nilaiDibayar !== String(total) && total > 0 && <div><button type="button" onClick={() => setDibayar(String(total))}>Isi sesuai total</button></div>}
       <PilihMetode value={metode} onChange={setMetode} required={Number(nilaiDibayar) > 0} label="Diterima lewat" />
       </>}
-      {error && <p className="error" role="alert">{error}</p>}
       <div className="setuju-bawah">
+        {error && <p className="error" role="alert" style={{ flexBasis: '100%', margin: 0 }}>{error}</p>}
         <div><span className="muted">Total</span> <strong>{rp(total)}</strong></div>
         <div className="actions">
           {step > 0 && <button disabled={busy} onClick={() => ke(step - 1)}>Kembali</button>}
