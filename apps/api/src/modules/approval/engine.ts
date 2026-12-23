@@ -16,7 +16,7 @@ export async function getEntity(db: Db, def: EntityDef, id: string): Promise<Dat
   return row;
 }
 
-/** SA boleh membuat (override, tetap butuh approver lain); peran lain harus lolos matriks DAN aturan approval. */
+/** SA boleh membuat (override) dan menyetujui buatannya sendiri; peran lain harus lolos matriks DAN aturan approval. */
 export function mayWrite(roles: readonly Role[], def: EntityDef): boolean {
   if (roles.includes('SA')) return true;
   return can(roles, def.module, 'create') !== null && canCreateRequest(roles, def.type);
@@ -77,6 +77,7 @@ async function insertRequest(db: Db, def: EntityDef, actor: Actor, entityId: str
 export async function createEntity(db: Db, def: EntityDef, actor: Actor, input: unknown, submit: boolean, ip?: string) {
   assertCreator(actor, def);
   const data = def.schema.parse(input) as Data;
+  const extra = (def.createExtra?.parse(input) ?? {}) as Data;
   await def.validate?.(db, data, undefined);
   return db.transaction(async (tx) => {
     const cols = def.columns;
@@ -85,6 +86,7 @@ export async function createEntity(db: Db, def: EntityDef, actor: Actor, input: 
       [...cols.map((c) => data[c] ?? null), actor.userId],
     );
     const id = row!.id;
+    await def.onCreate?.(tx, id, data, extra);
     await audit(tx, { actorId: actor.userId, action: `${def.type}_create`, entity: def.type, entityId: id, ip });
     if (submit) await submitEntity(tx, def, actor, id, ip);
     return id;
@@ -114,8 +116,11 @@ export async function updateEntity(db: Db, def: EntityDef, actor: Actor, id: str
   await def.validate?.(db, data, id);
   if (e.status === 'draft' || e.status === 'rejected') {
     const cols = Object.keys(changed);
-    await db.query(`UPDATE ${def.table} SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')}, updated_at = now() WHERE id = $1`, [id, ...cols.map((c) => changed[c])]);
-    await audit(db, { actorId: actor.userId, action: `${def.type}_update`, entity: def.type, entityId: id, meta: { fields: cols }, ip });
+    await db.transaction(async (tx) => {
+      await tx.query(`UPDATE ${def.table} SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')}, updated_at = now() WHERE id = $1`, [id, ...cols.map((c) => changed[c])]);
+      await def.onDraftUpdate?.(tx, id);
+      await audit(tx, { actorId: actor.userId, action: `${def.type}_update`, entity: def.type, entityId: id, meta: { fields: cols }, ip });
+    });
     return 'updated';
   }
   if (e.status !== 'approved') throw conflict('Data yang sedang menunggu approval atau nonaktif tidak bisa diubah.');
@@ -191,6 +196,7 @@ export async function decide(
       if (req.action === 'create') {
         await def.validate?.(tx, pick(entity, def.columns), req.entity_id);
         await tx.query(`UPDATE ${def.table} SET status = 'approved', updated_at = now() WHERE id = $1`, [req.entity_id]);
+        await def.onApproveCreate?.(tx, req.entity_id);
       } else if (req.action === 'update') {
         const data = def.schema.parse({ ...pick(entity, def.columns), ...(req.payload_after ?? {}) }) as Data;
         await def.validate?.(tx, data, req.entity_id);

@@ -49,6 +49,7 @@ function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => vo
   };
   const upload = async (f: File | undefined) => { if (f) run(async () => { await api(`/registrasi/${id}/bukti`, { method: 'POST', body: JSON.stringify(await prepareBukti(f)) }); ui.toast('Bukti pembayaran diunggah.'); }); };
   const pending = r.status === 'pending';
+  const bolehPutus = isApprover && (hasRole('SA') || r.requested_by !== user?.id);
   return (
     <div className="panel stack">
       <div className="toolbar"><h2 style={{ margin: 0 }}>{r.nama} <span className="badge">{r.kode}</span> <span className={`status ${r.status}`}>{STATUS_LABEL[r.status]}</span></h2><button onClick={onClose}>Tutup</button></div>
@@ -64,7 +65,8 @@ function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => vo
       {(pending || r.status === 'needs_revision') && <label>Unggah / ganti bukti (JPG, PNG, PDF; foto besar dikecilkan otomatis)<input type="file" accept="image/jpeg,image/png,application/pdf" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} /></label>}
       {pending && (
         <div className="stack">
-          {isApprover && (
+          {isApprover && !bolehPutus && <p className="muted">Menunggu approver lain (tidak boleh menyetujui sendiri).</p>}
+          {bolehPutus && (
             <>
               {r.biaya > 0 && !r.dibebaskan && <label className="check"><input type="checkbox" checked={waive} onChange={(e) => setWaive(e.target.checked)} />Bebaskan biaya registrasi (tanpa bukti bayar)</label>}
               {approving && <ApprovePanel id={id} waive={waive || r.dibebaskan} onCancel={() => setApproving(false)} onSubmit={async (body) => { await api(`/registrasi/${id}/decide`, { method: 'POST', body: JSON.stringify({ decision: 'approve', waive, ...body }) }); ui.toast(`${r.nama} disetujui. Akun siswa aktif dan tagihan dibuat.`); setApproving(false); await load(); onChanged(); }} />}

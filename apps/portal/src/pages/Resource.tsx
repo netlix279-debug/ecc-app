@@ -21,13 +21,13 @@ function display(f: Field, row: Row, lk: Lookups): string {
   return String(v);
 }
 
-function Input({ f, value, onChange, lk, form }: { f: Field; value: any; onChange: (v: any) => void; lk: Lookups; form: Record<string, any> }) {
+function Input({ f, value, onChange, lk, form, ...attrs }: { f: Field; value: any; onChange: (v: any) => void; lk: Lookups; form: Record<string, any>; id?: string; name?: string }) {
   if (f.type === 'select' && f.source) {
     let opts = lk[f.source];
     // level hanya yang termasuk program terpilih
     if (f.source === 'levels' && form.program_id) opts = opts.filter((o) => o.group === Number(form.program_id));
     return (
-      <select value={value ?? ''} required={f.required} onChange={(e) => {
+      <select {...attrs} value={value ?? ''} required={f.required} onChange={(e) => {
         const raw = e.target.value;
         onChange(raw === '' ? null : f.source === 'programs' || f.source === 'hari' ? Number(raw) : raw);
       }}>
@@ -36,11 +36,12 @@ function Input({ f, value, onChange, lk, form }: { f: Field; value: any; onChang
       </select>
     );
   }
-  if (f.type === 'bool') return <label className="check"><input type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />Ya, wajib</label>;
+  if (f.type === 'bool') return <label className="check"><input {...attrs} type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />Ya, wajib</label>;
   const numeric = f.type === 'number' || f.type === 'money';
   return (
     <input
-      type={numeric ? 'number' : f.type} min={numeric ? 0 : undefined} step={f.key === 'stok' || f.key === 'urutan' ? 1 : undefined} data-kind={f.kind} minLength={!numeric && f.required && f.type === 'text' ? 2 : undefined} maxLength={!numeric && f.type === 'text' ? 200 : undefined} value={value ?? ''} required={f.required}
+      {...attrs}
+      type={numeric ? 'number' : f.type} min={numeric ? 0 : undefined} step={f.key === 'stok' || f.key === 'urutan' ? 1 : undefined} data-kind={f.kind} minLength={f.type === 'password' ? 8 : !numeric && f.required && f.type === 'text' ? 2 : undefined} autoComplete={f.type === 'password' ? 'new-password' : undefined} maxLength={f.type === 'password' ? 72 : !numeric && f.type === 'text' ? 200 : undefined} value={value ?? ''} required={f.required}
       onChange={(e) => onChange(numeric ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value === '' && !f.required ? null : e.target.value)}
     />
   );
@@ -82,7 +83,7 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
 
   const open = (row: Row | 'new') => {
     setEditing(row);
-    setForm(row === 'new' ? {} : Object.fromEntries(res.fields.map((f) => [f.key, row[f.key] ?? null])));
+    setForm(row === 'new' ? {} : Object.fromEntries(res.fields.filter((f) => !f.createOnly).map((f) => [f.key, row[f.key] ?? null])));
     setError(''); setNotice('');
   };
 
@@ -132,8 +133,8 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
         <form className="panel narrow" noValidate onSubmit={fm.submit(() => save(true))}>
           <h2>{editing === 'new' ? `Tambah ${res.title.toLowerCase()}` : `Ubah ${res.title.toLowerCase()}`}</h2>
           {editing !== 'new' && editing.status === 'approved' && <p className="muted">Data ini sudah disetujui. Perubahan akan menunggu approval; data lama tetap berlaku.</p>}
-          {res.fields.map((f) => (
-            <FormField key={f.key} label={f.label + (f.required ? ' *' : '')} name={f.key} error={fm.errors[f.key]}>
+          {res.fields.filter((f) => editing === 'new' || !f.createOnly).map((f) => (
+            <FormField key={f.key} hint={f.hint} label={f.label + (f.required ? ' *' : '')} name={f.key} error={fm.errors[f.key]}>
               <Input f={f} lk={lk} form={form} value={form[f.key]} onChange={(v) => setForm((s) => ({ ...s, [f.key]: v, ...(f.key === 'program_id' ? { level_id: null } : {}) }))} />
             </FormField>
           ))}

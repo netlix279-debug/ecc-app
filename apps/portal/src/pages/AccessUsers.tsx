@@ -1,6 +1,6 @@
 import { ui } from '../components/Ui';
 import { useState } from 'react';
-import { ROLES, type Role } from '@ecc/shared';
+import { ROLES, canManageAccount, type Role } from '@ecc/shared';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import Field from '../components/Field';
@@ -45,6 +45,7 @@ export default function AccessUsers() {
       {canCreate && (
         <form className="panel narrow" onSubmit={create} noValidate>
           <h2>Tambah akun</h2>
+          <p className="muted">Untuk guru baru, cukup tambah lewat menu Guru. Akunnya dibuat otomatis.</p>
           <Field label="Nama" name="name" error={fm.errors.name}><input data-kind="nama" maxLength={100} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Field>
           <Field label="Email" name="email" error={fm.errors.email}><input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></Field>
           <Field label="Password" name="password" hint="Minimal 8 karakter" error={fm.errors.password}><input type="password" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required autoComplete="new-password" /></Field>
@@ -79,13 +80,15 @@ export default function AccessUsers() {
                     ))
                   : r.roles.join(', ')}
               </td>
-              <td>{r.status === 'active' ? 'Aktif' : 'Nonaktif'}</td>
+              <td>{r.status === 'active' ? 'Aktif' : r.status === 'pending' ? 'Menunggu approval guru' : 'Nonaktif'}</td>
               <td><div className="actions">
-                {r.id !== user?.id && (
+                {r.id !== user?.id && canManageAccount(user?.roles ?? [], r.roles) && (
                   <>
-                    <button onClick={() => patch(r.id, { status: r.status === 'active' ? 'inactive' : 'active' })}>
-                      {r.status === 'active' ? 'Nonaktifkan' : 'Aktifkan'}
-                    </button>
+                    {r.status !== 'pending' && (
+                      <button onClick={() => patch(r.id, { status: r.status === 'active' ? 'inactive' : 'active' })}>
+                        {r.status === 'active' ? 'Nonaktifkan' : 'Aktifkan'}
+                      </button>
+                    )}
                     {allowed('access', 'delete') && <button className="danger" onClick={() => remove(r)}>Hapus</button>}
                   </>
                 )}

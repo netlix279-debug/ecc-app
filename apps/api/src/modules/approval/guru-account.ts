@@ -1,0 +1,38 @@
+import type { Role } from '@ecc/shared';
+import type { Db } from '../../core/db';
+import { conflict } from '../../core/errors';
+import { insertUser } from '../access/service';
+
+const EMAIL_DIPAKAI = 'Email sudah dipakai akun lain. Gunakan email lain, atau minta SA menambahkan role Guru pada akun itu di Access Management.';
+
+const findUser = async (db: Db, email: string) => (await db.query<{ id: string; roles: Role[] }>(
+  `SELECT u.id, COALESCE((SELECT array_agg(r.code) FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id), '{}')::text[] AS roles
+     FROM users u WHERE lower(u.email) = lower($1) AND u.deleted_at IS NULL`, [email]))[0];
+
+/**
+ * Akun login dibuat bersama master guru, berstatus 'pending' (belum bisa masuk) sampai data gurunya disetujui.
+ * Akun Guru yang sudah lebih dulu ada dengan email sama cukup dihubungkan; password dan statusnya tidak diubah.
+ */
+export async function attachGuruAccount(tx: Db, guruId: string, g: { nama: string; email: string; password: string }) {
+  const existing = await findUser(tx, g.email);
+  if (existing) {
+    const [linked] = await tx.query('SELECT 1 FROM guru WHERE user_id = $1', [existing.id]);
+    if (linked || !existing.roles.includes('Guru')) throw conflict(EMAIL_DIPAKAI, 'email');
+  }
+  const userId = existing?.id ?? (await insertUser(tx, { name: g.nama, email: g.email, password: g.password, roles: ['Guru'], status: 'pending' }));
+  await tx.query('UPDATE guru SET user_id = $2 WHERE id = $1', [guruId, userId]);
+}
+
+/** Nama/email draft guru yang diperbaiki ikut ke akunnya selama akun itu belum aktif. */
+export async function syncPendingGuruAccount(tx: Db, guruId: string) {
+  const [g] = await tx.query<{ nama: string; email: string; user_id: string }>(
+    `SELECT g.nama, g.email, g.user_id FROM guru g JOIN users u ON u.id = g.user_id WHERE g.id = $1 AND u.status = 'pending'`, [guruId]);
+  if (!g) return;
+  const other = await findUser(tx, g.email);
+  if (other && other.id !== g.user_id) throw conflict(EMAIL_DIPAKAI, 'email');
+  await tx.query('UPDATE users SET name = $2, email = lower($3), updated_at = now() WHERE id = $1', [g.user_id, g.nama, g.email]);
+}
+
+export async function activateGuruAccount(tx: Db, guruId: string) {
+  await tx.query(`UPDATE users SET status = 'active', updated_at = now() WHERE status = 'pending' AND id = (SELECT user_id FROM guru WHERE id = $1)`, [guruId]);
+}

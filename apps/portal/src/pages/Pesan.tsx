@@ -1,6 +1,7 @@
 import { Drawer } from '../components/Ui';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { useAuth } from '../auth';
 import Field from '../components/Field';
 import { useForm } from '../form';
 import { Pager, SearchBox, usePaged } from '../paging';
@@ -17,6 +18,7 @@ const tgl = (s: string | null) => (s ? new Date(s).toLocaleString('id-ID', { dat
 
 function Detail({ id, x, onChanged, onClose }: { id: string; x: Extra; onChanged: () => void; onClose: () => void }) {
   const [d, setD] = useState<Det | null>(null);
+  const { hasRole } = useAuth();
   const [reason, setReason] = useState('');
   const [msg, setMsg] = useState('');
   const fm = useForm();
@@ -37,7 +39,7 @@ function Detail({ id, x, onChanged, onClose }: { id: string; x: Extra; onChanged
       {fm.error && <p className="error" role="alert">{fm.error}</p>}
       {d.status === 'pending' && (
         <div className="stack">
-          {x.canDecide && (
+          {x.canDecide && (hasRole('SA') || d.created_by !== x.me) && (
             <>
               <Field label="Alasan (wajib bila menolak)" name="reason" error={fm.errors.reason}><input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
               <div className="actions">

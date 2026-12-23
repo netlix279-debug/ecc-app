@@ -135,11 +135,12 @@ describe('approval registrasi', () => {
 });
 
 describe('registrasi oleh Admin/SA', () => {
-  it('Admin dan SA boleh membuat dan menyetujui pendaftaran buatannya sendiri; Staff tidak', async () => {
-    for (const [who, n] of [['admin', 71], ['sa', 72]] as const) {
+  it('hanya SA yang boleh menyetujui pendaftaran buatannya sendiri; Admin dan Staff butuh orang lain', async () => {
+    for (const [who, n, approver] of [['admin', 71, 'admin2'], ['sa', 72, 'sa']] as const) {
       const { password: _p, ...body } = dewasa(n);
       const r = await api('post', '/api/registrasi', who, body).expect(201);
-      await api('post', `/api/registrasi/${r.body.id}/decide`, who, { decision: 'approve' }).expect(204);
+      if (who === 'admin') await api('post', `/api/registrasi/${r.body.id}/decide`, who, { decision: 'approve' }).expect(403);
+      await api('post', `/api/registrasi/${r.body.id}/decide`, approver, { decision: 'approve' }).expect(204);
       expect((await api('get', `/api/siswa?q=siswa${n}@x.id`, 'admin')).body.total).toBe(1);
     }
     const { password: _p, ...body } = dewasa(73);
