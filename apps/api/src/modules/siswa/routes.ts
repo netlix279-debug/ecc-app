@@ -11,6 +11,7 @@ import { authorize } from '../../core/rbac';
 import { siswaScopeSql } from '../../core/scope';
 import { assertLevelsValid, biodataSchema, emailTaken, validateBiodata } from './service';
 import { gantiLevel } from '../keuangan/service';
+import { jadwalUntuk, setJadwal } from './jadwal';
 
 const idSchema = z.string().uuid();
 const COLS = `s.id, s.no_induk, s.nama, s.tgl_lahir::text AS tgl_lahir, s.jenis_kelamin, s.alamat, s.hp, s.email, s.sekolah, s.wali_nama, s.wali_hp, s.wali_hubungan, s.status, s.user_id IS NOT NULL AS punya_akun, s.created_at`;
@@ -110,6 +111,32 @@ export function siswaRoutes(db: Db) {
     const [e] = await db.query<{ id: string }>('INSERT INTO enrollment (siswa_id, program_id, level_id, gratis) VALUES ($1,$2,$3,$4) RETURNING id', [id, b.program_id, b.level_id, b.gratis]);
     await audit(db, { actorId: actorOf(req).userId, action: 'enrollment_create', entity: 'enrollment', entityId: e!.id, ip: req.ip });
     res.status(201).json({ id: e!.id });
+  }));
+
+  /** Jadwal yang diikuti siswa untuk satu program aktif, beserta pilihan jadwal di levelnya. */
+  async function enrollmentAktif(eid: string) {
+    const [e] = await db.query<{ program_id: number; level_id: string }>(`SELECT program_id, level_id FROM enrollment WHERE id = $1 AND status = 'active'`, [eid]);
+    if (!e) throw new AppError(404, 'NOT_FOUND', 'Program aktif siswa tidak ditemukan.');
+    return e;
+  }
+  r.get('/enrollments/:eid/jadwal', authorize('siswa', 'update'), h(async (req, res) => {
+    needWrite(req);
+    const eid = idSchema.parse(req.params.eid);
+    const e = await enrollmentAktif(eid);
+    const opsi = await jadwalUntuk(db, e.program_id, e.level_id);
+    const dipilih = (await db.query<{ jadwal_id: string }>('SELECT jadwal_id FROM enrollment_jadwal WHERE enrollment_id = $1', [eid])).map((x) => x.jadwal_id);
+    res.json({ opsi, dipilih: dipilih.filter((id) => opsi.some((o) => o.id === id)) });
+  }));
+  r.put('/enrollments/:eid/jadwal', authorize('siswa', 'update'), h(async (req, res) => {
+    needWrite(req);
+    const eid = idSchema.parse(req.params.eid);
+    const b = z.object({ jadwal_ids: z.array(z.string().uuid()).max(10) }).parse(req.body);
+    await enrollmentAktif(eid);
+    await db.transaction(async (tx) => {
+      await setJadwal(tx, eid, b.jadwal_ids);
+      await audit(tx, { actorId: actorOf(req).userId, action: 'enrollment_jadwal', entity: 'enrollment', entityId: eid, meta: b, ip: req.ip });
+    });
+    res.status(204).end();
   }));
 
   r.patch('/enrollments/:eid', authorize('siswa', 'update'), h(async (req, res) => {

@@ -123,6 +123,12 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Login pendaftar yang belum disetujui: pesan khusus (403 `REGISTRATION_PENDING`) hanya bila email dan password cocok dengan pendaftarannya; selain itu tetap "Email atau password salah." supaya status email orang lain tidak bisa ditebak.
 - Fixture tes memakai nama huruf saja karena nama berisi angka kini ditolak.
 
+## Pendaftaran: jadwal, paket, dan buku (migrasi 015)
+- Persetujuan memilih jadwal per program (`enrollment_jadwal`, boleh lebih dari satu). Hanya jadwal disetujui, sesuai level, dan belum berakhir; ruang penuh dan jadwal bentrok ditolak. Bila ada jadwal, staf wajib memilih atau menandai "Tentukan nanti" (API: `jadwal_ids: []`). Jadwal bisa diisi atau dipindah di detail siswa. Ganti level melepas jadwal level lama.
+- Daftar absensi hanya memuat siswa jadwal itu. Siswa yang belum punya jadwal berlaku tetap muncul di semua jadwal levelnya, supaya data lama tidak hilang. Akses guru ke nilai dan data siswa tetap berdasarkan level.
+- Cara bayar course fee dipilih saat daftar (`registrasi_program.tipe`): bulanan, paket 4, atau paket 6. Paket hanya muncul bila tarifnya ada; harga dari menu Tarif. Diskon course fee dipotong sekali per tagihan, termasuk tagihan paket (perilaku lama).
+- Buku (`registrasi_buku.pilihan`): pendaftar boleh tidak membeli, termasuk buku wajib. Gratis hanya ditetapkan Admin/SA saat persetujuan, dengan alasan; tercatat sebagai tagihan Rp 0. Buku yang ditolak tidak ditagihkan lagi saat ganti level.
+
 ## Paket 13 (biaya buku, course fee per siswa, satu pembayaran saat daftar)
 - Migrasi 012: `buku.wajib`; `enrollment.diskon_cf` + `diskon_cf_alasan` (diskon course fee melekat ke program siswa, berlaku seterusnya, nominal Rp per bulan + alasan teks bebas); tagihan jenis `registrasi`; tabel `registrasi_buku` (buku opsional yang dipilih pendaftar).
 - Ringkasan biaya pendaftaran (`GET /public/biaya`): registrasi (sekali) + course fee bulan pertama + buku wajib + buku opsional terpilih = satu pembayaran, satu bukti. Placement Test hanya membayar registrasi (tidak ada biaya placement test).

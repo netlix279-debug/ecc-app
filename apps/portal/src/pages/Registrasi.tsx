@@ -10,7 +10,7 @@ import { Drawer, ui } from '../components/Ui';
 import ApprovePanel from '../components/ApprovePanel';
 
 interface Row { id: string; kode: string; status: string; nama: string; email: string; hp: string | null; biaya: number; dibebaskan: boolean; has_bukti: boolean; requested_by: string | null; requested_by_name: string | null; created_at: string; reason: string | null }
-interface Detail { item: Row & Record<string, any>; programs: { program: string; level: string }[] }
+interface Detail { item: Row & Record<string, any>; programs: { program: string; level: string; tipe: string }[] }
 const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
 function Bukti({ id }: { id: string }) {
   const [url, setUrl] = useState('');
@@ -57,7 +57,7 @@ function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => vo
       <dl className="kv">
         {[['Email', r.email], ['HP', r.hp], ['Tanggal lahir', r.tgl_lahir], ['Jenis kelamin', r.jenis_kelamin], ['Sekolah', r.sekolah], ['Alamat', r.alamat], ['Wali', r.wali_nama ? `${r.wali_nama} (${r.wali_hubungan ?? '-'}) ${r.wali_hp ?? ''}` : null], ['Biaya registrasi', r.dibebaskan ? 'Dibebaskan' : rp(r.biaya)], ['Dibuat oleh', r.requested_by_name ?? 'Pendaftar (publik)']]
           .map(([k, v]) => <div key={k as string}><dt>{k}</dt><dd>{(v as string) || '-'}</dd></div>)}
-        <div><dt>Program</dt><dd>{d.programs.map((p) => `${p.program} - ${p.level}`).join(', ')}</dd></div>
+        <div><dt>Program</dt><dd>{d.programs.map((p) => `${p.program} - ${p.level} (${{ paket4: 'paket 4 bulan', paket6: 'paket 6 bulan' }[p.tipe] ?? 'bulanan'})`).join(', ')}</dd></div>
       </dl>
       {r.reason && <p className="muted">Catatan: {r.reason}</p>}
       <h3>Bukti pembayaran</h3>

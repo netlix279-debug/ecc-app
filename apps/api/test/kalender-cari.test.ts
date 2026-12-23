@@ -56,6 +56,15 @@ describe('kalender: waktu libur', () => {
     }
     expect((await kal('admin')).filter((x) => x.tipe === 'kelas')).toHaveLength(8);
   });
+  it('siswa yang sudah punya jadwal hanya melihat jadwal itu, bukan semua jadwal levelnya', async () => {
+    const [{ id: baru }] = await db.query(`INSERT INTO jadwal (program_id, level_id, guru_id, ruang_id, hari, jam_mulai, jam_selesai, tanggal_mulai, tanggal_selesai, status)
+      SELECT program_id, level_id, guru_id, ruang_id, 3, jam_mulai, jam_selesai, tanggal_mulai, tanggal_selesai, 'approved' FROM jadwal WHERE guru_id = (SELECT id FROM guru WHERE user_id = $1) RETURNING id`, [id.guru]);
+    const hari = async () => [...new Set((await kal('siswaa')).filter((x) => x.tipe === 'kelas').map((x) => new Date(x.tanggal).getUTCDay()))].sort();
+    expect(await hari()).toEqual([1, 3]);
+    await db.query(`INSERT INTO enrollment_jadwal (enrollment_id, jadwal_id) SELECT e.id, $1 FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE s.user_id = $2`, [baru, id.siswaa]);
+    expect(await hari()).toEqual([3]);
+    await db.query('DELETE FROM jadwal WHERE id = $1', [baru]);
+  });
   it('audiens: publik, siswa, staf', async () => {
     await api('post', '/api/kalender/kegiatan', 'admin', isi({ judul: 'Rapat guru', jenis: 'kegiatan', audiens: 'staf' })).expect(201);
     await api('post', '/api/kalender/kegiatan', 'admin', isi({ judul: 'Open house', jenis: 'kegiatan', audiens: 'publik' })).expect(201);

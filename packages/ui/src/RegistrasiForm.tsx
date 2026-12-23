@@ -3,7 +3,7 @@ import { WALI_HUBUNGAN, isMinor } from '@ecc/shared';
 import { prepareBukti, type Upload } from './image';
 import Field from './Field';
 import { collectErrors } from './validate';
-import RingkasanBiaya, { type BiayaResp, type Pick } from './RingkasanBiaya';
+import RingkasanBiaya, { type BiayaResp, type Pick, type PilihanBuku, type TipeBayar } from './RingkasanBiaya';
 
 export interface RegInfo {
   programs: { id: number; name: string }[];
@@ -41,11 +41,10 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
   const staf = mode === 'staf';
   const [step, setStep] = useState(0);
   const [f, setF] = useState<Record<string, string>>({});
-  const [picks, setPicks] = useState([{ program_id: '', level_id: '' }]);
+  const [picks, setPicks] = useState<{ program_id: string; level_id: string; tipe: TipeBayar }[]>([{ program_id: '', level_id: '', tipe: 'bulanan' }]);
   const [bukti, setBukti] = useState<Upload | null>(null);
   const [setuju, setSetuju] = useState(false);
-  const [opsional, setOpsional] = useState<Set<string>>(new Set());
-  const toggleOpsional = (id: string) => setOpsional((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const [buku, setBuku] = useState<Record<string, PilihanBuku>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -91,9 +90,11 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
       await onSubmit({
         ...rest, jenis_kelamin: f.jenis_kelamin || null,
         ...(password ? { password } : {}),
-        programs: picks.map((p) => ({ program_id: Number(p.program_id), level_id: p.level_id })),
+        programs: picks.map((p) => ({ program_id: Number(p.program_id), level_id: p.level_id, tipe: p.tipe })),
         bukti: bukti ?? undefined,
-        ...(opsional.size ? { buku_opsional: [...opsional] } : {}),
+        // API hanya memakai buku_opsional untuk buku opsional dan buku_tidak untuk buku wajib
+        buku_opsional: Object.keys(buku).filter((id) => buku[id] === 'beli'),
+        buku_tidak: Object.keys(buku).filter((id) => buku[id] === 'tidak'),
         ...(staf ? {} : { setuju: true }),
       });
     } catch (err) {
@@ -106,7 +107,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
     } finally { setBusy(false); }
   }
 
-  const validPicks: Pick[] = picks.filter((p) => p.program_id && p.level_id).map((p) => ({ program_id: Number(p.program_id), level_id: p.level_id }));
+  const validPicks: Pick[] = picks.filter((p) => p.program_id && p.level_id).map((p) => ({ program_id: Number(p.program_id), level_id: p.level_id, tipe: p.tipe }));
   const prog = (id: string) => info.programs.find((p) => String(p.id) === id)?.name ?? '-';
   const lvl = (id: string) => info.levels.find((l) => l.id === id)?.nama ?? '-';
 
@@ -157,13 +158,13 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
           {picks.map((p, i) => (
             <div className="rf-grid" key={i}>
               <Field label="Program *" name={`program_${i}`} error={i === 0 ? errors.programs ?? errors[`program_${i}`] : errors[`program_${i}`]}>
-                <select required value={p.program_id} onChange={(e) => setPicks(picks.map((x, k) => (k === i ? { program_id: e.target.value, level_id: '' } : x)))}>
+                <select required value={p.program_id} onChange={(e) => setPicks(picks.map((x, k) => (k === i ? { program_id: e.target.value, level_id: '', tipe: 'bulanan' } : x)))}>
                   <option value="">Pilih program</option>
                   {info.programs.map((pr) => <option key={pr.id} value={pr.id} disabled={taken.has(String(pr.id)) && p.program_id !== String(pr.id)}>{pr.name}</option>)}
                 </select>
               </Field>
               <Field label="Level *" name={`level_${i}`} error={errors[`level_${i}`]}>
-                <select required disabled={!p.program_id} value={p.level_id} onChange={(e) => setPicks(picks.map((x, k) => (k === i ? { ...x, level_id: e.target.value } : x)))}>
+                <select required disabled={!p.program_id} value={p.level_id} onChange={(e) => setPicks(picks.map((x, k) => (k === i ? { ...x, level_id: e.target.value, tipe: 'bulanan' } : x)))}>
                   <option value="">Pilih level</option>
                   {info.levels.filter((l) => l.program_id === Number(p.program_id)).map((l) => <option key={l.id} value={l.id}>{l.nama}</option>)}
                 </select>
@@ -171,7 +172,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
               {picks.length > 1 && <button type="button" className="link" onClick={() => setPicks(picks.filter((_, k) => k !== i))}>Hapus program ini</button>}
             </div>
           ))}
-          {picks.length < Math.min(3, info.programs.length) && <button type="button" className="link" onClick={() => setPicks([...picks, { program_id: '', level_id: '' }])}>Tambah program lain</button>}
+          {picks.length < Math.min(3, info.programs.length) && <button type="button" className="link" onClick={() => setPicks([...picks, { program_id: '', level_id: '', tipe: 'bulanan' }])}>Tambah program lain</button>}
         </fieldset>
       </div>
 
@@ -185,12 +186,13 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
           </div>
         </fieldset>
         {showBayar && (
-          <fieldset><legend>Pembayaran registrasi</legend>
-            {!staf && (loadBiaya
-              ? <p>Total yang dibayar (registrasi, course fee bulan pertama, dan buku) ada pada <strong>Ringkasan</strong> di bawah. Bayar sekali, lalu unggah satu bukti.</p>
-              : <p>Biaya registrasi: <strong>{biaya > 0 ? rp(biaya) : 'Gratis'}</strong>.</p>)}
+          <fieldset><legend>{loadBiaya ? 'Biaya dan pembayaran' : 'Pembayaran registrasi'}</legend>
+            {loadBiaya && (
+              <RingkasanBiaya picks={validPicks} loadBiaya={loadBiaya} buku={buku} onBuku={(id, p) => setBuku((x) => ({ ...x, [id]: p }))}
+                onTipe={(pid, tipe) => setPicks((x) => x.map((p) => (Number(p.program_id) === pid ? { ...p, tipe } : p)))} />
+            )}
+            {!staf && !loadBiaya && <p>Biaya registrasi: <strong>{biaya > 0 ? rp(biaya) : 'Gratis'}</strong>.</p>}
             {!staf && info.info_pembayaran && (biaya > 0 || loadBiaya) && <pre className="pay">{info.info_pembayaran}</pre>}
-            {staf && loadBiaya && <RingkasanBiaya picks={validPicks} loadBiaya={loadBiaya} opsional={opsional} onToggle={toggleOpsional} />}
             <Field label="Bukti pembayaran" name="bukti" hint="JPG, PNG, atau PDF. Foto besar dikecilkan otomatis. Boleh diunggah nanti." error={errors.bukti}>
               <input type="file" accept="image/jpeg,image/png,application/pdf" onChange={pick} />
             </Field>
@@ -206,7 +208,6 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
                 <div><dt>Program</dt><dd>{picks.map((p) => `${prog(p.program_id)} - ${lvl(p.level_id)}`).join(', ')}</dd></div>
                 {!loadBiaya && <div><dt>Biaya registrasi</dt><dd>{biaya > 0 ? rp(biaya) : 'Gratis'}</dd></div>}
               </dl>
-              {loadBiaya && <RingkasanBiaya picks={validPicks} loadBiaya={loadBiaya} opsional={opsional} onToggle={toggleOpsional} />}
             </fieldset>
             <div className={'field' + (errors.setuju ? ' has-error' : '')}>
               <label className="rf-check"><input type="checkbox" name="setuju" required checked={setuju} onChange={(e) => { setSetuju(e.target.checked); setErrors({ ...errors, setuju: '' }); }} aria-invalid={errors.setuju ? true : undefined} />

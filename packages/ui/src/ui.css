@@ -96,7 +96,9 @@
 .rf-biaya td.num { text-align: right; white-space: nowrap; }
 .rf-biaya tr.prog th { padding-top: 12px; border-bottom: 1px solid #dbe3f0; }
 .rf-biaya tr.total td { border-top: 2px solid #1d4ed8; font-weight: 700; padding-top: 8px; }
-.rf-biaya .badge { font-size: .75em; }
+.rf-biaya .badge { font-size: .75em; white-space: nowrap; }
+.rf-buku { display: flex !important; flex-direction: row !important; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-weight: 400 !important; }
+.rf-buku select { width: auto; }
 
 /* pencarian di navbar */
 .cari { position: relative; flex: 0 1 380px; min-width: 0; margin: 0 16px 0 auto; }

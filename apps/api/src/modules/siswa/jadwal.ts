@@ -1,0 +1,51 @@
+import type { Db } from '../../core/db';
+import { conflict, invalid } from '../../core/errors';
+
+const TODAY = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
+
+export interface OpsiJadwal {
+  id: string; hari: number; jam_mulai: string; jam_selesai: string; tanggal_mulai: string; tanggal_selesai: string;
+  guru: string; ruang: string; kapasitas: number | null; terisi: number;
+}
+
+/** Jadwal yang bisa dipilih untuk program + level: sudah disetujui dan belum berakhir. `terisi` = siswa aktif yang memilih jadwal itu. */
+export async function jadwalUntuk(db: Db, programId: number, levelId: string): Promise<OpsiJadwal[]> {
+  return db.query<OpsiJadwal>(
+    `SELECT j.id, j.hari, left(j.jam_mulai::text, 5) AS jam_mulai, left(j.jam_selesai::text, 5) AS jam_selesai,
+            j.tanggal_mulai::text AS tanggal_mulai, j.tanggal_selesai::text AS tanggal_selesai, g.nama AS guru, r.kode AS ruang, r.kapasitas,
+            (SELECT count(*)::int FROM enrollment_jadwal ej JOIN enrollment e ON e.id = ej.enrollment_id JOIN siswa s ON s.id = e.siswa_id
+              WHERE ej.jadwal_id = j.id AND e.status = 'active' AND s.status = 'active') AS terisi
+       FROM jadwal j JOIN guru g ON g.id = j.guru_id JOIN ruang r ON r.id = j.ruang_id
+      WHERE j.status = 'approved' AND j.program_id = $1 AND j.level_id = $2 AND j.tanggal_selesai >= ${TODAY}
+      ORDER BY j.hari, j.jam_mulai`, [programId, levelId]);
+}
+
+/** Mengganti jadwal satu enrollment. Jadwal harus sesuai levelnya, masih ada tempat, dan tidak bentrok dengan jadwal siswa di program lain. */
+export async function setJadwal(tx: Db, eid: string, ids: string[]) {
+  const [e] = await tx.query<{ siswa_id: string; program_id: number; level_id: string }>('SELECT siswa_id, program_id, level_id FROM enrollment WHERE id = $1', [eid]);
+  const unik = [...new Set(ids)];
+  // kunci baris jadwal supaya dua persetujuan bersamaan tidak melewati kapasitas
+  if (unik.length) await tx.query('SELECT id FROM jadwal WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [unik]);
+  await tx.query('DELETE FROM enrollment_jadwal WHERE enrollment_id = $1', [eid]);
+  const opsi = new Map((await jadwalUntuk(tx, e!.program_id, e!.level_id)).map((j) => [j.id, j]));
+  for (const id of unik) {
+    const j = opsi.get(id);
+    if (!j) throw invalid('Jadwal tidak sesuai level yang dipilih atau sudah tidak aktif.', 'jadwal');
+    if (j.kapasitas !== null && j.terisi >= j.kapasitas) throw conflict(`Jadwal ${j.jam_mulai}-${j.jam_selesai} di ruang ${j.ruang} sudah penuh (${j.terisi}/${j.kapasitas}).`, 'jadwal');
+    const [bentrok] = await tx.query(
+      `SELECT 1 FROM enrollment_jadwal ej JOIN enrollment e ON e.id = ej.enrollment_id JOIN jadwal x ON x.id = ej.jadwal_id JOIN jadwal j ON j.id = $2
+        WHERE e.siswa_id = $1 AND e.status = 'active' AND x.status = 'approved' AND x.hari = j.hari AND x.jam_mulai < j.jam_selesai AND x.jam_selesai > j.jam_mulai
+          AND x.tanggal_mulai <= j.tanggal_selesai AND x.tanggal_selesai >= j.tanggal_mulai LIMIT 1`, [e!.siswa_id, id]);
+    if (bentrok) throw conflict(`Jadwal ${j.jam_mulai}-${j.jam_selesai} bentrok dengan jadwal lain yang diikuti siswa ini.`, 'jadwal');
+    await tx.query('INSERT INTO enrollment_jadwal (enrollment_id, jadwal_id) VALUES ($1,$2)', [eid, id]);
+  }
+}
+
+/**
+ * Potongan SQL: enrollment `e` adalah peserta jadwal `pJadwal` pada tanggal `pTanggal`.
+ * Siswa yang belum punya jadwal berlaku pada tanggal itu tetap dianggap peserta semua jadwal levelnya (data sebelum ada pilihan jadwal).
+ */
+export const pesertaJadwal = (pJadwal: string, pTanggal: string) => `(
+  EXISTS (SELECT 1 FROM enrollment_jadwal ej WHERE ej.enrollment_id = e.id AND ej.jadwal_id = ${pJadwal})
+  OR NOT EXISTS (SELECT 1 FROM enrollment_jadwal ej JOIN jadwal jj ON jj.id = ej.jadwal_id
+      WHERE ej.enrollment_id = e.id AND jj.status = 'approved' AND jj.level_id = e.level_id AND jj.tanggal_selesai >= ${pTanggal}::date))`;

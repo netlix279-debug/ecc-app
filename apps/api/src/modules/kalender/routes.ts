@@ -7,6 +7,7 @@ import type { Db } from '../../core/db';
 import { AppError, invalid } from '../../core/errors';
 import { h } from '../../core/http';
 import { authorize } from '../../core/rbac';
+import { pesertaJadwal } from '../siswa/jadwal';
 
 const idSchema = z.string().uuid();
 const isTanggal = (s: string) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
@@ -67,7 +68,7 @@ export function kalenderRoutes(db: Db) {
     if (scope !== 'all') {
       args.push(userId);
       w = `AND (g.user_id = $3 OR EXISTS (SELECT 1 FROM enrollment e JOIN siswa s ON s.id = e.siswa_id
-             WHERE s.user_id = $3 AND s.status = 'active' AND e.status = 'active' AND e.program_id = j.program_id AND e.level_id = j.level_id AND d.tgl::date >= e.mulai))`;
+             WHERE s.user_id = $3 AND s.status = 'active' AND e.status = 'active' AND e.program_id = j.program_id AND e.level_id = j.level_id AND d.tgl::date >= e.mulai AND ${pesertaJadwal('j.id', 'd.tgl')}))`;
     }
     return db.query<EntriKalender>(
       `SELECT j.id || ':' || d.tgl::date::text AS id, 'kelas' AS tipe, d.tgl::date::text AS tanggal, d.tgl::date::text AS selesai, p.name || ' - ' || l.nama AS judul,
