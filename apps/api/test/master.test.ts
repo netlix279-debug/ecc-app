@@ -129,6 +129,26 @@ describe('buku', () => {
   });
 });
 
+describe('perubahan stok lewat approval', () => {
+  it('menerapkan selisih sehingga penjualan selagi menunggu tetap dihitung; hasil minus ditolak', async () => {
+    const [{ id }] = await db.query<{ id: string }>(`INSERT INTO buku (judul, penerbit, harga_jual, harga_beli, stok, status) VALUES ('Buku Selisih','Uji',1000,500,10,'approved') RETURNING id`) as [{ id: string }];
+    const stok = async () => (await api('get', `/api/master/buku/${id}`, 'admin')).body.item.stok;
+    const ajukan = async (body: object) => {
+      await api('patch', `/api/master/buku/${id}`, 'staff', body).expect(202);
+      return ((await api('get', '/api/approvals?view=pending&pageSize=500', 'admin')).body.items as any[]).find((x) => x.entity_id === id).id;
+    };
+    const naik = await ajukan({ stok: 30, harga_jual: 2000 });
+    await db.query('UPDATE buku SET stok = stok - 3 WHERE id = $1', [id]);
+    await api('post', `/api/approvals/${naik}/decide`, 'admin', { decision: 'approve' }).expect(204);
+    expect(await stok()).toBe(27);
+    expect((await api('get', `/api/master/buku/${id}`, 'admin')).body.item.harga_jual).toBe(2000);
+    const turun = await ajukan({ stok: 2 });
+    await db.query('UPDATE buku SET stok = 20 WHERE id = $1', [id]);
+    expect((await api('post', `/api/approvals/${turun}/decide`, 'admin', { decision: 'approve' }).expect(409)).body.error.message).toMatch(/melebihi stok/);
+    expect(await stok()).toBe(20);
+  });
+});
+
 describe('guru dan akun', () => {
   const userOf = async (email: string) => (await db.query<{ id: string; name: string; status: string }>('SELECT id, name, status FROM users WHERE email = $1 AND deleted_at IS NULL', [email]))[0];
   const requestOf = async (id: string) => ((await api('get', '/api/approvals?view=pending&pageSize=500', 'sa')).body.items as any[]).find((x) => x.entity_id === id);
@@ -178,6 +198,26 @@ describe('guru dan akun', () => {
     await api('post', `/api/master/guru/${id}/account`, 'sa', { password: PASSWORD }).expect(201);
     expect((await loginAs(app, 'guru15@x.id')).res.status).toBe(200);
   });
+  it('akun ikut nonaktif dan aktif bersama master guru; akun dengan role lain tidak disentuh', async () => {
+    const putuskan = async (id: string, aksi: 'deactivate' | 'activate') => {
+      await api('post', `/api/master/guru/${id}/${aksi}`, 'admin').expect(202);
+      await api('post', `/api/approvals/${(await requestOf(id)).id}/decide`, 'admin2', { decision: 'approve' }).expect(204);
+    };
+    const id = await makeGuru(16);
+    const sesi = await loginAs(app, 'guru16@x.id');
+    await putuskan(id, 'deactivate');
+    expect((await loginAs(app, 'guru16@x.id')).res.status).toBe(401);
+    expect((await request(app).get('/api/auth/me').set(bearer(sesi.token))).status).toBe(401);
+    expect((await request(app).post('/api/auth/refresh').set('Cookie', sesi.cookie!)).status).toBe(401);
+    await putuskan(id, 'activate');
+    expect((await loginAs(app, 'guru16@x.id')).res.status).toBe(200);
+
+    const uid = await addUser(db, { email: 'rangkap@x.id', roles: ['Guru', 'Admin'] });
+    const rangkap = await makeGuru(17);
+    await db.query('UPDATE guru SET user_id = $2 WHERE id = $1', [rangkap, uid]);
+    await putuskan(rangkap, 'deactivate');
+    expect((await loginAs(app, 'rangkap@x.id')).res.status).toBe(200);
+  });
 });
 
 describe('jadwal', () => {
@@ -197,6 +237,9 @@ describe('jadwal', () => {
     const id = (await api('post', '/api/master/jadwal?submit=1', 'staff', body())).body.id;
     // pending pun sudah memblokir
     await api('post', '/api/master/jadwal', 'staff', body({ ruang_id: ruang2, jam_mulai: '10:00', jam_selesai: '11:00' })).expect(409);
+    const daftar = (await api('get', '/api/approvals?view=pending&pageSize=500', 'admin')).body;
+    expect(daftar.items.find((x: any) => x.entity_id === id).summary).toBe('Jadwal Senin 09:00-10:30');
+    expect(daftar.rujukan).toMatchObject({ guru_id: { [guruId]: guruBody(2).nama }, ruang_id: { [ruangId]: 'R1' }, level_id: { [level.id]: 'Beginner' }, program_id: { [programs.inggris!]: 'Bahasa Inggris' } });
     const g2 = await makeGuru(3);
     await api('post', '/api/master/jadwal', 'staff', body({ guru_id: g2, jam_mulai: '10:00', jam_selesai: '11:00' })).expect(409);
     // jam bersinggungan tepat (selesai = mulai) boleh

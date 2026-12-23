@@ -2,6 +2,7 @@ import type { Role } from '@ecc/shared';
 import type { Db } from '../../core/db';
 import { conflict } from '../../core/errors';
 import { insertUser } from '../access/service';
+import { clearReset } from '../auth/service';
 
 const EMAIL_DIPAKAI = 'Email sudah dipakai akun lain. Gunakan email lain, atau minta SA menambahkan role Guru pada akun itu di Access Management.';
 
@@ -35,4 +36,19 @@ export async function syncPendingGuruAccount(tx: Db, guruId: string) {
 
 export async function activateGuruAccount(tx: Db, guruId: string) {
   await tx.query(`UPDATE users SET status = 'active', updated_at = now() WHERE status = 'pending' AND id = (SELECT user_id FROM guru WHERE id = $1)`, [guruId]);
+}
+
+/**
+ * Status akun mengikuti status master guru, dan sesi berjalan dicabut saat dinonaktifkan.
+ * Akun yang juga punya role lain (mis. Admin) tidak disentuh karena masih dipakai untuk tugas lain.
+ */
+export async function setGuruAccountActive(tx: Db, guruId: string, active: boolean) {
+  const [u] = await tx.query<{ id: string }>(
+    `UPDATE users SET status = $2, updated_at = now()
+      WHERE id = (SELECT user_id FROM guru WHERE id = $1) AND status = $3 AND deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = users.id AND r.code <> 'Guru')
+      RETURNING id`, [guruId, active ? 'active' : 'inactive', active ? 'inactive' : 'active']);
+  if (!u || active) return;
+  await tx.query('UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [u.id]);
+  await clearReset(tx, u.id);
 }
