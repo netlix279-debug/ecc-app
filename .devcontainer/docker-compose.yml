@@ -1,0 +1,20 @@
+services:
+  app:
+    image: mcr.microsoft.com/devcontainers/javascript-node:22-bookworm
+    volumes:
+      - ../..:/workspaces:cached
+    command: sleep infinity
+    # satu jaringan dengan db, jadi database ada di localhost:5432
+    network_mode: service:db
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    volumes:
+      - data-contoh:/var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: ecc
+      # hanya bisa dijangkau dari dalam codespace
+      POSTGRES_HOST_AUTH_METHOD: trust
+volumes:
+  data-contoh:

@@ -1,0 +1,16 @@
+{
+  // Preview sebelum rilis di GitHub Codespaces. Memakai database contoh sendiri, tidak pernah database asli.
+  "name": "Preview ECC",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "postCreateCommand": "bash .devcontainer/siapkan.sh",
+  "postStartCommand": "bash .devcontainer/jalankan.sh",
+  "postAttachCommand": "bash .devcontainer/alamat.sh",
+  "forwardPorts": [5173, 5174],
+  "portsAttributes": {
+    "5173": { "label": "Portal (staf dan guru)", "onAutoForward": "silent" },
+    "5174": { "label": "Web (publik dan siswa)", "onAutoForward": "silent" }
+  },
+  "otherPortsAttributes": { "onAutoForward": "ignore" }
+}
