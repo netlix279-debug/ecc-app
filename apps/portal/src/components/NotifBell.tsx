@@ -19,7 +19,7 @@ export default function NotifBell() {
     document.addEventListener('mousedown', down); document.addEventListener('keydown', key);
     return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key); };
   }, [open]);
-  if (!hasRole('SA', 'Admin', 'Staff')) return null;
+  if (!hasRole('SA', 'Admin', 'Staff', 'Guru')) return null;
   const total = totalAntrean(a);
   const rows = a ? ANTREAN_ITEMS.filter(([k]) => a[k] > 0) : [];
   return (

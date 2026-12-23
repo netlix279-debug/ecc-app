@@ -120,7 +120,8 @@ describe('kabar langsung', () => {
     for (const k of ['lama.3', 'x', '%00.1']) expect((await kabar('admin', k)).body.topik).toEqual(['semua']);
   });
   it('yang tidak perlu dikabarkan', () => {
-    for (const p of ['/api/auth/login', '/api/auth/refresh', '/api/public/registrasi/status', '/api/pesan/preview', '/api/pesan/inbox/1/baca', '/api/akademik/absensi', '/api/akademik/nilai', '/lain']) expect(topikDari(p)).toBeNull();
+    for (const p of ['/api/auth/login', '/api/auth/refresh', '/api/public/registrasi/status', '/api/pesan/preview', '/api/pesan/inbox/1/baca', '/api/akademik/nilai', '/lain']) expect(topikDari(p)).toBeNull();
+    expect(topikDari('/api/akademik/absensi')).toBe('absensi'); // memperbarui hitungan absensi belum disimpan
     expect(topikDari('/api/auth/forgot')).toBe('access');
     expect(topikDari('/api/akademik/ujian/1/peserta')).toBe('ujian');
   });

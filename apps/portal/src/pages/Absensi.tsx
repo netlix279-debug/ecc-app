@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { tanggalPanjang, tgl, tglJam } from '@ecc/ui';
+import { tanggalPanjang, tgl, tglJam, useRealtime } from '@ecc/ui';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { BarisKelas, type Kelas } from '../components/BerandaPeran';
@@ -127,12 +127,14 @@ function DaftarKelas({ tanggal, onTanggal, bolehBaru }: { tanggal: string; onTan
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
   const [semua, setSemua] = useState(false);
+  const [tick, setTick] = useState(0);
+  useRealtime(['absensi', 'pertemuan', 'kalender'], () => setTick((t) => t + 1));
   useEffect(() => {
     let batal = false;
     setError('');
     api<{ kelas: Kelas[]; belum: Kelas[]; libur: string | null }>(`/akademik/absensi/pertemuan?tanggal=${tanggal}`).then((x) => { if (!batal) setD(x); }).catch((e) => { if (!batal) setError(e.message); });
     return () => { batal = true; };
-  }, [tanggal]);
+  }, [tanggal, tick]);
   const staf = hasRole('SA', 'Admin', 'Staff');
   const cocok = (k: Kelas) => `${k.program} ${k.level} ${k.guru} ${k.ruang}`.toLowerCase().includes(q.trim().toLowerCase());
   const kelas = d?.kelas.filter(cocok) ?? [], belum = d?.belum.filter(cocok) ?? [];

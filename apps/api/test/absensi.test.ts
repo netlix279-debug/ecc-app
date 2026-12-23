@@ -147,6 +147,28 @@ describe('tidak tercatat dua kali', () => {
   });
 });
 
+describe('notifikasi absensi belum disimpan', () => {
+  const jumlah = async (who: string) => (await api('get', '/api/dashboard/antrean', who).expect(200)).body.absensi;
+  it('menghitung pertemuan yang sudah selesai; Admin dan Principal tidak; berkurang setelah disimpan', async () => {
+    // jam kelas dibuat pasti sudah selesai, lalu pasti belum selesai, supaya tes tidak bergantung jam dijalankan
+    const jam = (a: string, b: string) => db.query('UPDATE jadwal SET jam_mulai = $1, jam_selesai = $2 WHERE id = $3', [a, b, j.x]);
+    await db.query('DELETE FROM absensi');
+    await jam('00:00', '23:59');
+    const lalu = await jumlah('x'); // LALU dan DUA
+    expect(lalu).toBe(2);
+    await db.query('UPDATE jadwal SET tanggal_selesai = $1 WHERE id = $2', [INI, j.x]);
+    await db.query(`UPDATE jadwal SET jam_mulai = '00:00', jam_selesai = '00:00:01' WHERE id = $1`, [j.x]);
+    expect(await jumlah('x')).toBe(3);
+    expect([await jumlah('sa'), await jumlah('staff'), await jumlah('admin'), await jumlah('principal'), await jumlah('y')]).toEqual([3, 3, 0, 0, 0]);
+    await isi('x', LALU, [{ siswa_id: s.Ana, status: 'hadir' }]).expect(204);
+    expect(await jumlah('x')).toBe(2);
+    await db.query(`INSERT INTO pertemuan (jadwal_id, tanggal, guru_pengganti_id, alasan) VALUES ($1,$2,$3,'Sakit')`, [j.x, DUA, g.y]);
+    expect([await jumlah('x'), await jumlah('y')]).toEqual([1, 1]);
+    await db.query('DELETE FROM pertemuan'); await jam('13:00', '14:30');
+    await db.query('UPDATE jadwal SET tanggal_selesai = $1 WHERE id = $2', [geser(INI, 100), j.x]);
+  });
+});
+
 describe('laporan harian', () => {
   const laporan = async (who: string, tanggal: string) => (await api('get', `/api/akademik/absensi/laporan?tanggal=${tanggal}`, who).expect(200)).body;
   const catat = (nama: string, hari: number, status: string) => db.query(`INSERT INTO absensi (jadwal_id, siswa_id, tanggal, status) VALUES ($1,$2,$3,$4) ON CONFLICT (jadwal_id, siswa_id, tanggal) DO UPDATE SET status = $4`, [j.x, s[nama], geser(INI, hari), status]);

@@ -1,3 +1,4 @@
+import { can } from '@ecc/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate } from '../../core/authenticate';
@@ -7,7 +8,7 @@ import { h } from '../../core/http';
 import { authorize } from '../../core/rbac';
 import { siswaScopeSql } from '../../core/scope';
 import { getSetting } from '../siswa/service';
-import { pertemuanTerakhir } from '../pertemuan/service';
+import { absensiBelumDisimpan, pertemuanTerakhir } from '../pertemuan/service';
 import { listResetRequests } from '../auth/reset';
 
 const KATEGORI = ['course_fee', 'buku', 'ujian', 'registrasi'] as const;
@@ -120,6 +121,8 @@ export function dashboardRoutes(db: Db) {
     const sa = roles.includes('SA');
     const approver = sa || roles.includes('Admin');
     const staff = approver || roles.includes('Staff');
+    // hanya bagi yang boleh mengisi absensi baru: guru untuk kelasnya, SA dan Staff untuk semua kelas
+    const isi = can(req.auth!.roles, 'absensi', 'create');
     const n = async (sql: string, args: unknown[] = []) => Number(((await db.query<{ n: number }>(sql, args))[0] as any)?.n ?? 0);
     // Admin tidak bisa memutuskan pengajuannya sendiri (kecuali SA), jadi tidak dihitung sebagai antrean.
     const out = {
@@ -130,6 +133,7 @@ export function dashboardRoutes(db: Db) {
       klaim_bayar: staff ? await n(`SELECT count(*)::int AS n FROM pembayaran_klaim WHERE status = 'pending'`) : 0,
       blast_tagihan: approver ? await n(`SELECT count(*)::int AS n FROM pesan WHERE status = 'pending' AND jenis = 'tagihan' AND ($2::boolean OR created_by IS DISTINCT FROM $1::uuid)`, [uid, sa]) : 0,
       reset_password: approver ? (await listResetRequests(db, req.auth!)).length : 0,
+      absensi: isi ? await absensiBelumDisimpan(db, isi === 'kelas' ? uid : null) : 0,
     };
     res.json(out);
   }));

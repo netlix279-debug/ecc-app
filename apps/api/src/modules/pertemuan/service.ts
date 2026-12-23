@@ -96,6 +96,11 @@ export async function pertemuanTerakhir(db: Db, userId: string | null): Promise<
   const hariIni = hariIniWib();
   return (await pertemuanAntara(db, userId, geserHari(hariIni, -14), hariIni)).filter((x) => !x.libur && !x.ditiadakan);
 }
+/** Pertemuan yang sudah selesai dalam 14 hari terakhir tetapi absensinya belum disimpan. Kelas hari ini baru dihitung setelah jam selesainya. */
+export async function absensiBelumDisimpan(db: Db, userId: string | null): Promise<number> {
+  const jam = new Date(Date.now() + 7 * 36e5).toISOString().slice(11, 16);
+  return (await pertemuanTerakhir(db, userId)).filter((x) => !x.terisi && x.siswa > 0 && (!x.hari_ini || x.jam_selesai <= jam)).length;
+}
 export const hariIniWib = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
 export const geserHari = (iso: string, n: number) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
 

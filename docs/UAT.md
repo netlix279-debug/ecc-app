@@ -64,6 +64,7 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Guru membuka Absensi: kelas hari ini dan yang belum diisi tampil; satu klik membuka daftar siswa dengan semua bertanda hadir. Ubah satu siswa, simpan, dan kelasnya berubah menjadi "Absensi terisi".
 - [ ] Memilih tanggal hanya menampilkan kelas pada hari itu; tanggal setelah hari ini tidak bisa dipilih; pertemuan yang ditiadakan tidak punya tombol isi.
 - [ ] Absensi yang sudah diisi dibuka lagi lalu disimpan: tetap satu catatan per siswa, dan nama pengisi terakhir tampil.
+- [ ] Kelas yang sudah selesai tetapi absensinya belum disimpan menambah angka di lonceng guru dan Staff; setelah disimpan angkanya berkurang tanpa memuat ulang.
 - [ ] Laporan harian: siswa yang tidak masuk 2x berturut-turut atau 3x dalam 30 hari disorot; kelas yang belum diisi terhitung.
 - [ ] Admin tidak bisa mengisi absensi yang belum pernah diisi.
 - [ ] Meninggalkan absensi yang sudah diubah tanpa menyimpan memunculkan pertanyaan.
