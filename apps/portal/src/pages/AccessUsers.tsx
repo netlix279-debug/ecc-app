@@ -1,17 +1,22 @@
 import { useState } from 'react';
-import { Power, PowerOff, Trash2, UserCog } from 'lucide-react';
+import { Power, PowerOff, Trash2, Undo2, UserCog } from 'lucide-react';
 import Aksi from '../components/Aksi';
 import { ROLES, canManageAccount, type Role } from '@ecc/shared';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import Field from '../components/Field';
-import { Drawer, ui } from '../components/Ui';
+import { Drawer, TutupX, ui } from '../components/Ui';
 import { useForm } from '../form';
 import { AksiReset, LinkDialog, ResetRequests, bolehReset, useResetLink } from '../components/ResetPassword';
 import { dariUrl, Pager, SearchBox, usePaged } from '../paging';
 
-interface Row { id: string; name: string; email: string; status: string; roles: Role[]; last_login_at: string | null }
+interface Row { id: string; name: string; email: string; status: string; roles: Role[]; last_login_at: string | null; siswa: boolean }
 const ASSIGNABLE = ROLES.filter((r) => r !== 'Publik');
+/** Peran yang bisa dipilih di popup Ubah peran. Akun siswa tidak bisa ganti peran, dan akun lain tidak bisa menjadi Siswa. */
+const PERAN_STAF = ASSIGNABLE.filter((r) => r !== 'Siswa');
+const akunSiswa = (r: Row) => r.siswa || r.roles.includes('Siswa');
+/** Siswa tidak digabung dengan peran lain: memilih salah satunya melepas yang lain. */
+const pilihPeran = (ada: Role[], x: Role): Role[] => (ada.includes(x) ? ada.filter((y) => y !== x) : x === 'Siswa' ? ['Siswa'] : [...ada.filter((y) => y !== 'Siswa'), x]);
 
 /** Mengubah role lewat popup, supaya tidak berubah hanya karena satu centang di tabel tersentuh. */
 function RoleDialog({ r, onClose, onSave }: { r: Row; onClose: () => void; onSave: (roles: Role[]) => void }) {
@@ -23,10 +28,11 @@ function RoleDialog({ r, onClose, onSave }: { r: Row; onClose: () => void; onSav
         <h2 id="role-t">Ubah peran {r.name}</h2>
         <div className="modal-isi">Peran menentukan menu dan data yang bisa dibuka {r.email}.</div>
         <fieldset className="role-pilih">
-          {ASSIGNABLE.map((x) => <label key={x} className="check"><input type="checkbox" checked={roles.includes(x)} onChange={() => setRoles(roles.includes(x) ? roles.filter((y) => y !== x) : [...roles, x])} />{x}</label>)}
+          {PERAN_STAF.map((x) => <label key={x} className="check"><input type="checkbox" checked={roles.includes(x)} onChange={() => setRoles(roles.includes(x) ? roles.filter((y) => y !== x) : [...roles, x])} />{x}</label>)}
         </fieldset>
         {!roles.length && <small className="field-error" role="alert">Pilih minimal satu peran.</small>}
         <div className="actions end"><button onClick={onClose}>Batal</button><button className="primary" disabled={!roles.length || sama} onClick={() => onSave(roles)}>Simpan peran</button></div>
+        <TutupX onClick={onClose} />
       </div>
     </div>
   );
@@ -74,10 +80,7 @@ export default function AccessUsers() {
             <legend>Peran</legend>
             {ASSIGNABLE.map((role) => (
               <label key={role} className="check">
-                <input type="checkbox" checked={form.roles.includes(role)} onChange={() => {
-                  const next = form.roles.includes(role) ? form.roles.filter((x) => x !== role) : [...form.roles, role];
-                  setForm({ ...form, roles: next });
-                }} />{role}
+                <input type="checkbox" checked={form.roles.includes(role)} onChange={() => setForm({ ...form, roles: pilihPeran(form.roles, role) })} />{role}
               </label>
             ))}
           </fieldset>
@@ -99,7 +102,11 @@ export default function AccessUsers() {
               </td>
               <td><span className={`status ${{ active: 'approved', pending: 'pending' }[r.status] ?? 'inactive'}`}>{r.status === 'active' ? 'Aktif' : r.status === 'pending' ? 'Menunggu data guru disetujui' : 'Nonaktif'}</span></td>
               <td><div className="actions">
-                {canCreate && <Aksi ikon={UserCog} label="Ubah peran" onClick={() => setRole(r)} />}
+                {canCreate && !akunSiswa(r) && <Aksi ikon={UserCog} label="Ubah peran" onClick={() => setRole(r)} />}
+                {canCreate && akunSiswa(r) && r.roles.join() !== 'Siswa' && (
+                  <Aksi ikon={Undo2} label="Kembalikan ke peran Siswa" tanya={{ judul: `Kembalikan ${r.name} ke peran Siswa?`, isi: `Ini akun siswa, tetapi perannya sekarang ${r.roles.join(', ') || 'kosong'}.`, tombol: 'Kembalikan' }}
+                    onClick={() => run(() => api(`/access/users/${r.id}/roles`, { method: 'PUT', body: JSON.stringify({ roles: ['Siswa'] }) }))} />
+                )}
                 {user && bolehReset(user, r) && <AksiReset r={r} onCreate={reset.create} />}
                 {r.id !== user?.id && canManageAccount(user?.roles ?? [], r.roles) && (
                   <>

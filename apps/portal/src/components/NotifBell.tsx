@@ -1,4 +1,4 @@
-import { Bell, CheckCircle2 } from 'lucide-react';
+import { Bell, CheckCircle2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth';
@@ -30,7 +30,7 @@ export default function NotifBell() {
       </button>
       {open && (
         <div className="notif-pop" role="menu">
-          <div className="notif-head"><strong>Perlu tindakan</strong><span className="muted">{total > 0 ? `${total} menunggu` : 'Semua beres'}</span></div>
+          <div className="notif-head"><strong>Perlu tindakan</strong><span className="muted">{total > 0 ? `${total} menunggu` : 'Semua beres'}</span><button className="icon-btn" aria-label="Tutup" onClick={() => setOpen(false)}><X size={18} aria-hidden /></button></div>
           {rows.length === 0
             ? <p className="notif-empty"><CheckCircle2 size={18} /> Tidak ada yang menunggu.</p>
             : rows.map(([k, label, to]) => <Link key={k} to={to} role="menuitem"><span>{label}</span><b>{a![k]}</b></Link>)}

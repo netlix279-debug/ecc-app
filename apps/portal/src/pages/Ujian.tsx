@@ -15,7 +15,7 @@ interface U { id: string; nama: string; jenis: 'ujian' | 'tryout'; program_id: n
 interface P { siswa_id: string; nama: string; no_induk: string; nilai: number | null; catatan: string | null }
 const rp = (n: number) => (n ? 'Rp ' + n.toLocaleString('id-ID') : 'Gratis');
 
-function Peserta({ u, canManage, canGrade, onChanged, onClose }: { u: U; canManage: boolean; canGrade: boolean; onChanged: () => void; onClose: () => void }) {
+function Peserta({ u, canManage, canGrade, onChanged }: { u: U; canManage: boolean; canGrade: boolean; onChanged: () => void }) {
   const list = usePaged<P>(`/akademik/ujian/${u.id}/peserta`);
   const [pending, setPending] = useState<Record<string, number | null>>({});
   const [cari, setCari] = useState('');
@@ -27,7 +27,7 @@ function Peserta({ u, canManage, canGrade, onChanged, onClose }: { u: U; canMana
   const n = Object.keys(pending).length;
   return (
     <div className="panel stack">
-      <div className="toolbar"><h3 style={{ margin: 0 }}>Peserta: {u.nama}</h3><button onClick={onClose}>Tutup</button></div>
+      <div className="toolbar"><h3 style={{ margin: 0 }}>Peserta: {u.nama}</h3></div>
       {(error || list.error) && <p className="error" role="alert">{error || list.error}</p>}{msg && <p className="notice" role="status">{msg}</p>}
       {canManage && (
         <div className="stack">
@@ -104,7 +104,7 @@ export default function Ujian() {
       </div>
       {list.error && <p className="error" role="alert">{list.error}</p>}
       {form && <Drawer isian onClose={() => setForm(null)}><Form u={form === 'new' ? null : form} onDone={() => { setForm(null); list.reload(); }} /></Drawer>}
-      {open && <Drawer isian={canGrade} onClose={() => setOpen(null)}><Peserta key={open.id} u={open} canManage={canWrite} canGrade={canGrade} onChanged={list.reload} onClose={() => setOpen(null)} /></Drawer>}
+      {open && <Drawer isian={canGrade} onClose={() => setOpen(null)}><Peserta key={open.id} u={open} canManage={canWrite} canGrade={canGrade} onChanged={list.reload} /></Drawer>}
       <div className="panel scroll"><table data-kartu="Nama,Tanggal,Status">
         <thead><tr><th>Nama</th><th>Jenis</th><th>Program</th><th>Tanggal</th><th>Biaya</th><th>Peserta</th><th>Status</th><th className="kol-aksi">Aksi</th></tr></thead>
         <tbody>

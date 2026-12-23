@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { WALI_HUBUNGAN } from '@ecc/shared';
-import { PasswordInput } from '@ecc/ui';
+import { WALI_HUBUNGAN, batasLahir } from '@ecc/shared';
+import { PasswordInput, useRealtime } from '@ecc/ui';
 import { api, setToken } from '../api';
 import Field from '../Field';
 import { useForm } from '../form';
@@ -18,6 +18,8 @@ function DataSaya() {
   const fm = useForm();
   const load = () => api<Res>('/siswa-perubahan/saya').then((r) => { setD(r); setF(Object.fromEntries(KEYS.map((k) => [k, (r.siswa as unknown as Record<string, string | null>)[k] ?? '']))); });
   useEffect(() => { load(); }, []);
+  // hanya selama menunggu keputusan, supaya isian yang sedang diketik tidak tertimpa
+  useRealtime(['siswa-perubahan'], () => { if (d?.pending) { setMsg(''); load(); } });
   if (!d) return <Loading />;
   const set = (k: string) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const submit = fm.submit(async () => {
@@ -42,7 +44,7 @@ function DataSaya() {
         <form onSubmit={submit} noValidate>
           <div className="grid">
             <Field label="Nama lengkap" name="nama" error={fm.errors.nama}><input data-kind="nama" maxLength={100} value={f.nama ?? ''} onChange={set('nama')} /></Field>
-            <Field label="Tanggal lahir" name="tgl_lahir" error={fm.errors.tgl_lahir}><input type="date" value={f.tgl_lahir ?? ''} onChange={set('tgl_lahir')} /></Field>
+            <Field label="Tanggal lahir" name="tgl_lahir" error={fm.errors.tgl_lahir}><input type="date" {...((f.tgl_lahir ?? '') !== d.siswa.tgl_lahir ? { 'data-kind': 'lahir', required: true } : {})} {...batasLahir()} value={f.tgl_lahir ?? ''} onChange={set('tgl_lahir')} /></Field>
             <Field label="Jenis kelamin" name="jenis_kelamin" error={fm.errors.jenis_kelamin}><select value={f.jenis_kelamin ?? ''} onChange={set('jenis_kelamin')}><option value="">Pilih</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></Field>
             <Field label="No. HP" name="hp" error={fm.errors.hp}><input type="tel" value={f.hp ?? ''} onChange={set('hp')} /></Field>
             <Field label="Sekolah" name="sekolah" error={fm.errors.sekolah}><input value={f.sekolah ?? ''} onChange={set('sekolah')} /></Field>
@@ -59,17 +61,16 @@ function DataSaya() {
   );
 }
 
-function GantiPassword() {
+/** Setelah berhasil, siswa dikeluarkan dan diarahkan ke halaman masuk. */
+function GantiPassword({ onSelesai }: { onSelesai: () => Promise<void> }) {
   const [pw, setPw] = useState({ current: '', next: '', ulang: '' });
-  const [msg, setMsg] = useState('');
   const fm = useForm();
   return (
     <form className="card" noValidate onSubmit={fm.submit(async () => {
-      setMsg('');
       if (pw.next !== pw.ulang) { fm.setErrors({ ulang: 'Password baru dan pengulangannya tidak sama' }); return; }
       const r = await api<{ accessToken: string }>('/auth/password', { method: 'POST', body: JSON.stringify({ current: pw.current, next: pw.next }) });
       if (r?.accessToken) setToken(r.accessToken);
-      setPw({ current: '', next: '', ulang: '' }); setMsg('Password diganti. Sesi di perangkat lain berakhir.');
+      await onSelesai();
     })}>
       <h3>Ganti password</h3>
       <div className="grid">
@@ -77,12 +78,13 @@ function GantiPassword() {
         <Field label="Password baru" name="next" hint="Minimal 8 karakter" error={fm.errors.next}><PasswordInput required minLength={8} autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
         <Field label="Ulangi password baru" name="ulang" error={fm.errors.ulang}><PasswordInput required autoComplete="new-password" value={pw.ulang} onChange={(e) => setPw({ ...pw, ulang: e.target.value })} /></Field>
       </div>
-      {fm.error && <p className="error" role="alert">{fm.error}</p>}{msg && <p className="ok" role="status">{msg}</p>}
+      {fm.error && <p className="error" role="alert">{fm.error}</p>}
+      <p className="hint">Setelah diganti, Anda masuk lagi dengan password baru di semua perangkat.</p>
       <button className="primary" disabled={fm.busy}>Ganti password</button>
     </form>
   );
 }
 
-export default function Profil() {
-  return <div className="stack-web"><DataSaya /><GantiPassword /></div>;
+export default function Profil({ onPasswordDiganti }: { onPasswordDiganti: () => Promise<void> }) {
+  return <div className="stack-web"><DataSaya /><GantiPassword onSelesai={onPasswordDiganti} /></div>;
 }

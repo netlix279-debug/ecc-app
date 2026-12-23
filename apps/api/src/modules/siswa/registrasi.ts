@@ -120,6 +120,8 @@ export async function ringkasanBiaya(db: Db, picks: { program_id: number; level_
 export function publicRoutes(db: Db) {
   const r = Router();
   const limiter = batasi({ limit: 30 });
+  // halaman Cek status memeriksa ulang sendiri selama menunggu, jadi hanya kode/email yang salah yang dihitung
+  const limiterStatus = batasi({ limit: 30, gagal: (res) => res.statusCode >= 400 });
 
   r.get('/info', h(async (_req, res) => {
     res.json({
@@ -172,7 +174,7 @@ export function publicRoutes(db: Db) {
     if (!row) throw new AppError(404, 'NOT_FOUND', 'Kode atau email tidak cocok.');
     return row;
   }
-  r.post('/registrasi/status', limiter, h(async (req, res) => {
+  r.post('/registrasi/status', limiterStatus, h(async (req, res) => {
     const b = statusSchema.parse(req.body);
     const { id, ...row } = await findOwn(b.kode, b.email);
     const buka = row.status === 'pending' || row.status === 'needs_revision';

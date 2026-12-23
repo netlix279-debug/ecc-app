@@ -44,7 +44,7 @@ export function RaportView({ d }: { d: Det }) {
   );
 }
 
-function DetailPanel({ id, x, onChanged, onClose }: { id: string; x: Extra; onChanged: () => void; onClose: () => void }) {
+function DetailPanel({ id, x, onChanged }: { id: string; x: Extra; onChanged: () => void }) {
   const [d, setD] = useState<Det | null>(null);
   const [tick, setTick] = useState(0);
   const [catatan, setCatatan] = useState('');
@@ -61,7 +61,7 @@ function DetailPanel({ id, x, onChanged, onClose }: { id: string; x: Extra; onCh
   const draft = d.status === 'draft';
   return (
     <div className="panel stack">
-      <div className="toolbar"><h3 style={{ margin: 0 }}>Raport <span className={'status ' + (draft ? 'pending' : 'approved')}>{draft ? 'Draft' : 'Terbit'}</span></h3><button onClick={onClose}>Tutup</button></div>
+      <div className="toolbar"><h3 style={{ margin: 0 }}>Raport <span className={'status ' + (draft ? 'pending' : 'approved')}>{draft ? 'Draft' : 'Terbit'}</span></h3></div>
       {msg && <p className="notice" role="status">{msg}</p>}
       {fm.error && <p className="error" role="alert">{fm.error}</p>}
       <RaportView d={d} />
@@ -118,7 +118,7 @@ export default function Raport() {
           <div><button className="primary" disabled={fm.busy}>Buat draft</button></div>
         </form>
       )}
-      {sel && <Drawer onClose={() => setSel(null)}><DetailPanel key={sel} id={sel} x={x} onChanged={list.reload} onClose={() => setSel(null)} /></Drawer>}
+      {sel && <Drawer onClose={() => setSel(null)}><DetailPanel key={sel} id={sel} x={x} onChanged={list.reload} /></Drawer>}
       <div className="panel">
         <table data-kartu="Siswa,Periode,Status">
           <thead><tr><th>Siswa</th><th>Program</th><th>Level</th><th>Periode</th><th>Rata-rata</th><th>Status</th><th className="kol-aksi">Aksi</th></tr></thead>

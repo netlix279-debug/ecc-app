@@ -59,7 +59,10 @@ export function authRoutes(db: Db) {
   }));
   r.post('/reset', resetLimiter, h(async (req, res) => {
     const { token, password } = z.object({ token: z.string().min(1).max(200), password: z.string().min(8).max(72) }).strict().parse(req.body);
-    res.json(await completeReset(db, token, password, req.ip));
+    const { portal } = await completeReset(db, token, password, req.ip);
+    // Tautan reset dibuka di portal. Untuk siswa, sertakan alamat web (asal lain di CORS_ORIGINS) agar bisa langsung ke halaman masuknya.
+    const lain = env.CORS_ORIGINS.filter((o) => o !== req.headers.origin);
+    res.json({ portal, ...(!portal && req.headers.origin && lain.length === 1 ? { masuk: `${lain[0]!.replace(/\/$/, '')}/masuk` } : {}) });
   }));
 
   r.post('/refresh', h(async (req, res) => {

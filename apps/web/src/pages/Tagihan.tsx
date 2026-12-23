@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { METODE_LABEL, type MetodeBayar } from '@ecc/shared';
-import { bukaKwitansi, hariIniWib, InputRupiah, ketTempo, PilihMetode, prepareBukti, rupiah as rp, selisihHari, tgl, type Upload } from '@ecc/ui';
+import { bukaKwitansi, hariIniWib, InputRupiah, ketTempo, PilihMetode, prepareBukti, rupiah as rp, selisihHari, tgl, useRealtime, type Upload } from '@ecc/ui';
 import { api } from '../api';
 import Field from '../Field';
 import { useForm } from '../form';
@@ -128,6 +128,7 @@ export default function Tagihan() {
     else api<Res>(`/keuangan/tagihan?page=${page}${tab === 'bayar' ? '&status=belum_lunas' : ''}`).then((r) => { if (live) { setD(r); setErr(''); } }).catch(gagal);
     return () => { live = false; };
   }, [page, tick, tab]);
+  useRealtime(['keuangan', 'ujian', 'siswa'], () => setTick((x) => x + 1));
   const pindah = (x: Tab) => { setPage(1); setMsg(''); setD(null); setKw(null); setSp(x === 'bayar' ? {} : { tab: x }, { replace: true }); };
   const isi = tab === 'kwitansi' ? kw : d;
   return (

@@ -69,7 +69,7 @@ export function siswaRoutes(db: Db) {
     const patch = biodataSchema.partial().strict().parse(req.body);
     const legacy = (WALI_HUBUNGAN as readonly string[]).includes(cur.wali_hubungan) ? cur.wali_hubungan : null; // data lama (teks bebas) dianggap kosong
     const merged = biodataSchema.parse({ ...cur, wali_hubungan: legacy, ...patch });
-    validateBiodata(merged);
+    validateBiodata(merged, merged.tgl_lahir === cur.tgl_lahir);
     if (patch.email && patch.email !== cur.email.toLowerCase() && (await emailTaken(db, patch.email, id))) throw conflict('Email sudah dipakai.', 'email');
     const cols = Object.keys(patch);
     if (!cols.length) throw new AppError(400, 'VALIDATION', 'Tidak ada perubahan.');

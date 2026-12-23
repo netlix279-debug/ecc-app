@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { tglJam } from '@ecc/ui';
+import { tglJam, useRealtime } from '@ecc/ui';
 import Kosong from '../Kosong';
 import Loading from '../Loading';
 
@@ -14,6 +14,7 @@ export default function Pesan() {
   const [err, setErr] = useState('');
   const load = () => api<Res>(`/pesan/inbox?page=${page}`).then(setD).catch((e) => setErr(e.message));
   useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [page]);
+  useRealtime(['pesan'], load);
   if (err) return <p className="error" role="alert">{err}</p>;
   if (!d) return <Loading />;
   const pages = Math.max(1, Math.ceil(d.total / d.pageSize));

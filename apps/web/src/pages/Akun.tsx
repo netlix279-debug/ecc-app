@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { usePublicInfo, waLink } from '../contact';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { MessageCircle, Bell, CalendarRange, FileText, Receipt, UserRound, ClipboardList, LogOut, House, CircleHelp, Ellipsis } from 'lucide-react';
+import { mulaiRealtime, useRealtime } from '@ecc/ui';
 import { api, setToken } from '../api';
-import type { Me } from '../App';
+import type { InfoMasuk, Me } from '../App';
 import Bantuan from './Bantuan';
 import Beranda from './Beranda';
 import Tagihan from './Tagihan';
@@ -16,27 +17,31 @@ import Profil from './Profil';
 const PORTAL_URL = (import.meta as unknown as { env: Record<string, string | undefined> }).env.VITE_PORTAL_URL;
 
 /** Area siswa setelah login: menu bawah di HP, tab di desktop, dengan penanda tagihan belum lunas dan pesan baru. */
-export default function Akun({ me, siswa, setMe }: { me: Me; siswa: boolean; setMe: (m: Me | null) => void }) {
+export default function Akun({ me, siswa, onKeluar }: { me: Me; siswa: boolean; onKeluar: (info?: InfoMasuk) => void }) {
   const nav = useNavigate();
   const { pathname } = useLocation();
   const [badge, setBadge] = useState({ tagihan: 0, pesan: 0 });
-  useEffect(() => {
+  const muatBadge = () => {
     if (!siswa) return;
     Promise.all([
       api<{ total_sisa: number }>('/keuangan/tagihan?page=1').then((r) => (r.total_sisa > 0 ? 1 : 0)).catch(() => 0),
       api<{ belum_dibaca: number }>('/pesan/inbox?page=1').then((r) => r.belum_dibaca).catch(() => 0),
     ]).then(([tagihan, pesan]) => setBadge({ tagihan, pesan }));
-  }, [siswa, pathname]);
+  };
+  useEffect(muatBadge, [siswa, pathname]);
+  // tagihan, pesan, dan hasil persetujuan muncul tanpa memuat ulang halaman
+  useEffect(() => (siswa ? mulaiRealtime((path, signal) => api(path, { signal, diam: true })) : undefined), [siswa]);
+  useRealtime(['keuangan', 'pesan', 'ujian', 'siswa'], muatBadge);
   const info = usePublicInfo();
   const wa = info?.kontak_wa ? waLink(info.kontak_wa, `Halo admin ECC, saya ${me.name}. `) : '';
-  async function logout() { await api('/auth/logout', { method: 'POST' }).catch(() => {}); setToken(null); setMe(null); nav('/masuk'); }
+  async function logout(info?: InfoMasuk) { await api('/auth/logout', { method: 'POST' }).catch(() => {}); setToken(null); onKeluar(info); nav('/masuk'); }
 
   if (!siswa) return (
     <div className="card">
       <h2>Halo, {me.name}</h2>
       <p>Akun ini adalah akun staf. Silakan gunakan portal admin, bukan halaman ini.</p>
       {PORTAL_URL && <p><a className="btn-link" href={PORTAL_URL}>Buka portal admin</a></p>}
-      <button onClick={logout}>Keluar</button>
+      <button onClick={() => logout()}>Keluar</button>
     </div>
   );
   // di HP empat menu pertama tampil di bawah, sisanya di halaman Lainnya
@@ -57,10 +62,10 @@ export default function Akun({ me, siswa, setMe }: { me: Me; siswa: boolean; set
           <NavLink to="/akun/lainnya" className={({ isActive }) => (isActive || diLain ? 'active' : '') + ' hp-saja'}><span className="ic"><Ellipsis size={20} /></span><span>Lainnya</span></NavLink>
         </nav>
         {wa && <a className="akun-wa" href={wa} target="_blank" rel="noreferrer"><MessageCircle size={16} />Hubungi admin</a>}
-        <button className="akun-out" onClick={logout}><LogOut size={16} />Keluar</button>
+        <button className="akun-out" onClick={() => logout()}><LogOut size={16} />Keluar</button>
       </aside>
       <div>
-        <div className="akun-top"><span>Halo, <strong>{me.name}</strong></span>{wa && <a className="btn-link" href={wa} target="_blank" rel="noreferrer"><MessageCircle size={16} />Admin</a>}<button onClick={logout}><LogOut size={16} /> Keluar</button></div>
+        <div className="akun-top"><span>Halo, <strong>{me.name}</strong></span>{wa && <a className="btn-link" href={wa} target="_blank" rel="noreferrer"><MessageCircle size={16} />Admin</a>}<button onClick={() => logout()}><LogOut size={16} /> Keluar</button></div>
       <div className="card akun-body">
         <Routes>
           <Route index element={<Navigate to="beranda" replace />} />
@@ -72,7 +77,7 @@ export default function Akun({ me, siswa, setMe }: { me: Me; siswa: boolean; set
           <Route path="raport" element={<Raport />} />
           <Route path="ujian" element={<Ujian />} />
           <Route path="pesan" element={<Pesan />} />
-          <Route path="profil" element={<Profil />} />
+          <Route path="profil" element={<Profil onPasswordDiganti={() => logout({ info: 'Password sudah diganti. Masuk lagi dengan password baru.', email: me.email })} />} />
           <Route path="*" element={<Navigate to="beranda" replace />} />
         </Routes>
       </div>

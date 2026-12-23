@@ -20,8 +20,9 @@ export const PANDUAN_UMUM: Panduan = {
   ringkas: 'Hal-hal yang berlaku di semua halaman portal.',
   bagian: [
     { judul: 'Mencari data', langkah: ['Ketik minimal 2 huruf di kolom Cari di bagian atas. Di HP, ketuk ikon kaca pembesar.', 'Klik salah satu hasil untuk membuka halamannya.', 'Hasil yang muncul hanya data yang boleh Anda lihat.'] },
-    { judul: 'Melihat pekerjaan yang menunggu', untuk: SEMUA_STAF, langkah: ['Klik ikon lonceng di kanan atas.', 'Klik salah satu baris untuk membuka halamannya. Angka di menu samping menunjukkan jumlah yang menunggu.'] },
+    { judul: 'Melihat pekerjaan yang menunggu', untuk: SEMUA_STAF, langkah: ['Angka di lonceng dan di menu berubah sendiri begitu ada yang masuk, disertai pemberitahuan di kanan bawah. Tidak perlu memuat ulang halaman.', 'Klik ikon lonceng di kanan atas.', 'Klik salah satu baris untuk membuka halamannya. Angka di menu samping menunjukkan jumlah yang menunggu.'] },
     { judul: 'Memakai ikon di kolom Aksi', langkah: ['Arahkan kursor ke ikon untuk membaca namanya. Di HP, namanya tertulis di samping ikon.', 'Klik ikonnya. Popup menampilkan data yang Anda pilih dan akibatnya.', 'Klik tombol konfirmasi untuk melanjutkan, atau Batal bila salah klik. Ikon mata hanya menampilkan data, jadi langsung terbuka.'] },
+    { judul: 'Menutup popup', langkah: ['Klik tanda silang atau tombol Tutup di kanan atas popup.', 'Isian yang belum disimpan tidak ikut tersimpan.'] },
     { judul: 'Membaca warna status', langkah: ['Hijau berarti selesai atau aktif.', 'Kuning berarti menunggu, misalnya menunggu persetujuan atau belum dibayar.', 'Merah berarti terlambat, ditolak, atau alpa. Abu-abu berarti nonaktif atau dibatalkan.'] },
     { judul: 'Membuka rincian di HP', langkah: ['Daftar di HP menampilkan nama, satu info penting, dan statusnya.', 'Ketuk kartunya untuk melihat data lain dan tombol aksinya. Ketuk lagi untuk menutup.'] },
     { judul: 'Mengganti nama atau password', langkah: ['Klik lingkaran inisial nama Anda di kanan atas, lalu pilih Profil saya.', 'Isi password saat ini dan password baru, lalu klik Ganti password. Anda akan keluar dari perangkat lain.'] },
@@ -81,9 +82,9 @@ export const PANDUAN: Record<string, Panduan> = {
   '/level': {
     ringkas: 'Tingkatan belajar di setiap program, misalnya Beginner di Bahasa Inggris.',
     bagian: [
-      { judul: 'Menambah level', untuk: PENYETUJU, langkah: ['Klik Tambah level.', 'Pilih program, isi nama level dan urutannya, lalu klik Simpan & ajukan.'] },
+      { judul: 'Menambah level', untuk: PENYETUJU, langkah: ['Klik Tambah level.', 'Pilih program, isi nama level dan urutannya, lalu klik Simpan & ajukan.', 'Angka urutan menentukan posisinya di semua pilihan level: angka kecil tampil lebih dulu. Contohnya SD, lalu SMP, lalu SMA.'] },
       ubahMaster(PENYETUJU),
-      { judul: 'Melihat daftar level', langkah: ['Cari dengan nama level atau program. Urutan menunjukkan tingkatannya.'] },
+      { judul: 'Melihat daftar level', langkah: ['Cari dengan nama level atau program. Daftar tersusun menurut program, lalu urutannya.'] },
     ],
     catatan: [{ teks: APPROVAL, untuk: PENYETUJU }, { teks: 'Placement Test dipakai untuk pendaftar yang belum tahu levelnya.' }],
   },
@@ -195,7 +196,7 @@ export const PANDUAN: Record<string, Panduan> = {
   '/registrasi': {
     ringkas: 'Pendaftaran siswa baru, dari web maupun yang dibuat staf.',
     bagian: [
-      { judul: 'Mendaftarkan siswa dari kantor', langkah: ['Klik Pendaftaran baru, lalu isi data siswa. Data wali wajib untuk siswa di bawah 18 tahun.', 'Pilih program, level, dan cara bayar (bulanan atau paket).', 'Centang buku yang dibeli. Buku yang tidak dicentang tidak ditagihkan.', 'Pilih cara bayar: tunai, QRIS, atau transfer. Unggah bukti bayar bila ada, lalu simpan.'] },
+      { judul: 'Mendaftarkan siswa dari kantor', langkah: ['Klik Pendaftaran baru, lalu isi data siswa. Umur siswa harus 2 sampai 60 tahun. Data wali wajib untuk siswa di bawah 18 tahun.', 'Pilih program, level, dan cara bayar (bulanan atau paket).', 'Centang buku yang dibeli. Buku yang tidak dicentang tidak ditagihkan.', 'Pilih cara bayar: tunai, QRIS, atau transfer. Unggah bukti bayar bila ada, lalu simpan.'] },
       { judul: 'Menyetujui pendaftaran', untuk: PENYETUJU, langkah: ['Klik baris pendaftar, lalu periksa data dan pembayarannya.', 'Bukti bayar tidak wajib. Bila tidak ada, pastikan uangnya sudah diterima, atau centang Bebaskan biaya registrasi.', 'Klik Lanjut: pilih jadwal, lalu pilih jadwalnya atau centang Tentukan nanti.', 'Klik Lanjut: periksa biaya, lalu periksa bukunya: beli, tidak beli, atau gratis. Buku gratis perlu alasan.', 'Isi jumlah uang yang diterima dan cara bayarnya, lalu klik Setujui dan buat tagihan. Akun siswa langsung aktif.'] },
       { judul: 'Meminta revisi atau menolak', untuk: PENYETUJU, langkah: ['Di langkah pertama, klik Minta revisi bila pembayarannya perlu diperbaiki, atau Tolak bila pendaftaran tidak diterima.', 'Isi alasannya. Pendaftar membacanya di halaman Cek status.'] },
     ],
@@ -221,8 +222,8 @@ export const PANDUAN: Record<string, Panduan> = {
     ringkas: 'Akun yang bisa masuk ke portal dan web, beserta perannya.',
     bagian: [
       { judul: 'Membuat akun', untuk: ['SA'], langkah: ['Klik Tambah akun, isi nama, email, dan password, lalu pilih peran dan klik Simpan akun.', 'Untuk guru, pakai menu Guru supaya data dan akunnya dibuat sekaligus.'] },
-      { judul: 'Mengubah peran', untuk: ['SA'], langkah: ['Klik ikon orang bergerigi (Ubah peran) di baris akunnya.', 'Centang peran yang sesuai, lalu klik Simpan peran.'] },
-      { judul: 'Membantu yang lupa password', langkah: ['Klik ikon kunci (Reset password) pada permintaan yang masuk atau di baris akunnya.', 'Pastikan yang meminta memang pemilik akun, lalu kirim tautannya lewat WhatsApp.'] },
+      { judul: 'Mengubah peran', untuk: ['SA'], langkah: ['Klik ikon orang bergerigi (Ubah peran) di baris akunnya.', 'Centang peran yang sesuai, lalu klik Simpan peran.', 'Peran akun siswa tidak bisa diubah, jadi ikonnya tidak ada di baris siswa. Bila siswa juga bekerja sebagai guru atau staf, buat akun baru dengan email lain.'] },
+      { judul: 'Membantu yang lupa password', langkah: ['Klik ikon kunci (Reset password) pada permintaan yang masuk atau di baris akunnya.', 'Pastikan yang meminta memang pemilik akun, lalu kirim tautannya lewat WhatsApp.', 'Setelah membuat password baru, pemilik akun masuk lagi dengan password itu.'] },
       { judul: 'Menonaktifkan akun', langkah: ['Cari akunnya, lalu klik ikon daya merah (Nonaktifkan) dan konfirmasi. Orang itu tidak bisa masuk sampai diaktifkan kembali.'] },
     ],
     catatan: [{ teks: 'Anda hanya bisa mengelola akun Guru, Staff, dan Siswa.', untuk: ['Admin'] }],

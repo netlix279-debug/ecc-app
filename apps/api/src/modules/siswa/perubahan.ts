@@ -46,7 +46,7 @@ export function perubahanRoutes(db: Db) {
     const changed = Object.fromEntries(Object.entries(patch).filter(([k, v]) => String((s as any)[k] ?? '') !== String(v ?? '')));
     if (!Object.keys(changed).length) throw invalid('Tidak ada perubahan dari data saat ini.');
     const legacy = (WALI_HUBUNGAN as readonly string[]).includes(s.wali_hubungan) ? s.wali_hubungan : null;
-    validateBiodata(biodataSchema.parse({ ...s, wali_hubungan: legacy, ...changed }));
+    validateBiodata(biodataSchema.parse({ ...s, wali_hubungan: legacy, ...changed }), !('tgl_lahir' in changed));
     const [dup] = await db.query('SELECT 1 FROM siswa_perubahan WHERE siswa_id = $1 AND status = $2', [s.id, 'pending']);
     if (dup) throw conflict('Masih ada pengajuan yang menunggu persetujuan. Batalkan dulu atau tunggu hasilnya.');
     const [row] = await db.query<{ id: string }>(`INSERT INTO siswa_perubahan (siswa_id, payload, requested_by) VALUES ($1,$2::jsonb,$3) RETURNING id`, [s.id, JSON.stringify(changed), a.userId]);
@@ -95,7 +95,7 @@ export function perubahanRoutes(db: Db) {
       const [s] = await tx.query<any>(`SELECT ${COLS.join(', ')}, tgl_lahir::text AS tgl_lahir, email, user_id FROM siswa WHERE id = $1`, [c.siswa_id]);
       const legacy = (WALI_HUBUNGAN as readonly string[]).includes(s.wali_hubungan) ? s.wali_hubungan : null;
       const merged = biodataSchema.parse({ ...s, wali_hubungan: legacy, ...c.payload });
-      validateBiodata(merged);
+      validateBiodata(merged, !('tgl_lahir' in c.payload));
       const cols = Object.keys(c.payload) as string[];
       await tx.query(`UPDATE siswa SET ${cols.map((k, i) => `${k} = $${i + 2}`).join(', ')}, updated_at = now() WHERE id = $1`, [c.siswa_id, ...cols.map((k) => (merged as any)[k])]);
       if (c.payload.nama && s.user_id) await tx.query(`UPDATE users SET name = $2, updated_at = now() WHERE id = $1`, [s.user_id, c.payload.nama]);

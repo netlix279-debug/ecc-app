@@ -222,3 +222,4 @@
   .kw-layar { position: static; display: block; padding: 0; background: none; } .modal.kw { width: 100%; max-width: 480px; box-shadow: none; border: 1px solid #b9c6dc; } .kw-aksi { display: none; }
   .kw-jumlah { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
+.lc-alert.lc-ok { background: #ecfdf3; border-color: #b7e4c7; color: #14532d; }

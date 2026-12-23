@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type InputHTMLAttributes } from 'react';
-import { WALI_HUBUNGAN, isMinor } from '@ecc/shared';
+import { WALI_HUBUNGAN, batasLahir, isMinor } from '@ecc/shared';
 import { prepareBukti, type Upload } from './image';
 import Field from './Field';
 import { collectErrors } from './validate';
@@ -171,7 +171,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
         <fieldset><legend>Data siswa</legend>
           <div className="rf-grid">
             <Field label="Nama lengkap *" name="nama" error={errors.nama}><input required data-kind="nama" maxLength={100} value={f.nama ?? ''} onChange={set('nama')} autoComplete="name" /></Field>
-            <Field label="Tanggal lahir *" name="tgl_lahir" error={errors.tgl_lahir}><input type="date" required value={f.tgl_lahir ?? ''} onChange={set('tgl_lahir')} autoComplete="bday" /></Field>
+            <Field label="Tanggal lahir *" name="tgl_lahir" error={errors.tgl_lahir}><input type="date" data-kind="lahir" {...batasLahir()} required value={f.tgl_lahir ?? ''} onChange={set('tgl_lahir')} autoComplete="bday" /></Field>
             <Field key={minor ? 'hp-anak' : 'hp'} label={minor ? 'No. HP siswa' : 'No. HP *'} name="hp" hint={minor ? 'Boleh dikosongkan; admin akan menghubungi wali.' : 'Admin menghubungi Anda lewat nomor ini.'} error={errors.hp}>
               <input type="tel" inputMode="tel" required={!minor} value={f.hp ?? ''} onChange={set('hp')} autoComplete="tel" placeholder="08xxxxxxxxxx" />
             </Field>

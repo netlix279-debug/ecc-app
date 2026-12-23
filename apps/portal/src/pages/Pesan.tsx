@@ -19,7 +19,7 @@ interface Pn { id: string; nama: string; no_induk: string; kanal: string; untuk:
 const STATUS: Record<string, [string, string]> = { pending: ['Menunggu persetujuan', 'pending'], terkirim: ['Terkirim', 'approved'], rejected: ['Ditolak', 'rejected'], cancelled: ['Dibatalkan', 'cancelled'] };
 const KANAL: Record<string, string> = { inapp: 'Di aplikasi' };
 
-function Detail({ id, x, onChanged, onClose }: { id: string; x: Extra; onChanged: () => void; onClose: () => void }) {
+function Detail({ id, x, onChanged }: { id: string; x: Extra; onChanged: () => void }) {
   const [d, setD] = useState<Det | null>(null);
   const { hasRole } = useAuth();
   const [msg, setMsg] = useState('');
@@ -37,7 +37,7 @@ function Detail({ id, x, onChanged, onClose }: { id: string; x: Extra; onChanged
   const [label, cls] = STATUS[d.status] ?? [d.status, ''];
   return (
     <div className="panel stack">
-      <div className="toolbar"><h3 style={{ margin: 0 }}>{d.judul} <span className={'status ' + cls}>{label}</span></h3><button onClick={onClose}>Tutup</button></div>
+      <div className="toolbar"><h3 style={{ margin: 0 }}>{d.judul} <span className={'status ' + cls}>{label}</span></h3></div>
       {msg && <p className="notice" role="status">{msg}</p>}
       <p className="muted" style={{ margin: 0 }}>Dibuat oleh {d.pembuat ?? '-'} · {tgl(d.created_at)} · Kanal: {d.kanal.map((k) => KANAL[k]).join(', ')}</p>
       <pre className="pre">{d.isi}</pre>
@@ -137,7 +137,7 @@ export default function Pesan({ jenis }: { jenis: Jenis }) {
         </div>
       </div>
       {creating && <Create jenis={jenis} onClose={() => setCreating(false)} onDone={(m) => { setMsg(m); setCreating(false); list.reload(); }} />}
-      {sel && <Drawer onClose={() => setSel(null)}><Detail key={sel} id={sel} x={x} onChanged={list.reload} onClose={() => setSel(null)} /></Drawer>}
+      {sel && <Drawer onClose={() => setSel(null)}><Detail key={sel} id={sel} x={x} onChanged={list.reload} /></Drawer>}
       <div className="panel">
         <table data-kartu="Judul,Dibuat,Status">
           <thead><tr><th>Judul</th><th>Pembuat</th><th>Kanal</th><th>Dibuat</th><th>Status</th><th className="kol-aksi">Aksi</th></tr></thead>

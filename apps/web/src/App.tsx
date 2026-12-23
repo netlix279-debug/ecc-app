@@ -2,7 +2,7 @@ import Loading from './Loading';
 import { useEffect, useState } from 'react';
 import { GraduationCap } from 'lucide-react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { api, setToken } from './api';
+import { api, refreshSession } from './api';
 import Bantuan from './pages/Bantuan';
 import Daftar from './pages/Daftar';
 import Depan from './pages/Depan';
@@ -15,15 +15,19 @@ import '@ecc/ui/ui.css';
 
 export interface Me { id: string; name: string; email: string; roles: string[] }
 
+/** Pesan di halaman masuk setelah siswa dikeluarkan karena mengganti password. */
+export interface InfoMasuk { info: string; email: string }
+
 export default function App() {
   const [me, setMe] = useState<Me | null>(null);
+  const [infoMasuk, setInfoMasuk] = useState<InfoMasuk | null>(null);
   const [ready, setReady] = useState(false);
   const { pathname } = useLocation();
 
   // pulihkan sesi dari cookie refresh bila ada
   useEffect(() => {
-    api<{ accessToken: string }>('/auth/refresh', { method: 'POST' })
-      .then(async (r) => { setToken(r.accessToken); setMe((await api<{ user: Me }>('/auth/me')).user); })
+    refreshSession()
+      .then(async (ada) => { if (ada) setMe((await api<{ user: Me }>('/auth/me')).user); })
       .catch(() => {})
       .finally(() => setReady(true));
   }, []);
@@ -37,8 +41,8 @@ export default function App() {
       {!siswa && <Route path="/daftar" element={<Daftar />} />}
       {!siswa && <Route path="/status" element={<Status />} />}
       {siswa && <Route path="/kalender" element={<Navigate to="/akun/kalender" replace />} />}
-      <Route path="/masuk" element={me ? <Navigate to="/akun" replace /> : <Masuk setMe={setMe} />} />
-      <Route path="/akun/*" element={me ? <Akun me={me} siswa={siswa} setMe={setMe} /> : <Navigate to="/masuk" replace />} />
+      <Route path="/masuk" element={me ? <Navigate to="/akun" replace /> : <Masuk dari={infoMasuk} setMe={(m) => { setInfoMasuk(null); setMe(m); }} />} />
+      <Route path="/akun/*" element={me ? <Akun me={me} siswa={siswa} onKeluar={(info) => { setInfoMasuk(info ?? null); setMe(null); }} /> : <Navigate to="/masuk" replace />} />
       <Route path="*" element={<Navigate to={siswa ? '/akun' : '/'} replace />} />
     </Routes>
   );

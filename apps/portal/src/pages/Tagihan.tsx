@@ -3,7 +3,7 @@ import { METODE_BAYAR, METODE_LABEL, type MetodeBayar } from '@ecc/shared';
 import Aksi from '../components/Aksi';
 import { Drawer, ui } from '../components/Ui';
 import { useEffect, useState } from 'react';
-import { bukaKwitansi, hariIniWib, InputRupiah, ketTempo, PilihMetode, rupiah, selisihHari, tgl } from '@ecc/ui';
+import { bukaKwitansi, hariIniWib, InputRupiah, ketTempo, PilihMetode, rupiah, selisihHari, tgl, useRealtime } from '@ecc/ui';
 import { BarisKosong } from '../components/Kosong';
 import { api, apiBlob } from '../api';
 import ExportButton from '../components/ExportButton';
@@ -57,6 +57,7 @@ function KlaimQueue({ onChanged }: { onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const load = () => api<{ items: Klaim[] }>('/keuangan/klaim?pageSize=50').then((d) => setRows(d.items)).catch(() => setRows([]));
   useEffect(() => { load(); }, []);
+  useRealtime(['keuangan'], load);
   if (!rows || rows.length === 0) return null;
   const decide = async (k: Klaim, decision: 'approve' | 'reject') => {
     let alasan: string | undefined;
@@ -111,7 +112,7 @@ function FormUbah({ d, onDone }: { d: Detail; onDone: (m: string) => void }) {
   );
 }
 
-function DetailPanel({ id, canWrite, isAdmin, onChanged, onClose }: { id: string; canWrite: boolean; isAdmin: boolean; onChanged: () => void; onClose: () => void }) {
+function DetailPanel({ id, canWrite, isAdmin, onChanged }: { id: string; canWrite: boolean; isAdmin: boolean; onChanged: () => void }) {
   const [d, setD] = useState<Detail | null>(null);
   const [gagal, setGagal] = useState('');
   const [tick, setTick] = useState(0);
@@ -125,8 +126,7 @@ function DetailPanel({ id, canWrite, isAdmin, onChanged, onClose }: { id: string
   useEffect(() => { api<Klaim[]>(`/keuangan/tagihan/${id}/klaim`).then(setKlaims).catch(() => setKlaims([])); }, [id, tick]);
   useEffect(() => { api<Detail>(`/keuangan/tagihan/${id}`).then((x) => { setD(x); setDk({ diskon: String(x.diskon || ''), alasan: x.diskon_alasan ?? '' }); }).catch((e) => setGagal(e.message)); }, [id, tick]);
   const done = (m: string) => { ui.toast(m); setBuka(null); setTick((t) => t + 1); onChanged(); };
-  const tutup = <button onClick={onClose}>Tutup</button>;
-  if (!d) return <div className="panel"><div className="toolbar"><p className={gagal ? 'error' : 'muted'}>{gagal || 'Memuat…'}</p>{tutup}</div></div>;
+  if (!d) return <div className="panel"><p className={gagal ? 'error' : 'muted'}>{gagal || 'Memuat…'}</p></div>;
   const paket = (d.periode_bulan ?? 1) > 1;
   const aktif = d.status !== 'batal';
   const diperiksa = klaims.some((k) => k.status === 'pending');
@@ -136,7 +136,7 @@ function DetailPanel({ id, canWrite, isAdmin, onChanged, onClose }: { id: string
   const tombol = (b: Buka, label: string, kelas = '') => <button className={kelas} aria-expanded={buka === b} onClick={() => pilih(b)}>{label}</button>;
   return (
     <div className="panel stack">
-      <div className="toolbar"><div><h2 style={{ margin: 0 }}>{d.siswa_nama} <StatusBadge t={d} /></h2><span className="muted">{d.no_induk}</span></div>{tutup}</div>
+      <div className="toolbar"><div><h2 style={{ margin: 0 }}>{d.siswa_nama} <StatusBadge t={d} /></h2><span className="muted">{d.no_induk}</span></div></div>
       <div className="card-lite">
         <strong>{d.deskripsi}</strong>
         <div className="tg-angka">
@@ -238,7 +238,7 @@ function CreateForm({ onDone, onClose }: { onDone: (m: string) => void; onClose:
       await api('/keuangan/tagihan', { method: 'POST', body: JSON.stringify(body) });
       onDone('Tagihan dibuat.');
     })}>
-      <div className="toolbar"><h2 style={{ margin: 0 }}>Buat tagihan</h2><button type="button" onClick={onClose}>Tutup</button></div>
+      <h2 style={{ margin: 0 }}>Buat tagihan</h2>
       <Field label="Siswa *" name="siswa_id" error={fm.errors.siswa_id}>
         {siswa ? <input readOnly value={`${siswa.nama} (${siswa.no_induk})`} onClick={() => { setSiswa(null); setEnr([]); }} title="Klik untuk mengganti" /> : <input type="search" placeholder="Ketik nama/no. induk (min. 2 huruf)" value={cari} onChange={(e) => search(e.target.value)} />}
       </Field>
@@ -257,7 +257,7 @@ function CreateForm({ onDone, onClose }: { onDone: (m: string) => void; onClose:
         {f.jenis === 'ujian' && <Field label="Ujian / try out *" name="ujian_id" hint="Siswa harus terdaftar sebagai peserta" error={fm.errors.ujian_id}><select required value={f.ujian_id} onChange={set('ujian_id')}><option value="">Pilih</option>{ujians.map((u) => <option key={u.id} value={u.id}>{u.nama} - {rp(u.biaya)}</option>)}</select></Field>}
       </div>
       {fm.error && <p className="error" role="alert">{fm.error}</p>}
-      <div className="actions"><button className="primary" disabled={fm.busy}>Buat tagihan</button></div>
+      <div className="actions"><button className="primary" disabled={fm.busy}>Buat tagihan</button><button type="button" onClick={onClose}>Batal</button></div>
     </form>
   );
 }
@@ -342,16 +342,16 @@ function DaftarTagihan() {
           const r = await api<{ dibuat: number; dilewati: number }>('/keuangan/tagihan/generate-bulanan', { method: 'POST', body: JSON.stringify({ periode }) });
           setMsg(`${r.dibuat} tagihan dibuat, ${r.dilewati} dilewati (sudah ditagih, belum mendaftar pada bulan itu, atau tarif belum diatur).`); setShowGen(false); list.reload();
         })}>
-          <div className="toolbar"><h2 style={{ margin: 0 }}>Buat tagihan bulanan</h2><button type="button" onClick={() => setShowGen(false)}>Tutup</button></div>
+          <h2 style={{ margin: 0 }}>Buat tagihan bulanan</h2>
           <p className="muted" style={{ margin: 0 }}>Untuk semua siswa aktif yang periodenya belum tertagih dan belum tercakup paket. Siswa yang mendaftar setelah bulan itu dilewati. Program gratis otomatis mendapat diskon penuh.</p>
           <Field label="Bulan *" name="periode" error={gen.errors.periode}><input type="month" required value={periode} onChange={(e) => setPeriode(e.target.value)} /></Field>
           {gen.error && <p className="error" role="alert">{gen.error}</p>}
-          <div><button className="primary" disabled={gen.busy}>Buat tagihan</button></div>
+          <div className="actions"><button className="primary" disabled={gen.busy}>Buat tagihan</button><button type="button" onClick={() => setShowGen(false)}>Batal</button></div>
         </form></Drawer>
       )}
       {canWrite && <KlaimQueue onChanged={list.reload} />}
       {creating && <Drawer isian onClose={() => setCreating(false)}><CreateForm onClose={() => setCreating(false)} onDone={(m) => { setMsg(m); setCreating(false); list.reload(); }} /></Drawer>}
-      {sel && <Drawer isian={canWrite} onClose={() => setSel(null)}><DetailPanel id={sel} canWrite={canWrite} isAdmin={list.data?.isAdmin ?? false} onChanged={list.reload} onClose={() => setSel(null)} /></Drawer>}
+      {sel && <Drawer isian={canWrite} onClose={() => setSel(null)}><DetailPanel id={sel} canWrite={canWrite} isAdmin={list.data?.isAdmin ?? false} onChanged={list.reload} /></Drawer>}
       <div className="panel">
         <table data-kartu="Siswa,Sisa,Status">
           <thead><tr><th>Siswa</th><th>Tagihan</th><th>Total</th><th>Sisa</th><th>Status</th><th>Jatuh tempo</th><th className="kol-aksi">Aksi</th></tr></thead>

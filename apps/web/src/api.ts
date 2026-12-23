@@ -1,5 +1,10 @@
+import { satuPerSatu } from '@ecc/ui';
+
 const BASE = ((import.meta as unknown as { env: Record<string, string | undefined> }).env.VITE_API_URL ?? '').replace(/\/$/, '');
 let accessToken: string | null = null;
+let refreshing: Promise<boolean> | null = null;
+/** `diam` = tanpa penanda "sedang memuat" (permintaan latar belakang). */
+type Opsi = RequestInit & { diam?: boolean };
 
 /** Penanda "sedang memuat" global: html[data-busy] aktif selama ada permintaan berjalan (ditunda 150 ms agar tidak berkedip). */
 let inflight = 0;
@@ -15,13 +20,32 @@ export const setToken = (t: string | null) => { accessToken = t; };
 
 export class ApiError extends Error { constructor(public status: number, message: string, public fields: Record<string, string> = {}) { super(message); } }
 
-export async function api<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
+async function raw(path: string, init: Opsi = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   if (init.body) headers.set('Content-Type', 'application/json');
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
-  let res: Response;
-  try { res = await tracked(fetch(BASE + '/api' + path, { ...init, headers, credentials: 'include' })); }
+  const { diam, ...opsi } = init;
+  try { const p = fetch(BASE + '/api' + path, { ...opsi, headers, credentials: 'include' }); return await (diam ? p : tracked(p)); }
   catch { throw new ApiError(0, 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda lalu coba lagi.'); }
+}
+
+/** Memperbarui sesi lewat cookie refresh. Satu proses dipakai bersama. */
+export function refreshSession(): Promise<boolean> {
+  refreshing ??= (async () => {
+    try {
+      const res = await satuPerSatu(() => raw('/auth/refresh', { method: 'POST' }));
+      if (!res.ok) return false;
+      accessToken = (await res.json()).accessToken;
+      return true;
+    } catch { return false; } finally { refreshing = null; }
+  })();
+  return refreshing;
+}
+
+export async function api<T = unknown>(path: string, init: Opsi = {}): Promise<T> {
+  let res = await raw(path, init);
+  // sesi singkat (15 menit) habis selagi halaman terbuka: perbarui lalu ulangi sekali
+  if (res.status === 401 && accessToken && !path.startsWith('/auth/') && (await refreshSession())) res = await raw(path, init);
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);
   if (!res.ok) {
