@@ -6,6 +6,7 @@ import { authenticate } from '../../core/authenticate';
 import type { Db } from '../../core/db';
 import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { h } from '../../core/http';
+import { ruteSetujuiSemua } from '../../core/massal';
 import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { tanggalId } from '../../core/validators';
 import { todayJakarta } from '../keuangan/service';
@@ -15,6 +16,7 @@ import { tambahBulan } from './tagihan';
 const idSchema = z.string().uuid();
 const alasan = z.string({ required_error: 'Wajib diisi' }).trim().min(3, 'Minimal 3 karakter').max(300);
 const keputusan = z.object({ decision: z.enum(['approve', 'reject']), reason: z.string().trim().max(300).optional() });
+type Keputusan = z.infer<typeof keputusan>;
 /** Mulai cuti paling jauh (bulan), supaya pengajuan tidak dibuat untuk rencana yang belum pasti. */
 const MAKS_DEPAN = 3;
 const MAKS_HARI_PEGAWAI = 366;
@@ -26,6 +28,7 @@ export function cutiRoutes(db: Db) {
   const punya = (req: Request, ...x: string[]) => req.auth!.roles.some((p) => x.includes(p));
   const isAdmin = (req: Request) => punya(req, 'SA', 'Admin');
   const staf: RequestHandler = (req, _res, next) => next(punya(req, 'SA', 'Admin', 'Staff') ? undefined : forbidden());
+  const penyetuju: RequestHandler = (req, _res, next) => next(isAdmin(req) ? undefined : forbidden());
 
   /* ================= siswa ================= */
   async function siswaSaya(req: Request) {
@@ -91,10 +94,8 @@ export function cutiRoutes(db: Db) {
     return (await tx.query<CutiSiswa & { requested_by: string | null }>(`${CUTI_SQL.replace(' FROM cuti_siswa c', ', c.requested_by FROM cuti_siswa c')} WHERE c.id = $1`, [id]))[0]!;
   }
 
-  r.post('/siswa/:id/decide', staf, h(async (req, res) => {
+  async function putuskanSiswa(req: Request, id: string, b: Keputusan) {
     const a = req.auth!;
-    const id = idSchema.parse(req.params.id);
-    const b = keputusan.parse(req.body);
     await db.transaction(async (tx) => {
       const c = await ambil(tx, req, id);
       if (c.status !== 'pending') throw conflict('Pengajuan ini sudah diproses.');
@@ -109,8 +110,23 @@ export function cutiRoutes(db: Db) {
       }
       await audit(tx, { actorId: a.userId, action: `cuti_siswa_${b.decision}`, entity: 'siswa', entityId: c.siswa_id, meta: { tanggal_mulai: c.tanggal_mulai, bulan_mulai: c.bulan_mulai, lama: c.lama, alasan: b.reason }, ip: req.ip });
     });
+  }
+
+  r.post('/siswa/:id/decide', staf, h(async (req, res) => {
+    await putuskanSiswa(req, idSchema.parse(req.params.id), keputusan.parse(req.body));
     res.status(204).end();
   }));
+
+  ruteSetujuiSemua(r, '/siswa', {
+    izin: [penyetuju],
+    daftar: async (req) => {
+      const a = req.auth!;
+      const rows = await db.query<{ id: string; nama: string; no_induk: string; mulai: string; lama: number; requested_by: string | null }>(
+        `SELECT c.id, s.nama, s.no_induk, c.tanggal_mulai::text AS mulai, c.lama, c.requested_by FROM cuti_siswa c JOIN siswa s ON s.id = c.siswa_id WHERE c.status = 'pending' ORDER BY c.created_at, c.id`);
+      return rows.map((c) => ({ id: c.id, judul: `${c.nama} (${c.no_induk})`, ket: `mulai ${c.mulai}, bebas biaya ${c.lama} bulan`, boleh: canDecide({ id: a.userId, roles: a.roles }, 'cuti_siswa', c.requested_by ?? '').allowed }));
+    },
+    setujui: (req, id) => putuskanSiswa(req, id, { decision: 'approve' }),
+  });
 
   r.post('/siswa/:id/batal', h(async (req, res) => {
     const id = idSchema.parse(req.params.id);
@@ -189,10 +205,8 @@ export function cutiRoutes(db: Db) {
     res.json({ ...paged(await denganKelas(admin ? items : items.map((x) => ({ ...x, alasan: null }))), n, pq), canDecide: admin });
   }));
 
-  r.post('/pegawai/:id/decide', staf, h(async (req, res) => {
+  async function putuskanPegawai(req: Request, id: string, b: Keputusan) {
     const a = req.auth!;
-    const id = idSchema.parse(req.params.id);
-    const b = keputusan.parse(req.body);
     await db.transaction(async (tx) => {
       const [c] = await tx.query<{ user_id: string; status: string; lewat: boolean }>(`SELECT user_id, status, tanggal_selesai < (now() AT TIME ZONE 'Asia/Jakarta')::date AS lewat FROM cuti_pegawai WHERE id = $1 FOR UPDATE`, [id]);
       if (!c) throw tidakAda();
@@ -204,8 +218,23 @@ export function cutiRoutes(db: Db) {
       await tx.query('UPDATE cuti_pegawai SET status = $2, reason = $3, decided_by = $4, decided_at = now() WHERE id = $1', [id, b.decision === 'approve' ? 'approved' : 'rejected', b.reason ?? null, a.userId]);
       await audit(tx, { actorId: a.userId, action: `cuti_pegawai_${b.decision}`, entity: 'cuti_pegawai', entityId: id, meta: { alasan: b.reason }, ip: req.ip });
     });
+  }
+
+  r.post('/pegawai/:id/decide', staf, h(async (req, res) => {
+    await putuskanPegawai(req, idSchema.parse(req.params.id), keputusan.parse(req.body));
     res.status(204).end();
   }));
+
+  ruteSetujuiSemua(r, '/pegawai', {
+    izin: [penyetuju],
+    daftar: async (req) => {
+      const a = req.auth!;
+      const rows = await db.query<{ id: string; nama: string; dari: string; sampai: string; user_id: string }>(
+        `SELECT c.id, u.name AS nama, c.tanggal_mulai::text AS dari, c.tanggal_selesai::text AS sampai, c.user_id FROM cuti_pegawai c JOIN users u ON u.id = c.user_id WHERE c.status = 'pending' ORDER BY c.created_at, c.id`);
+      return rows.map((c) => ({ id: c.id, judul: c.nama, ket: c.dari === c.sampai ? c.dari : `${c.dari} s.d. ${c.sampai}`, boleh: canDecide({ id: a.userId, roles: a.roles }, 'cuti_pegawai', c.user_id).allowed }));
+    },
+    setujui: (req, id) => putuskanPegawai(req, id, { decision: 'approve' }),
+  });
 
   /** Pemohon: selama menunggu atau sebelum mulai. Admin/SA: sampai cutinya selesai. Guru pengganti yang sudah ditunjuk tidak ikut berubah. */
   r.post('/pegawai/:id/batal', h(async (req, res) => {

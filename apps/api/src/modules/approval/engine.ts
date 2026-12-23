@@ -1,6 +1,6 @@
 import { canCreateRequest, canDecide, can, type Role } from '@ecc/shared';
-import { ZodError } from 'zod';
 import { audit } from '../../core/audit';
+import { alasanGagal, MAKS_MASSAL } from '../../core/massal';
 import { likePattern, offsetOf, paged, type PageQuery } from '../../core/paging';
 import type { Db } from '../../core/db';
 import { AppError, conflict, forbidden } from '../../core/errors';
@@ -250,8 +250,6 @@ export async function decide(
   });
 }
 
-export const MAKS_MASSAL = 200;
-
 /** Pengajuan menunggu yang boleh disetujui pengguna ini (tanpa buatan sendiri, kecuali SA). Dipakai popup "Setujui semua" agar yang disetujui persis yang ditampilkan. */
 export async function listApprovable(db: Db, actor: Actor, jenis?: EntityKey) {
   if (!actor.roles.some((r) => r === 'SA' || r === 'Admin')) throw forbidden();
@@ -262,13 +260,6 @@ export async function listApprovable(db: Db, actor: Actor, jenis?: EntityKey) {
 }
 
 const URUTAN: EntityKey[] = ['level', 'guru', 'buku', 'jadwal'];
-const alasanGagal = (e: unknown) => {
-  if (e instanceof AppError) return e.message;
-  if (e instanceof ZodError) return e.issues[0]?.message ?? 'Isian tidak valid.';
-  if ((e as { code?: string })?.code === '23505') return 'Data sudah ada.';
-  console.error(e);
-  return 'Terjadi kesalahan pada server.';
-};
 
 /**
  * Menyetujui beberapa pengajuan. Tiap pengajuan punya transaksi sendiri, jadi satu yang gagal tidak membatalkan yang lain.
