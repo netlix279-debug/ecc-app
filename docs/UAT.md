@@ -6,6 +6,8 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 ## Web publik (HP dan desktop)
 - [ ] Daftar dewasa: HP wajib; tanpa centang persetujuan ditolak; password minimal 8 karakter.
 - [ ] Daftar anak (< 18 tahun): data wali muncul dan wajib; sekolah muncul.
+- [ ] Isian formulir portal (Pendaftaran baru) sama dengan web publik; cara bayar wajib dipilih di keduanya.
+- [ ] Placement Test hanya muncul di Bahasa Inggris.
 - [ ] Pilih level "Placement Test"; tambah program kedua; program tidak bisa dipilih dua kali.
 - [ ] Daftar dengan cara bayar tunai, QRIS, dan transfer; tanpa bukti tetap terkirim dan bisa disetujui setelah jumlah diterima diisi.
 - [ ] Unggah foto bukti bayar besar (3-8 MB): otomatis dikecilkan dan terkirim.

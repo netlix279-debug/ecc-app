@@ -12,7 +12,7 @@ const api = (m: 'get' | 'post' | 'patch' | 'delete', url: string, who: string, b
 };
 const png = { nama: 'b.png', tipe: 'image/png', data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString('base64') };
 async function daftar(n: number) {
-  await request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', email: `murid${n}@x.id`, password: PASSWORD, setuju: true, hp: '081200000000', programs: [{ program_id: progInggris, level_id: lvBeginner }], bukti: png }).expect(201);
+  await request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', email: `murid${n}@x.id`, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', programs: [{ program_id: progInggris, level_id: lvBeginner }], bukti: png }).expect(201);
   const list = (await api('get', `/api/registrasi?q=murid${n}@x.id`, 'staff')).body.items;
   await api('post', `/api/registrasi/${list[0].id}/decide`, 'admin', { decision: 'approve' }).expect(204);
   return (await api('get', `/api/siswa?q=murid${n}@x.id`, 'admin')).body.items[0].id as string;

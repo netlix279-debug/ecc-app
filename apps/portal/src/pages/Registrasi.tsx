@@ -6,8 +6,7 @@ import { api, apiBlob } from '../api';
 import { useAuth } from '../auth';
 import { dariUrl, Pager, SearchBox, usePaged } from '../paging';
 import { STATUS_LABEL } from '../resources';
-import { useLookups } from './Lookups';
-import { RegistrasiForm, prepareBukti, rupiah as rp, tgl, useRealtime, type BiayaResp } from '@ecc/ui';
+import { RegistrasiForm, prepareBukti, rupiah as rp, tgl, useDataPendaftaran, useRealtime } from '@ecc/ui';
 import { Drawer, ui } from '../components/Ui';
 import ApprovePanel from '../components/ApprovePanel';
 
@@ -87,16 +86,12 @@ function DetailPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
 }
 
 function CreateForm({ onDone }: { onDone: () => void }) {
-  const lk = useLookups();
-  const info = {
-    programs: lk.programs.map((p) => ({ id: Number(p.value), name: p.label })),
-    levels: lk.levels.map((l) => ({ id: String(l.value), program_id: Number(l.group), nama: l.label })),
-  };
+  const { info, jadwal, loadBiaya, error, muat } = useDataPendaftaran(api);
   return (
     <div className="panel stack">
       <h2>Pendaftaran baru</h2>
-      {info.programs.length === 0 ? <Loading /> : (
-        <RegistrasiForm mode="staf" info={info} loadBiaya={(p) => api<BiayaResp>(`/public/biaya?picks=${p.map((x) => `${x.program_id}:${x.level_id}`).join(',')}`)} onCancel={onDone} onSubmit={async (body) => {
+      {!info ? (error ? <div className="stack"><p className="error" role="alert">{error}</p><div><button onClick={muat}>Coba lagi</button></div></div> : <Loading />) : (
+        <RegistrasiForm mode="staf" info={info} jadwal={jadwal} loadBiaya={loadBiaya} onCancel={onDone} onSubmit={async (body) => {
           const r = await api<{ kode: string }>('/registrasi', { method: 'POST', body: JSON.stringify(body) });
           ui.toast(`Pendaftaran dibuat. Kode ${r.kode ?? ''}`.trim());
           onDone();

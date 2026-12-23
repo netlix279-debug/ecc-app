@@ -23,3 +23,4 @@ export type { DataKartu } from './KartuBayaran';
 export { default as PilihMetode } from './PilihMetode';
 export { mulaiRealtime, useRealtime, satuPerSatu } from './realtime';
 export type { Kabar } from './realtime';
+export { useDataPendaftaran } from './dataPendaftaran';

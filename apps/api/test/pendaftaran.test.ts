@@ -13,7 +13,7 @@ let nomor = 0;
 const kirim = (programs: object[], extra: object = {}) => {
   const n = ++nomor;
   const email = `p${n}@x.id`;
-  return { email, req: request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghijklmnopqrstuvwxyz'[n % 26]}`, tgl_lahir: '2000-01-01', email, password: PASSWORD, setuju: true, hp: '081200000000', programs, bukti: png, ...extra }) };
+  return { email, req: request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghijklmnopqrstuvwxyz'[n % 26]}`, tgl_lahir: '2000-01-01', email, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', programs, bukti: png, ...extra }) };
 };
 async function daftar(programs: object[], extra: object = {}) {
   const k = kirim(programs, extra);
@@ -152,6 +152,29 @@ describe('pembayaran bundling saat registrasi', () => {
     await db.query(`DELETE FROM tarif WHERE tipe = 'paket4'`);
     expect((await setujui(d.regId, pilih()).expect(400)).body.error.message).toMatch(/Paket 4 bulan/);
     await api('put', '/api/keuangan/tarif', 'admin', { program_id: prog, level_id: null, tipe: 'paket4', harga: 1000000 }).expect(204);
+  });
+});
+
+describe('cara bayar dan Placement Test', () => {
+  it('cara bayar wajib di web dan portal; bukti tidak', async () => {
+    const w = await kirim([beg()], { metode: undefined }).req;
+    expect([w.status, w.body.error.details.metode]).toEqual([400, ['Pilih metode pembayaran']]);
+    const isi = { nama: 'Murid Kantor', tgl_lahir: '2000-01-01', email: 'kantor@x.id', hp: '081200000000', programs: [beg()] };
+    await api('post', '/api/registrasi', 'staff', isi).expect(400);
+    await api('post', '/api/registrasi', 'staff', { ...isi, metode: 'tunai' }).expect(201);
+  });
+
+  it('Placement Test program lain ditolak untuk pendaftar baru; pendaftaran lama tetap bisa disetujui lalu ditetapkan levelnya', async () => {
+    const [lama] = await db.query<{ id: string }>(`SELECT id FROM levels WHERE nama = 'Placement Test' AND program_id = $1`, [coding]);
+    expect((await request(app).get('/api/public/info')).body.levels.filter((l: any) => l.nama === 'Placement Test').map((l: any) => l.id)).toEqual([lvPlace]);
+    expect((await kirim([{ program_id: coding, level_id: lama!.id }]).req).status).toBe(400);
+    const d = await daftar([{ program_id: coding, level_id: lvCoding }]);
+    await db.query('UPDATE registrasi_program SET level_id = $2 WHERE registrasi_id = $1', [d.regId, lama!.id]);
+    await setujui(d.regId, { jadwal: [] }).expect(204);
+    const b = (await api('get', `/api/keuangan/siswa/${await siswaId(d.email)}/biaya`, 'staff')).body.items[0];
+    expect(b.placement).toBe(true);
+    expect(b.levels.map((l: any) => l.id)).toContain(lama!.id);
+    await api('post', `/api/keuangan/enrollment/${b.id}/level`, 'staff', { level_id: lvCoding }).expect(200);
   });
 });
 

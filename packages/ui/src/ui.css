@@ -23,7 +23,6 @@
 .rf-sum { display: grid; gap: 6px; margin: 0; }
 .rf-sum div { display: flex; justify-content: space-between; gap: 12px; }
 .rf-sum dt { color: var(--muted); } .rf-sum dd { margin: 0; text-align: right; }
-.rf-more { margin-bottom: 14px; } .rf-more summary { cursor: pointer; padding: 6px 0; color: var(--accent); }
 .rf .pay { white-space: pre-wrap; background: #f4f8ff; border: 1px dashed var(--accent); border-radius: 8px; padding: 10px; font: inherit; }
 .rf button.link { border: 0; background: none; color: var(--accent); padding: 4px 0; text-decoration: underline; align-self: end; cursor: pointer; }
 

@@ -13,7 +13,7 @@ const bulan = (selisih: number) => { const [y, m] = todayJakarta().split('-').ma
 
 async function daftar(extra: object = {}) {
   const email = `aturan${++n}@x.id`;
-  const r = await request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghijklmnopqrstuvwxyz'[n]}`, tgl_lahir: '2000-01-01', email, password: PASSWORD, setuju: true, hp: '081200000000', programs: [{ program_id: prog, level_id: lv }], ...extra });
+  const r = await request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghijklmnopqrstuvwxyz'[n]}`, tgl_lahir: '2000-01-01', email, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', programs: [{ program_id: prog, level_id: lv }], ...extra });
   expect(r.status).toBe(201);
   const reg = (await api('get', `/api/registrasi?q=${email}`, 'staff')).body.items[0];
   return { email, kode: r.body.kode as string, id: reg.id as string, reg };

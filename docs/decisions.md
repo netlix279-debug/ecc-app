@@ -86,7 +86,7 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Panduan lengkap + checklist uji: `docs/DEPLOY.md`.
 
 ## Paket 7: Rapikan UI (review UI/UX)
-- Form registrasi disatukan: komponen `RegistrasiForm` di paket baru `packages/ui` dipakai web publik (mode `publik`: 3 langkah, persetujuan data, password wajib) dan portal (mode `staf`: satu halaman, password dan bukti opsional, ada "Data tambahan"). Aturan "di bawah 18 tahun" ada di `packages/shared/src/age.ts`.
+- Form registrasi disatukan: komponen `RegistrasiForm` di paket baru `packages/ui` dipakai web publik (mode `publik`: 3 langkah, persetujuan data, password wajib) dan portal (mode `staf`: satu halaman, password boleh menyusul). Aturan "di bawah 18 tahun" ada di `packages/shared/src/age.ts`.
 - Aturan baru API: pendaftar dewasa wajib mengisi HP (admin tidak punya kanal lain karena WA/email ditunda); pendaftaran publik wajib `setuju: true` (persetujuan data pribadi). Jenis kelamin dan alamat tidak ada di form publik; siswa mengisinya di "Data saya" (lewat pengajuan ubah data).
 - Migrasi `010_placement_level.sql`: level "Placement Test" (urutan 0, approved) untuk tiap program. Calon siswa yang belum tahu levelnya memilihnya; setelah tes, Admin memindahkan level siswa.
 - Portal: dialog (`ui.confirm`/`ui.ask`) menggantikan `window.prompt/confirm`; toast; panel detail menjadi drawer kanan; badge antrean di sidebar dan kartu "Perlu tindakan" dari `GET /api/dashboard/antrean`; menu "Pendaftaran & Approval" dan "Kirim Tagihan" (nama baru Blast Tagihan, in-app saja).
@@ -122,6 +122,11 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - `Field` kini satu komponen di `@ecc/ui`: pesan muncul saat pindah field (blur), lalu diperbarui sambil mengetik; submit tetap memeriksa semuanya. Penanda: `data-kind="nama"`, `type=tel` atau nama field berakhiran `hp`, `type=email`.
 - Login pendaftar yang belum disetujui: pesan khusus (403 `REGISTRATION_PENDING`) hanya bila email dan password cocok dengan pendaftarannya; selain itu tetap "Email atau password salah." supaya status email orang lain tidak bisa ditebak.
 - Fixture tes memakai nama huruf saja karena nama berisi angka kini ditolak.
+
+## Formulir pendaftaran portal dan web, Placement Test (migrasi 021)
+- Isian formulir di portal dan web publik harus selalu sama (keputusan pemilik). Keduanya memakai `RegistrasiForm` dan `useDataPendaftaran` dari `packages/ui`, jadi perubahan cukup di satu tempat. Jangan menambah isian yang hanya muncul di satu mode. Bedanya hanya: web publik 3 langkah, password wajib, dan ada persetujuan data; di portal satu halaman dan password boleh menyusul.
+- Cara bayar (tunai/QRIS/transfer) wajib dipilih di kedua formulir dan di API. Bukti tetap opsional, dan hanya ditanyakan untuk QRIS dan transfer.
+- Placement Test hanya untuk Bahasa Inggris. Migrasi 021 menonaktifkan level itu di program lain, dan master Level menolak membuat atau mengaktifkannya lagi. Pendaftaran lama yang sudah memilihnya tetap bisa disetujui, lalu levelnya ditetapkan staf.
 
 ## Pendaftaran: jadwal, paket, dan buku (migrasi 015)
 - Persetujuan memilih jadwal per program (`enrollment_jadwal`, boleh lebih dari satu). Hanya jadwal disetujui, sesuai level, dan belum berakhir; ruang penuh dan jadwal bentrok ditolak. Bila ada jadwal, staf wajib memilih atau menandai "Tentukan nanti" (API: `jadwal_ids: []`). Jadwal bisa diisi atau dipindah di detail siswa. Ganti level melepas jadwal level lama.

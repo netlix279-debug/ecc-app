@@ -38,8 +38,15 @@ describe('seed', () => {
   it('3 program dan level awal tersedia', async () => {
     expect(Object.keys(programs).sort()).toEqual(['bimbel', 'coding', 'inggris']);
     const lv = (await api('get', '/api/master/level?pageSize=500', 'principal')).body.items as any[];
-    expect(lv.filter((l) => l.program_id === programs.bimbel).length).toBe(14); // 13 level + Placement Test
+    expect(lv.filter((l) => l.program_id === programs.bimbel).length).toBe(13); // tanpa Placement Test
+    expect(lv.filter((l) => l.nama === 'Placement Test').map((l) => l.program_id)).toEqual([programs.inggris]);
     expect(lv.every((l) => l.status === 'approved')).toBe(true);
+  });
+  it('Placement Test hanya untuk Bahasa Inggris: tidak bisa dibuat atau diaktifkan lagi di program lain', async () => {
+    const r = await api('post', '/api/master/level', 'admin', { program_id: programs.bimbel, nama: 'placement test', urutan: 0 }).expect(400);
+    expect(r.body.error.message).toMatch(/hanya untuk program Bahasa Inggris/);
+    const [lama] = await db.query<{ id: string }>(`SELECT id FROM levels WHERE nama = 'Placement Test' AND status = 'inactive' AND program_id = $1`, [programs.coding]);
+    await api('post', `/api/master/level/${lama!.id}/activate`, 'admin').expect(400);
   });
 });
 

@@ -6,6 +6,7 @@ import type { Db } from '../../core/db';
 import { AppError, conflict, invalid } from '../../core/errors';
 import { hashPassword } from '../../core/security';
 import { emailId, namaOrang, phoneId, tanggalId } from '../../core/validators';
+import { isPlacement } from '../keuangan/service';
 
 const phone = phoneId;
 const opt = (s: z.ZodTypeAny) => z.preprocess((v) => (v === '' ? null : v), s.nullable().default(null));
@@ -47,11 +48,13 @@ export function validateBiodata(b: Biodata, lahirTetap = false) {
 
 export const programPick = z.object({ program_id: z.number().int().positive(), level_id: z.string().uuid() });
 
-export async function assertLevelsValid(db: Db, picks: { program_id: number; level_id: string }[]) {
+/** `sudahDaftar`: pendaftaran lama dengan Placement Test selain Bahasa Inggris (kini nonaktif) tetap bisa disetujui; levelnya lalu ditetapkan staf. */
+export async function assertLevelsValid(db: Db, picks: { program_id: number; level_id: string }[], sudahDaftar = false) {
   if (new Set(picks.map((p) => p.program_id)).size !== picks.length) throw invalid('Satu program hanya boleh dipilih sekali.', 'programs');
   for (const p of picks) {
-    const [l] = await db.query<{ program_id: number; status: string }>('SELECT program_id, status FROM levels WHERE id = $1', [p.level_id]);
-    if (!l || l.status !== 'approved' || l.program_id !== p.program_id) throw invalid('Program atau level tidak valid.', 'programs');
+    const [l] = await db.query<{ program_id: number; status: string; nama: string }>('SELECT program_id, status, nama FROM levels WHERE id = $1', [p.level_id]);
+    const buka = l?.status === 'approved' || (sudahDaftar && l?.status === 'inactive' && isPlacement(l.nama));
+    if (!l || !buka || l.program_id !== p.program_id) throw invalid('Program atau level tidak valid.', 'programs');
   }
 }
 

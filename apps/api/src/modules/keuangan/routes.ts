@@ -309,7 +309,7 @@ export function keuanganRoutes(db: Db) {
         const [t] = await db.query(`SELECT 1 FROM tagihan WHERE siswa_id = $1 AND buku_id = $2 AND jenis = 'buku' AND NOT batal LIMIT 1`, [id, b.id]);
         return { id: b.id, judul: b.judul, harga: b.harga_jual, ditagih: !!t };
       }));
-      const levels = await db.query(`SELECT id, nama FROM levels WHERE program_id = $1 AND status = 'approved' ORDER BY urutan`, [e.program_id]);
+      const levels = await db.query(`SELECT id, nama FROM levels WHERE program_id = $1 AND (status = 'approved' OR id = $2) ORDER BY urutan`, [e.program_id, e.level_id]);
       items.push({ ...e, placement: isPlacement(e.level), tarif, bayar_per_bulan: tarif === null ? null : e.gratis ? 0 : Math.max(0, tarif - e.diskon), buku, levels });
     }
     res.json({ items, periode_default: defaultPeriode() });

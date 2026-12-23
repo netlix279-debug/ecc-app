@@ -87,7 +87,7 @@ export const PANDUAN: Record<string, Panduan> = {
       ubahMaster(PENYETUJU),
       { judul: 'Melihat daftar level', langkah: ['Cari dengan nama level atau program. Daftar tersusun menurut program, lalu urutannya.'] },
     ],
-    catatan: [{ teks: APPROVAL, untuk: PENYETUJU }, { teks: 'Placement Test dipakai untuk pendaftar yang belum tahu levelnya.' }],
+    catatan: [{ teks: APPROVAL, untuk: PENYETUJU }, { teks: 'Placement Test hanya untuk Bahasa Inggris, dipakai pendaftar yang belum tahu levelnya.' }],
   },
   '/buku': {
     ringkas: 'Daftar buku, harga, dan stok. Setiap buku dipilih beli, tidak beli, atau gratis saat siswa mendaftar atau ganti level.',
@@ -210,9 +210,9 @@ export const PANDUAN: Record<string, Panduan> = {
     catatan: [{ teks: 'Halaman ini hanya mengirim pengingat. Untuk membuat tagihan baru, buka menu Tagihan.' }],
   },
   '/registrasi': {
-    ringkas: 'Pendaftaran siswa baru, dari web maupun yang dibuat staf.',
+    ringkas: 'Pendaftaran siswa baru, dari web maupun yang dibuat staf. Isian formulirnya sama.',
     bagian: [
-      { judul: 'Mendaftarkan siswa dari kantor', langkah: ['Klik Pendaftaran baru, lalu isi data siswa. Umur siswa harus 2 sampai 60 tahun. Data wali wajib untuk siswa di bawah 18 tahun.', 'Pilih program, level, dan cara bayar (bulanan atau paket).', 'Centang buku yang dibeli. Buku yang tidak dicentang tidak ditagihkan.', 'Pilih cara bayar: tunai, QRIS, atau transfer. Unggah bukti bayar bila ada, lalu simpan.'] },
+      { judul: 'Mendaftarkan siswa dari kantor', langkah: ['Klik Pendaftaran baru, lalu isi data siswa. Umur siswa harus 2 sampai 60 tahun. Data wali wajib untuk siswa di bawah 18 tahun.', 'Pilih program dan levelnya. Placement Test hanya ada di Bahasa Inggris, untuk siswa yang belum tahu levelnya.', 'Pilih bulanan atau paket.', 'Centang buku yang dibeli. Buku yang tidak dicentang tidak ditagihkan.', 'Pilih cara bayar (wajib): tunai, QRIS, atau transfer. Unggah bukti QRIS atau transfer bila ada, lalu klik Kirim pendaftaran.'] },
       { judul: 'Menyetujui pendaftaran', untuk: PENYETUJU, langkah: ['Klik baris pendaftar, lalu periksa data dan pembayarannya.', 'Bukti bayar tidak wajib. Bila tidak ada, pastikan uangnya sudah diterima, atau centang Bebaskan biaya registrasi.', 'Klik Lanjut: pilih jadwal, lalu pilih jadwalnya atau centang Tentukan nanti.', 'Klik Lanjut: periksa biaya, lalu periksa bukunya: beli, tidak beli, atau gratis. Buku gratis perlu alasan.', 'Isi jumlah uang yang diterima dan cara bayarnya, lalu klik Setujui dan buat tagihan. Akun siswa langsung aktif.'] },
       { judul: 'Meminta revisi atau menolak', untuk: PENYETUJU, langkah: ['Di langkah pertama, klik Minta revisi bila pembayarannya perlu diperbaiki, atau Tolak bila pendaftaran tidak diterima.', 'Isi alasannya. Pendaftar membacanya di halaman Cek status.'] },
     ],

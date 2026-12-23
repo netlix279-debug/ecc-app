@@ -14,7 +14,10 @@ export interface RegInfo {
   info_pembayaran?: string;
 }
 export interface RegistrasiFormProps {
-  /** publik: 3 langkah + persetujuan data. staf: satu halaman, password dan bukti opsional. */
+  /**
+   * Isian di portal dan web publik harus selalu sama (keputusan pemilik). Mode hanya membedakan cara pakainya:
+   * publik = 3 langkah, password wajib, dan persetujuan data; staf = satu halaman, password boleh menyusul.
+   */
   mode: 'publik' | 'staf';
   info: RegInfo;
   /** Kirim ke API. Boleh melempar Error; bila punya `fields` (nama field -> pesan) ditampilkan di bawah input. */
@@ -137,7 +140,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
         ...(password ? { password } : {}),
         programs: picks.map((p) => ({ program_id: Number(p.program_id), level_id: p.level_id, tipe: p.tipe })),
         ...(metode ? { metode } : {}),
-        bukti: (metode !== 'tunai' || staf) && bukti ? bukti : undefined,
+        bukti: metode !== 'tunai' && bukti ? bukti : undefined,
         buku_beli: Object.keys(buku).filter((id) => buku[id] === 'beli'),
         ...(staf ? {} : { setuju: true }),
       });
@@ -154,6 +157,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
   }
 
   const validPicks: Pick[] = picks.filter((p) => p.program_id && p.level_id).map((p) => ({ program_id: Number(p.program_id), level_id: p.level_id, tipe: p.tipe }));
+  const adaPlacement = info.programs.filter((p) => info.levels.some((l) => l.program_id === p.id && /^placement/i.test(l.nama))).map((p) => p.name);
   const prog = (id: string) => info.programs.find((p) => String(p.id) === id)?.name ?? '-';
   const lvl = (id: string) => info.levels.find((l) => l.id === id)?.nama ?? '-';
 
@@ -172,10 +176,9 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
           <div className="rf-grid">
             <Field label="Nama lengkap *" name="nama" error={errors.nama}><input required data-kind="nama" maxLength={100} value={f.nama ?? ''} onChange={set('nama')} autoComplete="name" /></Field>
             <Field label="Tanggal lahir *" name="tgl_lahir" error={errors.tgl_lahir}><input type="date" data-kind="lahir" {...batasLahir()} required value={f.tgl_lahir ?? ''} onChange={set('tgl_lahir')} autoComplete="bday" /></Field>
-            <Field key={minor ? 'hp-anak' : 'hp'} label={minor ? 'No. HP siswa' : 'No. HP *'} name="hp" hint={minor ? 'Boleh dikosongkan; admin akan menghubungi wali.' : 'Admin menghubungi Anda lewat nomor ini.'} error={errors.hp}>
+            <Field key={minor ? 'hp-anak' : 'hp'} label={minor ? 'No. HP siswa' : 'No. HP *'} name="hp" hint={minor ? 'Boleh dikosongkan; admin akan menghubungi wali.' : staf ? 'Nomor untuk menghubungi siswa.' : 'Admin menghubungi Anda lewat nomor ini.'} error={errors.hp}>
               <input type="tel" inputMode="tel" required={!minor} value={f.hp ?? ''} onChange={set('hp')} autoComplete="tel" placeholder="08xxxxxxxxxx" />
             </Field>
-            {minor && <Field label="Sekolah" name="sekolah" error={errors.sekolah}><input value={f.sekolah ?? ''} onChange={set('sekolah')} /></Field>}
           </div>
         </fieldset>
         {minor && (
@@ -189,20 +192,18 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
             </div>
           </fieldset>
         )}
-        {staf && (
-          <details className="rf-more"><summary>Data tambahan (opsional)</summary>
-            <div className="rf-grid">
-              <Field label="Jenis kelamin" name="jenis_kelamin" error={errors.jenis_kelamin}><select value={f.jenis_kelamin ?? ''} onChange={set('jenis_kelamin')}><option value="">Belum diisi</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></Field>
-              {!minor && <Field label="Sekolah / instansi" name="sekolah" error={errors.sekolah}><input value={f.sekolah ?? ''} onChange={set('sekolah')} /></Field>}
-              <Field label="Alamat" name="alamat" error={errors.alamat}><input value={f.alamat ?? ''} onChange={set('alamat')} autoComplete="street-address" /></Field>
-            </div>
-          </details>
-        )}
+        <fieldset><legend>Data tambahan (opsional)</legend>
+          <div className="rf-grid">
+            <Field label="Jenis kelamin" name="jenis_kelamin" error={errors.jenis_kelamin}><select value={f.jenis_kelamin ?? ''} onChange={set('jenis_kelamin')}><option value="">Belum diisi</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></Field>
+            <Field label={minor ? 'Sekolah' : 'Sekolah / instansi'} name="sekolah" error={errors.sekolah}><input maxLength={120} value={f.sekolah ?? ''} onChange={set('sekolah')} /></Field>
+            <Field label="Alamat" name="alamat" error={errors.alamat}><input maxLength={300} value={f.alamat ?? ''} onChange={set('alamat')} autoComplete="street-address" /></Field>
+          </div>
+        </fieldset>
       </div>
 
       <div ref={(el) => { stepRefs.current[1] = el; }} hidden={!show(1)} className="rf-sec">
         <fieldset><legend>Program yang diambil</legend>
-          <p className="hint">Belum tahu levelnya? Pilih <strong>Placement Test</strong>; level ditentukan setelah tes penempatan.</p>
+          {adaPlacement.length > 0 && <p className="hint">Belum tahu level {adaPlacement.join(' atau ')}{staf ? ' siswa' : ' Anda'}? Pilih <strong>Placement Test</strong>; level ditentukan setelah tes penempatan.</p>}
           {picks.map((p, i) => (
             <div className="rf-grid" key={i}>
               <Field label="Program *" name={`program_${i}`} error={i === 0 ? errors.programs ?? errors[`program_${i}`] : errors[`program_${i}`]}>
@@ -244,14 +245,14 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
                 onTipe={(pid, tipe) => setPicks((x) => x.map((p) => (Number(p.program_id) === pid ? { ...p, tipe } : p)))} />
             )}
             {!staf && !loadBiaya && <p>Biaya registrasi: <strong>{biaya > 0 ? rp(biaya) : 'Gratis'}</strong>.</p>}
-            <PilihMetode value={metode} onChange={(m) => { setMetode(m); setErrors((x) => ({ ...x, metode: '' })); }} required={!staf} label={staf ? 'Cara bayar (opsional)' : 'Cara bayar *'} error={errors.metode} />
+            <PilihMetode value={metode} onChange={(m) => { setMetode(m); setErrors((x) => ({ ...x, metode: '' })); }} label="Cara bayar *" error={errors.metode} />
             {!staf && metode === 'tunai' && <p className="info-tunai">Bayar di kantor ECC dan sebutkan kode pendaftaran Anda. Admin mencatat pembayarannya.</p>}
             {!staf && metode && metode !== 'tunai' && info.info_pembayaran && (biaya > 0 || loadBiaya) && <pre className="pay">{info.info_pembayaran}</pre>}
-            {(staf || (metode && metode !== 'tunai')) && <Field label="Bukti pembayaran (opsional)" name="bukti" hint="JPG, PNG, atau PDF. Membantu admin memeriksa lebih cepat. Boleh diunggah nanti." error={errors.bukti}>
+            {metode && metode !== 'tunai' && <Field label="Bukti pembayaran (opsional)" name="bukti" hint="JPG, PNG, atau PDF. Membantu admin memeriksa lebih cepat. Boleh diunggah nanti." error={errors.bukti}>
               <input type="file" accept="image/jpeg,image/png,application/pdf" onChange={pick} />
             </Field>}
             {fileBusy && <p className="hint">Memproses foto…</p>}
-            {bukti && !fileBusy && (staf || metode !== 'tunai') && <p className="rf-file">✓ {bukti.nama} <button type="button" className="link" onClick={() => setBukti(null)}>Hapus</button></p>}
+            {bukti && !fileBusy && metode && metode !== 'tunai' && <p className="rf-file">✓ {bukti.nama} <button type="button" className="link" onClick={() => setBukti(null)}>Hapus</button></p>}
           </fieldset>
         )}
         {!staf && (

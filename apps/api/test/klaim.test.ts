@@ -10,7 +10,7 @@ const api = (m: 'get' | 'post' | 'put', url: string, who: string, body?: object)
 const klaim = { jumlah: 100000, metode: 'transfer', bukti: png };
 
 async function siswaBaru(n: number, prog: number, lv: string) {
-  await request(app).post('/api/public/registrasi').send({ nama: `Klaim ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', email: `klaim${n}@x.id`, password: PASSWORD, setuju: true, hp: '081200000000', programs: [{ program_id: prog, level_id: lv }], bukti: png }).expect(201);
+  await request(app).post('/api/public/registrasi').send({ nama: `Klaim ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', email: `klaim${n}@x.id`, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', programs: [{ program_id: prog, level_id: lv }], bukti: png }).expect(201);
   const reg = (await api('get', `/api/registrasi?q=klaim${n}@x.id`, 'staff')).body.items[0];
   await api('post', `/api/registrasi/${reg.id}/decide`, 'admin', { decision: 'approve' }).expect(204);
   const sid = (await api('get', `/api/siswa?q=klaim${n}@x.id`, 'admin')).body.items[0].id as string;
