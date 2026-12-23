@@ -1,0 +1,92 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { audit } from '../../core/audit';
+import { authenticate } from '../../core/authenticate';
+import type { Db } from '../../core/db';
+import { AppError, conflict, invalid } from '../../core/errors';
+import { h } from '../../core/http';
+import { authorize } from '../../core/rbac';
+import { guruSibuk, pertemuanDi, pertemuanSekelas } from './service';
+
+const idSchema = z.string().uuid();
+const isTanggal = (s: string) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
+const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-DD').refine(isTanggal, 'Tanggal tidak valid');
+const kunci = z.object({ jadwal_id: idSchema, tanggal: dateStr });
+const tglId = (iso: string) => iso.split('-').reverse().join('/');
+
+/** Guru pengganti dan pertemuan yang ditiadakan, per tanggal. Diatur SA/Admin/Staff tanpa approval (keputusan pemilik), tercatat di audit log. */
+export function pertemuanRoutes(db: Db) {
+  const r = Router();
+  r.use(authenticate(db));
+
+  /** Kelas yang digantikan guru yang login, untuk halaman Absensi. */
+  r.get('/saya', authorize('absensi', 'read'), h(async (req, res) => {
+    const items = await db.query(
+      `SELECT p.jadwal_id, p.tanggal::text AS tanggal, left(j.jam_mulai::text, 5) AS jam_mulai, left(j.jam_selesai::text, 5) AS jam_selesai, pr.name AS program, l.nama AS level, g.nama AS guru
+         FROM pertemuan p JOIN guru gp ON gp.id = p.guru_pengganti_id JOIN jadwal j ON j.id = p.jadwal_id JOIN guru g ON g.id = j.guru_id
+         JOIN programs pr ON pr.id = j.program_id JOIN levels l ON l.id = j.level_id
+        WHERE gp.user_id = $1 AND j.status = 'approved' AND j.hari = extract(isodow FROM p.tanggal) AND p.tanggal BETWEEN j.tanggal_mulai AND j.tanggal_selesai
+          AND p.tanggal BETWEEN (now() AT TIME ZONE 'Asia/Jakarta')::date - 60 AND (now() AT TIME ZONE 'Asia/Jakarta')::date
+        ORDER BY p.tanggal DESC, j.jam_mulai`, [req.auth!.userId]);
+    res.json({ items });
+  }));
+
+  /** Data untuk formulir: pertemuan ini dan berikutnya, serta guru lain beserta pertemuan yang bentrok baginya. */
+  r.get('/', authorize('jadwal', 'update'), h(async (req, res) => {
+    const q = kunci.parse(req.query);
+    if (!(await pertemuanDi(db, q.jadwal_id, q.tanggal))) throw new AppError(404, 'NOT_FOUND', 'Pertemuan tidak ditemukan.');
+    const items = await pertemuanSekelas(db, q.jadwal_id, q.tanggal);
+    const guru = await db.query<{ id: string; nama: string }>(`SELECT id, nama FROM guru WHERE status = 'approved' AND id <> $1 ORDER BY nama`, [items[0]!.guru_id]);
+    const bentrok: Record<string, string[]> = {};
+    for (const m of items)
+      for (const g of await guruSibuk(db, { tanggal: m.tanggal, mulai: m.jam_mulai, selesai: m.jam_selesai, kecuali: m.jadwal_id })) (bentrok[g] ??= []).push(`${m.jadwal_id}:${m.tanggal}`);
+    res.json({ items, guru: guru.map((g) => ({ ...g, bentrok: bentrok[g.id] ?? [] })) });
+  }));
+
+  r.put('/', authorize('jadwal', 'update'), h(async (req, res) => {
+    const b = z.object({
+      pertemuan: z.array(kunci).min(1, 'Pilih minimal satu pertemuan').max(60),
+      guru_id: idSchema.nullable(), // null = ditiadakan
+      alasan: z.string().trim().min(3, 'Minimal 3 karakter').max(200),
+    }).parse(req.body);
+    const userId = req.auth!.userId;
+    await db.transaction(async (tx) => {
+      if (b.guru_id) {
+        // baris guru dikunci supaya dua penunjukan bersamaan tidak sama-sama lolos cek bentrok
+        const [g] = await tx.query<{ status: string }>('SELECT status FROM guru WHERE id = $1 FOR UPDATE', [b.guru_id]);
+        if (g?.status !== 'approved') throw invalid('Guru pengganti tidak ditemukan atau tidak aktif.', 'guru_id');
+      }
+      for (const k of b.pertemuan) {
+        const m = await pertemuanDi(tx, k.jadwal_id, k.tanggal);
+        if (!m) throw invalid(`Tidak ada pertemuan kelas ini pada ${tglId(k.tanggal)}.`, 'pertemuan');
+        if (m.libur) throw conflict(`Tanggal ${tglId(k.tanggal)} sudah libur.`, 'pertemuan');
+        if (b.guru_id === m.guru_id) throw invalid('Guru pengganti harus berbeda dari guru kelas ini.', 'guru_id');
+        if (!b.guru_id && m.ada_absensi) throw conflict(`Absensi ${tglId(k.tanggal)} sudah diisi, jadi pertemuannya tidak bisa ditiadakan.`, 'pertemuan');
+        if (b.guru_id && (await guruSibuk(tx, { tanggal: k.tanggal, mulai: m.jam_mulai, selesai: m.jam_selesai, kecuali: k.jadwal_id, guruId: b.guru_id })).size)
+          throw conflict(`Bentrok: guru ini sudah mengajar pada ${tglId(k.tanggal)} jam ${m.jam_mulai}-${m.jam_selesai}.`, 'guru_id');
+        await tx.query(
+          `INSERT INTO pertemuan (jadwal_id, tanggal, guru_pengganti_id, alasan, created_by) VALUES ($1,$2,$3,$4,$5)
+           ON CONFLICT (jadwal_id, tanggal) DO UPDATE SET guru_pengganti_id = $3, alasan = $4, created_by = $5, updated_at = now()`, [k.jadwal_id, k.tanggal, b.guru_id, b.alasan, userId]);
+        await audit(tx, { actorId: userId, action: b.guru_id ? 'pertemuan_ganti_guru' : 'pertemuan_tiadakan', entity: 'jadwal', entityId: k.jadwal_id, meta: { tanggal: k.tanggal, guru_id: b.guru_id, alasan: b.alasan }, ip: req.ip });
+      }
+    });
+    res.status(204).end();
+  }));
+
+  /** Mengembalikan pertemuan ke guru asli. */
+  r.delete('/:jadwal_id/:tanggal', authorize('jadwal', 'update'), h(async (req, res) => {
+    const k = kunci.parse(req.params);
+    await db.transaction(async (tx) => {
+      const m = await pertemuanDi(tx, k.jadwal_id, k.tanggal);
+      if (!m?.status) throw new AppError(404, 'NOT_FOUND', 'Pertemuan ini tidak sedang digantikan atau ditiadakan.');
+      if (m.status === 'diganti' && m.ada_absensi) throw conflict('Absensi sudah diisi atas nama guru pengganti, jadi tidak bisa dikembalikan.');
+      await tx.query('SELECT 1 FROM guru WHERE id = $1 FOR UPDATE', [m.guru_id]);
+      if ((await guruSibuk(tx, { tanggal: k.tanggal, mulai: m.jam_mulai, selesai: m.jam_selesai, kecuali: k.jadwal_id, guruId: m.guru_id })).size)
+        throw conflict(`${m.guru} sudah mengajar kelas lain pada jam itu.`);
+      await tx.query('DELETE FROM pertemuan WHERE jadwal_id = $1 AND tanggal = $2', [k.jadwal_id, k.tanggal]);
+      await audit(tx, { actorId: req.auth!.userId, action: 'pertemuan_kembalikan', entity: 'jadwal', entityId: k.jadwal_id, meta: { tanggal: k.tanggal }, ip: req.ip });
+    });
+    res.status(204).end();
+  }));
+  return r;
+}

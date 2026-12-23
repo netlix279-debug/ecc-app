@@ -41,9 +41,13 @@ export const PANDUAN: Record<string, Panduan> = {
       { judul: 'Melihat kelas masuk atau libur', langkah: ['Klik sebuah tanggal. Rinciannya tampil di samping, atau di bawah bila memakai HP.', 'Tanggal merah berarti libur. Kelas pada tanggal itu dicoret dan ditandai "Tidak masuk".', 'Klik Libur, Kegiatan, atau Kelas di atas kalender untuk menampilkan atau menyembunyikannya.'] },
       { judul: 'Mengatur waktu libur', untuk: SEMUA_STAF, langkah: ['Klik Atur libur atau kegiatan.', 'Isi judul, pilih Libur, lalu isi tanggal mulai dan tanggal selesai.', 'Pilih siapa yang bisa melihatnya, lalu klik Simpan. Siswa dan guru langsung melihatnya.'] },
       { judul: 'Mengubah atau membatalkan libur', untuk: SEMUA_STAF, langkah: ['Klik tanggalnya, lalu klik Ubah untuk memperbaiki.', 'Klik Sembunyikan bila libur batal. Kelas pada tanggal itu kembali ditandai masuk.'] },
+      { judul: 'Menunjuk guru pengganti', untuk: SEMUA_STAF, langkah: ['Klik tanggalnya, lalu klik Guru berhalangan pada kelasnya.', 'Centang pertemuan lain bila gurunya berhalangan lebih dari satu kali.', 'Pilih guru pengganti. Guru yang jamnya bentrok tidak bisa dipilih.', 'Isi alasan, lalu klik Simpan dan konfirmasi.'] },
+      { judul: 'Meniadakan satu pertemuan', untuk: SEMUA_STAF, langkah: ['Klik Guru berhalangan pada kelasnya.', 'Di Tindakan, pilih Tiadakan pertemuan.', 'Isi alasan, lalu klik Simpan dan konfirmasi.'] },
+      { judul: 'Mengembalikan ke jadwal biasa', untuk: SEMUA_STAF, langkah: ['Klik Ubah guru pengganti (atau Ubah pertemuan bila ditiadakan) pada kelasnya.', 'Klik Kembalikan ke guru asli. Tombol ini ditolak bila absensinya sudah diisi guru pengganti.'] },
+      { judul: 'Bila Anda digantikan atau menggantikan', untuk: ['Guru'], langkah: ['Beri tahu kantor bila Anda berhalangan. Staff atau Admin yang menunjuk pengganti.', 'Kelas yang Anda gantikan muncul di kalender Anda dengan tanda "Menggantikan".', 'Pertemuan Anda yang diajar guru lain bertanda "Digantikan".'] },
       { judul: 'Menghapus permanen', untuk: ['SA'], langkah: ['Klik tanggalnya, lalu klik Hapus. Data yang dihapus tidak bisa dikembalikan.'] },
     ],
-    catatan: [{ teks: 'Libur dan kegiatan langsung berlaku tanpa approval.', untuk: SEMUA_STAF }],
+    catatan: [{ teks: 'Libur, kegiatan, dan guru pengganti langsung berlaku tanpa approval.', untuk: SEMUA_STAF }, { teks: 'Guru pengganti hanya berlaku pada tanggal yang dipilih. Jadwal utama tidak berubah. Alasannya tidak terlihat oleh siswa dan guru.', untuk: SEMUA_STAF }],
   },
   '/siswa': {
     ringkas: 'Data siswa yang pendaftarannya sudah disetujui, beserta program, level, dan jadwalnya.',
@@ -91,7 +95,7 @@ export const PANDUAN: Record<string, Panduan> = {
       ubahMaster(SEMUA_STAF),
       { judul: 'Melihat jadwal', langkah: ['Cari dengan nama guru, level, program, atau ruang.', 'Guru hanya melihat jadwalnya sendiri. Untuk melihat per tanggal, buka menu Kalender.'] },
     ],
-    catatan: [{ teks: 'Jadwal yang bentrok guru atau ruang ditolak otomatis.', untuk: SEMUA_STAF }, { teks: APPROVAL, untuk: SEMUA_STAF }],
+    catatan: [{ teks: 'Guru berhalangan untuk tanggal tertentu diatur di menu Kalender, bukan dengan mengubah jadwal.', untuk: SEMUA_STAF }, { teks: 'Jadwal yang bentrok guru atau ruang ditolak otomatis.', untuk: SEMUA_STAF }, { teks: APPROVAL, untuk: SEMUA_STAF }],
   },
   '/ruang': {
     ringkas: 'Daftar ruang kelas dan kapasitasnya.',
@@ -106,9 +110,10 @@ export const PANDUAN: Record<string, Panduan> = {
     ringkas: 'Mencatat kehadiran siswa di setiap pertemuan.',
     bagian: [
       { judul: 'Mengisi absensi', untuk: PENGISI, langkah: ['Di tab Input absensi, pilih jadwal. Tanggal pertemuan terakhir terisi otomatis.', 'Pilih kehadiran setiap siswa, atau klik Tandai hadir yang kosong lalu ubah yang tidak hadir.', 'Klik Simpan absensi.'] },
+      { judul: 'Mengisi absensi sebagai guru pengganti', untuk: ['Guru'], langkah: ['Di pilihan Jadwal, cari bagian Kelas yang Anda gantikan. Kelasnya muncul mulai hari pertemuan itu.', 'Pilih kelasnya, isi kehadiran, lalu klik Simpan absensi.'] },
       { judul: 'Melihat riwayat', langkah: ['Buka tab Riwayat, lalu cari nama siswa atau guru.'] },
     ],
-    catatan: [{ teks: 'Tanggal harus sesuai hari jadwal dan tidak boleh di masa depan.', untuk: PENGISI }, { teks: 'Admin hanya bisa mengubah absensi yang sudah pernah diisi.', untuk: ['Admin'] }],
+    catatan: [{ teks: 'Tanggal harus sesuai hari jadwal dan tidak boleh di masa depan.', untuk: PENGISI }, { teks: 'Bila pertemuan digantikan, guru aslinya tidak bisa mengisi absensi tanggal itu. Nilai tetap diisi guru asli.', untuk: PENGISI }, { teks: 'Admin hanya bisa mengubah absensi yang sudah pernah diisi.', untuk: ['Admin'] }],
   },
   '/nilai': {
     ringkas: 'Nilai siswa per level, dengan rata-rata yang dihitung otomatis.',

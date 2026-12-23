@@ -16,6 +16,7 @@ import { dashboardRoutes } from './modules/dashboard/routes';
 import { keuanganRoutes } from './modules/keuangan/routes';
 import { cariRoutes, publicCariRoutes } from './modules/cari/routes';
 import { kalenderRoutes, publicKalenderRoutes } from './modules/kalender/routes';
+import { pertemuanRoutes } from './modules/pertemuan/routes';
 import { akademikRoutes } from './modules/akademik/routes';
 import { publicRoutes, registrasiRoutes } from './modules/siswa/registrasi';
 import { siswaRoutes } from './modules/siswa/routes';
@@ -47,6 +48,7 @@ export function createApp({ db }: { db: Db }) {
   app.use('/api/pesan', pesanRoutes(db));
   app.use('/api/siswa-perubahan', perubahanRoutes(db));
   app.use('/api/kalender', kalenderRoutes(db));
+  app.use('/api/pertemuan', pertemuanRoutes(db));
   app.use('/api/cari', cariRoutes(db));
   // modul domain berikutnya didaftarkan di sini (siswa, guru, jadwal, ...)
   app.use(notFound);

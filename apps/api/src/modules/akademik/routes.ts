@@ -10,6 +10,7 @@ import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import { guruKelasSiswa } from '../../core/scope';
 import { cancelUjianTagihan, createUjianTagihan } from '../keuangan/service';
+import { cekGuruPertemuan, pertemuanDi } from '../pertemuan/service';
 import { pesertaJadwal } from '../siswa/jadwal';
 
 const idSchema = z.string().uuid();
@@ -17,13 +18,11 @@ const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-
 const actorOf = (req: Request) => req.auth!;
 const TODAY = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
 
-/** Jadwal approved milik guru yang login (scope kelas). Selain guru, jadwal approved mana pun boleh. */
-async function loadJadwal(db: Db, req: Request, id: string) {
-  const args: unknown[] = [id];
-  let own = '';
-  if (req.scope === 'kelas') { args.push(actorOf(req).userId); own = `AND j.guru_id IN (SELECT id FROM guru WHERE user_id = $2)`; }
+/** Jadwal approved untuk absensi satu tanggal. Guru (scope kelas): hanya pertemuan yang ia ajar, termasuk sebagai guru pengganti. */
+async function loadJadwal(db: Db, req: Request, id: string, tanggal: string) {
+  if (req.scope === 'kelas') await cekGuruPertemuan(db, actorOf(req).userId, id, tanggal);
   const [j] = await db.query<{ id: string; program_id: number; level_id: string; hari: number; mulai: string; selesai: string }>(
-    `SELECT j.id, j.program_id, j.level_id, j.hari, j.tanggal_mulai::text AS mulai, j.tanggal_selesai::text AS selesai FROM jadwal j WHERE j.id = $1 AND j.status = 'approved' ${own}`, args);
+    `SELECT j.id, j.program_id, j.level_id, j.hari, j.tanggal_mulai::text AS mulai, j.tanggal_selesai::text AS selesai FROM jadwal j WHERE j.id = $1 AND j.status = 'approved'`, [id]);
   if (!j) throw new AppError(404, 'NOT_FOUND', 'Jadwal tidak ditemukan.');
   return j;
 }
@@ -49,7 +48,8 @@ export function akademikRoutes(db: Db) {
     if (req.scope === 'own') throw forbidden();
     const pq = pageQuery.parse(req.query);
     const q = z.object({ jadwal_id: idSchema, tanggal: dateStr }).parse(req.query);
-    const j = await loadJadwal(db, req, q.jadwal_id);
+    const j = await loadJadwal(db, req, q.jadwal_id, q.tanggal);
+    const m = await pertemuanDi(db, q.jadwal_id, q.tanggal);
     const args: unknown[] = [j.program_id, j.level_id, q.jadwal_id, q.tanggal];
     let w = '';
     if (pq.q) { args.push(likePattern(pq.q)); w = `AND (s.nama ILIKE $5 OR s.no_induk ILIKE $5)`; }
@@ -59,7 +59,7 @@ export function akademikRoutes(db: Db) {
     const items = await db.query(
       `SELECT s.id AS siswa_id, s.nama, s.no_induk, a.status, a.catatan ${from}
         ORDER BY s.nama, s.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
-    res.json(paged(items, n!, pq));
+    res.json({ ...paged(items, n!, pq), pertemuan: m ? { status: m.status, pengganti: m.pengganti, guru: m.guru } : null });
   }));
 
   r.put('/absensi', h(async (req, res) => {
@@ -71,12 +71,13 @@ export function akademikRoutes(db: Db) {
       jadwal_id: idSchema, tanggal: dateStr,
       rows: z.array(z.object({ siswa_id: idSchema, status: z.enum(['hadir', 'izin', 'sakit', 'alpa']), catatan: z.string().trim().max(200).nullable().optional() })).min(1).max(500),
     }).parse(req.body);
-    const j = await loadJadwal(db, req, b.jadwal_id);
+    const j = await loadJadwal(db, req, b.jadwal_id, b.tanggal);
     const [chk] = await db.query<{ ok: boolean; isodow: number; future: boolean }>(
       `SELECT ($1::date BETWEEN $2::date AND $3::date) AS ok, extract(isodow FROM $1::date)::int AS isodow, ($1::date > ${TODAY}) AS future`, [b.tanggal, j.mulai, j.selesai]);
     if (!chk!.ok) throw new AppError(400, 'VALIDATION', 'Tanggal di luar periode jadwal.');
     if (chk!.isodow !== j.hari) throw new AppError(400, 'VALIDATION', 'Tanggal tidak jatuh pada hari jadwal ini.');
     if (chk!.future) throw new AppError(400, 'VALIDATION', 'Absensi tidak bisa diisi untuk tanggal yang belum terjadi.');
+    if ((await pertemuanDi(db, b.jadwal_id, b.tanggal))?.status === 'ditiadakan') throw conflict('Pertemuan ini ditiadakan, jadi absensinya tidak bisa diisi.');
     const ids = [...new Set(b.rows.map((x) => x.siswa_id))];
     const ok = await db.query<{ id: string }>(
       `SELECT s.id FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE e.program_id = $1 AND e.level_id = $2 AND e.status = 'active' AND s.id = ANY($3::uuid[]) AND ${pesertaJadwal('$4', '$5')}`, [j.program_id, j.level_id, ids, b.jadwal_id, b.tanggal]);
@@ -100,16 +101,17 @@ export function akademikRoutes(db: Db) {
     const f = z.object({ jadwal_id: idSchema.optional(), tanggal: dateStr.optional() }).parse(req.query);
     const args: unknown[] = [];
     const w: string[] = [];
-    if (req.scope === 'kelas') { args.push(actorOf(req).userId); w.push(`g.user_id = $${args.length}`); }
+    if (req.scope === 'kelas') { args.push(actorOf(req).userId); w.push(`(g.user_id = $${args.length} OR gp.user_id = $${args.length})`); }
     if (req.scope === 'own') { args.push(actorOf(req).userId); w.push(`s.user_id = $${args.length}`); }
     if (f.jadwal_id) { args.push(f.jadwal_id); w.push(`a.jadwal_id = $${args.length}`); }
     if (f.tanggal) { args.push(f.tanggal); w.push(`a.tanggal = $${args.length}`); }
-    if (pq.q) { args.push(likePattern(pq.q)); w.push(`(s.nama ILIKE $${args.length} OR s.no_induk ILIKE $${args.length} OR g.nama ILIKE $${args.length})`); }
+    if (pq.q) { args.push(likePattern(pq.q)); w.push(`(s.nama ILIKE $${args.length} OR s.no_induk ILIKE $${args.length} OR g.nama ILIKE $${args.length} OR gp.nama ILIKE $${args.length})`); }
     const from = `FROM absensi a JOIN siswa s ON s.id = a.siswa_id JOIN jadwal j ON j.id = a.jadwal_id JOIN guru g ON g.id = j.guru_id
-                  JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id ${w.length ? 'WHERE ' + w.join(' AND ') : ''}`;
+                  JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id
+                  LEFT JOIN pertemuan pt ON pt.jadwal_id = a.jadwal_id AND pt.tanggal = a.tanggal LEFT JOIN guru gp ON gp.id = pt.guru_pengganti_id ${w.length ? 'WHERE ' + w.join(' AND ') : ''}`;
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
     const items = await db.query(
-      `SELECT a.id, a.tanggal::text AS tanggal, a.status, a.catatan, s.nama AS siswa, s.no_induk, g.nama AS guru, p.name AS program, l.nama AS level
+      `SELECT a.id, a.tanggal::text AS tanggal, a.status, a.catatan, s.nama AS siswa, s.no_induk, coalesce(gp.nama, g.nama) AS guru, CASE WHEN gp.id IS NOT NULL THEN g.nama END AS menggantikan, p.name AS program, l.nama AS level
          ${from} ORDER BY a.tanggal DESC, s.nama LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     res.json(paged(items, n!, pq));
   }));

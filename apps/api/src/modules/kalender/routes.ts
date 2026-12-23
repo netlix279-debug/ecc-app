@@ -29,6 +29,8 @@ export interface EntriKalender {
   audiens?: Audiens; aktif?: boolean;
   /** hanya untuk kelas: judul libur yang meniadakan pertemuan ini, null = masuk */
   libur?: string | null;
+  /** hanya untuk kelas: jadwalnya, dan keterangan guru pengganti sesuai siapa yang melihat */
+  jadwal_id?: string; catatan?: string | null; pengecualian?: 'diganti' | 'ditiadakan' | null;
 }
 
 function rentang(q: unknown) {
@@ -63,19 +65,26 @@ export function kalenderRoutes(db: Db) {
     const { roles, userId } = actorOf(req);
     const scope = can(roles, 'jadwal', 'read');
     if (!scope) return [];
-    const args: unknown[] = [rg.dari, rg.sampai];
+    // alasan guru berhalangan hanya untuk yang mengatur jadwal; siswa dan guru cukup tahu siapa yang mengajar
+    const kelola = can(roles, 'jadwal', 'update') === 'all';
+    const args: unknown[] = [rg.dari, rg.sampai, userId, kelola, scope === 'own' && !roles.includes('Guru')];
     let w = '';
     if (scope !== 'all') {
-      args.push(userId);
-      w = `AND (g.user_id = $3 OR EXISTS (SELECT 1 FROM enrollment e JOIN siswa s ON s.id = e.siswa_id
+      w = `AND (g.user_id = $3 OR gp.user_id = $3 OR EXISTS (SELECT 1 FROM enrollment e JOIN siswa s ON s.id = e.siswa_id
              WHERE s.user_id = $3 AND s.status = 'active' AND e.status = 'active' AND e.program_id = j.program_id AND e.level_id = j.level_id AND d.tgl::date >= e.mulai AND ${pesertaJadwal('j.id', 'd.tgl')}))`;
     }
     return db.query<EntriKalender>(
-      `SELECT j.id || ':' || d.tgl::date::text AS id, 'kelas' AS tipe, d.tgl::date::text AS tanggal, d.tgl::date::text AS selesai, p.name || ' - ' || l.nama AS judul,
+      `SELECT j.id AS jadwal_id, CASE WHEN pt.id IS NULL THEN NULL WHEN gp.id IS NULL THEN 'ditiadakan' ELSE 'diganti' END AS pengecualian,
+              CASE WHEN pt.id IS NULL THEN NULL WHEN $4::boolean THEN coalesce('Digantikan ' || gp.nama || '. ', '') || 'Alasan: ' || pt.alasan
+                   WHEN gp.id IS NULL THEN NULL WHEN $5::boolean THEN 'Guru pengganti: ' || gp.nama
+                   WHEN gp.user_id = $3::uuid THEN 'Menggantikan ' || g.nama ELSE 'Digantikan ' || gp.nama END AS catatan,
+              j.id || ':' || d.tgl::date::text AS id, 'kelas' AS tipe, d.tgl::date::text AS tanggal, d.tgl::date::text AS selesai, p.name || ' - ' || l.nama AS judul,
               'Guru ' || g.nama || ', ruang ' || r.kode AS keterangan, left(j.jam_mulai::text, 5) || '-' || left(j.jam_selesai::text, 5) AS jam,
-              (SELECT string_agg(k.judul, ', ' ORDER BY k.tanggal_mulai, k.judul) FROM kegiatan k WHERE k.jenis = 'libur' AND k.aktif AND d.tgl::date BETWEEN k.tanggal_mulai AND k.tanggal_selesai) AS libur
+              coalesce((SELECT string_agg(k.judul, ', ' ORDER BY k.tanggal_mulai, k.judul) FROM kegiatan k WHERE k.jenis = 'libur' AND k.aktif AND d.tgl::date BETWEEN k.tanggal_mulai AND k.tanggal_selesai),
+                CASE WHEN pt.id IS NOT NULL AND gp.id IS NULL THEN 'pertemuan ditiadakan' END) AS libur
          FROM jadwal j JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id JOIN guru g ON g.id = j.guru_id JOIN ruang r ON r.id = j.ruang_id
          CROSS JOIN LATERAL generate_series(greatest(j.tanggal_mulai, $1::date)::timestamp, least(j.tanggal_selesai, $2::date)::timestamp, interval '1 day') AS d(tgl)
+         LEFT JOIN pertemuan pt ON pt.jadwal_id = j.id AND pt.tanggal = d.tgl::date LEFT JOIN guru gp ON gp.id = pt.guru_pengganti_id
         WHERE j.status = 'approved' AND extract(isodow FROM d.tgl) = j.hari ${w} ORDER BY d.tgl, j.jam_mulai, g.nama`, args);
   }
 

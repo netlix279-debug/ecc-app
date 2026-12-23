@@ -7,6 +7,8 @@ export interface EntriKalender {
   audiens?: 'publik' | 'siswa' | 'staf'; aktif?: boolean;
   /** khusus kelas: nama libur yang meniadakan pertemuan ini */
   libur?: string | null;
+  /** khusus kelas: jadwalnya, dan keterangan guru pengganti sesuai siapa yang melihat */
+  jadwal_id?: string; catatan?: string | null; pengecualian?: 'diganti' | 'ditiadakan' | null;
 }
 
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -88,7 +90,7 @@ export default function Kalender({ muat, tipe, awal, versi = 0, aksi, onTanggal 
               <button type="button" key={d} className={'kal-sel' + (d.slice(0, 7) !== bulan ? ' luar' : '') + (d === hariIni ? ' ini' : '') + (liburDi(d) ? ' libur' : '')}
                 aria-pressed={d === pilih} aria-label={`${tanggalPanjang(d)}${liburDi(d) ? ', libur' : ''}, ${es.length ? `${es.length} acara` : 'tidak ada acara'}`} onClick={() => keTanggal(d)}>
                 <b>{Number(d.slice(8))}</b>
-                {es.slice(0, es.length > 3 ? 2 : 3).map((e) => <span key={e.id} className={`kal-ev ${e.tipe}${e.aktif === false || e.libur ? ' redup' : ''}${e.libur ? ' batal' : ''}`}>{e.jam ? `${e.jam.slice(0, 5)} ` : ''}{e.judul}</span>)}
+                {es.slice(0, es.length > 3 ? 2 : 3).map((e) => <span key={e.id} className={`kal-ev ${e.tipe}${e.aktif === false || e.libur ? ' redup' : ''}${e.libur ? ' batal' : ''}${e.pengecualian === 'diganti' && !e.libur ? ' ganti' : ''}`} title={e.catatan ?? undefined}>{e.jam ? `${e.jam.slice(0, 5)} ` : ''}{e.judul}</span>)}
                 {es.length > 3 && <span className="kal-lagi">+{es.length - 2} lagi</span>}
                 {es.length > 0 && <span className="kal-titik" aria-hidden>{[...new Set(es.map((e) => e.tipe))].map((t) => <i key={t} className={t} />)}</span>}
               </button>
@@ -107,6 +109,7 @@ export default function Kalender({ muat, tipe, awal, versi = 0, aksi, onTanggal 
                 {e.selesai > e.tanggal && <span>{tanggalPendek(e.tanggal)} s.d. {tanggalPendek(e.selesai)}</span>}
                 {e.keterangan && <span>{e.keterangan}</span>}
                 {e.libur && <span className="kal-cat">Tidak masuk: {e.libur}</span>}
+                {e.catatan && <span className="kal-ganti">{e.catatan}</span>}
                 {aksi?.(e)}
               </li>
             ))}

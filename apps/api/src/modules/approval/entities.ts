@@ -3,7 +3,10 @@ import { emailId, namaOrang, phoneId } from '../../core/validators';
 import type { ApprovalObject, Module } from '@ecc/shared';
 import type { Db } from '../../core/db';
 import { conflict, invalid } from '../../core/errors';
+import { guruSibuk } from '../pertemuan/service';
 import { activateGuruAccount, attachGuruAccount, setGuruAccountActive, syncPendingGuruAccount } from './guru-account';
+
+const TODAY = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
 
 export type EntityStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'inactive';
 export type Data = Record<string, unknown>;
@@ -106,7 +109,9 @@ export const guruDef: EntityDef = {
   },
   async blockDeactivate(db, id) {
     const [r] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM jadwal WHERE guru_id = $1 AND status IN ('approved','pending')`, [id]);
-    return r!.n > 0 ? 'Guru masih punya jadwal aktif. Ganti gurunya dulu.' : null;
+    if (r!.n > 0) return 'Guru masih punya jadwal aktif. Ganti gurunya dulu.';
+    const [p] = await db.query(`SELECT 1 FROM pertemuan WHERE guru_pengganti_id = $1 AND tanggal >= ${TODAY} LIMIT 1`, [id]);
+    return p ? 'Guru masih ditunjuk sebagai guru pengganti. Ganti penunjukannya dulu di Kalender.' : null;
   },
 };
 
@@ -148,6 +153,23 @@ export const jadwalDef: EntityDef = {
     );
     if (clash.some((c) => c.guru_id === d.guru_id)) throw conflict('Bentrok: guru sudah punya jadwal pada hari, jam, dan periode tersebut.', 'guru_id');
     if (clash.length) throw conflict('Bentrok: ruang sudah dipakai pada hari, jam, dan periode tersebut.', 'ruang_id');
+    // guru ini sudah ditunjuk sebagai pengganti di kelas lain pada jam yang sama
+    const [ganti] = await db.query<{ tanggal: string }>(
+      `SELECT to_char(p.tanggal, 'DD/MM/YYYY') AS tanggal FROM pertemuan p JOIN jadwal j ON j.id = p.jadwal_id
+        WHERE p.guru_pengganti_id = $2::uuid AND ($1::uuid IS NULL OR j.id <> $1::uuid) AND j.status = 'approved' AND p.tanggal >= ${TODAY} AND p.tanggal BETWEEN $6::date AND $7::date
+          AND j.hari = $3::smallint AND extract(isodow FROM p.tanggal) = $3::smallint AND j.jam_mulai < $5::time AND j.jam_selesai > $4::time ORDER BY p.tanggal LIMIT 1`,
+      [selfId ?? null, d.guru_id, d.hari, d.jam_mulai, d.jam_selesai, d.tanggal_mulai, d.tanggal_selesai]);
+    if (ganti) throw conflict(`Bentrok: guru ini menjadi guru pengganti di kelas lain pada ${ganti.tanggal}.`, 'guru_id');
+    // jam atau guru jadwal ini berubah: pengganti yang sudah ditunjuk harus tetap bisa
+    if (selfId) {
+      const atur = await db.query<{ tanggal: string; guru_id: string }>(
+        `SELECT tanggal::text AS tanggal, guru_pengganti_id AS guru_id FROM pertemuan WHERE jadwal_id = $1 AND guru_pengganti_id IS NOT NULL AND tanggal >= ${TODAY} AND extract(isodow FROM tanggal) = $2::smallint`, [selfId, d.hari]);
+      for (const p of atur) {
+        if (p.guru_id === d.guru_id) throw conflict('Guru ini sedang menjadi guru pengganti di kelas ini. Kembalikan dulu pertemuannya di Kalender.', 'guru_id');
+        if ((await guruSibuk(db, { tanggal: p.tanggal, mulai: d.jam_mulai as string, selesai: d.jam_selesai as string, kecuali: selfId, guruId: p.guru_id })).size)
+          throw conflict(`Bentrok: guru pengganti pada ${p.tanggal.split('-').reverse().join('/')} sudah mengajar di jam baru.`, 'jam_mulai');
+      }
+    }
   },
 };
 
