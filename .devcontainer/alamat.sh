@@ -4,6 +4,15 @@ source "$(dirname "$0")/env.sh"
 # web dibangun paling akhir, jadi keberadaannya menandakan persiapan selesai
 [ -f apps/web/dist/index.html ] || { echo 'Menyiapkan preview, tunggu beberapa menit...'; bash .devcontainer/siapkan.sh || exit 1; }
 bash .devcontainer/jalankan.sh || exit 1
+# Coba alamatnya dari luar seperti browser, supaya masalah penerusan port langsung ketahuan
+if [ -n "${CODESPACE_NAME:-}" ] && [ -n "${GITHUB_TOKEN:-}" ]; then
+  for u in "$PORTAL_URL" "$WEB_URL"; do
+    for i in 1 2 3 4 5; do
+      kode=$(curl -s -m 10 -o /dev/null -w '%{http_code}' -H "X-Github-Token: $GITHUB_TOKEN" "$u/"); [ "$kode" = 200 ] && break; sleep 2
+    done
+    echo "Cek dari luar: $u = $kode"
+  done
+fi
 tee PREVIEW.md <<T
 
 ==================== PREVIEW SIAP ====================
