@@ -198,7 +198,7 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 
 ## Isi absensi cepat (2026-12-23, tanpa migrasi)
 - Halaman Absensi dibuka dengan daftar kerja (`GET /akademik/absensi/pertemuan`): kelas hari ini dan pertemuan 14 hari terakhir yang belum diisi. Guru melihat kelasnya sendiri termasuk sebagai pengganti, staf melihat semua kelas. Kueri yang sama dipakai Beranda guru (`pertemuanTerakhir`).
-- Pertemuan yang belum pernah diisi dibuka dengan semua siswa "hadir"; pengisi hanya mengubah yang tidak hadir. Baru tercatat setelah disimpan. Tidak berlaku pada hari libur dan untuk siswa yang terdaftar setelah tanggal itu (`baru`).
+- Pertemuan yang belum pernah diisi dibuka dengan semua siswa "hadir"; pengisi hanya mengubah yang tidak hadir. Baru tercatat setelah disimpan. Siswa yang terdaftar setelah tanggal itu (`baru`) tidak ikut ditandai, kecuali bila seluruh kelas begitu (data siswa dimasukkan setelah kelasnya berjalan).
 - Baris "hadir" yang tidak disentuh dikirim dengan `bawaan: true`, sehingga tidak menimpa isian orang lain yang lebih dulu tersimpan.
 - Satu kelas tampil penuh tanpa halaman, dan disimpan dengan satu perintah database. Pertemuan yang dibuka ada di alamat halaman (`?jadwal=&tanggal=`).
 - Nilai: pilih program dulu, baru level. Pilihan yang hanya satu langsung terpilih.
@@ -228,3 +228,10 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Menu Akun pengguna, API `/api/access`, hasil pencarian akun, dan antrean permintaan reset password hanya untuk SA. Sebelumnya Admin bisa menonaktifkan dan mereset akun Guru, Staff, dan Siswa. Ini menggantikan aturan lama di bagian "Lupa password".
 - Tetap boleh untuk Admin: Pengaturan (dulu menumpang izin `access`, sekarang diperiksa langsung sebagai SA/Admin), menambah guru beserta akunnya, dan menonaktifkan siswa dari menu Siswa.
 - Admin yang menerima laporan lupa password meneruskannya ke SA. Sebaiknya ada minimal dua akun SA aktif.
+
+## Absensi: tanggal dulu, laporan harian (2026-12-23, tanpa migrasi)
+- Pemilik memilih "Tanggal dulu, lalu daftar kelas": `GET /akademik/absensi/pertemuan?tanggal=` hanya memuat kelas pada hari itu, sehingga tanggal yang salah hari tidak bisa dipilih. Dropdown jadwal dihapus. Kelas pada hari libur tetap tampil dengan peringatan.
+- Satu siswa hanya punya satu catatan per jadwal per tanggal (UNIQUE sejak migrasi 006); menyimpan ulang mengganti. Siswa tanpa pilihan jadwal muncul di semua kelas levelnya, jadi setelah diabsen di satu kelas ia ditolak (409) di kelas lain level itu pada tanggal yang sama. Penyimpanan dikunci per level + tanggal.
+- Laporan harian (`GET /akademik/absensi/laporan?tanggal=`): tidak masuk = izin, sakit, atau alpa. Disorot bila 2 kali atau lebih berturut-turut, atau 3 kali atau lebih dalam 30 hari terakhir (bukan bulan kalender). Dihitung per program dari absensi yang tercatat saja, jadi libur dan pertemuan yang belum diisi tidak memutus hitungan.
+- Notifikasi absensi: lonceng, badge menu, dan "Perlu dikerjakan" menghitung pertemuan 14 hari terakhir yang sudah selesai jamnya tetapi absensinya belum disimpan (`antrean.absensi`). Guru untuk kelasnya sendiri, SA dan Staff untuk semua kelas; Admin tidak, karena tidak bisa mengisi absensi baru. Guru kini juga punya lonceng.
+- `VersiBaru` di portal menawarkan muat ulang bila tab masih menjalankan versi lama setelah deploy.

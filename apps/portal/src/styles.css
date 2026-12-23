@@ -359,3 +359,14 @@ td input.num[aria-invalid=true] { border-color: var(--danger); background: #fff7
 
 /* ---- tagihan ---- */
 .tg-angka { display: flex; flex-wrap: wrap; gap: 10px 28px; } .tg-angka span { display: block; font-size: 13px; color: var(--muted); } .tg-angka b { font-size: 19px; } .tg-angka .telat b { color: var(--danger); } .tg-angka .utama b { font-size: 23px; }
+
+/* ---- absensi: pilih tanggal dan laporan harian ---- */
+.pilih-tanggal { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; } .pilih-tanggal strong { margin: 0 8px; } .pilih-tanggal input { width: auto; }
+tr.sorot td { background: #fff8e6; } tr.sorot td:first-child { box-shadow: inset 4px 0 #f59e0b; }
+.status.sorotan { background: #b45309; color: #fff; }
+@media (max-width: 800px) { tbody tr.sorot { background: #fff8e6; border-color: #f3d38a; } tr.sorot td:first-child { box-shadow: none; } .pilih-tanggal strong { order: -1; flex-basis: 100%; margin: 0; } .pilih-tanggal input { flex: 1; } }
+
+/* ---- pemberitahuan versi baru ---- */
+.versi-baru { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 16px; padding: 8px 16px; background: #10244a; color: #fff; }
+.versi-baru button { border-color: #fff; background: #fff; color: #10244a; font-weight: 600; }
+@media (max-width: 800px) { .kelas-list li:has(.status) > div { flex-basis: 100%; } .kelas-list li:has(.status) .btn-buka { margin-left: auto; } .stats.ringkas { grid-template-columns: 1fr 1fr; } }
