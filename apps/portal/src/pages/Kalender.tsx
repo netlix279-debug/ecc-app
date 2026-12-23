@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { hariIniWib, Kalender, type EntriKalender, type TipeKalender } from '@ecc/ui';
+import { hariIniWib, Kalender, type EntriKalender } from '@ecc/ui';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import Field from '../components/Field';
@@ -40,7 +40,6 @@ export default function KalenderPage() {
   const [tanggal, setTanggal] = useState(hariIniWib());
   const canWrite = allowed('kalender', 'update');
   const canDelete = allowed('kalender', 'delete');
-  const tipe: TipeKalender[] = ['libur', 'kegiatan', 'kelas'];
   const run = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); ui.toast(ok); setVersi((v) => v + 1); } catch (e) { ui.toast((e as Error).message, 'error'); } };
 
   const aksi = (e: EntriKalender) => {
@@ -59,7 +58,7 @@ export default function KalenderPage() {
       {canWrite && <div className="toolbar"><span className="muted">Tentukan waktu libur di sini. Kelas pada tanggal itu otomatis ditandai libur di kalender siswa dan guru.</span>
         <button className="primary" onClick={() => setForm({ judul: '', jenis: 'libur', tanggal_mulai: tanggal, tanggal_selesai: tanggal, keterangan: '', audiens: 'siswa' })}>Atur libur atau kegiatan</button></div>}
       {form && <Drawer onClose={() => setForm(null)}><Form awal={form} onClose={() => setForm(null)} onDone={() => { setForm(null); setVersi((v) => v + 1); }} /></Drawer>}
-      <div className="panel"><Kalender tipe={tipe} awal={dariUrl('tanggal')} versi={versi} aksi={aksi} onTanggal={setTanggal} muat={async (dari, sampai) => (await api<{ items: EntriKalender[] }>(`/kalender?dari=${dari}&sampai=${sampai}`)).items} /></div>
+      <div className="panel"><Kalender perKelas awal={dariUrl('tanggal')} versi={versi} aksi={aksi} onTanggal={setTanggal} muat={async (dari, sampai) => (await api<{ items: EntriKalender[] }>(`/kalender?dari=${dari}&sampai=${sampai}`)).items} /></div>
     </section>
   );
 }

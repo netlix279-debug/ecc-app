@@ -38,10 +38,12 @@ export const PANDUAN: Record<string, Panduan> = {
   '/kalender': {
     ringkas: 'Menunjukkan kapan kelas masuk dan kapan libur.',
     bagian: [
-      { judul: 'Melihat kelas masuk atau libur', langkah: ['Klik sebuah tanggal. Rinciannya tampil di samping, atau di bawah bila memakai HP.', 'Tanggal merah berarti libur. Kelas pada tanggal itu dicoret dan ditandai "Tidak masuk".', 'Klik Libur, Kegiatan, atau Kelas di atas kalender untuk menampilkan atau menyembunyikannya.'] },
+      { judul: 'Melihat jadwal seminggu', langkah: ['Kolom adalah hari, baris adalah jam. Warna kartu menunjukkan programnya.', 'Klik satu kelas. Semua pertemuannya dalam minggu itu menyala bersama, dan hari, jam, serta ruangnya tampil di atas papan.', 'Klik panah untuk pindah minggu, atau pilih tanggal di kotak tanggal.', 'Di HP, ketuk harinya untuk melihat kelas pada hari itu. Titik di bawah tanggal berarti ada kelas.'] },
+      { judul: 'Mencari kelas tertentu', langkah: ['Klik nama program di atas papan untuk menampilkan program itu saja.', 'Pilih nama di kotak Guru untuk menampilkan kelas satu guru.', 'Klik Per kelas untuk melihat satu baris per kelas. Klik Papan mingguan untuk kembali.'] },
+      { judul: 'Melihat kelas masuk atau libur', langkah: ['Hari libur berwarna merah. Kelas pada hari itu dicoret dan ditandai "Tidak masuk".', 'Libur dan kegiatan enam minggu ke depan ada di daftar di bawah papan. Klik tanggalnya untuk membuka minggu itu.'] },
       { judul: 'Mengatur waktu libur', untuk: SEMUA_STAF, langkah: ['Klik Atur libur atau kegiatan.', 'Isi judul, pilih Libur, lalu isi tanggal mulai dan tanggal selesai.', 'Pilih siapa yang bisa melihatnya, lalu klik Simpan. Siswa dan guru langsung melihatnya.'] },
-      { judul: 'Mengubah atau membatalkan libur', untuk: SEMUA_STAF, langkah: ['Klik tanggalnya, lalu klik Ubah untuk memperbaiki.', 'Klik Sembunyikan bila libur batal. Kelas pada tanggal itu kembali ditandai masuk.'] },
-      { judul: 'Menghapus permanen', untuk: ['SA'], langkah: ['Klik tanggalnya, lalu klik Hapus. Data yang dihapus tidak bisa dikembalikan.'] },
+      { judul: 'Mengubah atau membatalkan libur', untuk: SEMUA_STAF, langkah: ['Buka minggunya, lalu cari liburnya di daftar Libur dan kegiatan di bawah papan.', 'Klik Ubah untuk memperbaiki.', 'Klik Sembunyikan bila libur batal. Kelas pada tanggal itu kembali ditandai masuk.'] },
+      { judul: 'Menghapus permanen', untuk: ['SA'], langkah: ['Cari liburnya di daftar Libur dan kegiatan, lalu klik Hapus. Data yang dihapus tidak bisa dikembalikan.'] },
     ],
     catatan: [{ teks: 'Libur dan kegiatan langsung berlaku tanpa approval.', untuk: SEMUA_STAF }],
   },

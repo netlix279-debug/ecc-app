@@ -60,6 +60,10 @@ describe('kalender: waktu libur', () => {
       SELECT program_id, level_id, guru_id, ruang_id, 3, jam_mulai, jam_selesai, tanggal_mulai, tanggal_selesai, 'approved' FROM jadwal WHERE guru_id = (SELECT id FROM guru WHERE user_id = $1) RETURNING id`, [id.guru]);
     const hari = async () => [...new Set((await kal('siswaa')).filter((x) => x.tipe === 'kelas').map((x) => new Date(x.tanggal).getUTCDay()))].sort();
     expect(await hari()).toEqual([1, 3]);
+    // dua baris jadwal (Senin dan Rabu) dengan level, guru, dan jam yang sama = satu kelas
+    const kelas = (await kal('admin')).filter((x) => x.tipe === 'kelas');
+    expect(new Set(kelas.map((x) => x.kunci)).size).toBe(2);
+    expect(kelas.find((x) => x.guru === 'Pengajar Melati')).toMatchObject({ level: 'Beginner', ruang: 'A1', jam: '09:00-10:00', program: { kode: 'inggris' } });
     await db.query(`INSERT INTO enrollment_jadwal (enrollment_id, jadwal_id) SELECT e.id, $1 FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE s.user_id = $2`, [baru, id.siswaa]);
     expect(await hari()).toEqual([3]);
     await db.query('DELETE FROM jadwal WHERE id = $1', [baru]);

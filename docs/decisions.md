@@ -144,6 +144,7 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Hasil pencarian membuka halaman daftar dengan `?q=` terisi (`dariUrl` di `paging.tsx`).
 - Kalender: SA/Admin/Staff mengatur waktu libur dan kegiatan (`kegiatan`), tanpa approval, tercatat di audit log. Pertemuan kelas dibaca langsung dari jadwal; pada tanggal libur ditandai tidak masuk. Guru dan siswa hanya melihat kelasnya sendiri. Sesuai pola matriks, hanya SA yang menghapus; Admin/Staff bisa menyembunyikan.
 - Audiens kegiatan tinggal `siswa` dan `staf`. Nilai lama `publik` di tabel dibaca sebagai `siswa`.
+- Tampilan kalender (pilihan pemilik, 2026-12-23): papan mingguan, hari menyamping dan jam ke bawah, warna per program; staf dan guru bisa beralih ke satu baris per kelas. Tampilan bulanan dihapus karena penuh bila banyak kelas sehari. `jadwal` tetap satu baris per hari; pertemuan satu kelas dikenali dari level, guru, dan jam yang sama (`kunci`).
 - Libur selalu terlihat siswa (tidak bisa "staf saja"). Ujian dan jatuh tempo tagihan tidak ditampilkan di kalender karena tidak diminta. Libur belum memblokir pengisian absensi.
 
 ## Paket 14 (menu siswa, hak akses, akun guru)

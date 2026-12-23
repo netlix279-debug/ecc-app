@@ -31,6 +31,8 @@ export interface EntriKalender {
   audiens?: Audiens; aktif?: boolean;
   /** hanya untuk kelas: judul libur yang meniadakan pertemuan ini, null = masuk */
   libur?: string | null;
+  /** hanya untuk kelas. `kunci` sama untuk semua pertemuan satu kelas: satu baris jadwal = satu hari, jadi kelas 2x seminggu terdiri dari dua baris */
+  kunci?: string; program?: { kode: string; nama: string }; level?: string; guru?: string; ruang?: string;
 }
 
 function rentang(q: unknown) {
@@ -66,6 +68,7 @@ export function kalenderRoutes(db: Db) {
     return db.query<EntriKalender>(
       `SELECT j.id || ':' || d.tgl::date::text AS id, 'kelas' AS tipe, d.tgl::date::text AS tanggal, d.tgl::date::text AS selesai, p.name || ' - ' || l.nama AS judul,
               'Guru ' || g.nama || ', ruang ' || r.kode AS keterangan, left(j.jam_mulai::text, 5) || '-' || left(j.jam_selesai::text, 5) AS jam,
+              concat_ws(':', j.level_id, j.guru_id, j.jam_mulai, j.jam_selesai) AS kunci, json_build_object('kode', p.code, 'nama', p.name) AS program, l.nama AS level, g.nama AS guru, r.kode AS ruang,
               (SELECT string_agg(k.judul, ', ' ORDER BY k.tanggal_mulai, k.judul) FROM kegiatan k WHERE k.jenis = 'libur' AND k.aktif AND d.tgl::date BETWEEN k.tanggal_mulai AND k.tanggal_selesai) AS libur
          FROM jadwal j JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id JOIN guru g ON g.id = j.guru_id JOIN ruang r ON r.id = j.ruang_id
          CROSS JOIN LATERAL generate_series(greatest(j.tanggal_mulai, $1::date)::timestamp, least(j.tanggal_selesai, $2::date)::timestamp, interval '1 day') AS d(tgl)
