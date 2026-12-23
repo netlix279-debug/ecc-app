@@ -44,8 +44,9 @@ export async function resetDummy(db: Db) {
   });
 }
 
-export async function seedDummy(db: Db, opts: { password: string }) {
-  const [already] = await db.query(`SELECT 1 FROM siswa WHERE email LIKE '%${DUMMY_DOMAIN}' LIMIT 1`);
+/** `masterOnly`: hanya guru (beserta akun login), ruang, buku, jadwal, dan tarif; tanpa siswa dan transaksi. */
+export async function seedDummy(db: Db, opts: { password: string; masterOnly?: boolean }) {
+  const [already] = await db.query(`SELECT 1 FROM siswa WHERE email LIKE '%${DUMMY_DOMAIN}' UNION ALL SELECT 1 FROM guru WHERE email LIKE '%${DUMMY_DOMAIN}' LIMIT 1`);
   if (already) return { skipped: true as const };
   const rnd = rng();
   const pick = <T>(a: T[]) => a[Math.floor(rnd() * a.length)]!;
@@ -59,15 +60,19 @@ export async function seedDummy(db: Db, opts: { password: string }) {
     const levels = await tx.query<{ id: string; program_id: number; nama: string }>(`SELECT id, program_id, nama FROM levels WHERE status = 'approved' ORDER BY program_id, urutan`);
     const levelsOf = (prog: string) => levels.filter((l) => l.program_id === pid[prog]);
 
-    // --- guru (tanpa akun login) ---
+    // --- guru beserta akun login ---
     const guruIds: string[] = [];
     for (const [i, nama] of GURU.entries()) {
+      const email = `guru${i + 1}${DUMMY_DOMAIN}`;
+      const [u] = await tx.query<{ id: string }>('INSERT INTO users (name, email, password_hash) VALUES ($1,$2,$3) RETURNING id', [nama, email, hash]);
+      await tx.query(`INSERT INTO user_roles (user_id, role_id) SELECT $1, id FROM roles WHERE code = 'Guru'`, [u!.id]);
       const [g] = await tx.query<{ id: string }>(
-        `INSERT INTO guru (nama, email, hp, alamat, status) VALUES ($1,$2,$3,$4,'approved') RETURNING id`,
-        [nama, `guru${i + 1}${DUMMY_DOMAIN}`, `0812000${String(1000 + i)}`, `Jl. Pendidikan No. ${i + 1}, Jakarta`]);
+        `INSERT INTO guru (nama, email, hp, alamat, user_id, status) VALUES ($1,$2,$3,$4,$5,'approved') RETURNING id`,
+        [nama, email, `0812000${String(1000 + i)}`, `Jl. Pendidikan No. ${i + 1}, Jakarta`, u!.id]);
       guruIds.push(g!.id);
     }
     bump('guru', guruIds.length);
+    bump('akun guru', guruIds.length);
 
     // --- ruang ---
     const ruangIds: string[] = [];
@@ -113,6 +118,16 @@ export async function seedDummy(db: Db, opts: { password: string }) {
       jadwal.push({ id: j!.id, program: prog, level_id: lvl.id, hari });
     }
     bump('jadwal', jadwal.length);
+
+    // --- tarif course fee (tarif yang sudah ada tidak diubah) ---
+    const harga: Record<string, [number, number, number]> = { inggris: [350000, 1250000, 1800000], bimbel: [400000, 1450000, 2100000], coding: [500000, 1800000, 2600000] };
+    let nTarif = 0;
+    for (const [kode, [b, p4, p6]] of Object.entries(harga)) for (const [tipe, hg] of [['bulanan', b], ['paket4', p4], ['paket6', p6]] as const) {
+      const ins = await tx.query(`INSERT INTO tarif (program_id, level_id, tipe, harga) VALUES ($1,NULL,$2,$3) ON CONFLICT DO NOTHING RETURNING id`, [pid[kode], tipe, hg]);
+      nTarif += ins.length;
+    }
+    bump('tarif', nTarif);
+    if (opts.masterOnly) return;
 
     // --- siswa 30 orang (12 pertama punya akun login), enrollment di level yang ada jadwalnya ---
     const siswa: { id: string; jadwalIdx: number[] }[] = [];
@@ -239,14 +254,7 @@ export async function seedDummy(db: Db, opts: { password: string }) {
       await tx.query(`INSERT INTO siswa_perubahan (siswa_id, payload) VALUES ($1,$2::jsonb)`, [x.id, JSON.stringify(i ? { sekolah: 'SMA Negeri 1 (dummy)' } : { alamat: 'Jl. Melati No. 12 (dummy)', hp: '081388889999' })]);
     bump('siswa_perubahan', 2);
 
-    // --- keuangan: tarif, tagihan course fee (Okt-Des 2026), buku, ujian, dan pembayaran ---
-    const harga: Record<string, [number, number, number]> = { inggris: [350000, 1250000, 1800000], bimbel: [400000, 1450000, 2100000], coding: [500000, 1800000, 2600000] };
-    let nTarif = 0;
-    for (const [kode, [b, p4, p6]] of Object.entries(harga)) for (const [tipe, hg] of [['bulanan', b], ['paket4', p4], ['paket6', p6]] as const) {
-      const ins = await tx.query(`INSERT INTO tarif (program_id, level_id, tipe, harga) VALUES ($1,NULL,$2,$3) ON CONFLICT DO NOTHING RETURNING id`, [pid[kode], tipe, hg]);
-      nTarif += ins.length;
-    }
-    bump('tarif', nTarif);
+    // --- keuangan: tagihan course fee (Okt-Des 2026), buku, ujian, dan pembayaran ---
     const enrs = await tx.query<any>(
       `SELECT e.id, e.siswa_id, e.program_id, e.level_id, e.gratis, p.name AS program, l.nama AS level
          FROM enrollment e JOIN siswa s ON s.id = e.siswa_id AND s.email LIKE '%${DUMMY_DOMAIN}' JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
