@@ -2,6 +2,7 @@ import { LogOut, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
+import { bolehTinggal } from '../jaga';
 
 export default function UserMenu() {
   const { user, logout } = useAuth();
@@ -35,7 +36,7 @@ export default function UserMenu() {
             <span className="badges">{user.roles.map((r) => <span className="badge" key={r}>{r}</span>)}</span>
           </div>
           <Link to="/profile" role="menuitem" onClick={() => setOpen(false)}><UserRound size={16} />Profil saya</Link>
-          <button role="menuitem" onClick={logout}><LogOut size={16} />Keluar</button>
+          <button role="menuitem" onClick={async () => { if (await bolehTinggal()) logout(); }}><LogOut size={16} />Keluar</button>
         </div>
       )}
     </div>

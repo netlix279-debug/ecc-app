@@ -184,3 +184,10 @@
   .kal-status { margin: 6px 0; padding: 10px 14px; border-radius: 8px; background: #f1eafc; color: #5b34a0; font-weight: 600; } .kal-status.libur { background: #fde8e6; color: #9b1c14; }
   .kal-kosong { border: 0; padding: 14px 2px; }
 }
+
+/* pendaftaran: draf tersimpan dan jadwal level */
+.rf-draf { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; background: #eef4ff; font-size: 14px; }
+.rf-jadwal { grid-column: 1 / -1; padding: 10px 12px; margin-bottom: 8px; border-radius: 8px; background: #f6f9fe; border: 1px solid var(--line); font-size: 14px; display: grid; gap: 6px; }
+.jadwal-level { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.jadwal-level li { display: flex; justify-content: space-between; gap: 12px; } .jadwal-level b { font-weight: 600; white-space: nowrap; }
+.rf-simpan { flex-basis: 100%; }

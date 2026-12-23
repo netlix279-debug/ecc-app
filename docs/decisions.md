@@ -182,3 +182,16 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Role akun diubah lewat popup, bukan centang langsung di tabel.
 - Approval massal (`POST /approvals/setujui-banyak`, maks. 200) memproses id yang ditampilkan di popup (`GET /approvals/bisa-disetujui`). Tiap pengajuan punya transaksi sendiri; yang gagal tetap menunggu dengan alasannya. Buatan sendiri dilewati, kecuali untuk SA.
 - Pendaftaran siswa, ubah data siswa, dan pesan tidak ikut "Setujui semua": pendaftaran perlu jadwal dan verifikasi pembayaran per siswa, pesan langsung terkirim ke siswa.
+
+## Kemudahan bagi pengguna baru (2026-12-23, tanpa migrasi)
+Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap seperti sebelumnya.
+- Istilah: Dashboard = Beranda, Approval = Persetujuan, Access Management = Akun pengguna, Audit Log = Riwayat perubahan, Kirim Tagihan = Pengingat tagihan, course fee = biaya kursus, akrual = pendapatan bulan ini, role = peran. Alamat halaman, nama modul API, dan bagian lama dokumen ini tetap memakai nama lama. Nama lama masih bisa diketik di pencarian (`kata` di `menu.ts`). Tagihan lama berawalan "Course fee" diganti saat dibaca (`TAGIHAN_SQL`), datanya tidak diubah.
+- Batas login (`core/limit.ts`): hanya password salah yang dihitung, 10 kali per 15 menit per IP + email, dan 100 kali per IP. Ganti password dihitung per akun.
+- Web: `/` adalah halaman depan untuk calon siswa. Datanya dari `GET /public/program`: harga mulai, hari, dan jam kelas, tanpa nama guru, ruang, dan jumlah siswa. Kalender dan pencarian tetap hanya setelah login. Siswa mendarat di Beranda; di HP menu yang jarang dipakai ada di "Lainnya".
+- Tahap "Menunggu pembayaran" dihitung dari ada tidaknya bukti, bukan status baru di database.
+- Draf formulir pendaftaran disimpan di perangkat (localStorage) selama 7 hari, tanpa password dan bukti bayar.
+- Pendaftaran disetujui dalam tiga langkah (`ApprovePanel`). Aturan server tidak berubah: tanpa bukti, biaya registrasi harus dibebaskan.
+- Isian yang belum disimpan di Absensi dan Nilai dijaga `useJagaIsian` (`jaga.ts`). Karena itu portal memakai data router.
+- Tabel portal di HP: atribut `data-kartu` menentukan judul, info penting, dan status di kartu; kolom lain tampil setelah diketuk. Tabel isian (absensi, nilai) sengaja tanpa atribut ini.
+- Isian rupiah memakai `InputRupiah`, tanggal memakai `tgl`/`tglJam`, halaman kosong memakai `Kosong`. Ekspor CSV tetap YYYY-MM-DD.
+- Warna status: hijau selesai atau aktif, kuning menunggu, merah terlambat atau ditolak, abu-abu nonaktif atau batal.

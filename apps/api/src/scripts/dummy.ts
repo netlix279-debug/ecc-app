@@ -246,7 +246,7 @@ export async function seedDummy(db: Db, opts: { password: string; masterOnly?: b
       for (const x of ds) await tx.query(`INSERT INTO pesan_penerima (pesan_id, siswa_id, kanal, isi, status) VALUES ($1,$2,'inapp',$3,'terkirim')`, [p!.id, x.id, isi.replace('{nama}', x.nama)]);
     };
     await kirim('umum', 'Libur akhir tahun', 'Halo {nama}, kelas libur 24 Des 2026 sampai 2 Jan 2027. Sampai jumpa di tahun baru! (dummy)');
-    await kirim('tagihan', 'Pengingat tagihan Desember', 'Halo {nama}, mohon cek tagihan course fee Anda di menu Course fee. Abaikan jika sudah membayar. (dummy)');
+    await kirim('tagihan', 'Pengingat tagihan Desember', 'Halo {nama}, mohon cek tagihan biaya kursus Anda di menu Tagihan. Abaikan jika sudah membayar. (dummy)');
     for (const [st, judul] of [['pending', 'Jadwal try out Januari'], ['pending', 'Info buku baru'], ['rejected', 'Promo kilat']] as const)
       await tx.query(`INSERT INTO pesan (jenis, judul, isi, kanal, target, status, reason) VALUES ('umum',$1,'Isi pesan contoh untuk {nama}. (dummy)',ARRAY['inapp'],'{"tipe":"semua"}'::jsonb,$2,$3)`, [judul, st, st === 'rejected' ? 'Terlalu promosi (dummy)' : null]);
     bump('pesan', 5);

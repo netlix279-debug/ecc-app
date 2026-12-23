@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react';
 import { GraduationCap } from 'lucide-react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { api, setToken } from './api';
+import Bantuan from './pages/Bantuan';
 import Daftar from './pages/Daftar';
+import Depan from './pages/Depan';
 import Status from './pages/Status';
 import Masuk from './pages/Masuk';
 import CariWeb from './CariWeb';
@@ -30,12 +32,14 @@ export default function App() {
   const siswa = !!me?.roles.includes('Siswa');
   const routes = (
     <Routes>
+      {!siswa && <Route path="/" element={<Depan />} />}
+      <Route path="/bantuan" element={siswa ? <Navigate to="/akun/bantuan" replace /> : <div className="card"><Bantuan /></div>} />
       {!siswa && <Route path="/daftar" element={<Daftar />} />}
       {!siswa && <Route path="/status" element={<Status />} />}
       {siswa && <Route path="/kalender" element={<Navigate to="/akun/kalender" replace />} />}
       <Route path="/masuk" element={me ? <Navigate to="/akun" replace /> : <Masuk setMe={setMe} />} />
       <Route path="/akun/*" element={me ? <Akun me={me} siswa={siswa} setMe={setMe} /> : <Navigate to="/masuk" replace />} />
-      <Route path="*" element={<Navigate to={siswa ? '/akun' : '/daftar'} replace />} />
+      <Route path="*" element={<Navigate to={siswa ? '/akun' : '/'} replace />} />
     </Routes>
   );
   // halaman masuk tampil layar penuh (split-screen) seperti portal
@@ -43,7 +47,7 @@ export default function App() {
   return (
     <>
       <header className="site-nav">
-        <Link to={siswa ? '/akun' : '/daftar'} className="brand"><span className="logo"><GraduationCap size={20} /></span><span>ECC<small>Pendaftaran dan portal siswa</small></span></Link>
+        <Link to={siswa ? '/akun' : '/'} className="brand"><span className="logo"><GraduationCap size={20} /></span><span>ECC<small>Pendaftaran dan portal siswa</small></span></Link>
         {siswa && <CariWeb />}
         {/* siswa yang sudah masuk memakai menu di area akunnya */}
         {!siswa && (
@@ -54,7 +58,7 @@ export default function App() {
           </nav>
         )}
       </header>
-      <div className={'wrap' + (pathname.startsWith('/akun') ? ' wide' : '')}>
+      <div className={'wrap' + (pathname === '/' || pathname.startsWith('/akun') ? ' wide' : '')}>
         <main>{routes}</main>
       </div>
     </>

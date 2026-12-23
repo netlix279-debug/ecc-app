@@ -3,6 +3,8 @@ import Aksi from '../components/Aksi';
 import { Drawer, ui } from '../components/Ui';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { tgl } from '@ecc/ui';
+import { BarisKosong } from '../components/Kosong';
 import Field from '../components/Field';
 import { useForm } from '../form';
 import { Pager, SearchBox, usePaged } from '../paging';
@@ -34,7 +36,7 @@ export function RaportView({ d }: { d: Det }) {
       {s.ujian.length > 0 && (
         <table>
           <thead><tr><th>Ujian / try out</th><th>Tanggal</th><th>Hasil</th></tr></thead>
-          <tbody>{s.ujian.map((u) => <tr key={u.nama + u.tanggal}><td>{u.nama}</td><td>{u.tanggal}</td><td>{u.nilai}</td></tr>)}</tbody>
+          <tbody>{s.ujian.map((u) => <tr key={u.nama + u.tanggal}><td>{u.nama}</td><td>{tgl(u.tanggal)}</td><td>{u.nilai}</td></tr>)}</tbody>
         </table>
       )}
       {d.catatan && <p><strong>Catatan guru:</strong> {d.catatan}</p>}
@@ -118,10 +120,10 @@ export default function Raport() {
       )}
       {sel && <Drawer onClose={() => setSel(null)}><DetailPanel key={sel} id={sel} x={x} onChanged={list.reload} onClose={() => setSel(null)} /></Drawer>}
       <div className="panel">
-        <table>
+        <table data-kartu="Siswa,Periode,Status">
           <thead><tr><th>Siswa</th><th>Program</th><th>Level</th><th>Periode</th><th>Rata-rata</th><th>Status</th><th className="kol-aksi">Aksi</th></tr></thead>
           <tbody>
-            {list.items.length === 0 && <tr><td colSpan={7} className="muted">{list.data ? 'Belum ada raport.' : 'Memuat…'}</td></tr>}
+            {list.items.length === 0 && (list.data ? <BarisKosong kolom={7} judul={list.q || status ? 'Tidak ada yang cocok' : 'Belum ada raport'} {...(x.canGenerate && !list.q && !status ? { tombol: 'Buat raport', onClick: () => setGen(true) } : {})}>{!list.q && !status && 'Raport dibuat per level di akhir periode, lalu diterbitkan supaya terlihat oleh siswa.'}</BarisKosong> : <tr><td colSpan={7} className="muted">Memuat…</td></tr>)}
             {list.items.map((r) => (
               <tr key={r.id}><td>{r.siswa_nama}</td><td>{r.program}</td><td>{r.level}</td><td>{r.periode}</td><td className="nw">{r.rata_rata ?? '-'}</td>
                 <td><span className={'status ' + (r.status === 'terbit' ? 'approved' : 'pending')}>{r.status === 'terbit' ? 'Terbit' : 'Draft'}</span></td>

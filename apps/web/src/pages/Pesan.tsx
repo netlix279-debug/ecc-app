@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { tglJam } from '@ecc/ui';
+import Kosong from '../Kosong';
 import Loading from '../Loading';
 
 interface M { id: string; judul: string; isi: string; jenis: string; sent_at: string; dibaca_at: string | null }
@@ -19,13 +21,13 @@ export default function Pesan() {
   return (
     <section>
       <h3>Pesan {d.belum_dibaca > 0 && <span className="pill">{d.belum_dibaca} baru</span>}</h3>
-      {d.items.length === 0 && <p className="muted">Belum ada pesan.</p>}
+      {d.items.length === 0 && <Kosong judul="Belum ada pesan">Pengumuman dan pengingat dari ECC masuk ke sini.</Kosong>}
       <ul className="bills">
         {d.items.map((m) => (
           <li key={m.id} className={'bill' + (m.dibaca_at ? '' : ' unread')}>
             <button className="bill-btn" onClick={() => toggle(m)} aria-expanded={open === m.id}>
               <span className="bill-head"><strong>{m.judul}</strong>{m.jenis === 'tagihan' && <span className="pill">Tagihan</span>}</span>
-              <span className="bill-meta"><span>{new Date(m.sent_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</span></span>
+              <span className="bill-meta"><span>{tglJam(m.sent_at)}</span></span>
             </button>
             {open === m.id && <p className="msg">{m.isi}</p>}
           </li>

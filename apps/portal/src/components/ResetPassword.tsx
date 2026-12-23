@@ -1,6 +1,7 @@
 import type { Role } from '@ecc/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { BellOff, KeyRound } from 'lucide-react';
+import { tglJam as waktu } from '@ecc/ui';
 import { api } from '../api';
 import type { User } from '../auth';
 import Aksi from './Aksi';
@@ -10,7 +11,6 @@ interface Target { id: string; name: string; email: string }
 interface Link extends Target { url: string; expiresAt: string }
 interface ResetRequest extends Target { roles: Role[]; requested_at: string }
 
-const waktu = (iso: string) => new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 
 /** Sama dengan aturan server: SA semua akun lain, Admin hanya Guru, Staff, dan Siswa. Akun sendiri lewat Profil. */
 export const bolehReset = (user: User, r: { id: string; status: string; roles: Role[] }) =>
@@ -78,7 +78,7 @@ export function ResetRequests({ onCreate, version }: { onCreate: (t: Target) => 
       <h2>Permintaan reset password</h2>
       <p className="muted">Pastikan permintaan ini memang dari pemilik akun, lalu buat tautan dan kirimkan kepadanya.</p>
       <table>
-        <thead><tr><th>Nama</th><th>Email</th><th>Role</th><th>Diminta</th><th className="kol-aksi">Aksi</th></tr></thead>
+        <thead><tr><th>Nama</th><th>Email</th><th>Peran</th><th>Diminta</th><th className="kol-aksi">Aksi</th></tr></thead>
         <tbody>{items.map((r) => (
           <tr key={r.id}>
             <td>{r.name}</td><td>{r.email}</td><td>{r.roles.join(', ')}</td><td>{waktu(r.requested_at)}</td>

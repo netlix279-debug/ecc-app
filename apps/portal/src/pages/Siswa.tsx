@@ -4,6 +4,8 @@ import BiayaSiswa from '../components/BiayaSiswa';
 import GantiLevel, { type TujuanLevel } from '../components/GantiLevel';
 import JadwalSiswa from '../components/JadwalSiswa';
 import { Drawer, ui } from '../components/Ui';
+import { tgl } from '@ecc/ui';
+import { BarisKosong } from '../components/Kosong';
 import Loading from '../components/Loading';
 import { useEffect, useState } from 'react';
 import { WALI_HUBUNGAN } from '@ecc/shared';
@@ -21,6 +23,7 @@ interface Siswa {
 }
 interface Enr { id: string; program_id: number; program: string; level_id: string; level: string; status: string; gratis: boolean; mulai: string }
 
+const ENR_STATUS: Record<string, string> = { active: 'Aktif', berhenti: 'Berhenti', selesai: 'Selesai' };
 const FIELDS: [keyof Siswa, string, string][] = [
   ['nama', 'Nama', 'text'], ['tgl_lahir', 'Tanggal lahir', 'date'], ['email', 'Email', 'email'], ['hp', 'No. HP', 'tel'], ['sekolah', 'Sekolah', 'text'], ['alamat', 'Alamat', 'text'],
   ['wali_nama', 'Nama wali', 'text'], ['wali_hp', 'HP wali', 'tel'], ['wali_hubungan', 'Hubungan wali', 'wali'],
@@ -54,7 +57,7 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
   const levels = lk.levels.filter((l) => l.group === Number(add.program_id));
   return (
     <div className="panel stack">
-      <div className="toolbar"><h2 style={{ margin: 0 }}>{s.nama} <span className="badge">{s.no_induk}</span> <span className={`status ${s.status === 'active' ? 'approved' : 'rejected'}`}>{s.status === 'active' ? 'Aktif' : 'Nonaktif'}</span></h2><button onClick={onClose}>Tutup</button></div>
+      <div className="toolbar"><h2 style={{ margin: 0 }}>{s.nama} <span className="badge">{s.no_induk}</span> <span className={`status ${s.status === 'active' ? 'approved' : 'inactive'}`}>{s.status === 'active' ? 'Aktif' : 'Nonaktif'}</span></h2><button onClick={onClose}>Tutup</button></div>
       {error && <p className="error" role="alert">{error}</p>}
       {form ? (
         <form onSubmit={save} className="stack" noValidate>
@@ -66,7 +69,7 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
         </form>
       ) : (
         <>
-          <dl className="kv">{FIELDS.map(([k, label]) => <div key={k}><dt>{label}</dt><dd>{(s[k] as string) || '-'}</dd></div>)}<div><dt>Akun login</dt><dd>{s.punya_akun ? 'Ada' : 'Belum ada'}</dd></div></dl>
+          <dl className="kv">{FIELDS.map(([k, label]) => <div key={k}><dt>{label}</dt><dd>{k === 'tgl_lahir' ? tgl(s.tgl_lahir) : (s[k] as string) || '-'}</dd></div>)}<div><dt>Akun login</dt><dd>{s.punya_akun ? 'Ada' : 'Belum ada'}</dd></div></dl>
           <div className="actions">
             {canEdit && <button onClick={() => setForm(Object.fromEntries(FIELDS.map(([k]) => [k, s[k] ?? ''])))}>Ubah data</button>}
             {isAdmin && <button className={s.status === 'active' ? 'danger' : ''} onClick={async () => (await ui.confirm({ title: s.status === 'active' ? 'Nonaktifkan siswa?' : 'Aktifkan kembali siswa?', message: s.status === 'active' ? 'Akun login siswa ikut dinonaktifkan.' : undefined, confirmLabel: s.status === 'active' ? 'Nonaktifkan' : 'Aktifkan', danger: s.status === 'active' })) && run(() => api(`/siswa/${id}/status`, { method: 'POST', body: JSON.stringify({ status: s.status === 'active' ? 'inactive' : 'active' }) }))}>{s.status === 'active' ? 'Nonaktifkan' : 'Aktifkan'}</button>}
@@ -86,10 +89,10 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
                 ? <select aria-label={`Level ${e.program}`} value={e.level_id} onChange={(ev) => setGanti({ enrollmentId: e.id, levelId: ev.target.value, levelNama: ev.target.selectedOptions[0]!.text })}>
                     {lk.levels.filter((l) => l.group === e.program_id).map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
                   </select> : e.level}</td>
-              <td>{e.mulai}</td><td>{e.status}</td><td>{e.gratis ? 'Ya' : '-'}</td>
+              <td>{tgl(e.mulai)}</td><td><span className={`status ${e.status === 'active' ? 'approved' : 'inactive'}`}>{ENR_STATUS[e.status] ?? e.status}</span></td><td>{e.gratis ? 'Ya' : '-'}</td>
               {canEdit && <td><div className="actions">
                 {e.status === 'active' && <Aksi ikon={CircleStop} label="Hentikan program" bahaya tanya={{ judul: `Hentikan ${e.program} - ${e.level}?`, isi: `${s.nama} tidak lagi mengikuti program ini.` }} onClick={() => run(() => api(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'berhenti' }) }))} />}
-                {e.status === 'active' && isAdmin && <Aksi ikon={Gift} label={e.gratis ? 'Batal gratis' : 'Tandai gratis'} tanya={{ judul: e.gratis ? 'Batalkan program gratis?' : 'Jadikan program ini gratis?', isi: `${e.program} - ${e.level} untuk ${s.nama}. ${e.gratis ? 'Course fee berikutnya ditagih seperti biasa.' : 'Course fee berikutnya mendapat diskon penuh.'}` }} onClick={() => run(() => api(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ gratis: !e.gratis }) }))} />}
+                {e.status === 'active' && isAdmin && <Aksi ikon={Gift} label={e.gratis ? 'Batal gratis' : 'Tandai gratis'} tanya={{ judul: e.gratis ? 'Batalkan program gratis?' : 'Jadikan program ini gratis?', isi: `${e.program} - ${e.level} untuk ${s.nama}. ${e.gratis ? 'Biaya kursus berikutnya ditagih seperti biasa.' : 'Biaya kursus berikutnya mendapat diskon penuh.'}` }} onClick={() => run(() => api(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ gratis: !e.gratis }) }))} />}
               </div></td>}
             </tr>
           ))}
@@ -126,14 +129,16 @@ export default function SiswaPage() {
       </div>
       {list.error && <p className="error" role="alert">{list.error}</p>}
       {open && <Drawer onClose={() => setOpen(null)}><Detail id={open} onClose={() => setOpen(null)} onChanged={list.reload} /></Drawer>}
-      <div className="panel scroll"><table>
+      <div className="panel scroll"><table data-kartu="Nama,Program aktif,Status">
         <thead><tr><th>No. induk</th><th>Nama</th><th>Program aktif</th><th>HP</th><th>Email</th><th>Status</th></tr></thead>
         <tbody>
-          {list.items.length === 0 && <tr><td colSpan={6} className="muted">{list.q ? 'Tidak ada siswa yang cocok.' : 'Belum ada siswa.'}</td></tr>}
+          {list.data && list.items.length === 0 && (list.q
+            ? <BarisKosong kolom={6} judul="Tidak ada siswa yang cocok" tombol="Hapus pencarian" onClick={() => list.setQ('')}>Coba nama, nomor induk, email, atau nomor HP.</BarisKosong>
+            : <BarisKosong kolom={6} judul="Belum ada siswa" {...(list.data.canWrite ? { tombol: 'Buka Registrasi', ke: '/registrasi' } : {})}>Siswa muncul di sini setelah pendaftarannya disetujui.</BarisKosong>)}
           {list.items.map((s) => (
             <tr key={s.id} className="row-click" tabIndex={0} onClick={() => setOpen(s.id)} onKeyDown={(e) => e.key === 'Enter' && setOpen(s.id)}>
               <td>{s.no_induk}</td><td>{s.nama}</td><td>{s.program_aktif ?? '-'}</td><td>{s.hp ?? '-'}</td><td>{s.email}</td>
-              <td><span className={`status ${s.status === 'active' ? 'approved' : 'rejected'}`}>{s.status === 'active' ? 'Aktif' : 'Nonaktif'}</span></td>
+              <td><span className={`status ${s.status === 'active' ? 'approved' : 'inactive'}`}>{s.status === 'active' ? 'Aktif' : 'Nonaktif'}</span></td>
             </tr>
           ))}
         </tbody>

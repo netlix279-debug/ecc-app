@@ -1,3 +1,5 @@
+import { rupiah, tgl, tglJam as when } from '@ecc/ui';
+import Kosong from '../components/Kosong';
 import { ui } from '../components/Ui';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -23,15 +25,15 @@ const fmt = (type: Req['entity_type'], key: string, v: unknown, rujukan: Rujukan
   if (key === 'hari') return HARI[Number(v)] ?? String(v);
   const f = RESOURCES[type].fields.find((x) => x.key === key);
   if (f?.type === 'bool') return v ? 'Ya' : 'Tidak';
-  if (f?.type === 'money') return 'Rp ' + Number(v).toLocaleString('id-ID');
+  if (f?.type === 'money') return rupiah(Number(v));
+  if (f?.type === 'date') return tgl(String(v));
   return rujukan[key]?.[String(v)] ?? String(v);
 };
 const selisih = (a: unknown, b: unknown) => { const d = Number(b) - Number(a); return ` (${d > 0 ? '+' : ''}${d})`; };
-const when = (s: string | null) => (s ? new Date(s).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '-');
 
 const URUTAN: Jenis[] = ['guru', 'level', 'buku', 'jadwal'];
 /** Persetujuan yang tidak ada di halaman ini karena perlu keputusan per orang (jadwal, pembayaran) atau langsung terkirim. */
-const DI_TEMPAT_LAIN: [string, string][] = [['/registrasi', 'Pendaftaran siswa'], ['/perubahan-siswa', 'Ubah data siswa'], ['/pesan', 'Pesan'], ['/blast-tagihan', 'Kirim tagihan']];
+const DI_TEMPAT_LAIN: [string, string][] = [['/registrasi', 'Pendaftaran siswa'], ['/perubahan-siswa', 'Ubah data siswa'], ['/pesan', 'Pesan'], ['/blast-tagihan', 'Pengingat tagihan']];
 interface Gagal { id: string; entity_type: Jenis; summary: string; alasan: string }
 
 export default function Approvals() {
@@ -114,7 +116,7 @@ export default function Approvals() {
           <ul className="gagal-list">{gagal.map((g) => <li key={g.id}>{g.summary}. <span className="error">{g.alasan}</span></li>)}</ul>
         </div>
       )}
-      {items.length === 0 && <p className="muted panel">Tidak ada pengajuan.</p>}
+      {list.data && items.length === 0 && <div className="panel"><Kosong judul={list.q ? 'Tidak ada yang cocok' : view === 'pending' ? 'Tidak ada yang menunggu persetujuan' : 'Belum ada pengajuan'}>{list.q ? 'Periksa ejaannya atau coba kata yang lebih pendek.' : 'Data guru, level, buku, dan jadwal yang baru atau diubah masuk ke sini sebelum berlaku.'}</Kosong></div>}
       {items.map((r) => (
         <article key={r.id} className="panel req">
           <header>
@@ -145,7 +147,7 @@ export default function Approvals() {
                 </>
               )}
               {r.requested_by === user?.id && <button onClick={() => cancel(r)}>Batalkan</button>}
-              {isApprover && !isSA && r.requested_by === user?.id && <span className="muted">Menunggu approver lain (tidak boleh menyetujui sendiri).</span>}
+              {isApprover && !isSA && r.requested_by === user?.id && <span className="muted">Menunggu disetujui orang lain. Pengajuan sendiri tidak bisa Anda setujui.</span>}
             </div>
           )}
         </article>

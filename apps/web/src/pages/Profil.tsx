@@ -9,6 +9,7 @@ import Loading from '../Loading';
 interface S { nama: string; tgl_lahir: string; jenis_kelamin: string | null; alamat: string | null; hp: string | null; sekolah: string | null; wali_nama: string | null; wali_hp: string | null; wali_hubungan: string | null; email: string }
 interface Res { siswa: S & { id: string }; pending: { id: string; payload: Record<string, string | null> } | null; terakhir: { status: string; reason: string | null } | null }
 const KEYS = ['nama', 'tgl_lahir', 'jenis_kelamin', 'alamat', 'hp', 'sekolah', 'wali_nama', 'wali_hp', 'wali_hubungan'] as const;
+const LABEL: Record<string, string> = { nama: 'nama', tgl_lahir: 'tanggal lahir', jenis_kelamin: 'jenis kelamin', alamat: 'alamat', hp: 'nomor HP', sekolah: 'sekolah', wali_nama: 'nama wali', wali_hp: 'nomor HP wali', wali_hubungan: 'hubungan wali' };
 
 function DataSaya() {
   const [d, setD] = useState<Res | null>(null);
@@ -33,7 +34,7 @@ function DataSaya() {
       {d.terakhir && !d.pending && <p className={d.terakhir.status === 'approved' ? 'ok' : 'error'}>Pengajuan terakhir {d.terakhir.status === 'approved' ? 'disetujui' : `ditolak${d.terakhir.reason ? `: ${d.terakhir.reason}` : ''}`}.</p>}
       {d.pending && (
         <div className="result">
-          <p><strong>Pengajuan menunggu persetujuan:</strong> {Object.keys(d.pending.payload).join(', ')}</p>
+          <p><strong>Pengajuan menunggu persetujuan:</strong> {Object.keys(d.pending.payload).map((k) => LABEL[k] ?? k).join(', ')}</p>
           <button onClick={async () => { await api(`/siswa-perubahan/${d.pending!.id}/cancel`, { method: 'POST' }); setMsg('Pengajuan dibatalkan.'); load(); }}>Batalkan pengajuan</button>
         </div>
       )}

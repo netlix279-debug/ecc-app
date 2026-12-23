@@ -3,6 +3,8 @@ import { Trash2 } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import Aksi from '../components/Aksi';
+import Kosong, { BarisKosong } from '../components/Kosong';
+import { bolehTinggal, useJagaIsian } from '../jaga';
 import { Pager, SearchBox, usePaged } from '../paging';
 import { useLookups } from './Lookups';
 
@@ -49,6 +51,7 @@ function Roster({ levelId, version }: { levelId: string; version: number }) {
   const get = (it: Item, k: string) => pending[`${it.siswa_id}:${k}`] ?? it.nilai[k];
   const rata = (it: Item) => (komponen.length && komponen.every((k) => get(it, k.id) !== undefined) ? Math.round(komponen.reduce((s, k) => s + get(it, k.id)! * k.bobot, 0)) / 100 : null);
   const n = Object.keys(pending).length;
+  useJagaIsian(n ? `${n} nilai` : '');
   async function save() {
     setError(''); setMsg('');
     try {
@@ -56,7 +59,7 @@ function Roster({ levelId, version }: { levelId: string; version: number }) {
       setPending({}); setMsg('Nilai tersimpan.'); list.reload();
     } catch (e) { setError((e as Error).message); }
   }
-  if (list.data && komponen.length === 0) return <p className="panel muted">Level ini belum punya komponen nilai. Minta Admin/Staff mengaturnya.</p>;
+  if (list.data && komponen.length === 0) return <div className="panel"><Kosong judul="Komponen nilai belum diatur">Klik Atur komponen &amp; bobot di atas, atau minta Admin atau Staff mengaturnya. Nilai baru bisa diisi setelah itu.</Kosong></div>;
   return (
     <div className="panel">
       <div className="toolbar"><SearchBox value={list.q} onChange={list.setQ} placeholder="Cari siswa…" /></div>
@@ -64,7 +67,7 @@ function Roster({ levelId, version }: { levelId: string; version: number }) {
       <div className="scroll"><table>
         <thead><tr><th>Nama</th>{komponen.map((k) => <th key={k.id}>{k.nama} ({k.bobot}%)</th>)}<th>Rata-rata</th></tr></thead>
         <tbody>
-          {list.items.length === 0 && <tr><td colSpan={komponen.length + 2} className="muted">Belum ada siswa aktif di level ini.</td></tr>}
+          {list.items.length === 0 && <BarisKosong kolom={komponen.length + 2} judul={list.q ? 'Tidak ada yang cocok' : 'Belum ada siswa di level ini'}>{!list.q && 'Siswa muncul setelah pendaftarannya di level ini disetujui.'}</BarisKosong>}
           {list.items.map((it) => (
             <tr key={it.siswa_id}>
               <td>{it.nama}<div className="muted">{it.no_induk}</div></td>
@@ -98,7 +101,7 @@ export default function Nilai() {
   return (
     <section className="stack">
       <div className="panel toolbar">
-        <label>Level<select value={level} onChange={(e) => { setLevel(e.target.value); setConfig(false); }}><option value="">— pilih level —</option>
+        <label>Level<select value={level} onChange={async (e) => { const v = e.target.value; if (!(await bolehTinggal())) return; setLevel(v); setConfig(false); }}><option value="">— pilih level —</option>
           {options.map((l) => <option key={l.value} value={l.value}>{prog(l.group)} - {l.label}</option>)}</select></label>
         {level && canConfig && <button onClick={() => setConfig(!config)}>{config ? 'Tutup pengaturan' : 'Atur komponen & bobot'}</button>}
       </div>

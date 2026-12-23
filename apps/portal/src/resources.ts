@@ -18,6 +18,10 @@ export interface Field {
 export interface Resource {
   key: 'level' | 'buku' | 'guru' | 'jadwal';
   title: string;
+  /** kolom di kartu HP: judul, info penting, status (lihat Layout) */
+  kartu: string;
+  /** arti dan kegunaan data ini, tampil saat daftarnya masih kosong */
+  kosong: string;
   fields: Field[];
   /** peran tanpa hak kelola tidak menerima kolom ini dari API; tabel menyesuaikan otomatis */
   guruAccount?: boolean;
@@ -27,7 +31,7 @@ export const HARI = ['', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', '
 
 export const RESOURCES: Record<Resource['key'], Resource> = {
   level: {
-    key: 'level', title: 'Level',
+    key: 'level', title: 'Level', kartu: 'Nama level,Program,Status', kosong: 'Level adalah tingkatan belajar di setiap program. Jadwal dan tarif memerlukan level.',
     fields: [
       { key: 'program_id', label: 'Program', type: 'select', source: 'programs', required: true },
       { key: 'nama', label: 'Nama level', type: 'text', required: true },
@@ -35,7 +39,7 @@ export const RESOURCES: Record<Resource['key'], Resource> = {
     ],
   },
   buku: {
-    key: 'buku', title: 'Buku',
+    key: 'buku', title: 'Buku', kartu: 'Judul,Harga jual,Status', kosong: 'Buku yang terdaftar bisa dipilih saat siswa mendaftar atau naik level.',
     fields: [
       { key: 'judul', label: 'Judul', type: 'text', required: true },
       { key: 'penerbit', label: 'Penerbit', type: 'text', required: true },
@@ -48,7 +52,7 @@ export const RESOURCES: Record<Resource['key'], Resource> = {
     ],
   },
   guru: {
-    key: 'guru', title: 'Guru', guruAccount: true,
+    key: 'guru', title: 'Guru', kartu: 'Nama,No. HP,Status', kosong: 'Tambahkan guru sebelum membuat jadwal. Akun untuk masuk dibuat sekaligus.', guruAccount: true,
     fields: [
       { key: 'nama', label: 'Nama', type: 'text', required: true, kind: 'nama' },
       { key: 'email', label: 'Email', type: 'email', required: true },
@@ -58,7 +62,7 @@ export const RESOURCES: Record<Resource['key'], Resource> = {
     ],
   },
   jadwal: {
-    key: 'jadwal', title: 'Jadwal',
+    key: 'jadwal', title: 'Jadwal', kartu: 'Level,Hari,Jam,Status', kosong: 'Jadwal menentukan hari, jam, ruang, dan guru setiap kelas. Siapkan level, guru, dan ruangnya dulu.',
     fields: [
       { key: 'program_id', label: 'Program', type: 'select', source: 'programs', required: true },
       { key: 'level_id', label: 'Level', type: 'select', source: 'levels', required: true },
@@ -75,7 +79,7 @@ export const RESOURCES: Record<Resource['key'], Resource> = {
 };
 
 export const STATUS_LABEL: Record<string, string> = {
-  draft: 'Draft', pending: 'Menunggu approval', approved: 'Disetujui', rejected: 'Ditolak', inactive: 'Nonaktif',
+  draft: 'Draft', pending: 'Menunggu persetujuan', approved: 'Disetujui', rejected: 'Ditolak', inactive: 'Nonaktif',
   needs_revision: 'Perlu revisi', cancelled: 'Dibatalkan',
 };
 export const ACTION_LABEL: Record<string, string> = { create: 'Data baru', update: 'Perubahan data', deactivate: 'Nonaktifkan', activate: 'Aktifkan kembali' };

@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { usePublicInfo, waLink } from '../contact';
-import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { MessageCircle, Bell, CalendarRange, FileText, Receipt, UserRound, ClipboardList, LogOut } from 'lucide-react';
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { MessageCircle, Bell, CalendarRange, FileText, Receipt, UserRound, ClipboardList, LogOut, House, CircleHelp, Ellipsis } from 'lucide-react';
 import { api, setToken } from '../api';
 import type { Me } from '../App';
+import Bantuan from './Bantuan';
+import Beranda from './Beranda';
 import Tagihan from './Tagihan';
 import Raport from './Raport';
 import Kalender from './Kalender';
@@ -37,17 +39,22 @@ export default function Akun({ me, siswa, setMe }: { me: Me; siswa: boolean; set
       <button onClick={logout}>Keluar</button>
     </div>
   );
+  // di HP empat menu pertama tampil di bawah, sisanya di halaman Lainnya
   const items: [string, string, typeof Receipt, number][] = [
-    ['tagihan', 'Tagihan', Receipt, badge.tagihan], ['kalender', 'Kalender', CalendarRange, 0], ['raport', 'Raport', FileText, 0], ['ujian', 'Ujian', ClipboardList, 0], ['pesan', 'Pesan', Bell, badge.pesan], ['profil', 'Data saya', UserRound, 0],
+    ['beranda', 'Beranda', House, 0], ['tagihan', 'Tagihan', Receipt, badge.tagihan], ['kalender', 'Kalender', CalendarRange, 0], ['pesan', 'Pesan', Bell, badge.pesan],
+    ['raport', 'Raport', FileText, 0], ['ujian', 'Ujian', ClipboardList, 0], ['profil', 'Data saya', UserRound, 0], ['bantuan', 'Bantuan', CircleHelp, 0],
   ];
+  const lain = items.slice(4);
+  const diLain = lain.some(([to]) => pathname.startsWith(`/akun/${to}`));
   return (
     <div className="akun">
       <aside className="akun-side">
         <div className="akun-who"><strong>{me.name}</strong><span>Siswa</span></div>
         <nav className="akun-nav" aria-label="Menu siswa">
-          {items.map(([to, label, Icon, n]) => (
-            <NavLink key={to} to={`/akun/${to}`}><span className="ic"><Icon size={20} />{n > 0 && <i className="dot-badge" aria-label={to === 'pesan' ? `${n} pesan baru` : 'ada tagihan belum lunas'}>{to === 'pesan' ? n : '!'}</i>}</span><span>{label}</span></NavLink>
+          {items.map(([to, label, Icon, n], i) => (
+            <NavLink key={to} to={`/akun/${to}`} className={({ isActive }) => (isActive ? 'active' : '') + (i > 3 ? ' lain' : '')}><span className="ic"><Icon size={20} />{n > 0 && <i className="dot-badge" aria-label={to === 'pesan' ? `${n} pesan baru` : 'ada tagihan belum lunas'}>{to === 'pesan' ? n : '!'}</i>}</span><span>{label}</span></NavLink>
           ))}
+          <NavLink to="/akun/lainnya" className={({ isActive }) => (isActive || diLain ? 'active' : '') + ' hp-saja'}><span className="ic"><Ellipsis size={20} /></span><span>Lainnya</span></NavLink>
         </nav>
         {wa && <a className="akun-wa" href={wa} target="_blank" rel="noreferrer"><MessageCircle size={16} />Hubungi admin</a>}
         <button className="akun-out" onClick={logout}><LogOut size={16} />Keluar</button>
@@ -56,14 +63,17 @@ export default function Akun({ me, siswa, setMe }: { me: Me; siswa: boolean; set
         <div className="akun-top"><span>Halo, <strong>{me.name}</strong></span>{wa && <a className="btn-link" href={wa} target="_blank" rel="noreferrer"><MessageCircle size={16} />Admin</a>}<button onClick={logout}><LogOut size={16} /> Keluar</button></div>
       <div className="card akun-body">
         <Routes>
-          <Route index element={<Navigate to="tagihan" replace />} />
+          <Route index element={<Navigate to="beranda" replace />} />
+          <Route path="beranda" element={<Beranda />} />
+          <Route path="bantuan" element={<Bantuan siswa />} />
+          <Route path="lainnya" element={<nav className="lainnya" aria-label="Menu lainnya">{lain.map(([to, label, Icon]) => <Link key={to} to={`/akun/${to}`}><Icon size={20} aria-hidden />{label}</Link>)}</nav>} />
           <Route path="tagihan" element={<Tagihan />} />
           <Route path="kalender" element={<><h2>Kalender saya</h2><Kalender /></>} />
           <Route path="raport" element={<Raport />} />
           <Route path="ujian" element={<Ujian />} />
           <Route path="pesan" element={<Pesan />} />
           <Route path="profil" element={<Profil />} />
-          <Route path="*" element={<Navigate to="tagihan" replace />} />
+          <Route path="*" element={<Navigate to="beranda" replace />} />
         </Routes>
       </div>
       </div>

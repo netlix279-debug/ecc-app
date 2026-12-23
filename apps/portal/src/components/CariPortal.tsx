@@ -21,7 +21,7 @@ export default function CariPortal() {
   const halaman = useCallback((q: string): KelompokCari[] => {
     const t = q.toLowerCase();
     const menu = visibleMenu(auth);
-    return [{ label: 'Menu', items: menu.flatMap((s) => s.items.filter((i) => i.label.toLowerCase().includes(t)).map((i) => ({ id: `menu:${i.to}`, judul: i.label, sub: s.segment, ke: i.to }))) },
+    return [{ label: 'Menu', items: menu.flatMap((s) => s.items.filter((i) => `${i.label} ${i.kata ?? ''}`.toLowerCase().includes(t)).map((i) => ({ id: `menu:${i.to}`, judul: i.label, sub: s.segment, ke: i.to }))) },
     { label: 'User manual', items: menu.flatMap((s) => s.items.filter((i) => PANDUAN[i.to] && `panduan cara manual ${i.label} ${PANDUAN[i.to]!.bagian.filter((b) => !b.untuk || auth.hasRole(...b.untuk)).map((b) => b.judul).join(' ')}`.toLowerCase().includes(t))
       .slice(0, 4).map((i) => ({ id: `panduan:${i.to}`, judul: `Panduan ${i.label}`, sub: PANDUAN[i.to]!.ringkas, ke: alamatPanduan(i.to) }))) }];
   }, [auth]);

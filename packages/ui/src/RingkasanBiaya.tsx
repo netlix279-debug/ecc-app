@@ -85,14 +85,14 @@ function FragmentRows({ i, periode, tipe, buku, onBuku, onTipe, bolehGratis }: {
     <>
       <tr className="prog"><th colSpan={2}>{i.program} - {i.level}</th></tr>
       {i.placement
-        ? <tr><td colSpan={2} className="hint">Placement Test: tidak ada biaya course fee dan buku sekarang. Tagihannya dibuat setelah level Anda ditetapkan.</td></tr>
+        ? <tr><td colSpan={2} className="hint">Placement Test: belum ada biaya kursus dan buku sekarang. Tagihannya dibuat setelah level Anda ditetapkan.</td></tr>
         : (
           <>
-            {onTipe && paket.length > 0 && <tr><td colSpan={2}>Pilih cara bayar course fee:</td></tr>}
+            {onTipe && paket.length > 0 && <tr><td colSpan={2}>Pilih cara bayar biaya kursus:</td></tr>}
             {tampil.map((o) => {
               const hemat = i.course_fee === null ? 0 : i.course_fee * o.bulan - (o.harga ?? 0);
               const isi = (
-                <span>{o.bulan === 1 ? 'Course fee bulanan' : `Paket ${o.bulan} bulan`} ({cakupan(periode, o.bulan)})
+                <span>{o.bulan === 1 ? 'Biaya kursus bulanan' : `Paket ${o.bulan} bulan`} ({cakupan(periode, o.bulan)})
                   {o.bulan > 1 && hemat > 0 && <> <span className="badge">hemat {rp(hemat)}</span></>}</span>
               );
               return (

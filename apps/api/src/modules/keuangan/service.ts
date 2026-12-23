@@ -9,8 +9,9 @@ const BULAN_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli'
 export const bulanLabel = (iso: string) => `${BULAN_ID[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 
 /** Status turunan: batal > lunas > sebagian > belum_bayar. Dipakai sebagai subquery `t`. */
+/** Tagihan lama tersimpan dengan awalan "Course fee"; dibaca sebagai "Biaya kursus" supaya istilahnya sama di semua halaman. */
 export const TAGIHAN_SQL = `SELECT t.id, t.nomor, t.siswa_id, t.jenis, t.enrollment_id, t.buku_id, t.ujian_id, t.qty, t.periode_mulai::text AS periode_mulai, t.periode_bulan,
-    t.deskripsi, t.jumlah_kotor::float8 AS jumlah_kotor, t.diskon::float8 AS diskon, t.diskon_alasan, t.jumlah::float8 AS jumlah, t.jatuh_tempo::text AS jatuh_tempo,
+    regexp_replace(t.deskripsi, '^Course fee', 'Biaya kursus') AS deskripsi, t.jumlah_kotor::float8 AS jumlah_kotor, t.diskon::float8 AS diskon, t.diskon_alasan, t.jumlah::float8 AS jumlah, t.jatuh_tempo::text AS jatuh_tempo,
     t.batal, t.batal_alasan, t.created_at, COALESCE(p.total, 0)::float8 AS dibayar, (t.jumlah - COALESCE(p.total, 0))::float8 AS sisa,
     CASE WHEN t.batal THEN 'batal' WHEN COALESCE(p.total, 0) >= t.jumlah THEN 'lunas' WHEN COALESCE(p.total, 0) > 0 THEN 'sebagian' ELSE 'belum_bayar' END AS status,
     s.nama AS siswa_nama, s.no_induk, s.user_id AS siswa_user_id
@@ -56,13 +57,13 @@ export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TarifT
   const [dk] = await db.query<{ d: number; a: string | null }>(`SELECT diskon_cf::float8 AS d, diskon_cf_alasan AS a FROM enrollment WHERE id = $1`, [o.enrollment.id]);
   // harga paket sudah termasuk diskon, jadi diskon per siswa hanya memotong tagihan bulanan
   const diskon = o.enrollment.gratis ? kotor : bulan > 1 ? 0 : Math.min(kotor, dk?.d ?? 0);
-  const alasan = o.enrollment.gratis ? 'Gratis program' : diskon > 0 ? (dk?.a ?? 'Diskon course fee') : null;
+  const alasan = o.enrollment.gratis ? 'Gratis program' : diskon > 0 ? (dk?.a ?? 'Diskon biaya kursus') : null;
   const nomor = await nextNomor(db);
   const label = bulan === 1 ? bulanLabel(start) : `${bulanLabel(start)} s.d. ${bulanLabel(addMonths(start, bulan - 1))}`;
   const [row] = await db.query<{ id: string }>(
     `INSERT INTO tagihan (nomor, siswa_id, jenis, enrollment_id, periode_mulai, periode_bulan, deskripsi, jumlah_kotor, diskon, diskon_alasan, jumlah, jatuh_tempo, created_by)
      VALUES ($1,$2,'course_fee',$3,$4::date,$5,$6,$7::bigint,$8::bigint,$9,$7::bigint-$8::bigint,$4::date + 9,$10) RETURNING id`,
-    [nomor, o.enrollment.siswa_id, o.enrollment.id, start, bulan, `Course fee ${o.enrollment.program} ${o.enrollment.level}, ${label}${bulan > 1 ? ` (${TIPE_LABEL[o.tipe]})` : ''}`,
+    [nomor, o.enrollment.siswa_id, o.enrollment.id, start, bulan, `Biaya kursus ${o.enrollment.program} ${o.enrollment.level}, ${label}${bulan > 1 ? ` (${TIPE_LABEL[o.tipe]})` : ''}`,
       kotor, diskon, alasan, o.actor]);
   return row!.id;
 }
@@ -163,7 +164,7 @@ export async function billEnrollment(db: Db, e: Enr, o: { periode: string; actor
     // paket yang sudah dipilih pendaftar tidak boleh hilang diam-diam: tarif yang belum diatur menjadi galat
     const id = await createCourseFee(db, { enrollment: e, tipe, periode: o.periode, actor: o.actor, skipIfCovered: tipe === 'bulanan' });
     if (id) ids.push(id);
-    else if ((await findTarif(db, e.program_id, e.level_id, 'bulanan')) === null) peringatan.push(`Tarif bulanan ${e.program} ${e.level} belum diatur, course fee belum dibuat.`);
+    else if ((await findTarif(db, e.program_id, e.level_id, 'bulanan')) === null) peringatan.push(`Tarif bulanan ${e.program} ${e.level} belum diatur, biaya kursus belum dibuat.`);
   }
   for (const b of await bukuUntuk(db, e.program_id, e.level_id)) {
     const pilihan = pilihanBuku(b, o.buku ?? new Map());

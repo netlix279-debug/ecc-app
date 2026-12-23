@@ -1,10 +1,10 @@
+import { tgl } from '@ecc/ui';
 import { HARI } from '../resources';
 
 export interface OpsiJadwal {
   id: string; hari: number; jam_mulai: string; jam_selesai: string; tanggal_mulai: string; tanggal_selesai: string;
   guru: string; ruang: string; kapasitas: number | null; terisi: number;
 }
-const tgl = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
 export const jadwalLabel = (j: OpsiJadwal) => `${HARI[j.hari]} ${j.jam_mulai}-${j.jam_selesai}`;
 
 /** Daftar jadwal satu level. Jadwal penuh tidak bisa dipilih, kecuali memang sudah diikuti siswa ini (`semula`). */

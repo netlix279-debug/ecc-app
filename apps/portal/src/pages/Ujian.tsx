@@ -3,6 +3,8 @@ import Aksi from '../components/Aksi';
 import { Drawer } from '../components/Ui';
 import { useState } from 'react';
 import { api } from '../api';
+import { InputRupiah, tgl } from '@ecc/ui';
+import { BarisKosong } from '../components/Kosong';
 import Field from '../components/Field';
 import { useForm } from '../form';
 import { useAuth } from '../auth';
@@ -75,7 +77,7 @@ function Form({ u, onDone }: { u: U | null; onDone: () => void }) {
       <Field label="Program *" name="program_id" error={fm.errors.program_id}><select required value={f.program_id ?? ''} onChange={(e) => setF({ ...f, program_id: Number(e.target.value), level_id: null })}><option value="">—</option>{lk.programs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select></Field>
       <Field label="Level" name="level_id" hint="Kosong = semua level" error={fm.errors.level_id}><select value={f.level_id ?? ''} onChange={(e) => setF({ ...f, level_id: e.target.value || null })}><option value="">Semua level</option>{lk.levels.filter((l) => l.group === f.program_id).map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select></Field>
       <Field label="Tanggal *" name="tanggal" error={fm.errors.tanggal}><input type="date" required value={f.tanggal ?? ''} onChange={(e) => setF({ ...f, tanggal: e.target.value })} /></Field>
-      <Field label="Biaya (Rp)" name="biaya" error={fm.errors.biaya}><input type="number" min={0} value={f.biaya} onChange={(e) => setF({ ...f, biaya: Number(e.target.value) })} /></Field>
+      <Field label="Biaya (Rp)" name="biaya" error={fm.errors.biaya}><InputRupiah value={f.biaya} onChange={(v) => setF({ ...f, biaya: Number(v) })} /></Field>
       <label className="check"><input type="checkbox" checked={f.aktif} onChange={(e) => setF({ ...f, aktif: e.target.checked })} />Aktif (terlihat siswa)</label>
       {fm.error && <p className="error" role="alert">{fm.error}</p>}
       <div className="actions"><button className="primary" disabled={fm.busy}>Simpan</button><button type="button" onClick={onDone}>Batal</button></div>
@@ -103,15 +105,15 @@ export default function Ujian() {
       {list.error && <p className="error" role="alert">{list.error}</p>}
       {form && <Drawer isian onClose={() => setForm(null)}><Form u={form === 'new' ? null : form} onDone={() => { setForm(null); list.reload(); }} /></Drawer>}
       {open && <Drawer isian={canGrade} onClose={() => setOpen(null)}><Peserta key={open.id} u={open} canManage={canWrite} canGrade={canGrade} onChanged={list.reload} onClose={() => setOpen(null)} /></Drawer>}
-      <div className="panel scroll"><table>
+      <div className="panel scroll"><table data-kartu="Nama,Tanggal,Status">
         <thead><tr><th>Nama</th><th>Jenis</th><th>Program</th><th>Tanggal</th><th>Biaya</th><th>Peserta</th><th>Status</th><th className="kol-aksi">Aksi</th></tr></thead>
         <tbody>
-          {list.items.length === 0 && <tr><td colSpan={8} className="muted">{list.q ? 'Tidak ada yang cocok.' : 'Belum ada ujian atau try out.'}</td></tr>}
+          {list.data && list.items.length === 0 && <BarisKosong kolom={8} judul={list.q ? 'Tidak ada yang cocok' : 'Belum ada ujian atau try out'} {...(canWrite && !list.q ? { tombol: 'Tambah ujian', onClick: () => setForm('new') } : {})}>{!list.q && 'Ujian yang aktif bisa dilihat dan diikuti siswa dari akunnya.'}</BarisKosong>}
           {list.items.map((u) => (
             <tr key={u.id} className={u.aktif ? '' : 'dim'}>
-              <td>{u.nama}</td><td>{u.jenis === 'tryout' ? 'Try out' : 'Ujian'}</td><td>{u.program}{u.level ? ` - ${u.level}` : ''}</td><td>{u.tanggal}</td><td>{rp(u.biaya)}</td><td>{u.peserta}</td>
-              <td>{u.aktif ? 'Aktif' : 'Nonaktif'}</td>
-              <td><div className="actions"><Aksi ikon={Users} label="Peserta & hasil" onClick={() => setOpen(u)} />{canWrite && <Aksi ikon={Pencil} label="Ubah" tanya={{ judul: `Ubah ${u.jenis === 'tryout' ? 'try out' : 'ujian'}?`, isi: <strong>{u.nama}, {u.tanggal}</strong>, tombol: 'Ya, ubah' }} onClick={() => setForm(u)} />}</div></td>
+              <td>{u.nama}</td><td>{u.jenis === 'tryout' ? 'Try out' : 'Ujian'}</td><td>{u.program}{u.level ? ` - ${u.level}` : ''}</td><td>{tgl(u.tanggal)}</td><td>{rp(u.biaya)}</td><td>{u.peserta}</td>
+              <td><span className={`status ${u.aktif ? 'approved' : 'inactive'}`}>{u.aktif ? 'Aktif' : 'Nonaktif'}</span></td>
+              <td><div className="actions"><Aksi ikon={Users} label="Peserta & hasil" onClick={() => setOpen(u)} />{canWrite && <Aksi ikon={Pencil} label="Ubah" tanya={{ judul: `Ubah ${u.jenis === 'tryout' ? 'try out' : 'ujian'}?`, isi: <strong>{u.nama}, {tgl(u.tanggal)}</strong>, tombol: 'Ya, ubah' }} onClick={() => setForm(u)} />}</div></td>
             </tr>
           ))}
         </tbody>

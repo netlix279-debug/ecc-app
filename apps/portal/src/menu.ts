@@ -6,6 +6,8 @@ import type { AuthState } from './auth';
 
 export interface MenuItem {
   label: string;
+  /** kata lain yang mungkin diketik di pencarian, misalnya nama lama menunya */
+  kata?: string;
   to: string;
   icon: LucideIcon;
   phase?: string; // fase pengerjaan; tanpa nilai berarti halaman sudah ada
@@ -15,63 +17,58 @@ export interface MenuSegment { segment: string; items: MenuItem[] }
 
 const read = (m: Parameters<AuthState['allowed']>[0]) => (a: AuthState) => a.allowed(m, 'read');
 
-/** Satu objek = satu segmen di sidebar. Modul baru cukup ditambahkan di sini (+ route di App.tsx). */
+/** Satu objek = satu segmen di sidebar, pekerjaan harian di atas dan data yang jarang berubah di bawah. Modul baru cukup ditambahkan di sini (+ route di App.tsx). */
 export const MENU: MenuSegment[] = [
   {
-    segment: 'Overview',
+    segment: 'Ringkasan',
     items: [
-      { label: 'Dashboard', to: '/', icon: LayoutDashboard, visible: (a) => a.allowed('dashboard_siswa', 'read') || a.allowed('dashboard_keuangan', 'read') },
+      { label: 'Beranda', kata: 'dashboard overview', to: '/', icon: LayoutDashboard, visible: (a) => a.allowed('dashboard_siswa', 'read') || a.allowed('dashboard_keuangan', 'read') },
       { label: 'Kalender', to: '/kalender', icon: CalendarRange, visible: read('kalender') },
     ],
   },
   {
-    segment: 'Data Master',
+    segment: 'Pekerjaan harian',
     items: [
-      { label: 'Siswa', to: '/siswa', icon: Users, visible: read('siswa') },
-      { label: 'Guru', to: '/guru', icon: Presentation, visible: read('guru') },
-      { label: 'Level', to: '/level', icon: Layers, visible: read('level') },
-      { label: 'Buku', to: '/buku', icon: BookOpen, visible: read('buku') },
-      { label: 'Jadwal', to: '/jadwal', icon: CalendarDays, visible: read('jadwal') },
-      { label: 'Ruang', to: '/ruang', icon: DoorOpen, visible: read('jadwal') },
+      { label: 'Registrasi', kata: 'pendaftaran siswa baru', to: '/registrasi', icon: UserPlus, visible: (a) => a.hasRole('SA', 'Admin', 'Staff') },
+      { label: 'Persetujuan', kata: 'approval', to: '/approval', icon: BadgeCheck, visible: (a) => a.hasRole('SA', 'Admin', 'Staff') },
+      { label: 'Ubah data siswa', to: '/perubahan-siswa', icon: UserCog, visible: (a) => a.hasRole('SA', 'Admin', 'Staff') },
+      { label: 'Tagihan', kata: 'pembayaran invoice', to: '/tagihan', icon: Receipt, visible: read('tagihan') },
+      { label: 'Absensi', kata: 'kehadiran', to: '/absensi', icon: ClipboardCheck, visible: read('absensi') },
     ],
   },
   {
     segment: 'Akademik',
     items: [
-      { label: 'Absensi', to: '/absensi', icon: ClipboardCheck, visible: read('absensi') },
       { label: 'Nilai', to: '/nilai', icon: GraduationCap, visible: read('nilai') },
-      { label: 'Ujian / Try Out', to: '/ujian', icon: ClipboardList, visible: read('ujian') },
+      { label: 'Ujian / try out', to: '/ujian', icon: ClipboardList, visible: read('ujian') },
       { label: 'Raport', to: '/raport', icon: Award, visible: read('raport') },
-    ],
-  },
-  {
-    segment: 'Keuangan',
-    items: [
-      { label: 'Tagihan', to: '/tagihan', icon: Receipt, visible: read('tagihan') },
-      { label: 'Tarif', to: '/tarif', icon: Tag, visible: (a) => a.hasRole('SA', 'Admin', 'Staff', 'Principal') },
     ],
   },
   {
     segment: 'Komunikasi',
     items: [
-      { label: 'Pesan', to: '/pesan', icon: MessageSquare, visible: read('pesan') },
-      { label: 'Kirim Tagihan', to: '/blast-tagihan', icon: Megaphone, visible: read('blast_tagihan') },
+      { label: 'Pesan', kata: 'pengumuman', to: '/pesan', icon: MessageSquare, visible: read('pesan') },
+      { label: 'Pengingat tagihan', kata: 'kirim tagihan blast', to: '/blast-tagihan', icon: Megaphone, visible: read('blast_tagihan') },
     ],
   },
   {
-    segment: 'Pendaftaran & Approval',
+    segment: 'Data master',
     items: [
-      { label: 'Registrasi', to: '/registrasi', icon: UserPlus, visible: (a) => a.hasRole('SA', 'Admin', 'Staff') },
-      { label: 'Approval', to: '/approval', icon: BadgeCheck, visible: (a) => a.hasRole('SA', 'Admin', 'Staff') },
-      { label: 'Ubah Data Siswa', to: '/perubahan-siswa', icon: UserCog, visible: (a) => a.hasRole('SA', 'Admin', 'Staff') },
+      { label: 'Siswa', to: '/siswa', icon: Users, visible: read('siswa') },
+      { label: 'Guru', to: '/guru', icon: Presentation, visible: read('guru') },
+      { label: 'Jadwal', to: '/jadwal', icon: CalendarDays, visible: read('jadwal') },
+      { label: 'Level', to: '/level', icon: Layers, visible: read('level') },
+      { label: 'Buku', to: '/buku', icon: BookOpen, visible: read('buku') },
+      { label: 'Ruang', to: '/ruang', icon: DoorOpen, visible: read('jadwal') },
+      { label: 'Tarif', kata: 'harga biaya kursus course fee', to: '/tarif', icon: Tag, visible: (a) => a.hasRole('SA', 'Admin', 'Staff', 'Principal') },
     ],
   },
   {
     segment: 'Sistem',
     items: [
-      { label: 'Access Management', to: '/access', icon: ShieldCheck, visible: read('access') },
-      { label: 'Pengaturan', to: '/pengaturan', icon: Settings, visible: (a) => a.hasRole('SA', 'Admin') },
-      { label: 'Audit Log', to: '/audit', icon: ScrollText, visible: read('audit') },
+      { label: 'Akun pengguna', kata: 'access management role peran', to: '/access', icon: ShieldCheck, visible: read('access') },
+      { label: 'Pengaturan', kata: 'rekening qris whatsapp biaya registrasi', to: '/pengaturan', icon: Settings, visible: (a) => a.hasRole('SA', 'Admin') },
+      { label: 'Riwayat perubahan', kata: 'audit log', to: '/audit', icon: ScrollText, visible: read('audit') },
     ],
   },
 ];
