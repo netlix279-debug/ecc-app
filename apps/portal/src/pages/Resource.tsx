@@ -16,7 +16,7 @@ function display(f: Field, row: Row, lk: Lookups): string {
   const v = row[f.key];
   if (v === null || v === undefined || v === '') return '-';
   if (f.type === 'money') return rupiah(v);
-  if (f.type === 'bool') return v ? 'Wajib' : 'Opsional';
+  if (f.type === 'bool') return v ? 'Ya' : 'Tidak';
   if (f.type === 'select' && f.source) return String(lk[f.source].find((o) => o.value === v)?.label ?? '-');
   return String(v);
 }
@@ -36,7 +36,7 @@ function Input({ f, value, onChange, lk, form, ...attrs }: { f: Field; value: an
       </select>
     );
   }
-  if (f.type === 'bool') return <label className="check"><input {...attrs} type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />Ya, wajib</label>;
+  if (f.type === 'bool') return <label className="check"><input {...attrs} type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />Ya</label>;
   const numeric = f.type === 'number' || f.type === 'money';
   return (
     <input

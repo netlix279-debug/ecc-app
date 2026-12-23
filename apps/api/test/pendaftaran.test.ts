@@ -26,6 +26,7 @@ const setujui = (id: string, extra: object) => api('post', `/api/registrasi/${id
 const siswaId = async (email: string) => (await api('get', `/api/siswa?q=${email}`, 'admin')).body.items[0].id as string;
 const tagihanOf = async (sid: string) => (await api('get', `/api/keuangan/tagihan?siswa_id=${sid}&pageSize=50`, 'staff')).body.items as any[];
 const beg = (tipe?: string) => ({ program_id: prog, level_id: lvBeg, ...(tipe ? { tipe } : {}) });
+const beliDua = () => ({ buku_beli: [bk.Utama, bk.Umum] });
 const pilih = (...ids: string[]) => ({ jadwal: [{ program_id: prog, jadwal_ids: ids }] });
 
 beforeAll(async () => {
@@ -41,8 +42,8 @@ beforeAll(async () => {
   lvBeg = lv(prog, 'Beginner'); lvLain = lv(prog, 'Elementary'); lvKosong = lv(prog, 'Advanced'); lvPlace = lv(prog, 'Placement Test'); lvCoding = lv(coding, 'Dasar');
   await api('put', '/api/registrasi/settings/all', 'admin', { biaya_registrasi: 100000, info_pembayaran: '' }).expect(204);
   for (const [tipe, harga] of [['bulanan', 300000], ['paket4', 1000000]] as const) await api('put', '/api/keuangan/tarif', 'admin', { program_id: prog, level_id: null, tipe, harga }).expect(204);
-  for (const [judul, harga, level, wajib] of [['Wajib', 50000, lvBeg, true], ['Opsional', 20000, lvBeg, false], ['Wajib Lain', 70000, lvLain, true], ['Umum', 10000, null, true]] as const)
-    bk[judul] = (await db.query<{ id: string }>(`INSERT INTO buku (judul, penerbit, harga_jual, harga_beli, stok, program_id, level_id, wajib, status) VALUES ($1,'P',$2,1000,10,$3,$4,$5,'approved') RETURNING id`, [judul, harga, prog, level, wajib]))[0]!.id;
+  for (const [judul, harga, level] of [['Utama', 50000, lvBeg], ['Latihan', 20000, lvBeg], ['Utama Lain', 70000, lvLain], ['Umum', 10000, null]] as const)
+    bk[judul] = (await db.query<{ id: string }>(`INSERT INTO buku (judul, penerbit, harga_jual, harga_beli, stok, program_id, level_id, status) VALUES ($1,'P',$2,1000,10,$3,$4,'approved') RETURNING id`, [judul, harga, prog, level]))[0]!.id;
   const [g] = await db.query<{ id: string }>(`INSERT INTO guru (nama, email, status, user_id) VALUES ('Bu Guru','guru@x.id','approved',(SELECT id FROM users WHERE email='guru@x.id')) RETURNING id`);
   const [besar] = await db.query<{ id: string }>(`INSERT INTO ruang (kode, kapasitas) VALUES ('A1', 30) RETURNING id`);
   const [kecil] = await db.query<{ id: string }>(`INSERT INTO ruang (kode, kapasitas) VALUES ('K1', 1) RETURNING id`);
@@ -114,7 +115,7 @@ describe('pembayaran bundling saat registrasi', () => {
   });
 
   it('paket 4 bulan: total, tagihan, dan pembayaran memakai harga paket dan menutup 4 bulan', async () => {
-    const d = await daftar([beg('paket4')]);
+    const d = await daftar([beg('paket4')], beliDua());
     expect(d.total).toBe(100000 + 1000000 + 50000 + 10000);
     const st = (await request(app).post('/api/public/registrasi/status').send({ kode: d.kode, email: d.email })).body;
     expect(st).toMatchObject({ status: 'pending', total: d.total });
@@ -157,56 +158,67 @@ describe('pembayaran bundling saat registrasi', () => {
 describe('buku saat pendaftaran', () => {
   const buku = async (email: string) => (await tagihanOf(await siswaId(email))).filter((x) => x.jenis === 'buku');
 
-  it('tidak membeli buku sama sekali, termasuk buku wajib; tidak ditagihkan lagi saat ganti level', async () => {
-    const d = await daftar([beg()], { buku_tidak: [bk.Wajib, bk.Umum] });
+  it('buku tanpa pilihan tidak ditagihkan, juga saat ganti level', async () => {
+    const d = await daftar([beg()]);
     expect(d.total).toBe(400000);
     await setujui(d.regId, pilih()).expect(204);
     expect(await buku(d.email)).toEqual([]);
     const eid = (await api('get', `/api/siswa/${await siswaId(d.email)}`, 'admin')).body.enrollments[0].id;
     await api('post', `/api/keuangan/enrollment/${eid}/level`, 'staff', { level_id: lvLain }).expect(200);
-    expect((await buku(d.email)).map((x) => x.deskripsi)).toEqual(['Buku: Wajib Lain']);
+    expect(await buku(d.email)).toEqual([]);
+  });
+
+  it('pendaftaran lama tanpa catatan pilihan: buku yang dulu wajib tetap dihitung dibeli', async () => {
+    const d = await daftar([beg()]);
+    await db.query('DELETE FROM registrasi_buku WHERE registrasi_id = $1', [d.regId]);
+    await db.query('UPDATE buku SET wajib = true WHERE id = $1', [bk.Utama]);
+    expect((await request(app).post('/api/public/registrasi/status').send({ kode: d.kode, email: d.email })).body.total).toBe(450000);
+    await setujui(d.regId, pilih()).expect(204);
+    expect((await buku(d.email)).map((x) => x.deskripsi)).toEqual(['Buku: Utama']);
+    expect((await daftar([beg()])).total).toBe(400000);
+    await db.query('UPDATE buku SET wajib = false');
   });
 
   it('digratiskan Admin: tagihan Rp 0 dan lunas dengan alasan; tanpa alasan ditolak', async () => {
-    const d = await daftar([beg()], { buku_opsional: [bk.Opsional] });
-    const keputusan = { ...pilih(), buku: [{ buku_id: bk.Wajib, pilihan: 'gratis' }, { buku_id: bk.Opsional, pilihan: 'tidak' }] };
+    const d = await daftar([beg()], { buku_beli: [bk.Utama, bk.Latihan, bk.Umum] });
+    const keputusan = { ...pilih(), buku: [{ buku_id: bk.Utama, pilihan: 'gratis' }, { buku_id: bk.Latihan, pilihan: 'tidak' }] };
     await setujui(d.regId, keputusan).expect(400);
     await setujui(d.regId, { ...keputusan, buku_alasan: 'Promo Desember' }).expect(204);
     const b = await buku(d.email);
-    expect(b.map((x) => x.deskripsi).sort()).toEqual(['Buku: Umum', 'Buku: Wajib']);
-    expect(b.find((x) => x.deskripsi === 'Buku: Wajib')).toMatchObject({ jumlah_kotor: 50000, diskon: 50000, jumlah: 0, status: 'lunas', diskon_alasan: 'Promo Desember' });
+    expect(b.map((x) => x.deskripsi).sort()).toEqual(['Buku: Umum', 'Buku: Utama']);
+    expect(b.find((x) => x.deskripsi === 'Buku: Utama')).toMatchObject({ jumlah_kotor: 50000, diskon: 50000, jumlah: 0, status: 'lunas', diskon_alasan: 'Promo Desember' });
   });
 
   it('stok berkurang untuk buku dibeli dan gratis, kembali saat dibatalkan; stok habis menolak persetujuan', async () => {
     const stok = async (k: string) => (await db.query<{ stok: number }>('SELECT stok FROM buku WHERE id = $1', [bk[k]]))[0]!.stok;
     await db.query('UPDATE buku SET stok = 1');
-    const a = await daftar([beg()]);
-    await setujui(a.regId, { ...pilih(), dibayar: 0, buku: [{ buku_id: bk.Wajib, pilihan: 'gratis' }], buku_alasan: 'Promo' }).expect(204);
-    expect([await stok('Wajib'), await stok('Umum'), await stok('Opsional')]).toEqual([0, 0, 1]);
+    const a = await daftar([beg()], beliDua());
+    await setujui(a.regId, { ...pilih(), dibayar: 0, buku: [{ buku_id: bk.Utama, pilihan: 'gratis' }], buku_alasan: 'Promo' }).expect(204);
+    expect([await stok('Utama'), await stok('Umum'), await stok('Latihan')]).toEqual([0, 0, 1]);
 
-    const b = await daftar([beg()]);
+    const b = await daftar([beg()], beliDua());
     const rk = (await api('get', `/api/registrasi/${b.regId}/ringkasan`, 'admin')).body;
-    expect(rk.items[0].buku.find((x: any) => x.id === bk.Wajib).stok).toBe(0);
+    expect(rk.items[0].buku.find((x: any) => x.id === bk.Utama).stok).toBe(0);
     expect((await request(app).get(`/api/public/biaya?picks=${prog}:${lvBeg}`)).body.items[0].buku[0].stok).toBeUndefined();
     expect((await setujui(b.regId, pilih()).expect(409)).body.error.message).toMatch(/Stok buku habis/);
     expect((await api('get', `/api/siswa?q=${b.email}`, 'admin')).body.total).toBe(0);
-    await setujui(b.regId, { ...pilih(), dibayar: 0, buku: [{ buku_id: bk.Wajib, pilihan: 'tidak' }, { buku_id: bk.Umum, pilihan: 'tidak' }] }).expect(204);
+    await setujui(b.regId, { ...pilih(), dibayar: 0, buku: [{ buku_id: bk.Utama, pilihan: 'tidak' }, { buku_id: bk.Umum, pilihan: 'tidak' }] }).expect(204);
 
     for (const t of await buku(a.email)) await api('post', `/api/keuangan/tagihan/${t.id}/batal`, 'admin', { alasan: 'uji' }).expect(204);
-    expect([await stok('Wajib'), await stok('Umum')]).toEqual([1, 1]);
+    expect([await stok('Utama'), await stok('Umum')]).toEqual([1, 1]);
 
     const eid = (await api('get', `/api/siswa/${await siswaId(b.email)}`, 'admin')).body.enrollments[0].id;
-    await db.query('UPDATE buku SET stok = 0 WHERE id = $1', [bk['Wajib Lain']]);
-    const g = (await api('post', `/api/keuangan/enrollment/${eid}/level`, 'staff', { level_id: lvLain }).expect(200)).body;
-    expect(g.peringatan.join()).toMatch(/Stok buku Wajib Lain habis/);
+    await db.query('UPDATE buku SET stok = 0 WHERE id = $1', [bk['Utama Lain']]);
+    const g = (await api('post', `/api/keuangan/enrollment/${eid}/level`, 'staff', { level_id: lvLain, buku: [{ buku_id: bk['Utama Lain'], pilihan: 'beli' }] }).expect(200)).body;
+    expect(g.peringatan.join()).toMatch(/Stok buku Utama Lain habis/);
     expect(await buku(b.email)).toEqual([]);
     await db.query('UPDATE buku SET stok = 100');
   });
 
   it('pendaftar tidak bisa menggratiskan sendiri; buku level lain ditolak saat persetujuan', async () => {
-    const d = await daftar([beg()], { buku: [{ buku_id: bk.Wajib, pilihan: 'gratis' }] });
-    expect(d.total).toBe(460000);
-    await setujui(d.regId, { ...pilih(), buku: [{ buku_id: bk['Wajib Lain'], pilihan: 'beli' }] }).expect(400);
-    await api('post', `/api/registrasi/${d.regId}/decide`, 'staff', { decision: 'approve', ...pilih(), buku: [{ buku_id: bk.Wajib, pilihan: 'gratis' }], buku_alasan: 'x' }).expect(403);
+    const d = await daftar([beg()], { buku: [{ buku_id: bk.Utama, pilihan: 'gratis' }] });
+    expect(d.total).toBe(400000);
+    await setujui(d.regId, { ...pilih(), buku: [{ buku_id: bk['Utama Lain'], pilihan: 'beli' }] }).expect(400);
+    await api('post', `/api/registrasi/${d.regId}/decide`, 'staff', { decision: 'approve', ...pilih(), buku: [{ buku_id: bk.Utama, pilihan: 'gratis' }], buku_alasan: 'x' }).expect(403);
   });
 });

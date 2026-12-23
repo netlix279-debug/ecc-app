@@ -1,0 +1,66 @@
+import { pilihanBuku, type PilihanBuku } from '@ecc/ui';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { api } from '../api';
+import { useAuth } from '../auth';
+import Field from './Field';
+import Loading from './Loading';
+import { ui } from './Ui';
+
+interface Buku { id: string; judul: string; harga: number; stok: number; ditagih: boolean }
+export interface TujuanLevel { enrollmentId: string; levelId: string; levelNama: string }
+const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
+
+/** Konfirmasi ganti level atau penetapan level Placement Test, sekaligus memilih buku level baru: beli, tidak beli, atau gratis (Admin/SA). */
+export default function GantiLevel({ enrollmentId, levelId, levelNama, onClose, onDone }: TujuanLevel & { onClose: () => void; onDone: () => void }) {
+  const isAdmin = useAuth().hasRole('SA', 'Admin');
+  const [items, setItems] = useState<Buku[] | null>(null);
+  const [buku, setBuku] = useState<Record<string, PilihanBuku>>({});
+  const [alasan, setAlasan] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api<{ items: Buku[] }>(`/keuangan/enrollment/${enrollmentId}/buku?level_id=${levelId}`).then((r) => setItems(r.items)).catch((e) => setError(e.message)); }, [enrollmentId, levelId]);
+  const adaGratis = Object.values(buku).includes('gratis');
+
+  const simpan = async () => {
+    if (adaGratis && !alasan.trim()) return setError('Isi alasan buku digratiskan.');
+    setBusy(true); setError('');
+    try {
+      const r = await api<{ tagihan_baru: number; peringatan: string[] }>(`/keuangan/enrollment/${enrollmentId}/level`, {
+        method: 'POST',
+        body: JSON.stringify({ level_id: levelId, buku: Object.entries(buku).map(([buku_id, pilihan]) => ({ buku_id, pilihan })), buku_alasan: adaGratis ? alasan.trim() : undefined }),
+      });
+      ui.toast(`Level diubah. ${r.tagihan_baru} tagihan baru dibuat.${r.peringatan.length ? ' ' + r.peringatan.join(' ') : ''}`);
+      onDone();
+    } catch (e) { setError((e as Error).message); setBusy(false); }
+  };
+
+  return createPortal(
+    <div className="modal-scrim">
+      <div className="modal stack" style={{ maxHeight: '100%', overflowY: 'auto' }} role="dialog" aria-modal="true" aria-labelledby="gl-t">
+        <h2 id="gl-t">Ubah level ke {levelNama}?</h2>
+        <p className="muted">Course fee berikutnya memakai tarif level baru. Bila siswa belum pernah ditagih course fee, tagihan pertamanya dibuat sekarang. Jadwal level lama dilepas.</p>
+        {!items ? !error && <Loading /> : items.length > 0 && (
+          <div className="stack" role="group" aria-label="Buku level baru">
+            <strong>Buku level ini</strong>
+            {items.map((b) => (
+              <label key={b.id} className="rf-buku">
+                <span>{b.judul} <small className="muted">{rp(b.harga)}, {b.stok > 0 ? `stok ${b.stok}` : 'stok habis'}</small></span>
+                {b.ditagih ? <small className="muted">Sudah ditagihkan</small> : (
+                  <select value={pilihanBuku(b, buku)} disabled={b.stok < 1} onChange={(e) => setBuku({ ...buku, [b.id]: e.target.value as PilihanBuku })}>
+                    <option value="tidak">Tidak beli</option><option value="beli">Beli</option>{isAdmin && <option value="gratis">Gratis</option>}
+                  </select>
+                )}
+              </label>
+            ))}
+          </div>
+        )}
+        {adaGratis && <Field label="Alasan buku digratiskan" name="buku_alasan"><input maxLength={200} required value={alasan} onChange={(e) => setAlasan(e.target.value)} /></Field>}
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="actions end">
+          <button onClick={onClose} disabled={busy}>Batal</button>
+          <button className="primary" onClick={simpan} disabled={busy || !items}>{busy ? 'Menyimpan…' : 'Ubah level'}</button>
+        </div>
+      </div>
+    </div>, document.body);
+}

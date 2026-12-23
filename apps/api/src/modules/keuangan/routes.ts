@@ -9,7 +9,7 @@ import { h } from '../../core/http';
 import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import { klaimRoutes } from './klaim';
-import { BULAN, bukuUntuk, createCourseFee, defaultPeriode, findTarif, gantiLevel, isPlacement, createUjianTagihan, nextNomor, TAGIHAN_SQL, type TarifTipe } from './service';
+import { BULAN, bukuUntuk, createCourseFee, defaultPeriode, findTarif, gantiLevel, isPlacement, createUjianTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, TAGIHAN_SQL, type TarifTipe } from './service';
 import { assertLevelsValid } from '../siswa/service';
 
 const idSchema = z.string().uuid();
@@ -223,7 +223,7 @@ export function keuanganRoutes(db: Db) {
     res.status(204).end();
   }));
 
-  /** Halaman "Biaya siswa": per program aktif, level, tarif, diskon course fee, dan buku wajib level itu. */
+  /** Halaman "Biaya siswa": per program aktif, level, tarif, diskon course fee, dan buku level itu. */
   r.get('/siswa/:id/biaya', authorize('tagihan', 'create'), h(async (req, res) => {
     const id = idSchema.parse(req.params.id);
     const enrs = await db.query<any>(
@@ -235,7 +235,7 @@ export function keuanganRoutes(db: Db) {
       const tarif = isPlacement(e.level) ? null : await findTarif(db, e.program_id, e.level_id, 'bulanan');
       const buku = isPlacement(e.level) ? [] : await Promise.all((await bukuUntuk(db, e.program_id, e.level_id)).map(async (b) => {
         const [t] = await db.query(`SELECT 1 FROM tagihan WHERE siswa_id = $1 AND buku_id = $2 AND jenis = 'buku' AND NOT batal LIMIT 1`, [id, b.id]);
-        return { id: b.id, judul: b.judul, harga: b.harga_jual, wajib: b.wajib, ditagih: !!t };
+        return { id: b.id, judul: b.judul, harga: b.harga_jual, ditagih: !!t };
       }));
       const levels = await db.query(`SELECT id, nama FROM levels WHERE program_id = $1 AND status = 'approved' ORDER BY urutan`, [e.program_id]);
       items.push({ ...e, placement: isPlacement(e.level), tarif, bayar_per_bulan: tarif === null ? null : e.gratis ? 0 : Math.max(0, tarif - e.diskon), buku, levels });
@@ -258,16 +258,31 @@ export function keuanganRoutes(db: Db) {
     res.status(204).end();
   }));
 
-  /** Naik level / penetapan level setelah Placement Test: buku wajib level baru ditagihkan; course fee pertama dibuat bila belum ada. */
+  /** Buku level tujuan untuk dialog ganti level. `ditagih`: siswa sudah punya tagihan buku itu, jadi tidak ditagihkan lagi. */
+  r.get('/enrollment/:eid/buku', authorize('tagihan', 'create'), h(async (req, res) => {
+    const eid = idSchema.parse(req.params.eid);
+    const levelId = idSchema.parse(req.query.level_id);
+    const [e] = await db.query<{ program_id: number; siswa_id: string }>(`SELECT program_id, siswa_id FROM enrollment WHERE id = $1 AND status = 'active'`, [eid]);
+    if (!e) throw new AppError(404, 'NOT_FOUND', 'Program aktif siswa tidak ditemukan.');
+    await assertLevelsValid(db, [{ program_id: e.program_id, level_id: levelId }]);
+    const [lv] = await db.query<{ nama: string }>('SELECT nama FROM levels WHERE id = $1', [levelId]);
+    const punya = new Set((await db.query<{ buku_id: string }>(`SELECT buku_id FROM tagihan WHERE siswa_id = $1 AND jenis = 'buku' AND NOT batal`, [e.siswa_id])).map((x) => x.buku_id));
+    const items = isPlacement(lv!.nama) ? [] : await bukuUntuk(db, e.program_id, levelId);
+    res.json({ items: items.map((b) => ({ id: b.id, judul: b.judul, harga: b.harga_jual, stok: b.stok, ditagih: punya.has(b.id) })) });
+  }));
+
+  /** Naik level / penetapan level setelah Placement Test: buku ditagihkan menurut pilihan staf (gratis hanya Admin/SA); course fee pertama dibuat bila belum ada. */
   r.post('/enrollment/:eid/level', authorize('tagihan', 'create'), h(async (req, res) => {
     const eid = idSchema.parse(req.params.eid);
-    const b = z.object({ level_id: z.string().uuid(), periode: periodeSchema.optional() }).parse(req.body);
+    const b = z.object({ level_id: z.string().uuid(), periode: periodeSchema.optional(), ...pilihanBukuSchema }).parse(req.body);
+    if (b.buku?.some((x) => x.pilihan === 'gratis')) adminOnly(req);
     const [e] = await db.query<{ program_id: number }>(`SELECT program_id FROM enrollment WHERE id = $1 AND status = 'active'`, [eid]);
     if (!e) throw new AppError(404, 'NOT_FOUND', 'Program aktif siswa tidak ditemukan.');
     await assertLevelsValid(db, [{ program_id: e.program_id, level_id: b.level_id }]);
+    const buku = periksaPilihanBuku(await bukuUntuk(db, e.program_id, b.level_id), b.buku ?? [], b.buku_alasan);
     const out = await db.transaction(async (tx) => {
-      const r2 = await gantiLevel(tx, eid, b.level_id, { actor: actorOf(req).userId, periode: b.periode });
-      await audit(tx, { actorId: actorOf(req).userId, action: 'enrollment_level', entity: 'enrollment', entityId: eid, meta: { level_id: b.level_id, ...r2 }, ip: req.ip });
+      const r2 = await gantiLevel(tx, eid, b.level_id, { actor: actorOf(req).userId, periode: b.periode, buku, alasanGratis: b.buku_alasan });
+      await audit(tx, { actorId: actorOf(req).userId, action: 'enrollment_level', entity: 'enrollment', entityId: eid, meta: { level_id: b.level_id, buku: b.buku, ...r2 }, ip: req.ip });
       return r2;
     });
     res.json(out);
