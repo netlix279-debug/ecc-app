@@ -2,7 +2,6 @@ import { Eye, ReceiptText } from 'lucide-react';
 import { METODE_BAYAR, METODE_LABEL, type MetodeBayar } from '@ecc/shared';
 import Aksi from '../components/Aksi';
 import BuatTagihan, { type JenisTagihan } from '../components/BuatTagihan';
-import SetujuiSemua from '../components/SetujuiSemua';
 import { Drawer, ui } from '../components/Ui';
 import { useEffect, useRef, useState } from 'react';
 import { bukaKwitansi, hariIniWib, InputRupiah, KartuBayaran, type DataKartu, ketTempo, PilihMetode, rupiah, selisihHari, tgl, useRealtime } from '@ecc/ui';
@@ -73,7 +72,6 @@ function KlaimQueue({ onChanged }: { onChanged: () => void }) {
   return (
     <div className="panel stack">
       <h3 style={{ margin: 0 }}>Pembayaran dari siswa, perlu diperiksa <span className="badge">{rows.length}</span></h3>
-      <SetujuiSemua dasar="/keuangan/klaim" benda="pembayaran" akibat="Pastikan uangnya sudah masuk, terutama yang tanpa bukti. Semuanya langsung tercatat sebagai pembayaran:" topik={['keuangan']} versi={rows} onSelesai={() => { load(); onChanged(); }} />
       {rows.map((k) => (
         <div key={k.id} className="klaim-row">
           <div className="toolbar">

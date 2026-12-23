@@ -28,7 +28,7 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 
 - [ ] SA mengubah level/buku/guru/jadwal lalu menyetujuinya sendiri: berhasil. Admin melakukan hal sama: tombol Setujui tidak ada. Berlaku juga untuk pendaftaran yang dibuat di portal.
 - [ ] Login sebagai Admin: menu Akun pengguna tidak ada, dan alamat /access ditolak. Menu Pengaturan tetap bisa disimpan.
-- [ ] Setujui semua di Persetujuan, Ubah data siswa, Pesan, Pengingat tagihan, Cuti (dua tab), dan Tagihan: popup menampilkan daftarnya, buatan sendiri dilewati untuk Admin, yang gagal tetap menunggu dengan alasannya. Di Registrasi tombolnya tidak ada.
+- [ ] Setujui semua di Persetujuan, Ubah data siswa, Pesan, Pengingat tagihan, dan Cuti (dua tab): popup menampilkan daftarnya, buatan sendiri dilewati untuk Admin, yang gagal tetap menunggu dengan alasannya. Di Registrasi dan pembayaran dari siswa (Tagihan) tombolnya tidak ada.
 - [ ] Tambah guru (dengan password awal): akun muncul di Akun pengguna sebagai "Menunggu data guru disetujui", belum bisa masuk; setelah disetujui bisa masuk.
 - [ ] Badge antrean di sidebar sesuai jumlah; kartu "Perlu tindakan" di Dashboard bisa diklik.
 - [ ] Tolak/minta revisi tanpa alasan menampilkan "Wajib diisi" (tidak diam-diam batal).

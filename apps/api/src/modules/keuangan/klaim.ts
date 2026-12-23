@@ -1,11 +1,9 @@
-import { METODE_LABEL, type MetodeBayar } from '@ecc/shared';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
 import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { h } from '../../core/http';
-import { ruteSetujuiSemua } from '../../core/massal';
 import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import { metodeBayar, tanggalBayar } from '../../core/validators';
@@ -61,17 +59,6 @@ export function klaimRoutes(db: Db, r: Router, loadOne: (req: Request, id: strin
     const t = await loadOne(req, idSchema.parse(req.params.id));
     res.json(await db.query(`SELECT ${KLAIM_COLS} FROM pembayaran_klaim k WHERE k.tagihan_id = $1 ORDER BY k.created_at DESC`, [t.id]));
   }));
-
-  ruteSetujuiSemua(r, '/klaim', {
-    izin: [authorize('tagihan', 'update'), (req, _res, next) => { staffOnly(req); next(); }],
-    daftar: async () => {
-      const rows = await db.query<{ id: string; nama: string; nomor: string; jumlah: number; metode: MetodeBayar; ada_bukti: boolean }>(
-        `SELECT k.id, s.nama, t.nomor, k.jumlah::float8 AS jumlah, k.metode, k.bukti_data IS NOT NULL AS ada_bukti
-         FROM pembayaran_klaim k JOIN tagihan t ON t.id = k.tagihan_id JOIN siswa s ON s.id = t.siswa_id WHERE k.status = 'pending' ORDER BY k.created_at, k.id`);
-      return rows.map((k) => ({ id: k.id, judul: `${k.nama}, Rp ${k.jumlah.toLocaleString('id-ID')}`, ket: `${METODE_LABEL[k.metode]}, ${k.nomor}${k.ada_bukti ? '' : ', tanpa bukti'}`, boleh: true }));
-    },
-    setujui: (req, id) => putuskan(req, id, { decision: 'approve' }),
-  });
 
   // antrean verifikasi untuk staf
   r.get('/klaim', authorize('tagihan', 'update'), h(async (req, res) => {
