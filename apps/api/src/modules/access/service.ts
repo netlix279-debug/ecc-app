@@ -4,6 +4,7 @@ import type { Db } from '../../core/db';
 import { AppError, conflict, forbidden } from '../../core/errors';
 import { likePattern, offsetOf, paged, type PageQuery } from '../../core/paging';
 import { hashPassword } from '../../core/security';
+import { clearReset } from '../auth/service';
 
 export interface Actor { userId: string; roles: Role[] }
 export interface UserRow { id: string; name: string; email: string; status: string; roles: Role[]; last_login_at: Date | null; created_at: Date }
@@ -25,7 +26,7 @@ export async function listUsers(db: Db, pq: PageQuery) {
   return paged(rows, n!, pq);
 }
 
-async function getTarget(db: Db, id: string): Promise<UserRow> {
+export async function getTarget(db: Db, id: string): Promise<UserRow> {
   const [u] = await db.query<UserRow>(`${USER_SELECT} WHERE u.id = $1 AND u.deleted_at IS NULL GROUP BY u.id`, [id]);
   if (!u) throw new AppError(404, 'NOT_FOUND', 'User tidak ditemukan.');
   return u;
@@ -85,7 +86,7 @@ export async function updateUser(
               password_hash = COALESCE($4, password_hash), updated_at = now() WHERE id = $1`,
       [id, patch.name?.trim() ?? null, patch.status ?? null, hash],
     );
-    if (patch.status === 'inactive' || hash) await revokeSessions(tx, id);
+    if (patch.status === 'inactive' || hash) { await revokeSessions(tx, id); await clearReset(tx, id); }
     await audit(tx, { actorId: actor.userId, action: 'user_update', entity: 'user', entityId: id, meta: { fields: Object.keys(patch) }, ip });
   });
 }
@@ -98,6 +99,7 @@ export async function setRoles(db: Db, actor: Actor, id: string, roles: Role[], 
   await db.transaction(async (tx) => {
     await tx.query('DELETE FROM user_roles WHERE user_id = $1', [id]);
     await tx.query('INSERT INTO user_roles (user_id, role_id) SELECT $1::uuid, id FROM roles WHERE code = ANY($2::text[])', [id, roles]);
+    await clearReset(tx, id); // tautan buatan Admin tidak boleh tetap berlaku bila akun naik menjadi Admin/SA
     await audit(tx, { actorId: actor.userId, action: 'user_roles_set', entity: 'user', entityId: id, meta: { from: t.roles, to: roles }, ip });
   });
 }

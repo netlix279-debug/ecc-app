@@ -5,10 +5,13 @@ import Loading from './components/Loading';
 
 export interface Paged<T> { items: T[]; total: number; page: number; pageSize: number }
 
-/** Daftar server-side: pencarian (ditunda 300 ms), halaman, dan reload manual. Query tambahan lewat `extra`. */
-export function usePaged<T, X extends object = object>(path: string, extra?: Record<string, string>) {
-  const [q, setQ] = useState('');
-  const [search, setSearch] = useState('');
+/** Nilai awal dari alamat halaman (mis. `?q=` yang diisi pencarian di navbar). */
+export const dariUrl = (kunci: string, bawaan = '') => new URLSearchParams(window.location.search).get(kunci) ?? bawaan;
+
+/** Daftar server-side: pencarian (ditunda 300 ms), halaman, dan reload manual. Query tambahan lewat `extra`, isi awal pencarian lewat `awal`. */
+export function usePaged<T, X extends object = object>(path: string, extra?: Record<string, string>, awal = '') {
+  const [q, setQ] = useState(awal);
+  const [search, setSearch] = useState(awal);
   const [page, setPage] = useState(1);
   const [data, setData] = useState<(Paged<T> & X) | null>(null);
   const [error, setError] = useState('');

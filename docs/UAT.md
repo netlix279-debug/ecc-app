@@ -39,3 +39,14 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 ## Pesan
 - [ ] Buat pesan (Staff) -> Admin menyetujui -> muncul di kotak masuk siswa; ditandai dibaca mengurangi badge.
 - [ ] Kirim Tagihan hanya ke siswa yang masih punya sisa tagihan.
+
+## Lupa password portal
+- [ ] Di halaman masuk, "Lupa password?" menerima email dan memberi jawaban yang sama untuk email terdaftar maupun tidak.
+- [ ] Permintaan akun Guru/Staff tampil bagi Admin dan SA; permintaan akun Admin hanya tampil bagi SA.
+- [ ] Tautan reset mengganti password satu kali; dibuka kedua kali ditolak; password lama tidak berlaku.
+
+## Pencarian, kalender, dan user manual
+- [ ] Pencarian: Guru hanya menemukan siswa dan jadwal kelasnya; siswa hanya menemukan tagihan, ujian, pesan, dan kalendernya; pengunjung hanya program dan kegiatan publik.
+- [ ] Staff mengatur libur di menu Kalender: siswa dan guru melihat kelas pada tanggal itu sebagai "Tidak masuk". Setelah disembunyikan, kelas kembali masuk.
+- [ ] Guru, Principal, dan siswa tidak punya tombol untuk mengatur libur.
+- [ ] Ikon tanda tanya membuka panduan halaman yang sedang dibuka, dan isinya sesuai peran.

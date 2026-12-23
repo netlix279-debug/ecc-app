@@ -12,7 +12,7 @@ export const loadSaved = (): Saved | null => { try { return JSON.parse(localStor
 export default function Daftar() {
   const [info, setInfo] = useState<RegInfo | null>(null);
   const [loadError, setLoadError] = useState('');
-  const [done, setDone] = useState<{ kode: string; biaya: number; email: string; bukti: boolean } | null>(null);
+  const [done, setDone] = useState<{ kode: string; total: number; email: string; bukti: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
   const load = () => { setLoadError(''); api<RegInfo>('/public/info').then(setInfo).catch((e) => setLoadError(e.message)); };
   useEffect(load, []);
@@ -25,7 +25,7 @@ export default function Daftar() {
         <h2>Pendaftaran terkirim</h2>
         <p>Simpan kode pendaftaran Anda. Kode ini dibutuhkan untuk cek status.</p>
         <p><strong className="kode">{done.kode}</strong> <button type="button" onClick={copy}>{copied ? 'Tersalin ✓' : 'Salin kode'}</button></p>
-        <p>{done.biaya > 0 ? (done.bukti ? 'Bukti pembayaran Anda sudah kami terima dan akan diverifikasi oleh admin.' : `Silakan bayar biaya registrasi ${rp(done.biaya)} lalu unggah bukti pembayaran di halaman Cek status.`) : 'Pendaftaran Anda akan diperiksa oleh admin.'}</p>
+        <p>{done.total > 0 ? (done.bukti ? 'Bukti pembayaran Anda sudah kami terima dan akan diverifikasi oleh admin.' : `Silakan bayar ${rp(done.total)} lalu unggah bukti pembayaran di halaman Cek status.`) : 'Pendaftaran Anda akan diperiksa oleh admin.'}</p>
         <p className="muted">Setelah disetujui, masuk dengan email dan password yang Anda buat. Kami tidak mengirim email, jadi cek status secara berkala.</p>
         <Link className="btn-link primary" to={status}>Cek status pendaftaran</Link>
       </div>
@@ -36,10 +36,10 @@ export default function Daftar() {
     <div className="card">
       <h2>Formulir pendaftaran siswa baru</h2>
       <RegistrasiForm mode="publik" info={info} loadBiaya={(p) => api<BiayaResp>(`/public/biaya?picks=${p.map((x) => `${x.program_id}:${x.level_id}`).join(',')}`)} onSubmit={async (body) => {
-        const r = await api<{ kode: string; biaya: number }>('/public/registrasi', { method: 'POST', body: JSON.stringify(body) });
+        const r = await api<{ kode: string; biaya: number; total?: number }>('/public/registrasi', { method: 'POST', body: JSON.stringify(body) });
         const email = String(body.email ?? '');
         try { localStorage.setItem(SAVED_KEY, JSON.stringify({ kode: r.kode, email })); } catch { /* penyimpanan tidak tersedia */ }
-        setDone({ ...r, email, bukti: !!body.bukti });
+        setDone({ kode: r.kode, total: r.total ?? r.biaya, email, bukti: !!body.bukti });
         window.scrollTo({ top: 0 });
       }} />
     </div>

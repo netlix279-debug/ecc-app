@@ -1,11 +1,12 @@
 import { useState } from 'react';
+import AuthLink from '../components/AuthLink';
 import { AlertCircle, BookOpenCheck, Loader2, Lock, LogIn, Mail, Users, Wallet, type LucideIcon } from 'lucide-react';
 import { AuthSplit, IconInput } from '@ecc/ui';
 import { useAuth } from '../auth';
 import Field from '../components/Field';
 import { useForm } from '../form';
 
-const POINTS: [LucideIcon, string][] = [
+export const POINTS: [LucideIcon, string][] = [
   [Users, 'Pendaftaran dan data siswa'],
   [BookOpenCheck, 'Absensi, nilai, ujian, dan raport'],
   [Wallet, 'Tagihan, pembayaran, dan laporan keuangan'],
@@ -32,7 +33,7 @@ export default function Login() {
           <button className="primary lc-submit" disabled={f.busy}>
             {f.busy ? <><Loader2 size={18} className="spin" />Memproses…</> : <><LogIn size={18} />Masuk</>}
           </button>
-          <p className="lc-help">Lupa password? Hubungi Admin atau Super Admin lembaga Anda.</p>
+          <p className="lc-help"><AuthLink to="/lupa-password">Lupa password?</AuthLink></p>
       </form>
     </AuthSplit>
   );

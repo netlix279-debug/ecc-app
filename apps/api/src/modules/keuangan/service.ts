@@ -53,7 +53,8 @@ export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TarifT
   }
   const kotor = harga;
   const [dk] = await db.query<{ d: number; a: string | null }>(`SELECT diskon_cf::float8 AS d, diskon_cf_alasan AS a FROM enrollment WHERE id = $1`, [o.enrollment.id]);
-  const diskon = o.enrollment.gratis ? kotor : Math.min(kotor, dk?.d ?? 0);
+  // harga paket sudah termasuk diskon, jadi diskon per siswa hanya memotong tagihan bulanan
+  const diskon = o.enrollment.gratis ? kotor : bulan > 1 ? 0 : Math.min(kotor, dk?.d ?? 0);
   const alasan = o.enrollment.gratis ? 'Gratis program' : diskon > 0 ? (dk?.a ?? 'Diskon course fee') : null;
   const nomor = await nextNomor(db);
   const label = bulan === 1 ? bulanLabel(start) : `${bulanLabel(start)} s.d. ${bulanLabel(addMonths(start, bulan - 1))}`;
@@ -107,13 +108,19 @@ export async function bukuUntuk(db: Db, programId: number, levelId: string): Pro
       WHERE status = 'approved' AND program_id = $1 AND (level_id = $2 OR level_id IS NULL) ORDER BY wajib DESC, judul`, [programId, levelId]);
 }
 
-/** Tagihan buku (qty 1). Idempotent: dilewati bila siswa sudah punya tagihan aktif untuk buku yang sama. */
-export async function createBukuTagihan(db: Db, siswaId: string, b: BukuRow, actor: string | null): Promise<string | null> {
+/** beli = ditagihkan, tidak = tidak membeli, gratis = ditagihkan Rp 0 (diskon penuh). */
+export type PilihanBuku = 'beli' | 'tidak' | 'gratis';
+/** Tanpa pilihan eksplisit: buku wajib dibeli, buku opsional tidak. */
+export const pilihanBuku = (b: { id: string; wajib: boolean }, m: Map<string, PilihanBuku>): PilihanBuku => m.get(b.id) ?? (b.wajib ? 'beli' : 'tidak');
+
+/** Tagihan buku (qty 1). Idempotent: dilewati bila siswa sudah punya tagihan aktif untuk buku yang sama. `gratis` = alasan buku digratiskan. */
+export async function createBukuTagihan(db: Db, siswaId: string, b: BukuRow, actor: string | null, gratis?: string): Promise<string | null> {
   const [dup] = await db.query(`SELECT 1 FROM tagihan WHERE siswa_id = $1 AND buku_id = $2 AND jenis = 'buku' AND NOT batal LIMIT 1`, [siswaId, b.id]);
   if (dup) return null;
   const [row] = await db.query<{ id: string }>(
-    `INSERT INTO tagihan (nomor, siswa_id, jenis, buku_id, qty, deskripsi, jumlah_kotor, jumlah, jatuh_tempo, created_by)
-     VALUES ($1,$2,'buku',$3,1,$4,$5::bigint,$5::bigint,current_date + 7,$6) RETURNING id`, [await nextNomor(db), siswaId, b.id, `Buku: ${b.judul}`, b.harga_jual, actor]);
+    `INSERT INTO tagihan (nomor, siswa_id, jenis, buku_id, qty, deskripsi, jumlah_kotor, diskon, diskon_alasan, jumlah, jatuh_tempo, created_by)
+     VALUES ($1,$2,'buku',$3,1,$4,$5::bigint,$7::bigint,$8,$5::bigint-$7::bigint,current_date + 7,$6) RETURNING id`,
+    [await nextNomor(db), siswaId, b.id, `Buku: ${b.judul}`, b.harga_jual, actor, gratis ? b.harga_jual : 0, gratis ?? null]);
   return row!.id;
 }
 
@@ -125,20 +132,23 @@ export async function createRegistrasiTagihan(db: Db, siswaId: string, biaya: nu
 }
 
 /**
- * Membuat tagihan awal untuk satu enrollment: course fee bulan pertama + buku wajib (+ buku opsional yang dipilih).
+ * Membuat tagihan awal untuk satu enrollment: course fee pertama (bulanan atau paket) + buku menurut `buku` (default: hanya buku wajib).
  * Level Placement Test tidak ditagih apa pun; tagihannya dibuat setelah level sebenarnya ditetapkan.
  */
-export async function billEnrollment(db: Db, e: Enr, o: { periode: string; actor: string | null; bukuOpsional?: string[]; courseFee?: boolean }): Promise<{ ids: string[]; peringatan: string[] }> {
+export async function billEnrollment(db: Db, e: Enr, o: { periode: string; actor: string | null; tipe?: TarifTipe; buku?: Map<string, PilihanBuku>; alasanGratis?: string; courseFee?: boolean }): Promise<{ ids: string[]; peringatan: string[] }> {
   const ids: string[] = [], peringatan: string[] = [];
   if (isPlacement(e.level)) return { ids, peringatan };
   if (o.courseFee !== false) {
-    const id = await createCourseFee(db, { enrollment: e, tipe: 'bulanan', periode: o.periode, actor: o.actor, skipIfCovered: true });
+    const tipe = o.tipe ?? 'bulanan';
+    // paket yang sudah dipilih pendaftar tidak boleh hilang diam-diam: tarif yang belum diatur menjadi galat
+    const id = await createCourseFee(db, { enrollment: e, tipe, periode: o.periode, actor: o.actor, skipIfCovered: tipe === 'bulanan' });
     if (id) ids.push(id);
     else if ((await findTarif(db, e.program_id, e.level_id, 'bulanan')) === null) peringatan.push(`Tarif bulanan ${e.program} ${e.level} belum diatur, course fee belum dibuat.`);
   }
   for (const b of await bukuUntuk(db, e.program_id, e.level_id)) {
-    if (!b.wajib && !o.bukuOpsional?.includes(b.id)) continue;
-    const id = await createBukuTagihan(db, e.siswa_id, b, o.actor);
+    const pilihan = pilihanBuku(b, o.buku ?? new Map());
+    if (pilihan === 'tidak') continue;
+    const id = await createBukuTagihan(db, e.siswa_id, b, o.actor, pilihan === 'gratis' ? o.alasanGratis ?? 'Buku gratis' : undefined);
     if (id) ids.push(id);
   }
   return { ids, peringatan };
@@ -168,8 +178,13 @@ export async function gantiLevel(db: Db, eid: string, levelId: string, o: { acto
   const [e] = await db.query<Enr>(
     `SELECT e.id, e.siswa_id, e.program_id, e.level_id, e.gratis, p.name AS program, l.nama AS level FROM enrollment e
        JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id WHERE e.id = $1`, [eid]);
+  // jadwal level lama tidak berlaku lagi; staf memilih jadwal level baru di data siswa
+  await db.query('DELETE FROM enrollment_jadwal ej USING jadwal j WHERE j.id = ej.jadwal_id AND ej.enrollment_id = $1 AND j.level_id <> $2', [eid, levelId]);
   if (!e || e.level === 'Placement Test') return { tagihan_baru: 0, peringatan: [] };
   const [ada] = await db.query(`SELECT 1 FROM tagihan WHERE enrollment_id = $1 AND jenis = 'course_fee' AND NOT batal LIMIT 1`, [eid]);
-  const r = await billEnrollment(db, e, { periode: o.periode ? `${o.periode.slice(0, 7)}-01` : defaultPeriode(), actor: o.actor, courseFee: !ada });
+  // buku yang sengaja tidak dibeli saat daftar tidak ditagihkan lagi saat ganti level
+  const buku = new Map((await db.query<{ buku_id: string }>(
+    `SELECT rb.buku_id FROM registrasi_buku rb JOIN registrasi r ON r.id = rb.registrasi_id WHERE r.siswa_id = $1 AND rb.pilihan = 'tidak'`, [e.siswa_id])).map((x) => [x.buku_id, 'tidak' as const]));
+  const r = await billEnrollment(db, e, { periode: o.periode ? `${o.periode.slice(0, 7)}-01` : defaultPeriode(), actor: o.actor, courseFee: !ada, buku });
   return { tagihan_baru: r.ids.length, peringatan: r.peringatan };
 }

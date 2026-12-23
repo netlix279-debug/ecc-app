@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { usePublicInfo, waLink } from '../contact';
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { MessageCircle, Bell, FileText, Receipt, UserRound, ClipboardList, LogOut } from 'lucide-react';
+import { MessageCircle, Bell, CalendarRange, FileText, Receipt, UserRound, ClipboardList, LogOut } from 'lucide-react';
 import { api, setToken } from '../api';
 import type { Me } from '../App';
 import Tagihan from './Tagihan';
 import Raport from './Raport';
+import Kalender from './Kalender';
 import Ujian from './Ujian';
 import Pesan from './Pesan';
 import Profil from './Profil';
@@ -37,7 +38,7 @@ export default function Akun({ me, siswa, setMe }: { me: Me; siswa: boolean; set
     </div>
   );
   const items: [string, string, typeof Receipt, number][] = [
-    ['tagihan', 'Tagihan', Receipt, badge.tagihan], ['raport', 'Raport', FileText, 0], ['ujian', 'Ujian', ClipboardList, 0], ['pesan', 'Pesan', Bell, badge.pesan], ['profil', 'Data saya', UserRound, 0],
+    ['tagihan', 'Tagihan', Receipt, badge.tagihan], ['kalender', 'Kalender', CalendarRange, 0], ['raport', 'Raport', FileText, 0], ['ujian', 'Ujian', ClipboardList, 0], ['pesan', 'Pesan', Bell, badge.pesan], ['profil', 'Data saya', UserRound, 0],
   ];
   return (
     <div className="akun">
@@ -57,6 +58,7 @@ export default function Akun({ me, siswa, setMe }: { me: Me; siswa: boolean; set
         <Routes>
           <Route index element={<Navigate to="tagihan" replace />} />
           <Route path="tagihan" element={<Tagihan />} />
+          <Route path="kalender" element={<><h2>Kalender saya</h2><Kalender /></>} />
           <Route path="raport" element={<Raport />} />
           <Route path="ujian" element={<Ujian />} />
           <Route path="pesan" element={<Pesan />} />

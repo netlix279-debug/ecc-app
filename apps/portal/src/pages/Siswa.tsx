@@ -1,4 +1,5 @@
 import BiayaSiswa from '../components/BiayaSiswa';
+import JadwalSiswa from '../components/JadwalSiswa';
 import { Drawer, ui } from '../components/Ui';
 import Loading from '../components/Loading';
 import { useEffect, useState } from 'react';
@@ -7,7 +8,7 @@ import { api } from '../api';
 import Field from '../components/Field';
 import { useForm } from '../form';
 import { useAuth } from '../auth';
-import { Pager, SearchBox, usePaged } from '../paging';
+import { dariUrl, Pager, SearchBox, usePaged } from '../paging';
 import ExportButton from '../components/ExportButton';
 import { useLookups } from './Lookups';
 
@@ -89,6 +90,8 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
           ))}
         </tbody>
       </table>
+      {canEdit && d.enrollments.some((e) => e.status === 'active') && <h3>Jadwal siswa</h3>}
+      {canEdit && d.enrollments.filter((e) => e.status === 'active').map((e) => <JadwalSiswa key={e.id} enrollmentId={e.id} judul={`${e.program} - ${e.level}`} version={ver} />)}
       {canEdit && <BiayaSiswa siswaId={id} version={ver} onChanged={onChanged} />}
       {canEdit && (
         <div className="actions">
@@ -103,7 +106,7 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
 
 export default function SiswaPage() {
   const [status, setStatus] = useState('all');
-  const list = usePaged<Siswa, { canWrite: boolean }>('/siswa', { status });
+  const list = usePaged<Siswa, { canWrite: boolean }>('/siswa', { status }, dariUrl('q'));
   const [open, setOpen] = useState<string | null>(null);
   return (
     <section className="stack">

@@ -1,9 +1,12 @@
-import { ChevronDown, Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
+import { ChevronDown, CircleHelp, Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { titleFor, visibleMenu } from '../menu';
+import { alamatPanduan } from '../pages/Panduan';
+import { PANDUAN } from '../panduan';
 import UserMenu from './UserMenu';
+import CariPortal from './CariPortal';
 import NotifBell from './NotifBell';
 import { GraduationCap } from 'lucide-react';
 import { AntreanProvider, antreanKey, totalAntrean, useAntrean } from './antrean';
@@ -40,9 +43,11 @@ export default function Layout() { return <AntreanProvider><LayoutInner /></Antr
 function LayoutInner() {
   const auth = useAuth();
   const antrean = useAntrean();
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [closed, setClosed] = useState<Record<string, boolean>>({});
+  // tombol panduan membuka panduan halaman yang sedang dibuka
+  const panduan = PANDUAN[pathname] ? alamatPanduan(pathname) : '/panduan';
   const segments = visibleMenu(auth);
   const mobile = useMobile();
   const [drawer, setDrawer] = useState(false);
@@ -108,9 +113,10 @@ function LayoutInner() {
               : <button className="icon-btn" onClick={toggleSidebar} aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}>{collapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}</button>}
             <h1 className="page-title">{titleFor(pathname, auth)}</h1>
           </div>
-          <div className="nav-right"><NotifBell /><UserMenu /></div>
+          <CariPortal />
+          <div className="nav-right"><Link className="icon-btn" to={panduan} aria-label="User manual" title="User manual"><CircleHelp size={20} /></Link><NotifBell /><UserMenu /></div>
         </header>
-        <main className="page"><Outlet /></main>
+        <main className="page"><Outlet key={(state as { cari?: number } | null)?.cari} /></main>
       </div>
     </div>
   );

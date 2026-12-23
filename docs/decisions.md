@@ -123,6 +123,12 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Login pendaftar yang belum disetujui: pesan khusus (403 `REGISTRATION_PENDING`) hanya bila email dan password cocok dengan pendaftarannya; selain itu tetap "Email atau password salah." supaya status email orang lain tidak bisa ditebak.
 - Fixture tes memakai nama huruf saja karena nama berisi angka kini ditolak.
 
+## Pendaftaran: jadwal, paket, dan buku (migrasi 015)
+- Persetujuan memilih jadwal per program (`enrollment_jadwal`, boleh lebih dari satu). Hanya jadwal disetujui, sesuai level, dan belum berakhir; ruang penuh dan jadwal bentrok ditolak. Bila ada jadwal, staf wajib memilih atau menandai "Tentukan nanti" (API: `jadwal_ids: []`). Jadwal bisa diisi atau dipindah di detail siswa. Ganti level melepas jadwal level lama.
+- Daftar absensi hanya memuat siswa jadwal itu. Siswa yang belum punya jadwal berlaku tetap muncul di semua jadwal levelnya, supaya data lama tidak hilang. Akses guru ke nilai dan data siswa tetap berdasarkan level.
+- Cara bayar course fee dipilih saat daftar (`registrasi_program.tipe`): bulanan, paket 4, atau paket 6. Paket hanya muncul bila tarifnya ada; harga dari menu Tarif. Harga paket sudah termasuk diskon (keputusan pemilik): tagihan paket tidak bisa diberi diskon manual, dan diskon per siswa hanya memotong tagihan bulanan. Program gratis tetap Rp 0.
+- Buku (`registrasi_buku.pilihan`): pendaftar boleh tidak membeli, termasuk buku wajib. Gratis hanya ditetapkan Admin/SA saat persetujuan, dengan alasan; tercatat sebagai tagihan Rp 0. Buku yang ditolak tidak ditagihkan lagi saat ganti level.
+
 ## Paket 13 (biaya buku, course fee per siswa, satu pembayaran saat daftar)
 - Migrasi 012: `buku.wajib`; `enrollment.diskon_cf` + `diskon_cf_alasan` (diskon course fee melekat ke program siswa, berlaku seterusnya, nominal Rp per bulan + alasan teks bebas); tagihan jenis `registrasi`; tabel `registrasi_buku` (buku opsional yang dipilih pendaftar).
 - Ringkasan biaya pendaftaran (`GET /public/biaya`): registrasi (sekali) + course fee bulan pertama + buku wajib + buku opsional terpilih = satu pembayaran, satu bukti. Placement Test hanya membayar registrasi (tidak ada biaya placement test).
@@ -130,6 +136,13 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Persetujuan membuat tagihan registrasi, course fee, dan buku, lalu membagi jumlah yang diterima berurutan registrasi, course fee, buku. Kurang bayar: sisanya tetap tagihan terbuka. Lebih bayar: ditolak server (409), staf menolak atau meminta bukti ulang. Bila `dibayar` tidak diisi, dianggap sama dengan total bila ada bukti, 0 bila tidak ada.
 - Level: Placement Test tidak ditagih apa pun. Setelah level ditetapkan (`POST /keuangan/enrollment/:id/level` atau PATCH enrollment), buku wajib level baru ditagihkan (idempotent per buku) dan course fee pertama dibuat bila belum pernah ada. Naik level biasa hanya menagih buku wajib; course fee berikutnya memakai tarif level baru dikurangi diskon.
 - Dashboard: tagihan registrasi dihitung dari tagihan; pendaftaran lama tanpa tagihan tetap dihitung dari tabel registrasi.
+- Diskon course fee per siswa (`PUT /keuangan/enrollment/:id/biaya`) hanya Admin/SA, sama seperti diskon tagihan. Staff tetap bisa menetapkan atau menaikkan level (menagih buku wajib), tetapi tidak mengubah diskon.
+
+## Pencarian dan kalender (migrasi 016)
+- Pencarian di navbar (`CariGlobal` di `packages/ui`): hasil menu dihitung di browser, data dari `GET /api/cari` (setelah login) atau `GET /api/public/cari` (pengunjung). Tiap jenis data hanya dicari bila peran punya hak baca, dengan batasan baris yang sama seperti halaman daftarnya. Siswa hanya menemukan tagihan, pesan, ujian, dan kalendernya. Jenis baru: tambah di `modules/cari/routes.ts` dan `TUJUAN` di `CariPortal.tsx`.
+- Hasil pencarian membuka halaman daftar dengan `?q=` terisi (`dariUrl` di `paging.tsx`).
+- Kalender: SA/Admin/Staff mengatur waktu libur dan kegiatan (`kegiatan`), tanpa approval, tercatat di audit log. Pertemuan kelas dibaca langsung dari jadwal; pada tanggal libur ditandai tidak masuk. Guru dan siswa hanya melihat kelasnya sendiri. Sesuai pola matriks, hanya SA yang menghapus; Admin/Staff bisa menyembunyikan.
+- Libur selalu terlihat siswa (tidak bisa "staf saja"). Ujian dan jatuh tempo tagihan tidak ditampilkan di kalender karena tidak diminta. Libur belum memblokir pengisian absensi.
 
 ## Paket 14 (menu siswa, hak akses, akun guru)
 - Web: siswa yang sudah masuk tidak melihat menu Daftar, Cek status, Masuk; `/daftar` dan `/status` dialihkan ke `/akun`. Akun staf yang membuka web tetap melihatnya.
@@ -138,3 +151,11 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Membuat master guru sekaligus membuat akun role Guru (password awal di form yang sama). Akun berstatus `pending` sampai data guru disetujui, dan tidak bisa diaktifkan lewat Access Management. Akun Guru yang sudah ada dengan email sama dihubungkan tanpa mengubah password. Tombol "Buat akun" tinggal untuk guru lama yang belum punya akun.
 - Menghapus akun guru melepas hubungannya dari master guru, sehingga akun bisa dibuat lagi.
 - Data dummy: `npm run db:seed-dummy -w @ecc/api -- --master` hanya mengisi master data (guru + akun login, ruang, buku, jadwal, tarif). Tanpa `--master` siswa dan transaksi ikut dibuat. Keduanya tidak jalan bila data dummy sudah ada, kecuali dengan `--reset`.
+## Lupa password portal
+- Belum ada penyedia email, jadi alurnya: staf mengisi email di `/lupa-password`, permintaan masuk lonceng dan Access Management, Admin/SA membuat tautan sekali pakai (berlaku 24 jam) dan mengirimkannya sendiri, staf membuat password baru di `/atur-password`. Admin tidak pernah tahu password barunya. Bila penyedia email sudah dipilih, token yang sama bisa dikirim otomatis.
+- Admin hanya melihat dan menangani akun Guru, Staff, dan Siswa; akun Admin dan SA hanya oleh SA. SA satu-satunya yang lupa password memakai `npm run db:reset-sa-password -w @ecc/api`.
+- `POST /auth/forgot` selalu menjawab 204 agar email terdaftar tidak bisa ditebak. Hanya hash token yang disimpan (`password_reset`, migrasi 013); token dibawa di fragment URL. Tautan batal bila dibuat tautan baru, atau password, role, atau status akun berubah.
+- Siswa tetap meminta bantuan lewat WhatsApp; Admin membuat tautannya dari tombol "Reset password" di Access Management.
+
+## User manual
+- Ikon tanda tanya di navbar portal (sebelah lonceng) membuka `/panduan`, langsung ke panduan halaman yang sedang dibuka. Isinya di `apps/portal/src/panduan.ts`, satu kunci per alamat menu, disaring menurut peran. Mengubah alur atau nama tombol = perbarui juga file ini.

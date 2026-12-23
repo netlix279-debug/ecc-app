@@ -93,3 +93,10 @@ Jalankan manual ke database produksi sebelum merge kode Paket 13 (kolom dan tabe
 ```
 DATABASE_URL='<string ecc-prod>' npm run db:migrate -w @ecc/api
 ```
+
+## Migrasi 013 (lupa password portal)
+Jalankan manual ke database produksi sebelum merge (hanya menambah tabel, aman untuk kode lama). Tanpa migrasi ini lonceng notifikasi dan halaman Access Management gagal memuat datanya:
+
+```
+DATABASE_URL='<string ecc-prod>' npm run db:migrate -w @ecc/api
+```

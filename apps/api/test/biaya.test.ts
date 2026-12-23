@@ -64,7 +64,7 @@ describe('persetujuan = satu pembayaran', () => {
     const opsional = (await db.query<{ id: string }>(`SELECT id FROM buku WHERE judul = 'Buku Opsional Beginner'`))[0]!.id;
     const d = await daftar(lvBeg, { buku_opsional: [opsional] });
     const rs = (await api('get', `/api/registrasi/${d.regId}/ringkasan`, 'admin')).body;
-    expect(rs.buku_dipilih).toEqual([opsional]);
+    expect(rs.buku_pilihan).toEqual({ [opsional]: 'beli' });
     await api('post', `/api/registrasi/${d.regId}/decide`, 'admin', { decision: 'approve', periode: '2027-02' }).expect(204);
     const tg = await tagihanOf(await siswaId(d.email));
     expect(tg.map((x) => x.jenis).sort()).toEqual(['buku', 'buku', 'course_fee', 'registrasi']);
@@ -110,9 +110,10 @@ describe('diskon course fee per siswa dan naik level', () => {
     await api('post', `/api/registrasi/${d.regId}/decide`, 'admin', { decision: 'approve' }).expect(204);
     const sid = await siswaId(d.email);
     const e = (await api('get', `/api/keuangan/siswa/${sid}/biaya`, 'staff')).body.items[0];
-    await api('put', `/api/keuangan/enrollment/${e.id}/biaya`, 'staff', { diskon: 50000 }).expect(400);
-    await api('put', `/api/keuangan/enrollment/${e.id}/biaya`, 'staff', { diskon: 999999, alasan: 'x' }).expect(400);
-    await api('put', `/api/keuangan/enrollment/${e.id}/biaya`, 'staff', { diskon: 50000, alasan: 'Saudara kandung' }).expect(204);
+    await api('put', `/api/keuangan/enrollment/${e.id}/biaya`, 'staff', { diskon: 50000, alasan: 'Saudara kandung' }).expect(403);
+    await api('put', `/api/keuangan/enrollment/${e.id}/biaya`, 'admin', { diskon: 50000 }).expect(400);
+    await api('put', `/api/keuangan/enrollment/${e.id}/biaya`, 'admin', { diskon: 999999, alasan: 'x' }).expect(400);
+    await api('put', `/api/keuangan/enrollment/${e.id}/biaya`, 'admin', { diskon: 50000, alasan: 'Saudara kandung' }).expect(204);
     const b = (await api('get', `/api/keuangan/siswa/${sid}/biaya`, 'staff')).body.items[0];
     expect(b).toMatchObject({ diskon: 50000, alasan: 'Saudara kandung', bayar_per_bulan: 250000 });
     await api('post', '/api/keuangan/tagihan', 'staff', { jenis: 'course_fee', siswa_id: sid, enrollment_id: e.id, tipe: 'bulanan', periode: '2030-01' }).expect(201);

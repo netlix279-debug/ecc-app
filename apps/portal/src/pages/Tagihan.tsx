@@ -5,14 +5,14 @@ import { api, apiBlob } from '../api';
 import ExportButton from '../components/ExportButton';
 import Field from '../components/Field';
 import { useForm } from '../form';
-import { Pager, SearchBox, usePaged } from '../paging';
+import { dariUrl, Pager, SearchBox, usePaged } from '../paging';
 
 export const rp = (n: number) => 'Rp ' + Math.round(n).toLocaleString('id-ID');
 export const STATUS_LABEL: Record<string, string> = { belum_bayar: 'Belum bayar', sebagian: 'Sebagian', lunas: 'Lunas', batal: 'Batal' };
 const JENIS_LABEL: Record<string, string> = { course_fee: 'Course fee', buku: 'Buku', ujian: 'Ujian / Try out', registrasi: 'Registrasi' };
 const today = () => new Date().toISOString().slice(0, 10);
 
-interface T { klaim_status?: string | null; klaim_alasan?: string | null; id: string; nomor: string; siswa_id: string; siswa_nama: string; no_induk: string; jenis: string; deskripsi: string; jumlah_kotor: number; diskon: number; diskon_alasan: string | null; jumlah: number; dibayar: number; sisa: number; status: string; jatuh_tempo: string; batal_alasan: string | null }
+interface T { klaim_status?: string | null; klaim_alasan?: string | null; id: string; nomor: string; siswa_id: string; siswa_nama: string; no_induk: string; jenis: string; deskripsi: string; jumlah_kotor: number; diskon: number; diskon_alasan: string | null; jumlah: number; dibayar: number; sisa: number; status: string; jatuh_tempo: string; periode_bulan: number | null; batal_alasan: string | null }
 interface Extra { total_sisa: number; canWrite: boolean; isAdmin: boolean }
 interface Detail extends T { pembayaran: { id: string; jumlah: number; metode: string; tanggal: string; catatan: string | null; dicatat_oleh: string | null }[] }
 interface Klaim { id: string; tagihan_id: string; jumlah: number; metode: string; tanggal: string; catatan: string | null; bukti_nama: string; bukti_tipe: string; status: 'pending' | 'disetujui' | 'ditolak'; alasan_tolak: string | null; created_at: string; nomor?: string; siswa_nama?: string; no_induk?: string; deskripsi?: string; sisa?: number }
@@ -83,6 +83,7 @@ function DetailPanel({ id, canWrite, isAdmin, onChanged, onClose }: { id: string
   useEffect(() => { api<Detail>(`/keuangan/tagihan/${id}`).then((x) => { setD(x); setDk({ diskon: String(x.diskon || ''), alasan: x.diskon_alasan ?? '' }); }); }, [id, tick]);
   const done = (m: string) => { setMsg(m); setTick((t) => t + 1); onChanged(); };
   if (!d) return <div className="panel"><p className="muted">Memuat…</p></div>;
+  const paket = (d.periode_bulan ?? 1) > 1;
   const aktif = d.status !== 'batal';
   return (
     <div className="panel stack">
@@ -127,7 +128,8 @@ function DetailPanel({ id, canWrite, isAdmin, onChanged, onClose }: { id: string
           <div><button className="primary" disabled={pay.busy}>Simpan pembayaran</button> <button type="button" onClick={() => setP({ ...p, jumlah: String(d.sisa) })}>Isi sisa tagihan</button></div>
         </form>
       )}
-      {isAdmin && aktif && (
+      {isAdmin && aktif && paket && d.diskon === 0 && <p className="muted">Harga paket sudah termasuk diskon, jadi tidak ada diskon manual.</p>}
+      {isAdmin && aktif && (!paket || d.diskon > 0) && (
         <form className="stack" noValidate onSubmit={disk.submit(async () => {
           await api(`/keuangan/tagihan/${id}/diskon`, { method: 'POST', body: JSON.stringify({ diskon: Number(dk.diskon || 0), alasan: dk.alasan }) }); done('Diskon disimpan.');
         })}>
@@ -205,9 +207,9 @@ function CreateForm({ onDone, onClose }: { onDone: (m: string) => void; onClose:
 }
 
 export default function Tagihan() {
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState(dariUrl('status'));
   const [jenis, setJenis] = useState('');
-  const list = usePaged<T, Extra>('/keuangan/tagihan', { ...(status ? { status } : {}), ...(jenis ? { jenis } : {}) });
+  const list = usePaged<T, Extra>('/keuangan/tagihan', { ...(status ? { status } : {}), ...(jenis ? { jenis } : {}) }, dariUrl('q'));
   const [sel, setSel] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [msg, setMsg] = useState('');

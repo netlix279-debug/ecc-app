@@ -4,7 +4,7 @@ import { api } from '../api';
 import Field from '../components/Field';
 import { useForm } from '../form';
 import { useAuth } from '../auth';
-import { Pager, SearchBox, usePaged } from '../paging';
+import { dariUrl, Pager, SearchBox, usePaged } from '../paging';
 import { useLookups } from './Lookups';
 
 interface U { id: string; nama: string; jenis: 'ujian' | 'tryout'; program_id: number; program: string; level_id: string | null; level: string | null; tanggal: string; biaya: number; aktif: boolean; peserta: number }
@@ -84,7 +84,7 @@ function Form({ u, onDone }: { u: U | null; onDone: () => void }) {
 export default function Ujian() {
   const { hasRole } = useAuth();
   const [jenis, setJenis] = useState('all');
-  const list = usePaged<U, { canWrite: boolean }>('/akademik/ujian', { jenis });
+  const list = usePaged<U, { canWrite: boolean }>('/akademik/ujian', { jenis }, dariUrl('q'));
   const [open, setOpen] = useState<U | null>(null);
   const [form, setForm] = useState<U | 'new' | null>(null);
   const canWrite = list.data?.canWrite ?? false;

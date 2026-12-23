@@ -279,7 +279,7 @@ export async function seedDummy(db: Db, opts: { password: string; masterOnly?: b
     for (const x of peserta) { const id = await createUjianTagihan(tx, x.siswa_id, x.ujian_id, null); if (id) tagihanIds.push(id); }
     // diskon contoh: beberapa tagihan course fee mendapat beasiswa
     await tx.query(`UPDATE tagihan SET diskon = 50000, diskon_alasan = 'Beasiswa prestasi (dummy)', jumlah = jumlah_kotor - 50000
-                      WHERE id IN (SELECT id FROM tagihan WHERE jenis = 'course_fee' AND diskon = 0 AND jumlah_kotor > 50000 AND siswa_id IN (SELECT id FROM siswa WHERE email LIKE '%${DUMMY_DOMAIN}') ORDER BY nomor LIMIT 5)`);
+                      WHERE id IN (SELECT id FROM tagihan WHERE jenis = 'course_fee' AND periode_bulan = 1 AND diskon = 0 AND jumlah_kotor > 50000 AND siswa_id IN (SELECT id FROM siswa WHERE email LIKE '%${DUMMY_DOMAIN}') ORDER BY nomor LIMIT 5)`);
     let nBayar = 0;
     for (const id of tagihanIds) {
       const [t] = await tx.query<{ jumlah: number }>('SELECT jumlah::float8 AS jumlah FROM tagihan WHERE id = $1', [id]);

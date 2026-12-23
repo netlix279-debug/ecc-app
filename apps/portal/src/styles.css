@@ -254,3 +254,22 @@ button:hover:not(:disabled) { filter: brightness(.97); } button.primary:hover:no
 ul.plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 
 .card-lite { border: 1px solid var(--line, #dbe3f0); border-radius: 10px; padding: 12px 14px; display: grid; gap: 8px; background: #fff; }
+
+/* ---- user manual ---- */
+.pand { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 20px; align-items: start; }
+.pand-nav { display: grid; gap: 2px; padding: 12px; position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow-y: auto; }
+.pand-nav h3 { margin: 12px 10px 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.pand-nav a { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; color: var(--ink); text-decoration: none; }
+.pand-nav a:hover { background: var(--bg); } .pand-nav a.aktif { background: #e3ecfd; color: #1e4fb5; font-weight: 600; }
+.pand-isi { padding: 24px 28px; scroll-margin-top: 72px; }
+.pand-isi header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.pand-isi header h2 { font-size: 22px; margin: 0 0 4px; } .pand-isi header p { margin: 0; }
+.pand-isi section { margin-top: 22px; max-width: 68ch; } .pand-isi section h3 { margin: 0 0 8px; font-size: 16px; }
+.pand-isi ol { margin: 0; padding-left: 24px; display: grid; gap: 6px; } .pand-isi li::marker { color: var(--accent); font-weight: 600; } .pand-isi section p { margin: 0; }
+.pand-isi aside { display: flex; gap: 12px; margin-top: 26px; padding: 14px 16px; border-radius: 10px; background: #eef4ff; max-width: 72ch; }
+.pand-isi aside svg { flex: none; color: var(--accent); margin-top: 2px; } .pand-isi aside p { margin: 0; } .pand-isi aside p + p { margin-top: 6px; }
+.btn-buka { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); text-decoration: none; white-space: nowrap; } .btn-buka:hover { background: var(--bg); }
+@media (max-width: 800px) {
+  .pand { grid-template-columns: minmax(0, 1fr); gap: 12px; } .pand-nav { position: static; max-height: none; } .pand-nav a { min-height: 44px; }
+  .pand-isi { padding: 18px 16px; }
+}

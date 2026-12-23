@@ -21,6 +21,8 @@ export const MATRIX = {
   level: { SA: 'CRUD', Admin: 'CRU', Guru: 'R', Staff: 'R', Principal: 'R', Siswa: 'R', Publik: 'R' },
   buku: { SA: 'CRUD', Admin: 'CRU', Guru: 'R', Staff: 'CRU', Principal: 'R', Siswa: 'R' },
   jadwal: { SA: 'CRUD', Admin: 'CRU', Guru: 'R@own', Staff: 'CRU', Principal: 'R', Siswa: 'R@own' },
+  // libur & kegiatan akademik; pertemuan kelas di kalender mengikuti hak modul jadwal
+  kalender: { SA: 'CRUD', Admin: 'CRU', Guru: 'R', Staff: 'CRU', Principal: 'R', Siswa: 'R', Publik: 'R' },
   absensi: { SA: 'CRUD', Admin: 'R U', Guru: 'CRU@kelas', Staff: 'CRU', Principal: 'R', Siswa: 'R@own' },
   ujian: { SA: 'CRUD', Admin: 'CRU', Guru: 'R', Staff: 'CRU', Principal: 'R', Siswa: 'R C@own' },
   nilai: { SA: 'CRUD', Admin: 'R U', Guru: 'CRU@kelas', Staff: 'CRU', Principal: 'R', Siswa: 'R@own' },

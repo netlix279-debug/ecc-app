@@ -1,6 +1,6 @@
 import Loading from './components/Loading';
 import type { ReactElement } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth';
 import Layout from './components/Layout';
 import { MENU } from './menu';
@@ -8,6 +8,9 @@ import AccessUsers from './pages/AccessUsers';
 import Audit from './pages/Audit';
 import Dashboard from './pages/Dashboard';
 import Login from './pages/Login';
+import Kalender from './pages/Kalender';
+import { AturPassword, LupaPassword } from './pages/LupaPassword';
+import Panduan from './pages/Panduan';
 import Absensi from './pages/Absensi';
 import Nilai from './pages/Nilai';
 import Pengaturan from './pages/Pengaturan';
@@ -37,8 +40,10 @@ function Guarded({ visible, children }: { visible: boolean; children: ReactEleme
 function Shell() {
   const auth = useAuth();
   const { user, loading, logout, hasRole } = auth;
+  const { pathname } = useLocation();
+  if (pathname === '/atur-password') return <AturPassword />;
   if (loading) return <div className="center"><Loading /></div>;
-  if (!user) return <Login />;
+  if (!user) return pathname === '/lupa-password' ? <LupaPassword /> : <Login />;
   if (!hasRole('SA', 'Admin', 'Guru', 'Staff', 'Principal'))
     return (
       <div className="center">
@@ -62,10 +67,12 @@ function Shell() {
         {([['siswa', Siswa], ['registrasi', Registrasi], ['absensi', Absensi], ['nilai', Nilai], ['ujian', Ujian], ['raport', Raport], ['perubahan-siswa', PerubahanSiswa], ['tagihan', Tagihan], ['tarif', Tarif], ['pengaturan', Pengaturan]] as const).map(([k, Page]) => (
           <Route key={k} path={k} element={<Guarded visible={item('/' + k).visible(auth)}><Page /></Guarded>} />
         ))}
+        <Route path="kalender" element={<Guarded visible={item('/kalender').visible(auth)}><Kalender /></Guarded>} />
         <Route path="pesan" element={<Guarded visible={item('/pesan').visible(auth)}><Pesan jenis="umum" /></Guarded>} />
         <Route path="blast-tagihan" element={<Guarded visible={item('/blast-tagihan').visible(auth)}><Pesan jenis="tagihan" /></Guarded>} />
         <Route path="ruang" element={<Guarded visible={item('/ruang').visible(auth)}><Ruang /></Guarded>} />
         <Route path="approval" element={<Guarded visible={item('/approval').visible(auth)}><Approvals /></Guarded>} />
+        <Route path="panduan/:modul?" element={<Panduan />} />
         <Route path="profile" element={<Profile />} />
         {PLACEHOLDER_ROUTES.map((i) => (
           <Route key={i.to} path={i.to.slice(1)} element={<Guarded visible={i.visible(auth)}><Placeholder /></Guarded>} />
