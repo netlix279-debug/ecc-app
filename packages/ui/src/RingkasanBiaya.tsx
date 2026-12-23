@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 export type TipeBayar = 'bulanan' | 'paket4' | 'paket6';
 export type PilihanBuku = 'beli' | 'tidak' | 'gratis';
-export interface BukuBiaya { id: string; judul: string; harga: number; wajib: boolean }
+export interface BukuBiaya { id: string; judul: string; harga: number; wajib: boolean; /** Hanya dikirim ke staf. */ stok?: number }
 export interface ItemBiaya {
   program_id: number; level_id: string; program: string; level: string; placement: boolean; course_fee: number | null;
   /** Pilihan pembayaran yang tarifnya sudah diatur. Kosong bila API belum versi terbaru. */
@@ -107,7 +107,7 @@ function FragmentRows({ i, periode, tipe, buku, onBuku, onTipe, bolehGratis }: {
             {!bolehGratis && i.buku.length > 0 && <tr><td colSpan={2}>Buku yang dibeli (hapus centang bila tidak membeli, misalnya sudah punya):</td></tr>}
             {i.buku.map((b) => {
               const p = pilihanBuku(b, buku);
-              const nama = <>{b.judul} <span className="badge">{b.wajib ? 'wajib' : 'opsional'}</span></>;
+              const nama = <>{b.judul} <span className="badge">{b.wajib ? 'wajib' : 'opsional'}</span>{b.stok !== undefined && <small className="muted"> {b.stok > 0 ? `stok ${b.stok}` : 'stok habis'}</small>}</>;
               return (
                 <tr key={b.id}>
                   <td>{bolehGratis

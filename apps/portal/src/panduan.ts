@@ -82,7 +82,7 @@ export const PANDUAN: Record<string, Panduan> = {
       ubahMaster(SEMUA_STAF),
       { judul: 'Melihat daftar buku', langkah: ['Cari dengan judul, penerbit, atau program.'] },
     ],
-    catatan: [{ teks: APPROVAL, untuk: SEMUA_STAF }, { teks: 'Stok berkurang sendiri saat buku ditagihkan, dan kembali bila tagihannya dibatalkan.' }],
+    catatan: [{ teks: APPROVAL, untuk: SEMUA_STAF }, { teks: 'Stok berkurang sendiri saat buku ditagihkan, termasuk lewat pendaftaran, ganti level, dan buku gratis. Stok kembali bila tagihannya dibatalkan.' }],
   },
   '/jadwal': {
     ringkas: 'Hari, jam, ruang, dan guru untuk setiap kelas.',

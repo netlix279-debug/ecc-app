@@ -177,6 +177,32 @@ describe('buku saat pendaftaran', () => {
     expect(b.find((x) => x.deskripsi === 'Buku: Wajib')).toMatchObject({ jumlah_kotor: 50000, diskon: 50000, jumlah: 0, status: 'lunas', diskon_alasan: 'Promo Desember' });
   });
 
+  it('stok berkurang untuk buku dibeli dan gratis, kembali saat dibatalkan; stok habis menolak persetujuan', async () => {
+    const stok = async (k: string) => (await db.query<{ stok: number }>('SELECT stok FROM buku WHERE id = $1', [bk[k]]))[0]!.stok;
+    await db.query('UPDATE buku SET stok = 1');
+    const a = await daftar([beg()]);
+    await setujui(a.regId, { ...pilih(), dibayar: 0, buku: [{ buku_id: bk.Wajib, pilihan: 'gratis' }], buku_alasan: 'Promo' }).expect(204);
+    expect([await stok('Wajib'), await stok('Umum'), await stok('Opsional')]).toEqual([0, 0, 1]);
+
+    const b = await daftar([beg()]);
+    const rk = (await api('get', `/api/registrasi/${b.regId}/ringkasan`, 'admin')).body;
+    expect(rk.items[0].buku.find((x: any) => x.id === bk.Wajib).stok).toBe(0);
+    expect((await request(app).get(`/api/public/biaya?picks=${prog}:${lvBeg}`)).body.items[0].buku[0].stok).toBeUndefined();
+    expect((await setujui(b.regId, pilih()).expect(409)).body.error.message).toMatch(/Stok buku habis/);
+    expect((await api('get', `/api/siswa?q=${b.email}`, 'admin')).body.total).toBe(0);
+    await setujui(b.regId, { ...pilih(), dibayar: 0, buku: [{ buku_id: bk.Wajib, pilihan: 'tidak' }, { buku_id: bk.Umum, pilihan: 'tidak' }] }).expect(204);
+
+    for (const t of await buku(a.email)) await api('post', `/api/keuangan/tagihan/${t.id}/batal`, 'admin', { alasan: 'uji' }).expect(204);
+    expect([await stok('Wajib'), await stok('Umum')]).toEqual([1, 1]);
+
+    const eid = (await api('get', `/api/siswa/${await siswaId(b.email)}`, 'admin')).body.enrollments[0].id;
+    await db.query('UPDATE buku SET stok = 0 WHERE id = $1', [bk['Wajib Lain']]);
+    const g = (await api('post', `/api/keuangan/enrollment/${eid}/level`, 'staff', { level_id: lvLain }).expect(200)).body;
+    expect(g.peringatan.join()).toMatch(/Stok buku Wajib Lain habis/);
+    expect(await buku(b.email)).toEqual([]);
+    await db.query('UPDATE buku SET stok = 100');
+  });
+
   it('pendaftar tidak bisa menggratiskan sendiri; buku level lain ditolak saat persetujuan', async () => {
     const d = await daftar([beg()], { buku: [{ buku_id: bk.Wajib, pilihan: 'gratis' }] });
     expect(d.total).toBe(460000);

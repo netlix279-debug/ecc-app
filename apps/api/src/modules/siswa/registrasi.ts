@@ -206,7 +206,9 @@ async function tagihanAwal(tx: Db, o: { siswaId: string; reg: any; bebas: boolea
     // daftar kosong = sengaja ditentukan nanti; tidak dikirim sama sekali = staf belum memilih
     if (!j && (await jadwalUntuk(tx, e.program_id, e.level_id)).length) throw invalid(`Pilih jadwal ${e.program} ${e.level}, atau tandai "Tentukan nanti".`, 'jadwal');
     await setJadwal(tx, e.id, j?.jadwal_ids ?? []);
-    ids.push(...(await billEnrollment(tx, e, { periode, actor, tipe: tipe.get(e.program_id), buku: pilihan, alasanGratis: b.buku_alasan })).ids);
+    const r = await billEnrollment(tx, e, { periode, actor, tipe: tipe.get(e.program_id), buku: pilihan, alasanGratis: b.buku_alasan });
+    if (r.bukuHabis.length) throw conflict(`Stok buku habis: ${r.bukuHabis.join(', ')}. Tambah stok di menu Buku, atau pilih "Tidak beli".`, 'buku');
+    ids.push(...r.ids);
   }
   let total = 0;
   for (const id of ids) total += (await tx.query<{ jumlah: number }>('SELECT jumlah::float8 AS jumlah FROM tagihan WHERE id = $1', [id]))[0]!.jumlah;
@@ -260,7 +262,9 @@ export function registrasiRoutes(db: Db) {
     if (!reg) throw new AppError(404, 'NOT_FOUND', 'Pendaftaran tidak ditemukan.');
     const pilihan = await bacaPilihanBuku(db, id);
     const items = [];
-    for (const i of base.items) items.push({ ...i, jadwal: await jadwalUntuk(db, i.program_id, i.level_id) });
+    // stok hanya untuk staf, tidak ikut di ringkasan publik
+    const stok = new Map((await db.query<{ id: string; stok: number }>('SELECT id, stok FROM buku WHERE id = ANY($1::uuid[])', [base.items.flatMap((i) => i.buku.map((k) => k.id))])).map((x) => [x.id, x.stok]));
+    for (const i of base.items) items.push({ ...i, buku: i.buku.map((k) => ({ ...k, stok: stok.get(k.id) })), jadwal: await jadwalUntuk(db, i.program_id, i.level_id) });
     res.json({ ...base, items, biaya_registrasi: reg.biaya, dibebaskan: reg.dibebaskan, ada_bukti: reg.bukti, buku_pilihan: Object.fromEntries(pilihan) });
   }));
 
