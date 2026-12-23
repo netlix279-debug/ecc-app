@@ -135,7 +135,7 @@ export default function BuatTagihan({ awal, onDone, onChanged, onClose }: { awal
           {!bayar && <Field label="Jatuh tempo" name="jatuh_tempo" hint="Kosongkan untuk 7 hari dari sekarang" error={fm.errors.jatuh_tempo}><input type="date" min={siswa.daftar} value={f.jatuh_tempo} onChange={set('jatuh_tempo')} /></Field>}
         </div>}
         {bisaLunas && <div className="card-lite">
-          <div className="toolbar"><span>Total</span><strong style={{ fontSize: 20 }}>{rp(total)}</strong></div>
+          <div className="toolbar"><span>Total</span><strong style={{ fontSize: 20, flex: 'none', marginLeft: 'auto' }}>{rp(total)}</strong></div>
           <label className="check"><input type="checkbox" checked={lunas} onChange={(e) => setLunas(e.target.checked)} />Sudah dibayar lunas sekarang</label>
           {lunas ? <>
             <PilihMetode label="Cara bayar *" value={byr.metode} onChange={(metode) => setByr({ ...byr, metode })} error={fm.errors.metode} />
