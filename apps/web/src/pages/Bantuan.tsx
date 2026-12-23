@@ -13,6 +13,7 @@ const UMUM: [string, ReactNode][] = [
 const SISWA: [string, ReactNode][] = [
   ['Bagaimana cara membayar tagihan?', <>Buka <Link to="/akun/tagihan">Tagihan</Link>, tekan Bayar, lalu pilih tunai, QRIS, atau transfer. Setelah membayar, tekan Saya sudah bayar. Bukti boleh dilampirkan supaya lebih cepat diperiksa. Status menjadi Lunas setelah admin memeriksanya.</>],
   ['Saya membayar tunai di kantor', <>Admin mencatat pembayarannya, jadi Anda tidak perlu mengirim apa pun. Bila belum tercatat, tekan Bayar di tagihannya, pilih Tunai, lalu Saya sudah bayar.</>],
+  ['Bulan mana saja yang sudah saya bayar?', <>Buka <Link to="/akun/tagihan?tab=kartu">Tagihan, tab Kartu</Link>. Hijau berarti lunas, kuning belum dibayar, dan merah terlambat. Ketuk bulannya untuk membayar atau melihat kwitansi. Kartunya bisa dicetak.</>],
   ['Di mana kwitansi saya?', <>Buka <Link to="/akun/tagihan?tab=kwitansi">Tagihan, tab Kwitansi</Link>. Setiap pembayaran punya kwitansi yang bisa dicetak atau disimpan sebagai PDF.</>],
   ['Kapan kelas saya berikutnya?', <>Lihat di <Link to="/akun/beranda">Beranda</Link>, atau buka <Link to="/akun/kalender">Kalender</Link> untuk jadwal seminggu. Hari libur berwarna merah.</>],
   ['Di mana saya melihat nilai?', <>Buka <Link to="/akun/raport">Raport</Link> untuk raport yang sudah terbit, dan <Link to="/akun/ujian">Ujian</Link> untuk hasil ujian.</>],

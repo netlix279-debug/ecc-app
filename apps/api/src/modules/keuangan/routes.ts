@@ -10,6 +10,7 @@ import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import { metodeBayar, tanggalBayar, tanggalId } from '../../core/validators';
 import { klaimRoutes } from './klaim';
+import { kartuBayaran } from './kartu';
 import { BULAN, bukuUntuk, KWITANSI_SQL, createCourseFee, defaultPeriode, findTarif, gantiLevel, isPlacement, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, TAGIHAN_SQL, tanggalDaftar, type TarifTipe } from './service';
 import { assertLevelsValid } from '../siswa/service';
 
@@ -123,6 +124,20 @@ export function keuanganRoutes(db: Db) {
     const items = await db.query(
       `SELECT p.*, t.siswa_nama, t.no_induk, t.deskripsi, t.jumlah AS total_tagihan ${from} ORDER BY p.tanggal DESC, p.created_at DESC, p.nomor DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     res.json(paged(items, c!.n, pq));
+  }));
+
+  /** Kartu bayaran 12 bulan. Siswa membuka miliknya sendiri tanpa id; staf menyebut siswanya. */
+  r.get(['/kartu', '/kartu/:siswaId'], authorize('tagihan', 'read'), h(async (req, res) => {
+    const { tahun } = z.object({ tahun: z.coerce.number().int().min(2000).max(2100).optional() }).parse(req.query);
+    let id = req.params.siswaId ? idSchema.parse(req.params.siswaId) : null;
+    if (req.scope === 'own') {
+      const [s] = await db.query<{ id: string }>('SELECT id FROM siswa WHERE user_id = $1', [actorOf(req).userId]);
+      if (!s || (id && id !== s.id)) throw new AppError(404, 'NOT_FOUND', 'Siswa tidak ditemukan.');
+      id = s.id;
+    }
+    if (!id) throw invalid('Pilih siswa terlebih dahulu.', 'siswa_id');
+    const k = await kartuBayaran(db, id, tahun);
+    res.json({ ...k, tagihan: k.tagihan.map((t) => untukPembaca(t, req)), canWrite: !!can(actorOf(req).roles, 'tagihan', 'create'), isAdmin: isAdmin(req) });
   }));
 
   const createSchema = z.discriminatedUnion('jenis', [

@@ -210,6 +210,7 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Jatuh tempo biaya kursus tetap tanggal 10. Bila tanggal itu sudah lewat saat tagihan dibuat, jatuh temponya 7 hari setelah dibuat (`jatuhTempoWajar`). Migrasi 018 menggeser tagihan lama yang jatuh tempo sebelum siswa mendaftar.
 - Ubah tagihan (`PATCH /keuangan/tagihan/:id`, pilihan pemilik): Admin/SA, jatuh tempo dan nominal, selama belum ada pembayaran atau konfirmasi yang menunggu, alasan wajib, nilai lama dan baru masuk audit log. Nominal paket terkunci.
 - Alasan diskon (`diskon_alasan`, termasuk "Gratis program" dan alasan buku gratis) adalah catatan internal (keputusan pemilik). API tidak mengirimnya ke siswa; siswa hanya melihat besar potongannya.
+- Kartu bayaran digital (pilihan pemilik, `GET /keuangan/kartu[/:siswaId]?tahun=`, `kartu.ts`): 12 bulan per program, dihitung dari tagihan dan pembayaran, tanpa tabel sendiri. Paket mengisi semua bulannya. Angka "Belum dibayar" mencakup semua tahun. Bulan cuti berasal dari `bulanCuti`.
 - Kwitansi satu per pembayaran (`GET /keuangan/kwitansi`), bernomor menurut urutan pencatatan supaya nomornya tidak berubah. Tampil di atas halaman (`bukaKwitansi`), bukan di tab baru.
 
 ## Kabar langsung, login, dan formulir (tanpa migrasi)

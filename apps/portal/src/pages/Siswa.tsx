@@ -4,6 +4,7 @@ import BiayaSiswa from '../components/BiayaSiswa';
 import GantiLevel, { type TujuanLevel } from '../components/GantiLevel';
 import JadwalSiswa from '../components/JadwalSiswa';
 import { Drawer, ui } from '../components/Ui';
+import { KartuSiswa } from './Tagihan';
 import { tgl } from '@ecc/ui';
 import { BarisKosong } from '../components/Kosong';
 import Loading from '../components/Loading';
@@ -38,6 +39,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
   const [add, setAdd] = useState({ program_id: '', level_id: '' });
   const [ver, setVer] = useState(0);
   const [ganti, setGanti] = useState<TujuanLevel | null>(null);
+  const [kartu, setKartu] = useState(false);
   const lk = useLookups();
   const canEdit = hasRole('SA', 'Admin', 'Staff');
   const isAdmin = hasRole('SA', 'Admin');
@@ -53,6 +55,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
     setForm(null); await load(); onChanged();
   });
   if (!d) return <div className="panel">{error ? <p className="error">{error}</p> : <Loading />}</div>;
+  if (kartu) return <KartuSiswa siswaId={id} onKembali={() => setKartu(false)} />;
   const s = d.item;
   const levels = lk.levels.filter((l) => l.group === Number(add.program_id));
   return (
@@ -71,6 +74,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
         <>
           <dl className="kv">{FIELDS.map(([k, label]) => <div key={k}><dt>{label}</dt><dd>{k === 'tgl_lahir' ? tgl(s.tgl_lahir) : (s[k] as string) || '-'}</dd></div>)}<div><dt>Akun login</dt><dd>{s.punya_akun ? 'Ada' : 'Belum ada'}</dd></div></dl>
           <div className="actions">
+            {hasRole('SA', 'Admin', 'Staff', 'Principal') && <button onClick={() => setKartu(true)}>Kartu bayaran</button>}
             {canEdit && <button onClick={() => setForm(Object.fromEntries(FIELDS.map(([k]) => [k, s[k] ?? ''])))}>Ubah data</button>}
             {isAdmin && <button className={s.status === 'active' ? 'danger' : ''} onClick={async () => (await ui.confirm({ title: s.status === 'active' ? 'Nonaktifkan siswa?' : 'Aktifkan kembali siswa?', message: s.status === 'active' ? 'Akun login siswa ikut dinonaktifkan.' : undefined, confirmLabel: s.status === 'active' ? 'Nonaktifkan' : 'Aktifkan', danger: s.status === 'active' })) && run(() => api(`/siswa/${id}/status`, { method: 'POST', body: JSON.stringify({ status: s.status === 'active' ? 'inactive' : 'active' }) }))}>{s.status === 'active' ? 'Nonaktifkan' : 'Aktifkan'}</button>}
           </div>
