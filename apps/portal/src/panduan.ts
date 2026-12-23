@@ -64,7 +64,7 @@ export const PANDUAN: Record<string, Panduan> = {
       ubahMaster(PENYETUJU),
       { judul: 'Melihat data guru', langkah: ['Cari dengan nama, email, atau nomor HP.'] },
     ],
-    catatan: [{ teks: APPROVAL, untuk: PENYETUJU }],
+    catatan: [{ teks: APPROVAL, untuk: PENYETUJU }, { teks: 'Guru yang dinonaktifkan tidak bisa masuk lagi setelah disetujui. Akunnya aktif kembali bila gurunya diaktifkan.', untuk: PENYETUJU }],
   },
   '/level': {
     ringkas: 'Tingkatan belajar di setiap program, misalnya Beginner di Bahasa Inggris.',
@@ -82,7 +82,7 @@ export const PANDUAN: Record<string, Panduan> = {
       ubahMaster(SEMUA_STAF),
       { judul: 'Melihat daftar buku', langkah: ['Cari dengan judul, penerbit, atau program.'] },
     ],
-    catatan: [{ teks: APPROVAL, untuk: SEMUA_STAF }, { teks: 'Stok berkurang sendiri saat buku ditagihkan, termasuk lewat pendaftaran, ganti level, dan buku gratis. Stok kembali bila tagihannya dibatalkan.' }],
+    catatan: [{ teks: APPROVAL, untuk: SEMUA_STAF }, { teks: 'Stok berkurang sendiri saat buku ditagihkan, termasuk lewat pendaftaran, ganti level, dan buku gratis. Stok kembali bila tagihannya dibatalkan.' }, { teks: 'Bila ada buku terjual selagi perubahan stok menunggu approval, penjualannya tetap dihitung: yang disetujui adalah tambahan atau pengurangannya.', untuk: SEMUA_STAF }],
   },
   '/jadwal': {
     ringkas: 'Hari, jam, ruang, dan guru untuk setiap kelas.',

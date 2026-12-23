@@ -3,7 +3,7 @@ import { emailId, namaOrang, phoneId } from '../../core/validators';
 import type { ApprovalObject, Module } from '@ecc/shared';
 import type { Db } from '../../core/db';
 import { conflict, invalid } from '../../core/errors';
-import { activateGuruAccount, attachGuruAccount, syncPendingGuruAccount } from './guru-account';
+import { activateGuruAccount, attachGuruAccount, setGuruAccountActive, syncPendingGuruAccount } from './guru-account';
 
 export type EntityStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'inactive';
 export type Data = Record<string, unknown>;
@@ -31,12 +31,16 @@ export interface EntityDef {
   onCreate?(tx: Db, id: string, d: Data, extra: Data): Promise<void>;
   onDraftUpdate?(tx: Db, id: string): Promise<void>;
   onApproveCreate?(tx: Db, id: string): Promise<void>;
+  onToggle?(tx: Db, id: string, active: boolean): Promise<void>;
+  /** kolom angka yang juga berubah di luar approval: persetujuan menerapkan selisihnya, bukan menimpa nilai akhir */
+  selisih?: string[];
 }
 
 const money = z.number().int().min(0).max(2_000_000_000);
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Format jam HH:MM');
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-DD');
 const phone = phoneId;
+const HARI = ['', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 
 export const levelDef: EntityDef = {
   type: 'level', table: 'levels', module: 'level', label: 'Level',
@@ -53,6 +57,7 @@ export const levelDef: EntityDef = {
 
 export const bukuDef: EntityDef = {
   type: 'buku', table: 'buku', module: 'buku', label: 'Buku',
+  selisih: ['stok'],
   columns: ['judul', 'penerbit', 'harga_jual', 'harga_beli', 'stok', 'program_id', 'level_id', 'hp_sales', 'wajib'],
   select: 'id, judul, penerbit, harga_jual::float8 AS harga_jual, harga_beli::float8 AS harga_beli, stok, program_id, level_id, hp_sales, wajib, status, created_by, created_at',
   schema: z.object({
@@ -92,6 +97,7 @@ export const guruDef: EntityDef = {
   onCreate: (tx, id, d, extra) => attachGuruAccount(tx, id, { nama: d.nama as string, email: d.email as string, password: extra.password as string }),
   onDraftUpdate: syncPendingGuruAccount,
   onApproveCreate: activateGuruAccount,
+  onToggle: setGuruAccountActive,
   search: `nama || ' ' || email || ' ' || coalesce(hp, '')`,
   summary: (d) => `Guru ${d.nama}`,
   async validate(db, d, selfId) {
@@ -123,7 +129,7 @@ export const jadwalDef: EntityDef = {
   }).refine((v) => v.jam_selesai > v.jam_mulai, { message: 'Jam selesai harus setelah jam mulai.', path: ['jam_selesai'] })
     .refine((v) => v.tanggal_selesai >= v.tanggal_mulai, { message: 'Tanggal selesai tidak boleh sebelum tanggal mulai.', path: ['tanggal_selesai'] }) as unknown as z.ZodObject<z.ZodRawShape>,
   search: `(SELECT nama FROM guru g WHERE g.id = guru_id) || ' ' || (SELECT nama FROM levels l WHERE l.id = level_id) || ' ' || (SELECT name FROM programs p WHERE p.id = program_id) || ' ' || (SELECT kode FROM ruang r WHERE r.id = ruang_id)`,
-  summary: (d) => `Jadwal hari ${d.hari} ${d.jam_mulai}-${d.jam_selesai}`,
+  summary: (d) => `Jadwal ${HARI[d.hari as number]} ${d.jam_mulai}-${d.jam_selesai}`,
   async validate(db, d, selfId) {
     const [lvl] = await db.query<{ program_id: number; status: string }>('SELECT program_id, status FROM levels WHERE id = $1', [d.level_id]);
     if (!lvl || lvl.status !== 'approved') throw conflict('Level harus sudah disetujui.');
