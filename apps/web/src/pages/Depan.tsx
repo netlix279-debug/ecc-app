@@ -8,7 +8,7 @@ import Loading from '../Loading';
 
 interface Program { id: number; code: string; name: string; mulai: number | null; paket: boolean; jadwal: JadwalPublik[] }
 const LANGKAH: [string, string][] = [
-  ['Isi formulir', 'Pilih program dan level. Belum tahu levelnya? Pilih Placement Test.'],
+  ['Isi formulir', 'Pilih program dan level. Belum tahu level Bahasa Inggris Anda? Pilih Placement Test.'],
   ['Bayar', 'Pilih tunai, QRIS, atau transfer. Nomor rekening dan jumlahnya tampil di formulir.'],
   ['Masuk ke akun', 'Setelah admin menyetujui, masuk untuk melihat jadwal, tagihan, dan nilai.'],
 ];

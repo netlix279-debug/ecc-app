@@ -6,6 +6,7 @@ import { authenticate } from '../../core/authenticate';
 import type { Db } from '../../core/db';
 import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { h } from '../../core/http';
+import { ruteSetujuiSemua } from '../../core/massal';
 import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import { dispatchPesan, resolvePenerima, targetSchema, type Target } from './service';
@@ -90,6 +91,19 @@ export function pesanRoutes(db: Db) {
     return p;
   }
 
+  // pesan dan pengingat tagihan punya halaman sendiri, jadi daftarnya per jenis
+  ruteSetujuiSemua(r, '', {
+    izin: [(req, _res, next) => next(actorOf(req).roles.some((x) => x === 'SA' || x === 'Admin') ? undefined : forbidden())],
+    daftar: async (req) => {
+      const a = actorOf(req);
+      const jenis = z.enum(['umum', 'tagihan']).parse(req.query.jenis);
+      const rows = await db.query<{ id: string; judul: string; pembuat: string | null; created_by: string | null }>(
+        `SELECT p.id, p.judul, p.created_by, u.name AS pembuat FROM pesan p LEFT JOIN users u ON u.id = p.created_by WHERE p.status = 'pending' AND p.jenis = $1 ORDER BY p.created_at, p.id`, [jenis]);
+      return rows.map((p) => ({ id: p.id, judul: p.judul, ket: `dibuat ${p.pembuat ?? '-'}`, boleh: canDecide({ id: a.userId, roles: a.roles }, objekOf(jenis), p.created_by ?? '').allowed }));
+    },
+    setujui: (req, id) => putuskan(req, id, { decision: 'approve' }),
+  });
+
   r.get('/:id', h(async (req, res) => {
     const p = await loadPesan(req, idSchema.parse(req.params.id));
     const [ring] = await db.query<{ terkirim: number; gagal: number }>(`SELECT count(*) FILTER (WHERE status='terkirim')::int AS terkirim, count(*) FILTER (WHERE status='gagal')::int AS gagal FROM pesan_penerima WHERE pesan_id = $1`, [p.id]);
@@ -130,14 +144,12 @@ export function pesanRoutes(db: Db) {
     res.status(201).json({ id: row!.id, penerima: list.length });
   }));
 
-  r.post('/:id/decide', h(async (req, res) => {
+  async function putuskan(req: Request, id: string, b: { decision: 'approve' | 'reject'; reason?: string }) {
     const a = actorOf(req);
-    const id = idSchema.parse(req.params.id);
-    const b = z.object({ decision: z.enum(['approve', 'reject']), reason: z.string().trim().max(300).optional() }).parse(req.body);
     const p = await loadPesan(req, id);
     const chk = canDecide({ id: a.userId, roles: a.roles }, objekOf(p.jenis), p.created_by);
     if (!chk.allowed) throw forbidden(chk.reason === 'SELF_APPROVAL' ? 'Anda tidak dapat menyetujui pesan buatan sendiri.' : 'Hanya Admin atau SA yang dapat menyetujui.');
-    const out = await db.transaction(async (tx) => {
+    return db.transaction(async (tx) => {
       // dikunci agar dua persetujuan bersamaan tidak mengirim pesan dua kali
       const [kini] = await tx.query<{ status: string }>('SELECT status FROM pesan WHERE id = $1 FOR UPDATE', [id]);
       if (kini?.status !== 'pending') throw conflict('Pesan ini sudah diproses.');
@@ -152,6 +164,10 @@ export function pesanRoutes(db: Db) {
       await audit(tx, { actorId: a.userId, action: 'pesan_setujui', entity: 'pesan', entityId: id, meta: hasil, ip: req.ip });
       return hasil;
     });
+  }
+
+  r.post('/:id/decide', h(async (req, res) => {
+    const out = await putuskan(req, idSchema.parse(req.params.id), z.object({ decision: z.enum(['approve', 'reject']), reason: z.string().trim().max(300).optional() }).parse(req.body));
     if (!out) return res.status(204).end();
     res.json(out);
   }));

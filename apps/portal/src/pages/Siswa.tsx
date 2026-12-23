@@ -104,6 +104,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
               <td>{e.program}</td>
               <td>{canEdit && e.status === 'active'
                 ? <select aria-label={`Level ${e.program}`} value={e.level_id} onChange={(ev) => setGanti({ enrollmentId: e.id, levelId: ev.target.value, levelNama: ev.target.selectedOptions[0]!.text })}>
+                    {!lk.levels.some((l) => l.value === e.level_id) && <option value={e.level_id}>{e.level}</option>}
                     {lk.levels.filter((l) => l.group === e.program_id).map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
                   </select> : e.level}</td>
               <td>{tgl(e.mulai)}</td><td><span className={`status ${e.status === 'active' ? 'approved' : 'inactive'}`}>{ENR_STATUS[e.status] ?? e.status}</span></td><td>{e.gratis ? 'Ya' : '-'}</td>

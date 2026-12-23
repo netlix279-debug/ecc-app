@@ -6,6 +6,7 @@ import { authenticate } from '../../core/authenticate';
 import type { Db } from '../../core/db';
 import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { h } from '../../core/http';
+import { ruteSetujuiSemua } from '../../core/massal';
 import { offsetOf, paged, pageQuery } from '../../core/paging';
 import { biodataShape, ageOn, validateBiodata, biodataSchema } from './service';
 import { WALI_HUBUNGAN } from '@ecc/shared';
@@ -16,6 +17,7 @@ const actorOf = (req: Request) => req.auth!;
 const { email: _email, ...editable } = biodataShape;
 const patchSchema = z.object(editable).partial().strict();
 const COLS = ['nama', 'tgl_lahir', 'jenis_kelamin', 'alamat', 'hp', 'sekolah', 'wali_nama', 'wali_hp', 'wali_hubungan'] as const;
+const LABEL: Record<string, string> = { nama: 'nama', tgl_lahir: 'tanggal lahir', jenis_kelamin: 'jenis kelamin', alamat: 'alamat', hp: 'no. HP', sekolah: 'sekolah', wali_nama: 'nama wali', wali_hp: 'HP wali', wali_hubungan: 'hubungan wali' };
 
 export function perubahanRoutes(db: Db) {
   const r = Router();
@@ -77,10 +79,8 @@ export function perubahanRoutes(db: Db) {
     res.json({ ...paged(items, n, pq), canDecide: isApprover(req) });
   }));
 
-  r.post('/:id/decide', h(async (req, res) => {
+  async function putuskan(req: Request, id: string, b: { decision: 'approve' | 'reject'; reason?: string }) {
     const a = actorOf(req);
-    const id = idSchema.parse(req.params.id);
-    const b = z.object({ decision: z.enum(['approve', 'reject']), reason: z.string().trim().max(300).optional() }).parse(req.body);
     await db.transaction(async (tx) => {
       const [c] = await tx.query<any>(`SELECT * FROM siswa_perubahan WHERE id = $1 FOR UPDATE`, [id]);
       if (!c) throw new AppError(404, 'NOT_FOUND', 'Pengajuan tidak ditemukan.');
@@ -102,8 +102,24 @@ export function perubahanRoutes(db: Db) {
       await tx.query(`UPDATE siswa_perubahan SET status = 'approved', decided_by = $2, decided_at = now() WHERE id = $1`, [id, a.userId]);
       await audit(tx, { actorId: a.userId, action: 'siswa_ubah_setujui', entity: 'siswa', entityId: c.siswa_id, meta: { fields: cols }, ip: req.ip });
     });
+  }
+
+  r.post('/:id/decide', h(async (req, res) => {
+    await putuskan(req, idSchema.parse(req.params.id), z.object({ decision: z.enum(['approve', 'reject']), reason: z.string().trim().max(300).optional() }).parse(req.body));
     res.status(204).end();
   }));
+
+  ruteSetujuiSemua(r, '', {
+    izin: [(req, _res, next) => next(isApprover(req) ? undefined : forbidden())],
+    daftar: async (req) => {
+      const a = actorOf(req);
+      const rows = await db.query<{ id: string; nama: string; no_induk: string; requested_by: string | null; payload: Record<string, string | null> }>(
+        `SELECT c.id, s.nama, s.no_induk, c.requested_by, c.payload FROM siswa_perubahan c JOIN siswa s ON s.id = c.siswa_id WHERE c.status = 'pending' ORDER BY c.created_at, c.id`);
+      return rows.map((c) => ({ id: c.id, judul: `${c.nama} (${c.no_induk})`, ket: Object.entries(c.payload).map(([k, v]) => `${LABEL[k] ?? k} menjadi ${v || 'kosong'}`).join(', '),
+        boleh: canDecide({ id: a.userId, roles: a.roles }, 'ubah_data_siswa', c.requested_by ?? '').allowed }));
+    },
+    setujui: (req, id) => putuskan(req, id, { decision: 'approve' }),
+  });
 
   void ageOn;
   return r;

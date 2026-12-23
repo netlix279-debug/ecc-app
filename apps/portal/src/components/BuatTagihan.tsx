@@ -1,0 +1,150 @@
+import { useEffect, useRef, useState } from 'react';
+import { bukaKwitansi, hariIniWib, InputRupiah, PilihMetode, rupiah as rp, tgl } from '@ecc/ui';
+import { api } from '../api';
+import { useForm } from '../form';
+import Field from './Field';
+import Loading from './Loading';
+
+export type JenisTagihan = 'course_fee' | 'buku' | 'ujian' | 'lainnya';
+interface SiswaHit { id: string; nama: string; no_induk: string; program_aktif?: string | null; /** Tanggal daftar, batas awal bulan tagihan. */ daftar?: string }
+interface Buku { id: string; judul: string; harga: number; stok: number; dibeli: boolean; untuk?: string }
+interface BukuSiswa { program: { id: string; program: string; level: string; buku: Buku[] }[]; lain: Buku[] }
+interface Kwitansi { id: string; nomor: string; siswa_nama: string; no_induk: string; deskripsi: string; tanggal: string; jumlah: number; metode: string; dicatat_oleh: string | null; total_tagihan: number; sisa_setelah: number }
+
+const JENIS: [JenisTagihan, string][] = [['course_fee', 'Biaya kursus'], ['buku', 'Buku'], ['ujian', 'Ujian / try out'], ['lainnya', 'Lain-lain']];
+
+/** Siswa dipilih lebih dulu; isian lain baru muncul setelahnya. */
+function PilihSiswa({ onPilih, error }: { onPilih: (s: SiswaHit) => void; error?: string }) {
+  const [cari, setCari] = useState('');
+  const [hits, setHits] = useState<SiswaHit[] | null>(null);
+  useEffect(() => {
+    const q = cari.trim();
+    if (q.length < 2) return setHits(null);
+    let live = true;
+    const t = setTimeout(() => api<{ items: SiswaHit[] }>(`/siswa?q=${encodeURIComponent(q)}&pageSize=8&status=active`).then((d) => { if (live) setHits(d.items); }).catch(() => { if (live) setHits([]); }), 250);
+    return () => { live = false; clearTimeout(t); };
+  }, [cari]);
+  return (
+    <>
+      <Field label="Nama siswa *" name="siswa_id" hint="Ketik nama atau nomor induk, lalu pilih siswanya" error={error}><input type="search" autoFocus autoComplete="off" value={cari} onChange={(e) => setCari(e.target.value)} /></Field>
+      {hits?.length === 0 && <p className="muted" style={{ margin: 0 }}>Tidak ada siswa aktif yang cocok.</p>}
+      {!!hits?.length && <ul className="plain">{hits.map((s) => <li key={s.id}><button type="button" className="pilih-siswa" onClick={() => onPilih(s)}><strong>{s.nama}</strong><small className="muted">{s.no_induk}{s.program_aktif && `, ${s.program_aktif}`}</small></button></li>)}</ul>}
+    </>
+  );
+}
+
+/** Buku level siswa tampil langsung per program dan dicentang sendiri oleh staf (keputusan pemilik); buku di luar levelnya lewat "Buku lain". `pilih`: buku_id ke jumlah. */
+function PilihBuku({ data, pilih, onPilih, error }: { data: BukuSiswa; pilih: Record<string, string>; onPilih: (p: Record<string, string>) => void; error?: string }) {
+  const ubah = (id: string, qty: string | null) => { const x = { ...pilih }; if (qty === null) delete x[id]; else x[id] = qty; onPilih(x); };
+  const baris = (b: Buku) => (
+    <li key={b.id} className="klaim-row jual-buku">
+      <label className="check"><input type="checkbox" checked={b.id in pilih} disabled={b.stok < 1} onChange={(e) => ubah(b.id, e.target.checked ? '1' : null)} />
+        <span><strong>{b.judul}</strong><br /><small className="muted">{rp(b.harga)}, {b.stok < 1 ? 'stok habis' : `stok ${b.stok}`}{b.dibeli && ', sudah pernah dibeli'}</small></span></label>
+      {b.id in pilih && <input type="number" aria-label={`Jumlah ${b.judul}`} name={`qty-${b.id}`} min={1} max={Math.min(100, b.stok)} required value={pilih[b.id]} onChange={(e) => ubah(b.id, e.target.value)} />}
+    </li>
+  );
+  const lainDipilih = data.lain.filter((b) => b.id in pilih);
+  return (
+    <div className="stack">
+      {data.program.map((p) => (
+        <div key={p.id} className="stack"><h4 style={{ margin: 0 }}>{p.program} - {p.level}</h4>
+          {p.buku.length ? <ul className="plain">{p.buku.map(baris)}</ul> : <p className="muted" style={{ margin: 0 }}>Belum ada buku untuk level ini.</p>}</div>
+      ))}
+      {data.program.length === 0 && <p className="muted" style={{ margin: 0 }}>Siswa ini tidak punya program aktif. Pilih bukunya di bawah.</p>}
+      {lainDipilih.length > 0 && <ul className="plain">{lainDipilih.map(baris)}</ul>}
+      {data.lain.some((b) => !(b.id in pilih)) && <Field label="Buku lain" name="buku_lain" hint="Untuk buku di luar level siswa"><select value="" onChange={(e) => e.target.value && ubah(e.target.value, '1')}>
+        <option value="">Pilih buku lain</option>{data.lain.filter((b) => !(b.id in pilih)).map((b) => <option key={b.id} value={b.id} disabled={b.stok < 1}>{b.judul}{b.untuk && ` (${b.untuk})`} - {rp(b.harga)}, {b.stok < 1 ? 'stok habis' : `stok ${b.stok}`}</option>)}</select></Field>}
+      {error && <p className="field-error" role="alert" style={{ margin: 0 }}>{error}</p>}
+    </div>
+  );
+}
+
+/** Buat tagihan satu siswa, dan bila uangnya langsung diterima, pembayaran serta kwitansinya sekaligus. */
+export default function BuatTagihan({ awal, onDone, onChanged, onClose }: { awal: JenisTagihan; onDone: (m: string) => void; onChanged: () => void; onClose: () => void }) {
+  const fm = useForm();
+  const [siswa, setSiswa] = useState<SiswaHit | null>(null);
+  const [jenis, setJenis] = useState<JenisTagihan>(awal);
+  const [f, setF] = useState({ enrollment_id: '', tipe: 'bulanan', periode: hariIniWib().slice(0, 7), ujian_id: '', keterangan: '', jumlah: '', jatuh_tempo: '' });
+  const [enr, setEnr] = useState<{ id: string; program: string; level: string; gratis: boolean }[]>([]);
+  const [buku, setBuku] = useState<BukuSiswa | null>(null);
+  const [pilih, setPilih] = useState<Record<string, string>>({});
+  const [ujians, setUjians] = useState<{ id: string; nama: string; biaya: number }[]>([]);
+  const [lunas, setLunas] = useState(true);
+  const [byr, setByr] = useState({ metode: '', tanggal: hariIniWib() });
+  const [gagal, setGagal] = useState('');
+  const [selesai, setSelesai] = useState<Kwitansi[] | null>(null);
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+
+  useEffect(() => { api<{ items: typeof ujians }>('/akademik/ujian?pageSize=500').then((d) => setUjians(d.items.filter((u) => u.biaya > 0))).catch(() => {}); }, []);
+  const kini = useRef(''); // jawaban untuk siswa yang sudah diganti diabaikan
+  const muatBuku = (id: string) => api<BukuSiswa>(`/keuangan/siswa/${id}/buku`).then((d) => { if (kini.current === id) setBuku(d); });
+  const pilihSiswa = (s: SiswaHit) => {
+    kini.current = s.id; setSiswa(s); setEnr([]); setBuku(null); setPilih({}); setGagal(''); fm.clear();
+    Promise.all([
+      api<{ items: typeof enr; tanggal_daftar: string }>(`/keuangan/siswa/${s.id}/enrollment`).then((d) => { if (kini.current !== s.id) return; setEnr(d.items); setSiswa({ ...s, daftar: d.tanggal_daftar }); setF((x) => ({ ...x, enrollment_id: d.items[0]?.id ?? '' })); }),
+      muatBuku(s.id),
+    ]).catch((e) => setGagal(e.message));
+  };
+  const lagi = () => { setSelesai(null); setSiswa(null); setPilih({}); setF({ ...f, keterangan: '', jumlah: '', jatuh_tempo: '', ujian_id: '' }); setByr({ metode: '', tanggal: hariIniWib() }); fm.clear(); };
+
+  const semuaBuku = buku ? [...buku.program.flatMap((p) => p.buku), ...buku.lain] : [];
+  const harga = new Map(semuaBuku.map((b) => [b.id, b.harga]));
+  const total = jenis === 'buku' ? Object.entries(pilih).reduce((n, [id, q]) => n + (harga.get(id) ?? 0) * (Number(q) || 0), 0)
+    : jenis === 'ujian' ? ujians.find((u) => u.id === f.ujian_id)?.biaya ?? 0 : jenis === 'lainnya' ? Number(f.jumlah) || 0 : 0;
+  // biaya kursus dihitung server dari tarif dan diskon, jadi pembayarannya dicatat dari rincian tagihan
+  const bisaLunas = jenis !== 'course_fee', bayar = bisaLunas && lunas;
+
+  if (selesai) return (
+    <div className="panel stack">
+      <h2 style={{ margin: 0 }}>Pembayaran tersimpan</h2>
+      <p style={{ margin: 0 }}><strong>{rp(selesai.reduce((n, k) => n + k.jumlah, 0))}</strong> dari {siswa?.nama} sudah dicatat lunas.</p>
+      <ul className="plain">{selesai.map((k) => <li key={k.id} className="klaim-row"><div className="toolbar"><span>{k.deskripsi}<br /><strong>{rp(k.jumlah)}</strong></span>
+        <button type="button" onClick={() => bukaKwitansi({ nomor: k.nomor, siswa: k.siswa_nama, noInduk: k.no_induk, deskripsi: k.deskripsi, tanggal: k.tanggal, jumlah: k.jumlah, metode: k.metode, dicatatOleh: k.dicatat_oleh, totalTagihan: k.total_tagihan, sisa: k.sisa_setelah })}>Lihat kwitansi</button></div></li>)}</ul>
+      <div className="actions"><button type="button" className="primary" onClick={onClose}>Selesai</button><button type="button" onClick={lagi}>Buat untuk siswa lain</button></div>
+    </div>
+  );
+  return (
+    <form className="panel stack" noValidate onSubmit={fm.submit(async () => {
+      if (!siswa) return fm.setErrors({ siswa_id: 'Pilih siswa terlebih dahulu' });
+      if (jenis === 'buku' && !Object.keys(pilih).length) return fm.setErrors({ items: 'Pilih minimal satu buku' });
+      const isi = jenis === 'course_fee' ? { enrollment_id: f.enrollment_id, tipe: f.tipe, periode: f.periode }
+        : jenis === 'buku' ? { items: Object.entries(pilih).map(([buku_id, qty]) => ({ buku_id, qty: Number(qty) })) }
+        : jenis === 'ujian' ? { ujian_id: f.ujian_id }
+        : { keterangan: f.keterangan, jumlah: Number(f.jumlah), jatuh_tempo: (!bayar && f.jatuh_tempo) || undefined };
+      try {
+        const r = await api<{ kwitansi: Kwitansi[] }>('/keuangan/tagihan', { method: 'POST', body: JSON.stringify({ jenis, siswa_id: siswa.id, ...isi, ...(bayar ? { bayar: { ...byr, total } } : {}) }) });
+        if (bayar) { setSelesai(r.kwitansi); onChanged(); } else onDone('Tagihan dibuat.');
+      } catch (e) { if (jenis === 'buku') await muatBuku(siswa.id).catch(() => {}); throw e; }
+    })}>
+      <h2 style={{ margin: 0 }}>{awal === 'buku' ? 'Jual buku' : 'Buat tagihan'}</h2>
+      {!siswa ? <PilihSiswa onPilih={pilihSiswa} error={fm.errors.siswa_id} /> : <>
+        <div className="card-lite"><div className="toolbar"><span><strong>{siswa.nama}</strong><br /><small className="muted">{siswa.no_induk}{enr.length > 0 && `, ${enr.map((e) => `${e.program} - ${e.level}`).join(', ')}`}</small></span><button type="button" onClick={lagi}>Ganti siswa</button></div></div>
+        {fm.errors.siswa_id && <p className="error" role="alert">{fm.errors.siswa_id}</p>}
+        {gagal && <p className="error" role="alert">{gagal}</p>}
+        {awal !== 'buku' && <Field label="Jenis *" name="jenis"><select value={jenis} onChange={(e) => { fm.clear(); setJenis(e.target.value as JenisTagihan); }}>{JENIS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>}
+        {jenis === 'course_fee' && <div className="grid2">
+          <Field label="Program *" name="enrollment_id" error={fm.errors.enrollment_id}><select required value={f.enrollment_id} onChange={set('enrollment_id')}><option value="">Pilih program</option>{enr.map((e) => <option key={e.id} value={e.id}>{e.program} - {e.level}{e.gratis ? ' (gratis)' : ''}</option>)}</select></Field>
+          <Field label="Paket *" name="tipe" error={fm.errors.tipe}><select value={f.tipe} onChange={set('tipe')}><option value="bulanan">Bulanan</option><option value="paket4">Paket 4 bulan</option><option value="paket6">Paket 6 bulan</option></select></Field>
+          <Field label="Mulai bulan *" name="periode" hint={siswa.daftar ? `Siswa mendaftar ${tgl(siswa.daftar)}` : undefined} error={fm.errors.periode}><input type="month" required min={siswa.daftar?.slice(0, 7)} value={f.periode} onChange={set('periode')} /></Field>
+        </div>}
+        {jenis === 'buku' && (buku ? <PilihBuku data={buku} pilih={pilih} onPilih={setPilih} error={fm.errors.items ?? fm.errors.qty ?? fm.errors.buku_id} /> : !gagal && <Loading />)}
+        {jenis === 'ujian' && <Field label="Ujian / try out *" name="ujian_id" hint="Siswa harus terdaftar sebagai peserta" error={fm.errors.ujian_id}><select required value={f.ujian_id} onChange={set('ujian_id')}><option value="">Pilih</option>{ujians.map((u) => <option key={u.id} value={u.id}>{u.nama} - {rp(u.biaya)}</option>)}</select></Field>}
+        {jenis === 'lainnya' && <div className="grid2">
+          <Field label="Keterangan *" name="keterangan" hint="Tampil di tagihan dan kwitansi siswa" error={fm.errors.keterangan}><input required minLength={3} maxLength={150} placeholder="mis. Seragam, sertifikat" value={f.keterangan} onChange={set('keterangan')} /></Field>
+          <Field label="Nominal (Rp) *" name="jumlah" error={fm.errors.jumlah}><InputRupiah min={1} required value={f.jumlah} onChange={(jumlah) => setF({ ...f, jumlah })} /></Field>
+          {!bayar && <Field label="Jatuh tempo" name="jatuh_tempo" hint="Kosongkan untuk 7 hari dari sekarang" error={fm.errors.jatuh_tempo}><input type="date" min={siswa.daftar} value={f.jatuh_tempo} onChange={set('jatuh_tempo')} /></Field>}
+        </div>}
+        {bisaLunas && <div className="card-lite">
+          <div className="toolbar"><span>Total</span><strong style={{ fontSize: 20, flex: 'none', marginLeft: 'auto' }}>{rp(total)}</strong></div>
+          <label className="check"><input type="checkbox" checked={lunas} onChange={(e) => setLunas(e.target.checked)} />Sudah dibayar lunas sekarang</label>
+          {lunas ? <>
+            <PilihMetode label="Cara bayar *" value={byr.metode} onChange={(metode) => setByr({ ...byr, metode })} error={fm.errors.metode} />
+            <Field label="Tanggal bayar *" name="tanggal" error={fm.errors.tanggal}><input type="date" required max={hariIniWib()} value={byr.tanggal} onChange={(e) => setByr({ ...byr, tanggal: e.target.value })} /></Field>
+          </> : <small className="muted">Tagihan muncul di akun siswa. Pembayaran sebagian dicatat dari rincian tagihannya.</small>}
+        </div>}
+        {(fm.error || fm.errors.total) && <p className="error" role="alert">{fm.error || fm.errors.total}</p>}
+        <div className="actions"><button className="primary" disabled={fm.busy || (jenis === 'buku' && !buku)}>{bayar ? 'Simpan dan catat lunas' : 'Buat tagihan'}</button><button type="button" onClick={onClose}>Batal</button></div>
+      </>}
+    </form>
+  );
+}

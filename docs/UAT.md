@@ -6,6 +6,8 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 ## Web publik (HP dan desktop)
 - [ ] Daftar dewasa: HP wajib; tanpa centang persetujuan ditolak; password minimal 8 karakter.
 - [ ] Daftar anak (< 18 tahun): data wali muncul dan wajib; sekolah muncul.
+- [ ] Isian formulir portal (Pendaftaran baru) sama dengan web publik; cara bayar wajib dipilih di keduanya.
+- [ ] Placement Test hanya muncul di Bahasa Inggris.
 - [ ] Pilih level "Placement Test"; tambah program kedua; program tidak bisa dipilih dua kali.
 - [ ] Daftar dengan cara bayar tunai, QRIS, dan transfer; tanpa bukti tetap terkirim dan bisa disetujui setelah jumlah diterima diisi.
 - [ ] Unggah foto bukti bayar besar (3-8 MB): otomatis dikecilkan dan terkirim.
@@ -26,6 +28,7 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 
 - [ ] SA mengubah level/buku/guru/jadwal lalu menyetujuinya sendiri: berhasil. Admin melakukan hal sama: tombol Setujui tidak ada. Berlaku juga untuk pendaftaran yang dibuat di portal.
 - [ ] Login sebagai Admin: menu Akun pengguna tidak ada, dan alamat /access ditolak. Menu Pengaturan tetap bisa disimpan.
+- [ ] Setujui semua di Persetujuan, Ubah data siswa, Pesan, Pengingat tagihan, Cuti (dua tab), dan Tagihan: popup menampilkan daftarnya, buatan sendiri dilewati untuk Admin, yang gagal tetap menunggu dengan alasannya. Di Registrasi tombolnya tidak ada.
 - [ ] Tambah guru (dengan password awal): akun muncul di Akun pengguna sebagai "Menunggu data guru disetujui", belum bisa masuk; setelah disetujui bisa masuk.
 - [ ] Badge antrean di sidebar sesuai jumlah; kartu "Perlu tindakan" di Dashboard bisa diklik.
 - [ ] Tolak/minta revisi tanpa alasan menampilkan "Wajib diisi" (tidak diam-diam batal).

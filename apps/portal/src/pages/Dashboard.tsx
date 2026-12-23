@@ -7,7 +7,7 @@ import { rupiah as rp } from '@ecc/ui';
 import { KelasGuru, Persiapan } from '../components/BerandaPeran';
 import { ANTREAN_ITEMS, useAntrean } from '../components/antrean';
 
-const KAT: [string, string][] = [['course_fee', 'Biaya kursus'], ['buku', 'Buku'], ['ujian', 'Ujian / try out'], ['registrasi', 'Registrasi']];
+const KAT: [string, string][] = [['course_fee', 'Biaya kursus'], ['buku', 'Buku'], ['ujian', 'Ujian / try out'], ['registrasi', 'Registrasi'], ['lainnya', 'Lain-lain']];
 type Agg = Record<string, number>;
 interface Keu { bulan: string; bulan_ini: { akrual: Agg; kas: Agg }; seri: { bulan: string; akrual: number; kas: number }[]; piutang: { total: number; jumlah_tagihan: number; lewat_jatuh_tempo: { jumlah_tagihan: number; total: number } } }
 interface Sis { siswa_aktif: number; siswa_cuti: number; per_program: { program: string; siswa: number }[]; registrasi_menunggu: number | null; absensi: { hadir: number; izin: number; sakit: number; alpa: number; total: number; persen_hadir: number | null }; nilai_per_level: { program: string; level: string; rata_rata: number; siswa: number }[]; sering_alpa: { nama: string; no_induk: string; alpa: number }[] }

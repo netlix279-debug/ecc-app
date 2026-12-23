@@ -55,6 +55,11 @@ export const levelDef: EntityDef = {
   schema: z.object({ program_id: z.number().int().positive(), nama: z.string().trim().min(1).max(80), urutan: z.number().int().min(0).max(999).default(0) }),
   search: `nama || ' ' || (SELECT name FROM programs p WHERE p.id = program_id)`,
   summary: (d) => `Level ${d.nama}`,
+  async validate(db, d) {
+    if (!/^placement test$/i.test(d.nama as string)) return;
+    const [p] = await db.query<{ code: string }>('SELECT code FROM programs WHERE id = $1', [d.program_id]);
+    if (p?.code !== 'inggris') throw invalid('Placement Test hanya untuk program Bahasa Inggris.', 'nama');
+  },
   async blockDeactivate(db, id) {
     const [r] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM jadwal WHERE level_id = $1 AND status IN ('approved','pending')`, [id]);
     return r!.n > 0 ? 'Level masih dipakai jadwal aktif.' : null;

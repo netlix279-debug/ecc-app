@@ -37,7 +37,7 @@ const createSchema = z.object({
   programs: z.array(programPick.extend({ tipe: tipeBayar.default('bulanan') })).min(1).max(3),
   password: z.string().min(8).max(72).optional(),
   bukti: buktiSchema.optional(),
-  metode: metodeBayar.optional(),
+  metode: metodeBayar,
   /** Buku yang dibeli pendaftar. Buku lain di level itu tercatat tidak dibeli. */
   buku_beli: z.array(z.string().uuid()).max(30).optional(),
 });
@@ -64,7 +64,7 @@ async function insertRegistrasi(db: Db, input: z.infer<typeof createSchema>, req
                                bukti_nama, bukti_tipe, bukti_data, requested_by, metode)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,
       [kode, bio.nama, bio.tgl_lahir, bio.jenis_kelamin, bio.alamat, bio.hp, bio.email, bio.sekolah, bio.wali_nama, bio.wali_hp, bio.wali_hubungan,
-       passwordHash, biaya, bukti?.nama ?? null, bukti?.tipe ?? null, buf, requestedBy, metode ?? null],
+       passwordHash, biaya, bukti?.nama ?? null, bukti?.tipe ?? null, buf, requestedBy, metode],
     );
     for (const p of programs) await tx.query('INSERT INTO registrasi_program (registrasi_id, program_id, level_id, tipe) VALUES ($1,$2,$3,$4)', [r!.id, p.program_id, p.level_id, rincian.items.find((i) => i.program_id === p.program_id)!.placement ? 'bulanan' : p.tipe]);
     await simpanPilihanBuku(tx, r!.id, pilihan);
@@ -343,7 +343,7 @@ export function registrasiRoutes(db: Db) {
         if (!bebas && !reg.bukti_data && (b.dibayar ?? 0) < Number(reg.biaya))
           throw conflict(`Belum ada bukti pembayaran. Isi jumlah yang sudah diterima, minimal biaya registrasi (Rp ${Number(reg.biaya).toLocaleString('id-ID')}), atau bebaskan biayanya.`, 'dibayar');
         const picks = await tx.query<{ program_id: number; level_id: string }>('SELECT program_id, level_id FROM registrasi_program WHERE registrasi_id = $1', [id]);
-        await assertLevelsValid(tx, picks);
+        await assertLevelsValid(tx, picks, true);
         const bio: Biodata = {
           nama: reg.nama, tgl_lahir: reg.tgl_lahir instanceof Date ? reg.tgl_lahir.toISOString().slice(0, 10) : String(reg.tgl_lahir).slice(0, 10),
           jenis_kelamin: reg.jenis_kelamin, alamat: reg.alamat, hp: reg.hp, email: reg.email, sekolah: reg.sekolah,

@@ -1,5 +1,6 @@
 import { Eye } from 'lucide-react';
 import Aksi from '../components/Aksi';
+import SetujuiSemua from '../components/SetujuiSemua';
 import { Drawer, ui } from '../components/Ui';
 import { useEffect, useState } from 'react';
 import { tglJam as tgl } from '@ecc/ui';
@@ -136,6 +137,7 @@ export default function Pesan({ jenis }: { jenis: Jenis }) {
           {x.canCreate[jenis] && <button className="primary" onClick={() => setCreating(true)}>{jenis === 'tagihan' ? 'Buat pengingat' : 'Buat pesan'}</button>}
         </div>
       </div>
+      {x.canDecide && <SetujuiSemua key={jenis} dasar="/pesan" saringan={`?jenis=${jenis}`} benda={jenis === 'tagihan' ? 'pengingat' : 'pesan'} akibat="Langsung terkirim ke siswa dan tidak bisa ditarik kembali:" topik={['pesan']} versi={list.data} onSelesai={list.reload} />}
       {creating && <Create jenis={jenis} onClose={() => setCreating(false)} onDone={(m) => { setMsg(m); setCreating(false); list.reload(); }} />}
       {sel && <Drawer onClose={() => setSel(null)}><Detail key={sel} id={sel} x={x} onChanged={list.reload} /></Drawer>}
       <div className="panel">

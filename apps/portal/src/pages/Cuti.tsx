@@ -7,6 +7,7 @@ import Field from '../components/Field';
 import GuruPengganti from '../components/GuruPengganti';
 import Kosong from '../components/Kosong';
 import Loading from '../components/Loading';
+import SetujuiSemua from '../components/SetujuiSemua';
 import { Drawer, ui } from '../components/Ui';
 import { useForm } from '../form';
 import { Pager, SearchBox, usePaged } from '../paging';
@@ -112,6 +113,7 @@ function CutiPegawai({ admin, pengganti }: { admin: boolean; pengganti: boolean 
         <SearchBox value={list.q} onChange={list.setQ} placeholder="Cari nama…" />
         <select aria-label="Filter status" value={status} onChange={(e) => setStatus(e.target.value)}>{admin && <option value="pending">Menunggu</option>}<option value="approved">Disetujui, belum selesai</option>{admin && <option value="rejected">Ditolak</option>}<option value="all">Semua</option></select>
       </div>
+      {admin && <SetujuiSemua dasar="/cuti/pegawai" benda="pengajuan cuti" akibat="Kelas guru yang cuti perlu diatur penggantinya setelah ini." topik={['cuti']} versi={list.data} onSelesai={list.reload} />}
       {atur && <Drawer isian onClose={() => setAtur(null)}><GuruPengganti jadwalId={atur.k.jadwal_id} tanggal={atur.k.tanggal} judul={`${atur.k.program} ${atur.k.level}`} cutiSampai={atur.k.status === 'belum' ? atur.c.tanggal_selesai : undefined} onClose={() => setAtur(null)} onDone={() => { setAtur(null); list.reload(); }} /></Drawer>}
       {list.data && list.items.length === 0 && <div className="panel"><Kosong judul="Tidak ada data cuti">{admin ? 'Cuti yang diajukan guru dan staf muncul di sini.' : 'Cuti guru yang sudah disetujui muncul di sini, supaya kelasnya bisa diatur.'}</Kosong></div>}
       {list.items.map((c) => { const [l, cls] = STATUS[c.status]!; return (
@@ -154,6 +156,7 @@ function CutiSiswa({ admin }: { admin: boolean }) {
         <SearchBox value={list.q} onChange={list.setQ} placeholder="Cari siswa…" />
         <select aria-label="Filter status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="pending">Menunggu</option><option value="berjalan">Sedang cuti</option><option value="lewat">Lewat batas</option><option value="rejected">Ditolak</option><option value="all">Semua</option></select>
       </div>
+      {admin && <SetujuiSemua dasar="/cuti/siswa" benda="pengajuan cuti" akibat="Tagihan bulan cuti yang belum dibayar dibatalkan, dan siswa tidak muncul di absensi selama cuti." topik={['cuti']} versi={list.data} onSelesai={list.reload} />}
       {list.data && list.items.length === 0 && <div className="panel"><Kosong judul="Tidak ada data cuti">Siswa mengajukan cuti dari menu Cuti di akunnya.</Kosong></div>}
       {list.items.map((c) => { const [l, cls] = keadaan(c); return (
         <div className="panel stack" key={c.id}>

@@ -8,6 +8,7 @@ import { PANDUAN } from '../panduan';
 import UserMenu from './UserMenu';
 import CariPortal from './CariPortal';
 import NotifBell from './NotifBell';
+import Tur, { turSelesai } from './Tur';
 import { GraduationCap } from 'lucide-react';
 import { AntreanProvider, jumlahMenu, totalAntrean, useAntrean } from './antrean';
 
@@ -73,6 +74,8 @@ function LayoutInner() {
   const segments = visibleMenu(auth);
   const mobile = useMobile();
   const [drawer, setDrawer] = useState(false);
+  const userId = auth.user!.id;
+  const [tur, setTur] = useState(() => !turSelesai(userId));
   useEffect(() => setDrawer(false), [pathname]);
   useEffect(() => {
     const el = document.querySelector<HTMLElement>('main.page'); if (!el) return;
@@ -95,7 +98,7 @@ function LayoutInner() {
   return (
     <div className={'shell' + (isCollapsed ? ' collapsed' : '') + (drawer ? ' drawer-open' : '')}>
       {drawer && <div className="scrim" onClick={() => setDrawer(false)} />}
-      <aside className="sidebar" id="sidebar">
+      <aside className="sidebar" id="sidebar" data-tur={mobile ? undefined : 'menu'}>
         <div className="brand">
           <span className="logo"><GraduationCap size={18} /></span>
           <strong className="label">ECC Portal</strong>
@@ -132,15 +135,16 @@ function LayoutInner() {
         <header className="navbar">
           <div className="nav-left">
             {mobile
-              ? <button className="icon-btn" onClick={() => setDrawer(true)} aria-label="Buka menu" aria-controls="sidebar" aria-expanded={drawer}><Menu size={22} /></button>
+              ? <button className="icon-btn" data-tur="menu" onClick={() => setDrawer(true)} aria-label="Buka menu" aria-controls="sidebar" aria-expanded={drawer}><Menu size={22} /></button>
               : <button className="icon-btn" onClick={toggleSidebar} aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}>{collapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}</button>}
             <h1 className="page-title">{titleFor(pathname, auth)}</h1>
           </div>
           <CariPortal />
-          <div className="nav-right"><Link className="icon-btn" to={panduan} aria-label="User manual" title="User manual"><CircleHelp size={20} /></Link><NotifBell /><UserMenu /></div>
+          <div className="nav-right"><Link className="icon-btn" data-tur="manual" to={panduan} aria-label="User manual" title="User manual"><CircleHelp size={20} /></Link><NotifBell /><UserMenu onTur={() => { setDrawer(false); setTur(true); }} /></div>
         </header>
         <main className="page"><Outlet key={(state as { cari?: number } | null)?.cari} /></main>
       </div>
+      {tur && <Tur userId={userId} mobile={mobile} onSelesai={() => setTur(false)} />}
     </div>
   );
 }

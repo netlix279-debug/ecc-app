@@ -8,7 +8,7 @@ const t: Record<string, string> = {};
 let prog = 0, lv = '', sid = '', enr = '';
 const png = { nama: 'b.png', tipe: 'image/png', data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString('base64') };
 const api = (m: 'get' | 'post' | 'put', url: string, who: string, body?: object) => { const r = (request(app) as any)[m](url).set(bearer(t[who]!)); return body ? r.send(body) : r; };
-const calon = (email: string, x: object = {}) => ({ nama: 'Calon Negatif', tgl_lahir: '2000-01-01', email, password: PASSWORD, setuju: true, hp: '081200000000', programs: [{ program_id: prog, level_id: lv }], bukti: png, ...x });
+const calon = (email: string, x: object = {}) => ({ nama: 'Calon Negatif', tgl_lahir: '2000-01-01', email, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', programs: [{ program_id: prog, level_id: lv }], bukti: png, ...x });
 const daftar = (email: string, x: object = {}) => request(app).post('/api/public/registrasi').send(calon(email, x));
 const buatTagihan = async (periode: string) => (await api('post', '/api/keuangan/tagihan', 'staff', { jenis: 'course_fee', siswa_id: sid, enrollment_id: enr, tipe: 'bulanan', periode }).expect(201)).body.id as string;
 const kode = (rs: { status: number }[]) => rs.map((r) => r.status).sort();

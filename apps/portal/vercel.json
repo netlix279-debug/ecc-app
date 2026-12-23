@@ -1,5 +1,5 @@
 {
-  "git": { "deploymentEnabled": { "claude/project-thread-0e2ix9": false } },
+  "git": { "deploymentEnabled": { "**": false, "main": true } },
   "installCommand": "cd ../.. && npm ci --include=dev",
   "buildCommand": "cd ../.. && npm run build -w @ecc/portal",
   "outputDirectory": "dist",
