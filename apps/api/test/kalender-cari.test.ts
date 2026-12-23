@@ -13,7 +13,6 @@ const api = (m: 'get' | 'post' | 'patch' | 'delete', url: string, who: string, b
 };
 const JAN = 'dari=2027-01-01&sampai=2027-01-31';
 const kal = async (who: string, q = JAN) => (await api('get', `/api/kalender?${q}`, who).expect(200)).body.items as any[];
-const publik = async (q = JAN) => (await request(app).get(`/api/public/kalender?${q}`).expect(200)).body.items as any[];
 const isi = (x: object = {}) => ({ judul: 'Libur semester', jenis: 'libur', tanggal_mulai: '2027-01-11', tanggal_selesai: '2027-01-17', audiens: 'siswa', ...x });
 const cari = async (who: string, q: string) => Object.fromEntries(((await api('get', `/api/cari?q=${encodeURIComponent(q)}`, who).expect(200)).body.kelompok as any[]).map((k) => [k.jenis, k.items]));
 
@@ -65,11 +64,12 @@ describe('kalender: waktu libur', () => {
     expect(await hari()).toEqual([3]);
     await db.query('DELETE FROM jadwal WHERE id = $1', [baru]);
   });
-  it('audiens: publik, siswa, staf', async () => {
+  it('audiens: siswa atau staf; entri lama untuk publik tetap terlihat siswa dan bisa diubah', async () => {
     await api('post', '/api/kalender/kegiatan', 'admin', isi({ judul: 'Rapat guru', jenis: 'kegiatan', audiens: 'staf' })).expect(201);
-    await api('post', '/api/kalender/kegiatan', 'admin', isi({ judul: 'Open house', jenis: 'kegiatan', audiens: 'publik' })).expect(201);
+    await api('post', '/api/kalender/kegiatan', 'admin', isi({ judul: 'Open house', jenis: 'kegiatan', audiens: 'publik' })).expect(400);
+    const [lama] = await db.query(`INSERT INTO kegiatan (judul, jenis, tanggal_mulai, tanggal_selesai, audiens) VALUES ('Open day', 'kegiatan', '2027-01-20', '2027-01-20', 'publik') RETURNING id`);
+    await api('patch', `/api/kalender/kegiatan/${lama.id}`, 'admin', { judul: 'Open house' }).expect(204);
     const judul = (x: any[]) => x.filter((i) => i.tipe !== 'kelas').map((i) => i.judul).sort();
-    expect(judul(await publik())).toEqual(['Open house']);
     expect(judul(await kal('siswaa'))).toEqual(['Libur semester', 'Open house']);
     expect(judul(await kal('guru'))).toEqual(['Libur semester', 'Open house', 'Rapat guru']);
   });
@@ -86,7 +86,7 @@ describe('kalender: waktu libur', () => {
   });
   it('rentang dibatasi', async () => {
     await api('get', '/api/kalender?dari=2027-01-01&sampai=2027-12-31', 'sa').expect(400);
-    await request(app).get('/api/public/kalender').expect(400);
+    await api('get', '/api/kalender', 'sa').expect(400);
   });
 });
 
@@ -120,10 +120,12 @@ describe('pencarian mengikuti hak akses', () => {
     expect(Object.keys(r)).toEqual([]);
     expect(Object.keys(await cari('siswaa', 'melati'))).toEqual(['tagihan']);
   });
-  it('publik: hanya level disetujui dan kegiatan publik; karakter % dianggap teks biasa', async () => {
-    const p = async (q: string) => (await request(app).get(`/api/public/cari?q=${encodeURIComponent(q)}`).expect(200)).body.kelompok;
-    expect((await p('zeta'))[0].items).toHaveLength(1);
-    expect((await p('open house'))[0].jenis).toBe('kegiatan');
-    for (const q of ['rapat', 'melati', '%%']) expect(await p(q)).toEqual([]);
+  it('karakter % dianggap teks biasa', async () => {
+    expect(await cari('sa', '%%')).toEqual({});
+  });
+  it('pencarian dan kalender tidak terbuka untuk pengunjung yang belum login', async () => {
+    await request(app).get('/api/public/cari?q=zeta').expect(404);
+    await request(app).get(`/api/public/kalender?${JAN}`).expect(404);
+    await request(app).get(`/api/kalender?${JAN}`).expect(401);
   });
 });

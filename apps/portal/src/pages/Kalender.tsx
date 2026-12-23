@@ -7,7 +7,7 @@ import { Drawer, ui } from '../components/Ui';
 import { useForm } from '../form';
 import { dariUrl } from '../paging';
 
-const AUDIENS = { publik: 'Semua orang, termasuk pengunjung web', siswa: 'Siswa dan staf', staf: 'Staf dan guru saja' } as const;
+const AUDIENS = { siswa: 'Siswa dan staf', staf: 'Staf dan guru saja' } as const;
 interface Isi { id?: string; judul: string; jenis: 'libur' | 'kegiatan'; tanggal_mulai: string; tanggal_selesai: string; keterangan: string; audiens: keyof typeof AUDIENS }
 
 function Form({ awal, onDone, onClose }: { awal: Isi; onDone: () => void; onClose: () => void }) {
@@ -49,7 +49,7 @@ export default function KalenderPage() {
     return (
       <div className="actions">
         <button onClick={() => setForm({ id: e.id, judul: e.judul, jenis: e.tipe as Isi['jenis'], tanggal_mulai: e.tanggal, tanggal_selesai: e.selesai, keterangan: e.keterangan ?? '', audiens: e.audiens ?? 'siswa' })}>Ubah</button>
-        <button onClick={() => run(() => api(url, { method: 'PATCH', body: JSON.stringify({ aktif: e.aktif === false }) }), e.aktif === false ? 'Ditampilkan kembali.' : 'Disembunyikan dari siswa dan pengunjung.')}>{e.aktif === false ? 'Tampilkan' : 'Sembunyikan'}</button>
+        <button onClick={() => run(() => api(url, { method: 'PATCH', body: JSON.stringify({ aktif: e.aktif === false }) }), e.aktif === false ? 'Ditampilkan kembali.' : 'Disembunyikan dari siswa dan guru.')}>{e.aktif === false ? 'Tampilkan' : 'Sembunyikan'}</button>
         {canDelete && <button className="danger" onClick={async () => (await ui.confirm({ title: `Hapus “${e.judul}”?`, message: 'Data dihapus permanen dari kalender.', confirmLabel: 'Hapus', danger: true })) && run(() => api(url, { method: 'DELETE' }), 'Dihapus dari kalender.')}>Hapus</button>}
       </div>
     );

@@ -15,11 +15,13 @@ const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-
 const actorOf = (req: Request) => req.auth!;
 const MAKS_HARI = 62;
 
-export type Audiens = 'publik' | 'siswa' | 'staf';
-/** Audiens kegiatan yang boleh dilihat: belum login = publik; Siswa = publik + siswa; akun portal = semua. */
+export type Audiens = 'siswa' | 'staf';
+/** Entri lama bisa berisi 'publik' (dulu tampil untuk pengunjung web); sekarang sama dengan 'siswa'. */
+export const AUDIENS_SQL = `CASE audiens WHEN 'publik' THEN 'siswa' ELSE audiens END`;
+/** Kalender hanya untuk yang sudah login. Siswa melihat 'siswa'; akun portal melihat semua. */
 export function audiensUntuk(roles: readonly Role[]): Audiens[] {
-  if (roles.some((r) => r !== 'Siswa' && r !== 'Publik')) return ['publik', 'siswa', 'staf'];
-  return roles.includes('Siswa') ? ['publik', 'siswa'] : ['publik'];
+  if (roles.some((r) => r !== 'Siswa' && r !== 'Publik')) return ['siswa', 'staf'];
+  return roles.includes('Siswa') ? ['siswa'] : [];
 }
 
 /** Satu entri kalender. `selesai` = tanggal terakhir (sama dengan `tanggal` bila sehari). */
@@ -41,18 +43,9 @@ function rentang(q: unknown) {
 
 const kegiatanDi = (db: Db, r: { dari: string; sampai: string }, audiens: Audiens[], termasukTersembunyi: boolean) =>
   db.query<EntriKalender>(
-    `SELECT id, jenis AS tipe, tanggal_mulai::text AS tanggal, tanggal_selesai::text AS selesai, judul, keterangan, audiens, aktif
-       FROM kegiatan WHERE tanggal_mulai <= $2::date AND tanggal_selesai >= $1::date AND audiens = ANY($3::text[]) ${termasukTersembunyi ? '' : 'AND aktif'}
+    `SELECT id, jenis AS tipe, tanggal_mulai::text AS tanggal, tanggal_selesai::text AS selesai, judul, keterangan, ${AUDIENS_SQL} AS audiens, aktif
+       FROM kegiatan WHERE tanggal_mulai <= $2::date AND tanggal_selesai >= $1::date AND ${AUDIENS_SQL} = ANY($3::text[]) ${termasukTersembunyi ? '' : 'AND aktif'}
       ORDER BY tanggal_mulai, judul`, [r.dari, r.sampai, audiens]);
-
-export function publicKalenderRoutes(db: Db) {
-  const r = Router();
-  r.get('/', h(async (req, res) => {
-    const items = await kegiatanDi(db, rentang(req.query), ['publik'], false);
-    res.json({ items: items.map(({ audiens: _a, aktif: _b, ...x }) => x) });
-  }));
-  return r;
-}
 
 export function kalenderRoutes(db: Db) {
   const r = Router();
@@ -94,7 +87,7 @@ export function kalenderRoutes(db: Db) {
     tanggal_mulai: dateStr,
     tanggal_selesai: dateStr,
     keterangan: z.string().trim().max(500).nullable().default(null),
-    audiens: z.enum(['publik', 'siswa', 'staf']).default('siswa'),
+    audiens: z.enum(['siswa', 'staf']).default('siswa'),
     aktif: z.boolean().default(true),
   });
   const cek = (d: z.infer<typeof schema>) => {
@@ -115,7 +108,7 @@ export function kalenderRoutes(db: Db) {
   r.patch('/kegiatan/:id', authorize('kalender', 'update'), h(async (req, res) => {
     const id = idSchema.parse(req.params.id);
     const [cur] = await db.query(
-      'SELECT judul, jenis, tanggal_mulai::text AS tanggal_mulai, tanggal_selesai::text AS tanggal_selesai, keterangan, audiens, aktif FROM kegiatan WHERE id = $1', [id]);
+      `SELECT judul, jenis, tanggal_mulai::text AS tanggal_mulai, tanggal_selesai::text AS tanggal_selesai, keterangan, ${AUDIENS_SQL} AS audiens, aktif FROM kegiatan WHERE id = $1`, [id]);
     if (!cur) throw new AppError(404, 'NOT_FOUND', 'Kegiatan tidak ditemukan.');
     const patch = z.record(z.unknown()).parse(req.body);
     const d = cek(schema.parse({ ...cur, ...patch }));

@@ -140,9 +140,10 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Diskon course fee per siswa (`PUT /keuangan/enrollment/:id/biaya`) hanya Admin/SA, sama seperti diskon tagihan. Staff tetap bisa menetapkan atau menaikkan level (menagih buku wajib), tetapi tidak mengubah diskon.
 
 ## Pencarian dan kalender (migrasi 016)
-- Pencarian di navbar (`CariGlobal` di `packages/ui`): hasil menu dihitung di browser, data dari `GET /api/cari` (setelah login) atau `GET /api/public/cari` (pengunjung). Tiap jenis data hanya dicari bila peran punya hak baca, dengan batasan baris yang sama seperti halaman daftarnya. Siswa hanya menemukan tagihan, pesan, ujian, dan kalendernya. Jenis baru: tambah di `modules/cari/routes.ts` dan `TUJUAN` di `CariPortal.tsx`.
+- Pencarian di navbar (`CariGlobal` di `packages/ui`): hasil menu dihitung di browser, data dari `GET /api/cari`. Hanya setelah login: header web untuk pengunjung tidak memuat pencarian dan Kalender (permintaan pemilik), dan API publiknya dihapus. Tiap jenis data hanya dicari bila peran punya hak baca, dengan batasan baris yang sama seperti halaman daftarnya. Siswa hanya menemukan tagihan, pesan, ujian, dan kalendernya. Jenis baru: tambah di `modules/cari/routes.ts` dan `TUJUAN` di `CariPortal.tsx`.
 - Hasil pencarian membuka halaman daftar dengan `?q=` terisi (`dariUrl` di `paging.tsx`).
 - Kalender: SA/Admin/Staff mengatur waktu libur dan kegiatan (`kegiatan`), tanpa approval, tercatat di audit log. Pertemuan kelas dibaca langsung dari jadwal; pada tanggal libur ditandai tidak masuk. Guru dan siswa hanya melihat kelasnya sendiri. Sesuai pola matriks, hanya SA yang menghapus; Admin/Staff bisa menyembunyikan.
+- Audiens kegiatan tinggal `siswa` dan `staf`. Nilai lama `publik` di tabel dibaca sebagai `siswa`.
 - Libur selalu terlihat siswa (tidak bisa "staf saja"). Ujian dan jatuh tempo tagihan tidak ditampilkan di kalender karena tidak diminta. Libur belum memblokir pengisian absensi.
 
 ## Paket 14 (menu siswa, hak akses, akun guru)

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 export type TipeKalender = 'libur' | 'kegiatan' | 'kelas';
 export interface EntriKalender {
   id: string; tipe: TipeKalender; tanggal: string; selesai: string; judul: string; keterangan: string | null; jam?: string;
-  audiens?: 'publik' | 'siswa' | 'staf'; aktif?: boolean;
+  audiens?: 'siswa' | 'staf'; aktif?: boolean;
   /** khusus kelas: nama libur yang meniadakan pertemuan ini */
   libur?: string | null;
 }

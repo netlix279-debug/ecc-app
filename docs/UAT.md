@@ -46,7 +46,8 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Tautan reset mengganti password satu kali; dibuka kedua kali ditolak; password lama tidak berlaku.
 
 ## Pencarian, kalender, dan user manual
-- [ ] Pencarian: Guru hanya menemukan siswa dan jadwal kelasnya; siswa hanya menemukan tagihan, ujian, pesan, dan kalendernya; pengunjung hanya program dan kegiatan publik.
+- [ ] Pencarian: Guru hanya menemukan siswa dan jadwal kelasnya; siswa hanya menemukan tagihan, ujian, pesan, dan kalendernya.
+- [ ] Web tanpa login: header hanya berisi Daftar, Cek status, dan Masuk, tanpa pencarian dan Kalender. Setelah siswa masuk, keduanya muncul.
 - [ ] Staff mengatur libur di menu Kalender: siswa dan guru melihat kelas pada tanggal itu sebagai "Tidak masuk". Setelah disembunyikan, kelas kembali masuk.
 - [ ] Guru, Principal, dan siswa tidak punya tombol untuk mengatur libur.
 - [ ] Ikon tanda tanya membuka panduan halaman yang sedang dibuka, dan isinya sesuai peran.
