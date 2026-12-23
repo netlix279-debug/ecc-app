@@ -8,6 +8,7 @@ import { h } from '../../core/http';
 import { authorize } from '../../core/rbac';
 import { siswaScopeSql } from '../../core/scope';
 import { sedangCuti } from '../siswa/jadwal';
+import { jumlahTanpaPengganti } from '../cuti/service';
 import { getSetting } from '../siswa/service';
 import { absensiBelumDisimpan, pertemuanTerakhir } from '../pertemuan/service';
 import { listResetRequests } from '../auth/reset';
@@ -133,6 +134,8 @@ export function dashboardRoutes(db: Db) {
       perubahan_siswa: approver ? await n(`SELECT count(*)::int AS n FROM siswa_perubahan WHERE status = 'pending'`) : 0,
       pesan: approver ? await n(`SELECT count(*)::int AS n FROM pesan WHERE status = 'pending' AND jenis = 'umum' AND ($2::boolean OR created_by IS DISTINCT FROM $1::uuid)`, [uid, sa]) : 0,
       cuti: approver ? await n(`SELECT (SELECT count(*) FROM cuti_siswa WHERE status = 'pending')::int + (SELECT count(*) FROM cuti_pegawai WHERE status = 'pending' AND ($2::boolean OR user_id <> $1::uuid))::int AS n`, [uid, sa]) : 0,
+      // izinnya sama dengan mengatur guru pengganti di /pertemuan
+      pengganti: can(req.auth!.roles, 'jadwal', 'update') ? await jumlahTanpaPengganti(db) : 0,
       klaim_bayar: staff ? await n(`SELECT count(*)::int AS n FROM pembayaran_klaim WHERE status = 'pending'`) : 0,
       blast_tagihan: approver ? await n(`SELECT count(*)::int AS n FROM pesan WHERE status = 'pending' AND jenis = 'tagihan' AND ($2::boolean OR created_by IS DISTINCT FROM $1::uuid)`, [uid, sa]) : 0,
       reset_password: sa ? (await listResetRequests(db)).length : 0,

@@ -1,4 +1,5 @@
--- Cuti siswa dihitung per bulan kalender karena tagihannya per bulan. `lama` = jumlah bulan yang tidak ditagih, mulai `bulan_mulai`:
+-- Cuti siswa mulai pada tanggal_mulai, tetapi bebas biayanya per bulan kalender karena tagihannya per bulan: `bulan_mulai` = bulan bebas biaya pertama.
+-- Cuti yang mulai di tengah bulan bebas biaya mulai tanggal 1 bulan berikutnya. `lama` = jumlah bulan yang tidak ditagih, mulai `bulan_mulai`:
 -- mengikuti rencana, bertambah bila siswa belum kembali, dan berkurang bila kembali lebih awal (0 = kembali di bulan yang sama).
 -- tanggal_mulai dan tanggal_kembali menentukan pertemuan yang tidak diikuti. nonaktif_at terisi = lewat batas; daftar_ulang_at = sudah membayar pendaftaran lagi.
 CREATE TABLE cuti_siswa (
@@ -8,7 +9,7 @@ CREATE TABLE cuti_siswa (
   lama smallint NOT NULL CHECK (lama BETWEEN 0 AND 2),
   alasan text NOT NULL,
   status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','cancelled')),
-  tanggal_mulai date,
+  tanggal_mulai date NOT NULL,
   tanggal_kembali date,
   nonaktif_at timestamptz,
   daftar_ulang_at timestamptz,
@@ -16,8 +17,7 @@ CREATE TABLE cuti_siswa (
   decided_by uuid REFERENCES users(id) ON DELETE SET NULL,
   reason text,
   created_at timestamptz NOT NULL DEFAULT now(),
-  decided_at timestamptz,
-  CHECK (status <> 'approved' OR tanggal_mulai IS NOT NULL)
+  decided_at timestamptz
 );
 CREATE UNIQUE INDEX cuti_siswa_pending_uq ON cuti_siswa (siswa_id) WHERE status = 'pending';
 CREATE INDEX cuti_siswa_siswa_idx ON cuti_siswa (siswa_id, bulan_mulai DESC);

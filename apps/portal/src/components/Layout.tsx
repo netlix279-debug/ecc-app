@@ -9,7 +9,7 @@ import UserMenu from './UserMenu';
 import CariPortal from './CariPortal';
 import NotifBell from './NotifBell';
 import { GraduationCap } from 'lucide-react';
-import { AntreanProvider, antreanKey, totalAntrean, useAntrean } from './antrean';
+import { AntreanProvider, jumlahMenu, totalAntrean, useAntrean } from './antrean';
 
 const KEY = 'ecc.sidebar.collapsed';
 
@@ -120,7 +120,7 @@ function LayoutInner() {
                   <NavLink key={i.to} to={i.to} end={i.to === '/'} className="nav-link" title={isCollapsed ? i.label : undefined}>
                     <i.icon size={18} />
                     <span className="label">{i.label}</span>
-                    {(() => { const k = antreanKey(i.to); const n = k && antrean ? antrean[k] : 0; return n > 0 ? <span className="nav-badge" aria-label={`${n} menunggu`}>{n > 99 ? '99+' : n}</span> : null; })()}
+                    {(() => { const n = jumlahMenu(antrean, i.to); return n > 0 ? <span className="nav-badge" aria-label={`${n} menunggu`}>{n > 99 ? '99+' : n}</span> : null; })()}
                   </NavLink>
                 ))}
               </div>

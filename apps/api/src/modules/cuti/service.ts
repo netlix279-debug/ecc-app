@@ -7,7 +7,7 @@ import { getSetting } from '../siswa/service';
 import { BATAL_CUTI, bulanCuti, labelBulan, selisihBulan, sesuaikanTagihan, tambahBulan } from './tagihan';
 
 export interface CutiSiswa {
-  id: string; siswa_id: string; bulan_mulai: string; lama: number; status: string; tanggal_mulai: string | null; tanggal_kembali: string | null; nonaktif: boolean; daftar_ulang: boolean;
+  id: string; siswa_id: string; bulan_mulai: string; lama: number; status: string; tanggal_mulai: string; tanggal_kembali: string | null; nonaktif: boolean; daftar_ulang: boolean;
 }
 export const CUTI_SQL = `SELECT c.id, c.siswa_id, c.bulan_mulai::text AS bulan_mulai, c.lama, c.status, c.tanggal_mulai::text AS tanggal_mulai, c.tanggal_kembali::text AS tanggal_kembali,
     c.nonaktif_at IS NOT NULL AS nonaktif, c.daftar_ulang_at IS NOT NULL AS daftar_ulang FROM cuti_siswa c`;
@@ -19,14 +19,14 @@ export const batasCuti = (c: { bulan_mulai: string }) => tambahBulan(c.bulan_mul
 export const kunciSiswa = (tx: Db, siswaId: string) => tx.query<{ status: string }>('SELECT status FROM siswa WHERE id = $1 FOR UPDATE', [siswaId]);
 
 /** Aturan mulai cuti, diperiksa saat diajukan dan sekali lagi saat disetujui. */
-export async function periksaMulai(db: Db, siswaId: string, bulanMulai: string) {
-  const kini = `${todayJakarta().slice(0, 7)}-01`;
-  if (bulanMulai < kini) throw invalid('Bulan mulai cuti sudah lewat.', 'bulan_mulai');
+export async function periksaMulai(db: Db, siswaId: string, c: { tanggal_mulai: string; bulan_mulai: string }) {
+  if (c.bulan_mulai < tambahBulan(todayJakarta(), 0)) throw invalid('Bulan cutinya sudah lewat.', 'tanggal_mulai');
   const [akhir] = await db.query<CutiSiswa>(`${CUTI_SQL} WHERE c.siswa_id = $1 AND c.status = 'approved' ORDER BY c.bulan_mulai DESC LIMIT 1`, [siswaId]);
   if (!akhir) return;
   if (!akhir.tanggal_kembali) throw conflict('Siswa masih punya cuti yang berjalan atau sudah disetujui.');
   // tanpa jeda ini, cuti yang disambung-sambung melewati batas dua bulan
-  if (akhir.tanggal_kembali && bulanMulai <= akhir.tanggal_kembali) throw invalid(`Cuti berikutnya paling cepat ${labelBulan(tambahBulan(akhir.tanggal_kembali, 1))}, setelah satu bulan belajar lagi.`, 'bulan_mulai');
+  const boleh = tambahBulan(akhir.tanggal_kembali, 1);
+  if (c.tanggal_mulai < boleh) throw invalid(`Cuti berikutnya paling cepat 1 ${labelBulan(boleh)}, setelah satu bulan belajar lagi.`, 'tanggal_mulai');
 }
 
 const enrollmentAktif = (tx: Db, siswaId: string) => tx.query<Enr>(
@@ -41,16 +41,16 @@ async function tagihBulan(tx: Db, siswaId: string, periode: string, actor: strin
     if (isPlacement(e.level)) continue;
     // paket yang dibatalkan karena cuti ini dibuat lagi sebagai paket
     const [batal] = cuti ? await tx.query<{ bulan: number }>(
-      `SELECT periode_bulan AS bulan FROM tagihan WHERE enrollment_id = $1 AND batal AND batal_alasan = $2 AND periode_mulai >= $3::date ORDER BY periode_mulai LIMIT 1`, [e.id, BATAL_CUTI, cuti.bulan_mulai]) : [];
+      `SELECT periode_bulan AS bulan FROM tagihan WHERE enrollment_id = $1 AND batal AND batal_alasan = $2 AND periode_mulai >= $3::date AND periode_mulai <= $4::date ORDER BY periode_mulai LIMIT 1`, [e.id, BATAL_CUTI, cuti.bulan_mulai, periode]) : [];
     if (await createCourseFee(tx, { enrollment: e, tipe: TIPE[batal?.bulan ?? 1] ?? 'bulanan', periode, actor, skipIfCovered: true, lewatiSebelumDaftar: true })) n++;
   }
   return n;
 }
 
 export async function setujuiCuti(tx: Db, c: CutiSiswa, actor: string) {
-  await periksaMulai(tx, c.siswa_id, c.bulan_mulai);
+  await periksaMulai(tx, c.siswa_id, c);
   const kini = todayJakarta();
-  await tx.query(`UPDATE cuti_siswa SET status = 'approved', tanggal_mulai = $2::date, decided_by = $3, decided_at = now() WHERE id = $1`, [c.id, c.bulan_mulai > kini ? c.bulan_mulai : kini, actor]);
+  await tx.query(`UPDATE cuti_siswa SET status = 'approved', tanggal_mulai = $2::date, decided_by = $3, decided_at = now() WHERE id = $1`, [c.id, c.tanggal_mulai > kini ? c.tanggal_mulai : kini, actor]);
   return sesuaikanTagihan(tx, c.siswa_id, await bulanCuti(tx, c.siswa_id), { simpan: true });
 }
 
@@ -85,13 +85,13 @@ export async function batalkanCuti(tx: Db, c: CutiSiswa, actor: string) {
 /** Pilihan tanggal masuk lagi: hari ini (bulan ini ditagih) atau tanggal 1 bulan depan. */
 export function pilihanKembali(c: CutiSiswa): string[] {
   const kini = todayJakarta();
-  if (c.status !== 'approved' || c.tanggal_kembali || c.nonaktif || kini < c.tanggal_mulai!) return [];
+  if (c.status !== 'approved' || c.tanggal_kembali || c.nonaktif || kini < c.tanggal_mulai) return [];
   return [kini, tambahBulan(kini, 1)].filter((d) => (d === kini ? d < batasCuti(c) : d <= batasCuti(c)));
 }
 
 export async function masukLagi(tx: Db, c: CutiSiswa, tanggal: string, actor: string) {
   if (!pilihanKembali(c).includes(tanggal)) throw conflict('Tanggal masuk lagi tidak berlaku. Muat ulang halaman lalu pilih lagi.');
-  await tx.query('UPDATE cuti_siswa SET tanggal_kembali = $2::date, lama = $3 WHERE id = $1', [c.id, tanggal, selisihBulan(c.bulan_mulai, tanggal)]);
+  await tx.query('UPDATE cuti_siswa SET tanggal_kembali = $2::date, lama = $3 WHERE id = $1', [c.id, tanggal, Math.max(0, selisihBulan(c.bulan_mulai, tanggal))]);
   await sesuaikanTagihan(tx, c.siswa_id, await bulanCuti(tx, c.siswa_id), { simpan: true });
   const n = await tagihBulan(tx, c.siswa_id, tanggal, actor, c);
   // masuk lebih awal dari rencana: tagihan bulan berikutnya yang sudah telanjur dibatalkan ikut dibuat lagi
@@ -164,4 +164,17 @@ export async function kelasTerdampak(db: Db, userId: string, dari: string, sampa
       WHERE j.status = 'approved' AND extract(isodow FROM d.tgl) = j.hari AND (g.user_id = $1 OR gp.user_id = $1)
         AND NOT EXISTS (SELECT 1 FROM kegiatan k WHERE k.jenis = 'libur' AND k.aktif AND d.tgl::date BETWEEN k.tanggal_mulai AND k.tanggal_selesai)
       ORDER BY d.tgl, j.jam_mulai`, [userId, dari, sampai]);
+}
+
+/** Kelas yang belum lewat dan masih atas nama guru yang cutinya sudah disetujui. Sama dengan status 'belum' di `kelasTerdampak`. */
+export async function jumlahTanpaPengganti(db: Db): Promise<number> {
+  const [x] = await db.query<{ n: number }>(
+    `SELECT count(*)::int AS n
+       FROM cuti_pegawai c JOIN jadwal j ON j.status = 'approved' JOIN guru g ON g.id = j.guru_id
+       CROSS JOIN LATERAL generate_series(greatest(j.tanggal_mulai, c.tanggal_mulai, $1::date)::timestamp, least(j.tanggal_selesai, c.tanggal_selesai)::timestamp, interval '1 day') AS d(tgl)
+       LEFT JOIN pertemuan pt ON pt.jadwal_id = j.id AND pt.tanggal = d.tgl::date LEFT JOIN guru gp ON gp.id = pt.guru_pengganti_id
+      WHERE c.status = 'approved' AND c.tanggal_selesai >= $1::date AND extract(isodow FROM d.tgl) = j.hari
+        AND ((pt.id IS NULL AND g.user_id = c.user_id) OR gp.user_id = c.user_id)
+        AND NOT EXISTS (SELECT 1 FROM kegiatan k WHERE k.jenis = 'libur' AND k.aktif AND d.tgl::date BETWEEN k.tanggal_mulai AND k.tanggal_selesai)`, [todayJakarta()]);
+  return x!.n;
 }

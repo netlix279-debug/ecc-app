@@ -1,4 +1,4 @@
-import { canCreateRequest, canDecide, CUTI_MAKS_BULAN } from '@ecc/shared';
+import { bulanBebasCuti, canCreateRequest, canDecide, CUTI_MAKS_BULAN } from '@ecc/shared';
 import { Router, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
@@ -15,7 +15,7 @@ import { tambahBulan } from './tagihan';
 const idSchema = z.string().uuid();
 const alasan = z.string({ required_error: 'Wajib diisi' }).trim().min(3, 'Minimal 3 karakter').max(300);
 const keputusan = z.object({ decision: z.enum(['approve', 'reject']), reason: z.string().trim().max(300).optional() });
-/** Bulan mulai paling jauh, supaya pengajuan tidak dibuat untuk rencana yang belum pasti. */
+/** Mulai cuti paling jauh (bulan), supaya pengajuan tidak dibuat untuk rencana yang belum pasti. */
 const MAKS_DEPAN = 3;
 const MAKS_HARI_PEGAWAI = 366;
 const tidakAda = () => new AppError(404, 'NOT_FOUND', 'Pengajuan cuti tidak ditemukan.');
@@ -33,36 +33,33 @@ export function cutiRoutes(db: Db) {
     if (!s) throw forbidden('Akun ini tidak terhubung ke data siswa.');
     return s.id;
   }
-  const lengkap = <T extends CutiSiswa>(c: T) => ({ ...c, batas: batasCuti(c), pilihan_kembali: pilihanKembali(c), bisa_batal: c.status === 'pending' || (c.status === 'approved' && !c.tanggal_kembali && todayJakarta() < c.tanggal_mulai!) });
+  const lengkap = <T extends CutiSiswa>(c: T) => ({ ...c, batas: batasCuti(c), pilihan_kembali: pilihanKembali(c), bisa_batal: c.status === 'pending' || (c.status === 'approved' && !c.tanggal_kembali && todayJakarta() < c.tanggal_mulai) });
   const DETAIL_SQL = CUTI_SQL.replace(' FROM cuti_siswa c', ', c.alasan, c.reason, c.created_at FROM cuti_siswa c');
 
   r.get('/siswa/saya', h(async (req, res) => {
     const siswaId = await siswaSaya(req);
     const items = (await db.query<CutiSiswa>(`${DETAIL_SQL} WHERE c.siswa_id = $1 ORDER BY c.created_at DESC LIMIT 20`, [siswaId])).map(lengkap);
     const kini = todayJakarta();
-    const bulan: string[] = [];
-    for (let i = 0; i <= MAKS_DEPAN; i++) {
-      const b = tambahBulan(kini, i);
-      if (await periksaMulai(db, siswaId, b).then(() => true, () => false)) bulan.push(b);
-    }
-    res.json({ items, bulan, maks_bulan: CUTI_MAKS_BULAN });
+    const setelah = items.filter((c) => c.status === 'approved' && c.tanggal_kembali).map((c) => tambahBulan(c.tanggal_kembali!, 1));
+    res.json({ items, mulai_min: [kini, ...setelah].sort().at(-1), mulai_maks: tambahBulan(kini, MAKS_DEPAN), maks_bulan: CUTI_MAKS_BULAN });
   }));
 
   r.post('/siswa', h(async (req, res) => {
     const siswaId = await siswaSaya(req);
     const b = z.object({
-      bulan_mulai: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Pilih bulan'),
+      tanggal_mulai: tanggalId,
       lama: z.number().int().min(1, 'Minimal 1 bulan').max(CUTI_MAKS_BULAN, `Paling lama ${CUTI_MAKS_BULAN} bulan`), alasan,
     }).parse(req.body);
-    const mulai = `${b.bulan_mulai}-01`;
-    if (mulai > tambahBulan(todayJakarta(), MAKS_DEPAN)) throw invalid(`Paling jauh ${MAKS_DEPAN} bulan ke depan.`, 'bulan_mulai');
+    if (b.tanggal_mulai < todayJakarta()) throw invalid('Tanggal mulai sudah lewat.', 'tanggal_mulai');
+    if (b.tanggal_mulai > tambahBulan(todayJakarta(), MAKS_DEPAN)) throw invalid(`Paling jauh ${MAKS_DEPAN} bulan ke depan.`, 'tanggal_mulai');
+    const c = { tanggal_mulai: b.tanggal_mulai, bulan_mulai: bulanBebasCuti(b.tanggal_mulai) };
     const id = await db.transaction(async (tx) => {
       await kunciSiswa(tx, siswaId);
       const [p] = await tx.query(`SELECT 1 FROM cuti_siswa WHERE siswa_id = $1 AND status = 'pending'`, [siswaId]);
       if (p) throw conflict('Masih ada pengajuan cuti yang menunggu. Batalkan dulu atau tunggu hasilnya.');
-      await periksaMulai(tx, siswaId, mulai);
-      const [row] = await tx.query<{ id: string }>('INSERT INTO cuti_siswa (siswa_id, bulan_mulai, lama, alasan, requested_by) VALUES ($1,$2::date,$3,$4,$5) RETURNING id', [siswaId, mulai, b.lama, b.alasan, req.auth!.userId]);
-      await audit(tx, { actorId: req.auth!.userId, action: 'cuti_siswa_ajukan', entity: 'siswa', entityId: siswaId, meta: { bulan_mulai: b.bulan_mulai, lama: b.lama }, ip: req.ip });
+      await periksaMulai(tx, siswaId, c);
+      const [row] = await tx.query<{ id: string }>('INSERT INTO cuti_siswa (siswa_id, tanggal_mulai, bulan_mulai, lama, alasan, requested_by) VALUES ($1,$2::date,$3::date,$4,$5,$6) RETURNING id', [siswaId, c.tanggal_mulai, c.bulan_mulai, b.lama, b.alasan, req.auth!.userId]);
+      await audit(tx, { actorId: req.auth!.userId, action: 'cuti_siswa_ajukan', entity: 'siswa', entityId: siswaId, meta: { ...c, lama: b.lama }, ip: req.ip });
       return row!.id;
     });
     res.status(201).json({ id });
@@ -80,7 +77,7 @@ export function cutiRoutes(db: Db) {
           (SELECT string_agg(p.name || ' - ' || l.nama, ', ' ORDER BY p.id) FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id WHERE e.siswa_id = s.id AND e.status = 'active') AS program,
           (SELECT coalesce(sum(t.jumlah - coalesce((SELECT sum(b.jumlah) FROM pembayaran b WHERE b.tagihan_id = t.id), 0)), 0)::float8 FROM tagihan t WHERE t.siswa_id = s.id AND NOT t.batal) AS belum_dibayar
         FROM cuti_siswa c`)} JOIN siswa s ON s.id = c.siswa_id LEFT JOIN users u ON u.id = c.decided_by WHERE ${w}
-        ORDER BY (c.status = 'pending') DESC, c.bulan_mulai DESC, c.created_at DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+        ORDER BY (c.status = 'pending') DESC, c.tanggal_mulai DESC, c.created_at DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     const lengkapi = [];
     for (const c of items) lengkapi.push({ ...lengkap(c), dampak: c.status === 'pending' ? await dampakCuti(db, c) : [] });
     res.json({ ...paged(lengkapi, n, pq), canDecide: isAdmin(req) });
@@ -110,7 +107,7 @@ export function cutiRoutes(db: Db) {
         if (s!.status !== 'active') throw conflict('Siswa ini nonaktif.');
         await setujuiCuti(tx, c, a.userId);
       }
-      await audit(tx, { actorId: a.userId, action: `cuti_siswa_${b.decision}`, entity: 'siswa', entityId: c.siswa_id, meta: { bulan_mulai: c.bulan_mulai, lama: c.lama, alasan: b.reason }, ip: req.ip });
+      await audit(tx, { actorId: a.userId, action: `cuti_siswa_${b.decision}`, entity: 'siswa', entityId: c.siswa_id, meta: { tanggal_mulai: c.tanggal_mulai, bulan_mulai: c.bulan_mulai, lama: c.lama, alasan: b.reason }, ip: req.ip });
     });
     res.status(204).end();
   }));
