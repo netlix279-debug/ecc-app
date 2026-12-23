@@ -121,6 +121,7 @@ export const PANDUAN: Record<string, Panduan> = {
     bagian: [
       { judul: 'Mengajukan cuti sendiri', untuk: ['Guru', 'Staff'], langkah: ['Buka tab Cuti saya, lalu isi tanggal mulai, tanggal selesai, dan alasannya.', 'Klik Ajukan cuti. Admin atau SA yang memutuskan.', 'Selama menunggu atau sebelum cuti mulai, Anda bisa klik Batalkan.'] },
       { judul: 'Memutuskan cuti siswa', untuk: PENYETUJU, langkah: ['Buka tab Siswa. Baca tanggal mulainya, bulan bebas biayanya, alasannya, dan tagihan yang akan berubah.', 'Klik Setujui lalu konfirmasi, atau klik Tolak dan isi alasannya.', 'Tagihan bulan cuti yang belum dibayar dibatalkan. Paket atau bulan yang sudah dibayar tidak hangus, tetapi berlaku setelah cuti.'] },
+      { judul: 'Menyetujui semua cuti sekaligus', untuk: PENYETUJU, langkah: ['Buka tab Siswa, atau tab Guru dan staf. Tiap tab disetujui sendiri-sendiri.', 'Klik Setujui semua, periksa nama dan tanggalnya di popup, lalu klik tombol Setujui.', 'Yang tidak bisa disetujui tetap menunggu dan alasannya ditampilkan.'] },
       { judul: 'Siswa masuk lagi setelah cuti', untuk: SEMUA_STAF, langkah: ['Siswa bisa menekan Masuk lagi di akunnya. Staf juga bisa: di tab Siswa, saring Sedang cuti, lalu klik Masuk lagi.', 'Pilih mulai hari ini atau tanggal 1 bulan depan. Bulan saat siswa masuk ditagih penuh dan tagihannya langsung dibuat.', 'Siswa muncul lagi di absensi mulai tanggal itu.'] },
       { judul: 'Cuti siswa lewat 2 bulan', untuk: PENYETUJU, langkah: ['Siswa yang belum masuk lagi setelah 2 bulan dinonaktifkan otomatis, termasuk akunnya. Lihat di saringan Lewat batas.', 'Bila siswa kembali, buka menu Siswa, buka rinciannya, lalu klik Aktifkan.', 'Pilih cara bayar biaya registrasinya, atau bebaskan dengan alasan. Setelah itu siswa bisa masuk lagi dengan password lamanya.'] },
       { judul: 'Memutuskan cuti guru dan staf', untuk: PENYETUJU, langkah: ['Buka tab Guru dan staf. Untuk guru, kelas yang terdampak tampil di bawah tanggalnya.', 'Klik Setujui lalu konfirmasi, atau klik Tolak dan isi alasannya.'] },
@@ -173,6 +174,7 @@ export const PANDUAN: Record<string, Panduan> = {
     ringkas: 'Tagihan siswa, pembayaran, dan kwitansi. Tagihan yang lewat jatuh tempo berwarna merah, dengan jumlah hari terlambatnya.',
     bagian: [
       { judul: 'Memeriksa pembayaran dari siswa', untuk: SEMUA_STAF, langkah: ['Pembayaran yang dikabarkan siswa tampil di bagian atas halaman, lengkap dengan cara bayarnya: tunai, QRIS, atau transfer.', 'Klik Lihat bukti bila ada. Bukti tidak wajib, jadi bila tidak ada cocokkan dengan uang yang masuk.', 'Klik Setujui bila uangnya sudah diterima. Pembayaran tercatat otomatis.', 'Klik Tolak dan isi alasannya bila tidak sesuai. Siswa bisa mengirim ulang.'] },
+      { judul: 'Menyetujui semua pembayaran sekaligus', untuk: SEMUA_STAF, langkah: ['Cocokkan dulu dengan uang yang masuk, terutama yang bertanda tanpa bukti.', 'Klik Setujui semua di bagian Pembayaran dari siswa, periksa daftarnya di popup, lalu klik tombol Setujui.', 'Yang tidak bisa disetujui, misalnya jumlahnya melebihi sisa tagihan, tetap menunggu dan alasannya ditampilkan.'] },
       { judul: 'Mencatat pembayaran langsung', untuk: SEMUA_STAF, langkah: ['Cari tagihan, lalu klik ikon mata (Lihat rincian).', 'Klik Catat pembayaran, pilih cara bayarnya, lalu isi jumlahnya. Klik Isi sisa tagihan bila dibayar lunas.', 'Klik Simpan pembayaran, lalu konfirmasi jumlahnya. Kwitansinya langsung muncul di rincian.'] },
       { judul: 'Melihat dan mencetak kwitansi', langkah: ['Buka tab Kwitansi, lalu cari nama siswa atau nomor kwitansinya.', 'Klik ikon kwitansi, lalu klik Cetak / simpan PDF.'] },
       { judul: 'Melihat dan mencetak kartu bayaran', langkah: ['Buka rincian tagihan siswa, lalu klik Kartu bayaran. Tombol yang sama ada di rincian siswa pada menu Siswa.', 'Hijau berarti lunas, kuning belum dibayar, merah terlambat, dan biru sedang diperiksa. Bulan cuti ditandai Cuti dan tidak ditagih. Tagihan paket mengisi semua bulannya.', 'Klik satu bulan untuk membuka tagihan dan kwitansinya. Klik panah untuk pindah tahun.', 'Klik Cetak / simpan PDF untuk mencetaknya. Kartu terisi sendiri dari pembayaran yang dicatat.'] },
@@ -198,6 +200,7 @@ export const PANDUAN: Record<string, Panduan> = {
     bagian: [
       { judul: 'Membuat pesan', langkah: ['Klik Buat pesan, lalu isi judul dan isi pesan.', 'Pilih target: semua siswa, per program, per level, atau siswa tertentu.', 'Klik Lihat jumlah penerima untuk memeriksa, lalu klik Ajukan untuk disetujui.'] },
       { judul: 'Menyetujui pesan', untuk: PENYETUJU, langkah: ['Klik ikon mata (Lihat) pada pesan yang menunggu.', 'Klik Setujui & kirim lalu konfirmasi, atau klik Tolak dan isi alasannya.'] },
+      { judul: 'Menyetujui semua pesan sekaligus', untuk: PENYETUJU, langkah: ['Klik Setujui semua di atas daftar, lalu periksa judulnya di popup. Untuk membaca isinya dulu, tutup popup lalu klik ikon mata (Lihat).', 'Klik tombol Setujui di popup. Semuanya langsung terkirim ke siswa dan tidak bisa ditarik kembali.'] },
     ],
     catatan: [{ teks: 'Tulis {nama} di isi pesan untuk menyebut nama setiap siswa secara otomatis.' }, { teks: 'Pesan hanya masuk ke akun siswa di web, belum lewat WhatsApp atau email.' }],
   },
@@ -206,6 +209,7 @@ export const PANDUAN: Record<string, Panduan> = {
     bagian: [
       { judul: 'Membuat pengingat', untuk: SEMUA_STAF, langkah: ['Klik Buat pengingat, lalu isi judul dan isi pesan. {total_tagihan} dan {rincian} terisi otomatis untuk setiap siswa.', 'Pilih target. Centang pilihan lewat jatuh tempo bila hanya untuk yang terlambat.', 'Klik Ajukan untuk disetujui.'] },
       { judul: 'Menyetujui pengingat', untuk: PENYETUJU, langkah: ['Klik ikon mata (Lihat), lalu klik Setujui & kirim dan konfirmasi. Untuk menolak, klik Tolak dan isi alasannya.'] },
+      { judul: 'Menyetujui semua pengingat sekaligus', untuk: PENYETUJU, langkah: ['Klik Setujui semua di atas daftar, lalu periksa judulnya di popup. Untuk membaca isinya dulu, tutup popup lalu klik ikon mata (Lihat).', 'Klik tombol Setujui di popup. Semuanya langsung terkirim ke siswa dan tidak bisa ditarik kembali.'] },
       { judul: 'Melihat pengingat', untuk: ['Principal'], langkah: ['Klik ikon mata (Lihat) untuk membaca isi dan daftar penerimanya.'] },
     ],
     catatan: [{ teks: 'Halaman ini hanya mengirim pengingat. Untuk membuat tagihan baru, buka menu Tagihan.' }],
@@ -226,12 +230,13 @@ export const PANDUAN: Record<string, Panduan> = {
       { judul: 'Menyetujui semua sekaligus', untuk: PENYETUJU, langkah: ['Di tab Menunggu, pilih jenis datanya: Guru, Level, Buku, atau Jadwal. Pilih Semua untuk seluruh jenis.', 'Klik Setujui semua, lalu periksa daftar di popup.', 'Klik tombol Setujui di popup. Yang tidak bisa disetujui, misalnya jadwal bentrok, tetap menunggu dan alasannya ditampilkan.'] },
       { judul: 'Memantau pengajuan sendiri', langkah: ['Buka tab Pengajuan saya untuk melihat statusnya.', 'Klik Batalkan bila pengajuan tidak jadi.'] },
     ],
-    catatan: [{ teks: 'Pendaftaran siswa disetujui satu per satu di menu Registrasi, karena jadwal dan pembayaran tiap siswa harus diperiksa.', untuk: PENYETUJU }, { teks: 'SA boleh menyetujui pengajuannya sendiri.', untuk: ['SA'] }, { teks: 'Pengajuan yang Anda buat sendiri harus disetujui orang lain, dan dilewati saat Anda memakai Setujui semua.', untuk: ['Admin'] }],
+    catatan: [{ teks: 'Ubah data siswa, cuti, pesan, pengingat tagihan, dan pembayaran siswa punya tombol Setujui semua di menunya masing-masing. Pendaftaran siswa tetap satu per satu di menu Registrasi, karena jadwal dan pembayarannya harus diperiksa.', untuk: PENYETUJU }, { teks: 'SA boleh menyetujui pengajuannya sendiri.', untuk: ['SA'] }, { teks: 'Pengajuan yang Anda buat sendiri harus disetujui orang lain, dan dilewati saat Anda memakai Setujui semua.', untuk: ['Admin'] }],
   },
   '/perubahan-siswa': {
     ringkas: 'Permintaan siswa untuk mengubah data dirinya.',
     bagian: [
       { judul: 'Memutuskan permintaan', untuk: PENYETUJU, langkah: ['Bandingkan kolom Sekarang dan Diajukan.', 'Klik Setujui lalu konfirmasi untuk menerapkan perubahan, atau klik Tolak dan isi alasannya.'] },
+      { judul: 'Menyetujui semua sekaligus', untuk: PENYETUJU, langkah: ['Klik Setujui semua di atas daftar.', 'Periksa nama siswa dan data barunya di popup, lalu klik tombol Setujui.', 'Yang tidak bisa disetujui tetap menunggu dan alasannya ditampilkan.'] },
       { judul: 'Melihat permintaan', langkah: ['Saring dengan status, atau cari nama siswa.'] },
     ],
   },

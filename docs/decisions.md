@@ -186,7 +186,9 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Formulir tambah/ubah dibuka di `Drawer isian`, yang tidak tertutup oleh klik di luar panel atau Esc.
 - Role akun diubah lewat popup, bukan centang langsung di tabel.
 - Approval massal (`POST /approvals/setujui-banyak`, maks. 200) memproses id yang ditampilkan di popup (`GET /approvals/bisa-disetujui`). Tiap pengajuan punya transaksi sendiri; yang gagal tetap menunggu dengan alasannya. Buatan sendiri dilewati, kecuali untuk SA.
-- Pendaftaran siswa, ubah data siswa, dan pesan tidak ikut "Setujui semua": pendaftaran perlu jadwal dan verifikasi pembayaran per siswa, pesan langsung terkirim ke siswa.
+- Aturan pemilik (2026-12-23): semua yang butuh persetujuan punya "Setujui semua", kecuali pendaftaran siswa (perlu jadwal dan verifikasi pembayaran per siswa). Ini menggantikan pengecualian lama untuk ubah data siswa dan pesan.
+- Ubah data siswa, pesan, pengingat tagihan, cuti siswa, cuti guru/staf, dan pembayaran dari siswa memakai `ruteSetujuiSemua` (`core/massal.ts`) dan `SetujuiSemua` di portal. Persetujuan satuan dan massal memanggil fungsi yang sama, jadi aturannya tidak bisa berbeda. Antrean persetujuan baru harus memakai keduanya.
+- Pembayaran dari siswa bisa disetujui semua oleh staf yang boleh menyetujuinya satuan (SA, Admin, Staff). Yang tanpa bukti ditandai di popup.
 
 ## Kemudahan bagi pengguna baru (2026-12-23, tanpa migrasi)
 Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap seperti sebelumnya.

@@ -5,12 +5,13 @@ import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
 import { AppError, conflict, forbidden } from '../../core/errors';
 import { h } from '../../core/http';
+import { idMassal } from '../../core/massal';
 import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import { insertUser } from '../access/service';
 import { ENTITIES, type EntityKey } from '../approval/entities';
 import {
-  approveMany, cancelRequest, createEntity, decide, getEntity, listApprovable, listEntities, listRequests, MAKS_MASSAL, mayWrite, sanitize, submitEntity, toggleActive, updateEntity,
+  approveMany, cancelRequest, createEntity, decide, getEntity, listApprovable, listEntities, listRequests, mayWrite, sanitize, submitEntity, toggleActive, updateEntity,
 } from '../approval/engine';
 
 const idSchema = z.string().uuid();
@@ -129,7 +130,7 @@ export function approvalRoutes(db: Db) {
     res.json(await listApprovable(db, actorOf(req), jenisSchema.parse(req.query.jenis)));
   }));
   r.post('/setujui-banyak', h(async (req, res) => {
-    const { ids } = z.object({ ids: z.array(idSchema).min(1).max(MAKS_MASSAL) }).parse(req.body);
+    const { ids } = idMassal.parse(req.body);
     res.json(await approveMany(db, actorOf(req), ids, req.ip));
   }));
   r.post('/:id/decide', h(async (req, res) => {

@@ -1,5 +1,6 @@
 import { rupiah, tgl, tglJam as when } from '@ecc/ui';
 import Kosong from '../components/Kosong';
+import { DaftarGagal, type Gagal } from '../components/SetujuiSemua';
 import { ui } from '../components/Ui';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -32,9 +33,8 @@ const fmt = (type: Req['entity_type'], key: string, v: unknown, rujukan: Rujukan
 const selisih = (a: unknown, b: unknown) => { const d = Number(b) - Number(a); return ` (${d > 0 ? '+' : ''}${d})`; };
 
 const URUTAN: Jenis[] = ['guru', 'level', 'buku', 'jadwal'];
-/** Persetujuan yang tidak ada di halaman ini karena perlu keputusan per orang (jadwal, pembayaran) atau langsung terkirim. */
-const DI_TEMPAT_LAIN: [string, string][] = [['/registrasi', 'Pendaftaran siswa'], ['/perubahan-siswa', 'Ubah data siswa'], ['/pesan', 'Pesan'], ['/blast-tagihan', 'Pengingat tagihan']];
-interface Gagal { id: string; entity_type: Jenis; summary: string; alasan: string }
+/** Persetujuan yang punya halaman sendiri, masing-masing dengan Setujui semua kecuali pendaftaran. */
+const DI_TEMPAT_LAIN: [string, string][] = [['/registrasi', 'Pendaftaran siswa'], ['/perubahan-siswa', 'Ubah data siswa'], ['/pesan', 'Pesan'], ['/blast-tagihan', 'Pengingat tagihan'], ['/cuti', 'Cuti'], ['/tagihan', 'Pembayaran siswa']];
 
 export default function Approvals() {
   const { user, hasRole } = useAuth();
@@ -82,9 +82,9 @@ export default function Approvals() {
         confirmLabel: `Setujui ${d.items.length} pengajuan`,
       });
       if (!ya) return;
-      const h = await api<{ disetujui: number; gagal: Gagal[] }>('/approvals/setujui-banyak', { method: 'POST', body: JSON.stringify({ ids: d.items.map((i) => i.id) }) });
+      const h = await api<{ disetujui: number; gagal: { id: string; summary: string; alasan: string }[] }>('/approvals/setujui-banyak', { method: 'POST', body: JSON.stringify({ ids: d.items.map((i) => i.id) }) });
       if (h.disetujui) ui.toast(`${h.disetujui} pengajuan disetujui.`);
-      setGagal(h.gagal);
+      setGagal(h.gagal.map((g) => ({ id: g.id, judul: g.summary, alasan: g.alasan })));
       load();
     } catch (e) { setError((e as Error).message); load(); }
     finally { setBusy(false); }
@@ -110,12 +110,7 @@ export default function Approvals() {
       </div>
       <div className="toolbar"><SearchBox value={list.q} onChange={list.setQ} placeholder="Cari pengajuan atau pengaju…" /></div>
       {(error || list.error) && <p className="error" role="alert">{error || list.error}</p>}
-      {gagal.length > 0 && (
-        <div className="panel" role="alert">
-          <strong>{gagal.length} pengajuan belum bisa disetujui</strong>
-          <ul className="gagal-list">{gagal.map((g) => <li key={g.id}>{g.summary}. <span className="error">{g.alasan}</span></li>)}</ul>
-        </div>
-      )}
+      <DaftarGagal gagal={gagal} />
       {list.data && items.length === 0 && <div className="panel"><Kosong judul={list.q ? 'Tidak ada yang cocok' : view === 'pending' ? 'Tidak ada yang menunggu persetujuan' : 'Belum ada pengajuan'}>{list.q ? 'Periksa ejaannya atau coba kata yang lebih pendek.' : 'Data guru, level, buku, dan jadwal yang baru atau diubah masuk ke sini sebelum berlaku.'}</Kosong></div>}
       {items.map((r) => (
         <article key={r.id} className="panel req">
