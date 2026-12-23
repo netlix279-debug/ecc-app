@@ -71,7 +71,7 @@ export default function RingkasanBiaya({ picks, loadBiaya, ...rest }: RingkasanB
           <tr className="total"><td>Total dibayar sekarang</td><td className="num">{rp(totalBiaya(data, picks, rest.buku))}</td></tr>
         </tbody>
       </table>
-      <p className="hint">Cukup satu kali pembayaran dan satu bukti untuk seluruh rincian di atas. Bila pembayaran kurang, sisanya menjadi tagihan yang bisa dilunasi kemudian.</p>
+      <p className="hint">Cukup satu kali pembayaran untuk seluruh rincian di atas. Bila pembayaran kurang, sisanya menjadi tagihan yang bisa dilunasi kemudian.</p>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { checkEmail, checkNama, checkPhone, normalizePhone } from '@ecc/shared';
+import { checkEmail, checkNama, checkPhone, METODE_BAYAR, normalizePhone } from '@ecc/shared';
 import { z } from 'zod';
 
 /** Nama orang: hanya huruf, spasi, titik, apostrof, tanda hubung; 3-100 karakter. */
@@ -16,3 +16,5 @@ export const tanggalBayar = tanggalId.refine((s) => s <= hariIni(), 'Tanggal bay
 export const phoneId = z.string({ required_error: 'Wajib diisi' }).trim().transform(normalizePhone).superRefine((v, ctx) => { const m = checkPhone(v); if (m) ctx.addIssue({ code: 'custom', message: m }); });
 
 export const emailId = z.string({ required_error: 'Wajib diisi' }).trim().toLowerCase().superRefine((v, ctx) => { const m = checkEmail(v); if (m) ctx.addIssue({ code: 'custom', message: m }); });
+
+export const metodeBayar = z.enum(METODE_BAYAR, { errorMap: () => ({ message: 'Pilih metode pembayaran' }) });

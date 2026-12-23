@@ -1,3 +1,4 @@
+import { METODE_LABEL, type MetodeBayar } from '@ecc/shared';
 import { tgl } from './format';
 
 /** Ekspor CSV dan kwitansi cetak, dipakai portal dan web. */
@@ -25,37 +26,60 @@ export function downloadCsv(filename: string, csv: string) {
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const rp = (n: number) => 'Rp ' + Math.round(n).toLocaleString('id-ID');
-const METODE: Record<string, string> = { transfer: 'Transfer bank', qris: 'QRIS', tunai: 'Tunai' };
+
+const SATUAN = ['', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan', 'sepuluh', 'sebelas'];
+/** Angka dalam kata: 150000 = "seratus lima puluh ribu". */
+export function terbilang(n: number): string {
+  n = Math.floor(Math.abs(n));
+  const sisa = (kepala: string, x: number) => (x ? `${kepala} ${terbilang(x)}` : kepala);
+  if (n === 0) return 'nol';
+  if (n < 12) return SATUAN[n]!;
+  if (n < 20) return `${SATUAN[n - 10]} belas`;
+  if (n < 100) return sisa(`${SATUAN[Math.floor(n / 10)]} puluh`, n % 10);
+  if (n < 200) return sisa('seratus', n - 100);
+  if (n < 1000) return sisa(`${SATUAN[Math.floor(n / 100)]} ratus`, n % 100);
+  if (n < 2000) return sisa('seribu', n - 1000);
+  for (const [nilai, nama] of [[1e12, 'triliun'], [1e9, 'miliar'], [1e6, 'juta'], [1e3, 'ribu']] as const)
+    if (n >= nilai) return sisa(`${terbilang(Math.floor(n / nilai))} ${nama}`, n % nilai);
+  return '';
+}
 
 export interface KwitansiData {
-  nomorTagihan: string; urut: number; siswa: string; noInduk?: string; deskripsi: string;
+  nomor: string; siswa: string; noInduk?: string; deskripsi: string;
   tanggal: string; jumlah: number; metode: string; dicatatOleh?: string | null; totalTagihan: number; sisa: number;
 }
 
-/** Membuka kwitansi di tab baru dan memanggil dialog cetak (bisa disimpan sebagai PDF). Semua nilai di-escape. */
-export function printKwitansi(d: KwitansiData) {
-  const html = `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Kwitansi ${esc(d.nomorTagihan)}-${d.urut}</title>
-<style>
-body{font:14px/1.5 Inter,"Segoe UI",system-ui,sans-serif;color:#14202e;margin:0;padding:32px;background:#f1f5fb}
-.k{max-width:640px;margin:0 auto;background:#fff;border:1px solid #d9e1ef;border-radius:12px;padding:28px}
-h1{margin:0;font-size:20px;color:#1d4ed8} .sub{color:#5a6a82;margin:2px 0 18px}
-.row{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px dashed #d9e1ef}.row span:first-child{color:#5a6a82}
-.big{margin:18px 0;padding:14px;border-radius:10px;background:#eef3fb;font-size:22px;font-weight:700;text-align:center}
-.foot{margin-top:18px;color:#5a6a82;font-size:12px;display:flex;justify-content:space-between;gap:12px}
-button{margin:16px auto 0;display:block;padding:8px 16px;border-radius:8px;border:1px solid #2563eb;background:#2563eb;color:#fff;font:inherit;cursor:pointer}
-@media print{body{background:#fff;padding:0}.k{border:0}button{display:none}}</style></head><body>
-<div class="k"><h1>ECC &mdash; Kwitansi Pembayaran</h1><p class="sub">No. ${esc(d.nomorTagihan)}-${d.urut}</p>
-<div class="row"><span>Diterima dari</span><span>${esc(d.siswa)}${d.noInduk ? ' (' + esc(d.noInduk) + ')' : ''}</span></div>
-<div class="row"><span>Untuk pembayaran</span><span>${esc(d.deskripsi)}</span></div>
-<div class="row"><span>Tanggal</span><span>${esc(tgl(d.tanggal))}</span></div>
-<div class="row"><span>Metode</span><span>${esc(METODE[d.metode] ?? d.metode)}</span></div>
-<div class="row"><span>Total tagihan</span><span>${rp(d.totalTagihan)}</span></div>
-<div class="row"><span>Sisa tagihan setelah pembayaran ini</span><span>${rp(d.sisa)}</span></div>
-<div class="big">${rp(d.jumlah)}</div>
-<div class="foot"><span>Dicatat oleh: ${esc(d.dicatatOleh ?? '-')}</span><span>Kwitansi ini sah sebagai bukti pembayaran.</span></div></div>
-<button onclick="window.print()">Cetak / simpan PDF</button></body></html>`;
-  const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
-  const w = window.open(url, '_blank');
-  if (!w) { URL.revokeObjectURL(url); throw new Error('Pop-up diblokir browser. Izinkan pop-up untuk situs ini lalu coba lagi.'); }
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
+/** Menampilkan kwitansi di atas halaman, dengan tombol Cetak dan Tutup. Saat dicetak hanya kwitansinya yang ikut (lihat ui.css). Semua nilai di-escape. */
+export function bukaKwitansi(d: KwitansiData) {
+  document.querySelector('.kw-layar')?.remove();
+  const lunas = d.sisa <= 0;
+  const sebelum = d.totalTagihan - d.sisa - d.jumlah;
+  const kata = terbilang(d.jumlah);
+  const baris = (k: string, v: string, tebal = false) => `<div${tebal ? ' class="tebal"' : ''}><dt>${k}</dt><dd>${v}</dd></div>`;
+  const el = document.createElement('div');
+  el.className = 'kw-layar';
+  el.innerHTML = `<div class="kw modal" role="dialog" aria-modal="true" aria-label="Kwitansi ${esc(d.nomor)}">
+<div class="kw-kertas">
+<header><div><strong>ECC</strong><span>Kwitansi pembayaran</span></div><b class="kw-cap ${lunas ? 'lunas' : ''}">${lunas ? 'LUNAS' : 'BELUM LUNAS'}</b></header>
+<div class="kw-jumlah"><span>Sudah diterima</span><strong>${rp(d.jumlah)}</strong><em>${esc(kata[0]!.toUpperCase() + kata.slice(1))} rupiah</em></div>
+<dl>${baris('Dari', `${esc(d.siswa)}${d.noInduk ? `<br><small>${esc(d.noInduk)}</small>` : ''}`)}${baris('Untuk', esc(d.deskripsi))}${baris('Tanggal bayar', esc(tgl(d.tanggal)))}${baris('Cara bayar', esc(METODE_LABEL[d.metode as MetodeBayar] ?? d.metode))}</dl>
+<dl class="kw-hitung">${baris('Total tagihan', rp(d.totalTagihan))}${sebelum > 0 ? baris('Sudah dibayar sebelumnya', rp(sebelum)) : ''}${baris('Dibayar sekarang', rp(d.jumlah))}${baris('Sisa yang belum dibayar', rp(Math.max(0, d.sisa)), true)}</dl>
+<footer><span>No. ${esc(d.nomor)}</span><span>Penerima: ${esc(d.dicatatOleh ?? 'Admin ECC')}</span></footer>
+</div>
+<div class="kw-aksi"><button type="button" class="kw-tutup">Tutup</button><button type="button" class="primary kw-cetak">Cetak / simpan PDF</button></div></div>`;
+  const asal = document.activeElement as HTMLElement | null, judul = document.title;
+  const tutup = () => { el.remove(); document.title = judul; window.removeEventListener('keydown', onKey, true); asal?.focus?.(); };
+  // Esc hanya menutup kwitansi, bukan panel di belakangnya; Tab berputar di antara kedua tombolnya
+  const tombol = el.querySelectorAll<HTMLButtonElement>('button');
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') { e.stopImmediatePropagation(); tutup(); }
+    else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === tombol[1] ? tombol[0] : tombol[1])!.focus(); }
+  };
+  tombol[0]!.onclick = tutup;
+  // judul halaman menjadi nama berkas PDF
+  tombol[1]!.onclick = () => { document.title = `Kwitansi ${d.nomor}`; window.print(); };
+  el.addEventListener('mousedown', (e) => { if (e.target === el) tutup(); });
+  window.addEventListener('keydown', onKey, true);
+  document.body.appendChild(el);
+  tombol[1]!.focus();
 }

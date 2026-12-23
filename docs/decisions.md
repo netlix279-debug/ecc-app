@@ -6,7 +6,7 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Dua frontend: `portal` (SA, Admin, Staff, Guru, Principal) dan `web` (Publik, Siswa).
 - Matriks izin dan aturan approval ada di `packages/shared/src/rbac.ts` dan diuji otomatis. Mengubah matriks = mengubah file itu + test-nya.
 - Program (Bahasa Inggris, Bimbel, Coding) punya level; enrollment = pendaftaran siswa ke program+level; jadwal = kelompok belajar. Tidak ada tabel `kelas`.
-- Registrasi: bayar (transfer/QRIS, bukti diunggah) sebelum approval; waive hanya oleh Admin/SA.
+- Registrasi: bayar (tunai/QRIS/transfer, bukti opsional; lihat "Pembayaran, tagihan, dan kwitansi") sebelum approval; waive hanya oleh Admin/SA.
 - Diskon/beasiswa: nominal angka + alasan teks. Paket bayar di depan 4/6 bulan punya tarif sendiri.
 - Siswa di bawah 18 tahun wajib punya data wali; notifikasi ke nomor wali.
 - Satu user boleh punya lebih dari satu role (izin digabung, scope terluas menang).
@@ -202,3 +202,11 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Baris "hadir" yang tidak disentuh dikirim dengan `bawaan: true`, sehingga tidak menimpa isian orang lain yang lebih dulu tersimpan.
 - Satu kelas tampil penuh tanpa halaman, dan disimpan dengan satu perintah database. Pertemuan yang dibuka ada di alamat halaman (`?jadwal=&tanggal=`).
 - Nilai: pilih program dulu, baru level. Pilihan yang hanya satu langsung terpilih.
+
+## Pembayaran, tagihan, dan kwitansi (migrasi 018)
+- Cara bayar tunai, QRIS, dan transfer berlaku di pendaftaran (`registrasi.metode`), konfirmasi siswa (`pembayaran_klaim`), dan pencatatan staf. Daftarnya di `METODE_BAYAR` (`packages/shared`). Bukti opsional (keputusan pemilik).
+- Pembayaran tetap diverifikasi staf. Tanpa bukti, persetujuan pendaftaran mewajibkan jumlah yang diterima (`dibayar`), minimal biaya registrasi, kecuali dibebaskan. Ini menggantikan aturan "tanpa bukti harus dibebaskan".
+- Tanggal daftar = saat formulir pendaftaran masuk (`tanggalDaftar`). Bulan tagihan tidak boleh sebelum bulan daftar, dan jatuh tempo tidak boleh sebelum tanggal daftar. Tagihan massal melewati siswa yang belum mendaftar pada bulan itu.
+- Jatuh tempo biaya kursus tetap tanggal 10. Bila tanggal itu sudah lewat saat tagihan dibuat, jatuh temponya 7 hari setelah dibuat (`jatuhTempoWajar`). Migrasi 018 menggeser tagihan lama yang jatuh tempo sebelum siswa mendaftar.
+- Ubah tagihan (`PATCH /keuangan/tagihan/:id`, pilihan pemilik): Admin/SA, jatuh tempo dan nominal, selama belum ada pembayaran atau konfirmasi yang menunggu, alasan wajib, nilai lama dan baru masuk audit log. Nominal paket terkunci.
+- Kwitansi satu per pembayaran (`GET /keuangan/kwitansi`), bernomor menurut urutan pencatatan supaya nomornya tidak berubah. Tampil di atas halaman (`bukaKwitansi`), bukan di tab baru.

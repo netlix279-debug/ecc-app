@@ -1,3 +1,4 @@
+import type { MetodeBayar } from '@ecc/shared';
 import { z } from 'zod';
 import type { Db } from '../../core/db';
 import { AppError, conflict, invalid } from '../../core/errors';
@@ -21,6 +22,16 @@ export const TAGIHAN_SQL = `SELECT t.id, t.nomor, t.siswa_id, t.jenis, t.enrollm
 /** Mengunci baris tagihan sampai transaksi selesai, supaya dua permintaan bersamaan tidak sama-sama membaca sisa atau status yang lama. */
 export const kunciTagihan = (tx: Db, id: string) => tx.query('SELECT 1 FROM tagihan WHERE id = $1 FOR UPDATE', [id]);
 
+/**
+ * Satu baris per pembayaran. Nomor kwitansi mengikuti urutan pencatatan, bukan tanggal bayar, supaya kwitansi yang sudah dicetak
+ * tidak berganti nomor saat pembayaran bertanggal lebih lama dicatat belakangan. `sisa_setelah` = sisa tagihan sesudah pembayaran itu.
+ */
+export const KWITANSI_SQL = `SELECT x.*, x.nomor_tagihan || '-' || x.urut AS nomor, (x.total - x.kumulatif)::float8 AS sisa_setelah FROM (
+    SELECT p.id, p.tagihan_id, p.jumlah::float8 AS jumlah, p.metode, p.tanggal::text AS tanggal, p.catatan, p.created_at, u.name AS dicatat_oleh, t.nomor AS nomor_tagihan, t.jumlah AS total,
+           (row_number() OVER w)::int AS urut, sum(p.jumlah) OVER w AS kumulatif
+      FROM pembayaran p JOIN tagihan t ON t.id = p.tagihan_id LEFT JOIN users u ON u.id = p.dicatat_oleh
+    WINDOW w AS (PARTITION BY p.tagihan_id ORDER BY p.created_at, p.id ROWS UNBOUNDED PRECEDING)) x`;
+
 export async function nextNomor(db: Db) {
   const [r] = await db.query<{ n: string; y: string }>(`SELECT nextval('tagihan_no_seq')::text AS n, to_char(now() AT TIME ZONE 'Asia/Jakarta', 'YYYY') AS y`);
   return `INV-${r!.y}-${r!.n.padStart(6, '0')}`;
@@ -33,6 +44,16 @@ export async function findTarif(db: Db, programId: number, levelId: string, tipe
   return t ? t.harga : null;
 }
 
+/** Tanggal daftar siswa (WIB): saat formulir pendaftaran masuk, atau saat data siswa dibuat bila tanpa pendaftaran. */
+export async function tanggalDaftar(db: Db, siswaId: string): Promise<string> {
+  const [r] = await db.query<{ d: string }>(
+    `SELECT (COALESCE((SELECT min(r.created_at) FROM registrasi r WHERE r.siswa_id = s.id), s.created_at) AT TIME ZONE 'Asia/Jakarta')::date::text AS d FROM siswa s WHERE s.id = $1`, [siswaId]);
+  return r?.d ?? todayJakarta();
+}
+const plusHari = (iso: string, n: number) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
+/** Tagihan yang jadwal jatuh temponya sudah lewat saat dibuat diberi waktu 7 hari, supaya tidak langsung terlambat. */
+export const jatuhTempoWajar = (rencana: string, hariIni = todayJakarta()) => (rencana >= hariIni ? rencana : plusHari(hariIni, 7));
+
 const addMonths = (iso: string, n: number) => {
   const d = new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1 + n, 1));
   return d.toISOString().slice(0, 10);
@@ -41,9 +62,14 @@ const addMonths = (iso: string, n: number) => {
 export interface Enr { id: string; siswa_id: string; program_id: number; level_id: string; gratis: boolean; program: string; level: string }
 
 /** Membuat tagihan course fee untuk satu enrollment. Menolak periode yang sudah tertagih. Panggil di dalam transaksi. */
-export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TarifTipe; periode: string; actor: string | null; skipIfCovered?: boolean }): Promise<string | null> {
+export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TarifTipe; periode: string; actor: string | null; skipIfCovered?: boolean; lewatiSebelumDaftar?: boolean }): Promise<string | null> {
   const bulan = BULAN[o.tipe];
   const start = `${o.periode.slice(0, 7)}-01`, end = addMonths(start, bulan);
+  const daftar = await tanggalDaftar(db, o.enrollment.siswa_id);
+  if (start.slice(0, 7) < daftar.slice(0, 7)) {
+    if (o.lewatiSebelumDaftar) return null;
+    throw invalid(`Bulan tagihan tidak boleh sebelum siswa mendaftar (${bulanLabel(daftar)}).`, 'periode');
+  }
   // dikunci agar permintaan bersamaan (klik dua kali, dua staf) tidak membuat tagihan bulan yang sama dua kali
   await db.query('SELECT 1 FROM enrollment WHERE id = $1 FOR UPDATE', [o.enrollment.id]);
   const [dup] = await db.query(
@@ -67,9 +93,9 @@ export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TarifT
   const label = bulan === 1 ? bulanLabel(start) : `${bulanLabel(start)} s.d. ${bulanLabel(addMonths(start, bulan - 1))}`;
   const [row] = await db.query<{ id: string }>(
     `INSERT INTO tagihan (nomor, siswa_id, jenis, enrollment_id, periode_mulai, periode_bulan, deskripsi, jumlah_kotor, diskon, diskon_alasan, jumlah, jatuh_tempo, created_by)
-     VALUES ($1,$2,'course_fee',$3,$4::date,$5,$6,$7::bigint,$8::bigint,$9,$7::bigint-$8::bigint,$4::date + 9,$10) RETURNING id`,
+     VALUES ($1,$2,'course_fee',$3,$4::date,$5,$6,$7::bigint,$8::bigint,$9,$7::bigint-$8::bigint,$11::date,$10) RETURNING id`,
     [nomor, o.enrollment.siswa_id, o.enrollment.id, start, bulan, `Biaya kursus ${o.enrollment.program} ${o.enrollment.level}, ${label}${bulan > 1 ? ` (${TIPE_LABEL[o.tipe]})` : ''}`,
-      kotor, diskon, alasan, o.actor]);
+      kotor, diskon, alasan, o.actor, jatuhTempoWajar(plusHari(start, 9))]);
   return row!.id;
 }
 
@@ -84,7 +110,7 @@ export async function createUjianTagihan(db: Db, siswaId: string, ujianId: strin
   const [row] = await db.query<{ id: string }>(
     `INSERT INTO tagihan (nomor, siswa_id, jenis, ujian_id, deskripsi, jumlah_kotor, jumlah, jatuh_tempo, created_by)
      VALUES ($1,$2,'ujian',$3,$4,$5,$5,$6::date,$7) RETURNING id`,
-    [nomor, siswaId, ujianId, `${u.jenis === 'tryout' ? 'Try out' : 'Ujian'}: ${u.nama}`, u.biaya, u.tanggal, actor]);
+    [nomor, siswaId, ujianId, `${u.jenis === 'tryout' ? 'Try out' : 'Ujian'}: ${u.nama}`, u.biaya, jatuhTempoWajar(u.tanggal), actor]);
   return row!.id;
 }
 
@@ -145,7 +171,7 @@ export async function createBukuTagihan(db: Db, siswaId: string, b: BukuRow, act
   if (!ada) return 'habis';
   const [row] = await db.query<{ id: string }>(
     `INSERT INTO tagihan (nomor, siswa_id, jenis, buku_id, qty, deskripsi, jumlah_kotor, diskon, diskon_alasan, jumlah, jatuh_tempo, created_by)
-     VALUES ($1,$2,'buku',$3,1,$4,$5::bigint,$7::bigint,$8,$5::bigint-$7::bigint,current_date + 7,$6) RETURNING id`,
+     VALUES ($1,$2,'buku',$3,1,$4,$5::bigint,$7::bigint,$8,$5::bigint-$7::bigint,(now() AT TIME ZONE 'Asia/Jakarta')::date + 7,$6) RETURNING id`,
     [await nextNomor(db), siswaId, b.id, `Buku: ${b.judul}`, b.harga_jual, actor, gratis ? b.harga_jual : 0, gratis ?? null]);
   return row!.id;
 }
@@ -153,7 +179,7 @@ export async function createBukuTagihan(db: Db, siswaId: string, b: BukuRow, act
 export async function createRegistrasiTagihan(db: Db, siswaId: string, biaya: number, actor: string | null): Promise<string> {
   const [row] = await db.query<{ id: string }>(
     `INSERT INTO tagihan (nomor, siswa_id, jenis, deskripsi, jumlah_kotor, jumlah, jatuh_tempo, created_by)
-     VALUES ($1,$2,'registrasi','Biaya registrasi',$3::bigint,$3::bigint,current_date + 7,$4) RETURNING id`, [await nextNomor(db), siswaId, biaya, actor]);
+     VALUES ($1,$2,'registrasi','Biaya registrasi',$3::bigint,$3::bigint,(now() AT TIME ZONE 'Asia/Jakarta')::date + 7,$4) RETURNING id`, [await nextNomor(db), siswaId, biaya, actor]);
   return row!.id;
 }
 
@@ -182,14 +208,14 @@ export async function billEnrollment(db: Db, e: Enr, o: { periode: string; actor
 }
 
 /** Membagi satu pembayaran ke daftar tagihan berurutan (registrasi, course fee, buku). Mengembalikan sisa yang tidak terpakai. */
-export async function alokasiPembayaran(db: Db, ids: string[], jumlah: number, o: { metode: 'transfer' | 'tunai'; catatan: string; actor: string | null }): Promise<number> {
+export async function alokasiPembayaran(db: Db, ids: string[], jumlah: number, o: { metode: MetodeBayar; catatan: string; actor: string | null }): Promise<number> {
   let sisa = jumlah;
   for (const id of ids) {
     if (sisa <= 0) break;
     const [t] = await db.query<{ jumlah: number }>(`SELECT jumlah::float8 AS jumlah FROM tagihan WHERE id = $1`, [id]);
     const bayar = Math.min(sisa, t!.jumlah);
     if (bayar <= 0) continue;
-    await db.query(`INSERT INTO pembayaran (tagihan_id, jumlah, metode, catatan, dicatat_oleh) VALUES ($1,$2::bigint,$3,$4,$5)`, [id, bayar, o.metode, o.catatan, o.actor]);
+    await db.query(`INSERT INTO pembayaran (tagihan_id, jumlah, metode, tanggal, catatan, dicatat_oleh) VALUES ($1,$2::bigint,$3,(now() AT TIME ZONE 'Asia/Jakarta')::date,$4,$5)`, [id, bayar, o.metode, o.catatan, o.actor]);
     sisa -= bayar;
   }
   return sisa;

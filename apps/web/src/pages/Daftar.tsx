@@ -12,7 +12,7 @@ export const loadSaved = (): Saved | null => { try { return JSON.parse(localStor
 export default function Daftar() {
   const [info, setInfo] = useState<RegInfo | null>(null);
   const [loadError, setLoadError] = useState('');
-  const [done, setDone] = useState<{ kode: string; total: number; email: string; bukti: boolean } | null>(null);
+  const [done, setDone] = useState<{ kode: string; total: number; email: string; metode: string; bukti: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
   const [jadwal, setJadwal] = useState<JadwalPublik[]>();
   const [sp] = useSearchParams();
@@ -33,8 +33,8 @@ export default function Daftar() {
         {perluBayar ? (
           <>
             <h3>Langkah berikutnya: pembayaran</h3>
-            <BayarPendaftaran kode={done.kode} email={done.email} total={done.total} onTerkirim={() => { setDone({ ...done, bukti: true }); window.scrollTo({ top: 0 }); }} />
-            <p className="muted">Belum bisa bayar sekarang? Buka halaman Cek status kapan saja untuk melihat nomor rekening dan mengunggah bukti.</p>
+            <BayarPendaftaran kode={done.kode} email={done.email} key={done.metode} total={done.total} metode={done.metode} onTerkirim={(metode, bukti) => { setDone({ ...done, metode, bukti }); if (bukti) window.scrollTo({ top: 0 }); }} />
+            <p className="muted">Belum bisa bayar sekarang? Buka halaman Cek status kapan saja untuk melihat nomor rekening atau mengganti cara bayar.</p>
           </>
         ) : <p className="banner good">{done.total > 0 ? 'Bukti pembayaran sudah kami terima. Admin akan memeriksanya.' : 'Tidak ada yang perlu dibayar. Admin akan memeriksa pendaftaran Anda.'}</p>}
         <p className="muted">Setelah disetujui, masuk dengan email dan password yang Anda buat. Kami tidak mengirim email, jadi cek status secara berkala.</p>
@@ -50,7 +50,7 @@ export default function Daftar() {
         const r = await api<{ kode: string; biaya: number; total?: number }>('/public/registrasi', { method: 'POST', body: JSON.stringify(body) });
         const email = String(body.email ?? '');
         try { localStorage.setItem(SAVED_KEY, JSON.stringify({ kode: r.kode, email })); } catch { /* penyimpanan tidak tersedia */ }
-        setDone({ kode: r.kode, total: r.total ?? r.biaya, email, bukti: !!body.bukti });
+        setDone({ kode: r.kode, total: r.total ?? r.biaya, email, metode: String(body.metode ?? ''), bukti: !!body.bukti });
         window.scrollTo({ top: 0 });
       }} />
     </div>
