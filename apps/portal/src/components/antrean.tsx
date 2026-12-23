@@ -1,6 +1,8 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
+import { mulaiRealtime, useRealtime } from '@ecc/ui';
 import { api } from '../api';
+import { ui } from './Ui';
 
 export interface Antrean { registrasi: number; approval: number; perubahan_siswa: number; pesan: number; blast_tagihan: number; klaim_bayar: number; reset_password: number }
 const KEY_OF: Record<string, keyof Antrean> = { '/registrasi': 'registrasi', '/approval': 'approval', '/perubahan-siswa': 'perubahan_siswa', '/pesan': 'pesan', '/blast-tagihan': 'blast_tagihan', '/tagihan': 'klaim_bayar', '/access': 'reset_password' };
@@ -9,23 +11,41 @@ export const antreanKey = (to: string) => KEY_OF[to];
 const Ctx = createContext<Antrean | null>(null);
 export const useAntrean = () => useContext(Ctx);
 
-/** Memuat jumlah pekerjaan menunggu: saat pindah halaman dan tiap 60 detik. Gagal memuat tidak mengganggu halaman. */
+const TOPIK = ['registrasi', 'approvals', 'master', 'siswa-perubahan', 'pesan', 'keuangan', 'access'];
+
+/** Memuat jumlah pekerjaan menunggu: begitu ada perubahan di server, saat pindah halaman, dan tiap 60 detik sebagai cadangan. Gagal memuat tidak mengganggu halaman. */
 export function AntreanProvider({ children }: { children: ReactNode }) {
   const [d, setD] = useState<Antrean | null>(null);
   const { pathname } = useLocation();
+  const lama = useRef<Antrean | null>(null);
+  const urut = useRef(0);
+  // tetap diingat bila permintaan ini disusul permintaan lain sebelum selesai
+  const perluKabar = useRef(false);
+  const load = useCallback((beriTahu = false) => {
+    const no = ++urut.current;
+    perluKabar.current ||= beriTahu;
+    api<Antrean>('/dashboard/antrean', { diam: true }).then((x) => {
+      if (no !== urut.current) return;
+      const sebelum = lama.current;
+      lama.current = x; setD(x);
+      const kabari = perluKabar.current;
+      perluKabar.current = false;
+      if (kabari && sebelum) for (const [k, label] of ANTREAN_ITEMS) if (x[k] > sebelum[k]) ui.toast(`Baru masuk: ${label} (${x[k]}).`);
+    }).catch(() => {});
+  }, []);
   useEffect(() => {
-    let alive = true;
-    const load = () => api<Antrean>('/dashboard/antrean').then((x) => alive && setD(x)).catch(() => {});
     load();
-    const t = setInterval(load, 60000);
-    return () => { alive = false; clearInterval(t); };
-  }, [pathname]);
+    const t = setInterval(() => load(), 60000);
+    return () => clearInterval(t);
+  }, [pathname, load]);
+  useEffect(() => mulaiRealtime((path, signal) => api(path, { signal, diam: true })), []);
+  useRealtime(TOPIK, (k) => load(k.lain));
   return <Ctx.Provider value={d}>{children}</Ctx.Provider>;
 }
 
 /** Daftar pekerjaan menunggu: kunci data, label, dan halaman tujuan (dipakai lonceng, badge menu, dan Dashboard). */
 export const ANTREAN_ITEMS: [keyof Antrean, string, string][] = [
   ['registrasi', 'Pendaftaran menunggu', '/registrasi'], ['approval', 'Pengajuan data master', '/approval'], ['perubahan_siswa', 'Ubah data siswa', '/perubahan-siswa'],
-  ['pesan', 'Pesan menunggu persetujuan', '/pesan'], ['blast_tagihan', 'Pengingat tagihan menunggu', '/blast-tagihan'], ['klaim_bayar', 'Bukti bayar perlu diperiksa', '/tagihan'], ['reset_password', 'Permintaan reset password', '/access'],
+  ['pesan', 'Pesan menunggu persetujuan', '/pesan'], ['blast_tagihan', 'Pengingat tagihan menunggu', '/blast-tagihan'], ['klaim_bayar', 'Pembayaran siswa perlu diperiksa', '/tagihan'], ['reset_password', 'Permintaan reset password', '/access'],
 ];
 export const totalAntrean = (a: Antrean | null) => (a ? a.registrasi + a.approval + a.perubahan_siswa + a.pesan + a.blast_tagihan + (a.klaim_bayar ?? 0) + (a.reset_password ?? 0) : 0);

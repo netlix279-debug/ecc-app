@@ -5,7 +5,7 @@ import { api } from '../api';
 import { useAuth } from '../auth';
 import Field from './Field';
 import Loading from './Loading';
-import { ui } from './Ui';
+import { TutupX, ui } from './Ui';
 
 interface Buku { id: string; judul: string; harga: number; stok: number; ditagih: boolean }
 export interface TujuanLevel { enrollmentId: string; levelId: string; levelNama: string }
@@ -61,6 +61,7 @@ export default function GantiLevel({ enrollmentId, levelId, levelNama, onClose, 
           <button onClick={onClose} disabled={busy}>Batal</button>
           <button className="primary" onClick={simpan} disabled={busy || !items}>{busy ? 'Menyimpan…' : 'Ubah level'}</button>
         </div>
+        <TutupX onClick={onClose} disabled={busy} />
       </div>
     </div>, document.body);
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bell, CalendarDays, Receipt } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { hariIniWib, ketTempo, rupiah, selisihHari, tanggalPanjang, type EntriKalender } from '@ecc/ui';
+import { hariIniWib, ketTempo, rupiah, selisihHari, tanggalPanjang, useRealtime, type EntriKalender } from '@ecc/ui';
 import { api } from '../api';
 import Loading from '../Loading';
 import type { T } from './Tagihan';
@@ -29,6 +29,7 @@ export default function Beranda() {
   const [d, setD] = useState<Isi | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => { muat().then(setD).catch((e) => setErr(e.message)); }, []);
+  useRealtime(['keuangan', 'pesan', 'kalender', 'pertemuan', 'siswa', 'ujian'], () => { muat().then(setD).catch(() => {}); });
   if (err) return <p className="error" role="alert">{err}</p>;
   if (!d) return <Loading />;
   const { kelas } = d;
@@ -51,7 +52,7 @@ export default function Beranda() {
         {d.tagihan.length === 0 ? <p className="muted">Tidak ada tagihan yang perlu dibayar.</p> : (
           <>
             <p className="beranda-utama">{rupiah(d.sisa)}</p>
-            <ul>{d.tagihan.map((t) => <li key={t.id}><span>{t.deskripsi}{selisihHari(t.jatuh_tempo) < 0 && <> <span className="pill terlambat">Terlambat</span></>}<small className="muted">{t.klaim_status === 'pending' ? 'Bukti sedang diperiksa admin' : `Jatuh tempo ${ketTempo(t.jatuh_tempo) || tanggalPanjang(t.jatuh_tempo)}`}</small></span><b>{rupiah(t.sisa)}</b></li>)}</ul>
+            <ul>{d.tagihan.map((t) => <li key={t.id}><span>{t.deskripsi}{selisihHari(t.jatuh_tempo) < 0 && <> <span className="pill terlambat">Terlambat</span></>}<small className="muted">{t.klaim_status === 'pending' ? 'Pembayaran sedang diperiksa admin' : `Jatuh tempo ${ketTempo(t.jatuh_tempo) || tanggalPanjang(t.jatuh_tempo)}`}</small></span><b>{rupiah(t.sisa)}</b></li>)}</ul>
           </>
         )}
         <Link className={d.tagihan.length ? 'btn-link primary' : ''} to="/akun/tagihan">{d.tagihan.length ? 'Bayar tagihan' : 'Lihat riwayat tagihan'}</Link>

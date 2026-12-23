@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { tgl } from '@ecc/ui';
+import { tgl, useRealtime } from '@ecc/ui';
 import Kosong from '../Kosong';
 import Loading from '../Loading';
 
@@ -11,7 +11,9 @@ export default function Raport() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [d, setD] = useState<Det | null>(null);
   const [err, setErr] = useState('');
-  useEffect(() => { api<{ items: Row[] }>('/raport?pageSize=50').then((r) => setRows(r.items)).catch((e) => setErr(e.message)); }, []);
+  const load = () => { api<{ items: Row[] }>('/raport?pageSize=50').then((r) => setRows(r.items)).catch((e) => setErr(e.message)); };
+  useEffect(load, []);
+  useRealtime(['raport'], load);
   if (err) return <p className="error" role="alert">{err}</p>;
   if (!rows) return <Loading />;
   if (d) {

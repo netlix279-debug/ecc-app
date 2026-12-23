@@ -20,8 +20,9 @@ export const PANDUAN_UMUM: Panduan = {
   ringkas: 'Hal-hal yang berlaku di semua halaman portal.',
   bagian: [
     { judul: 'Mencari data', langkah: ['Ketik minimal 2 huruf di kolom Cari di bagian atas. Di HP, ketuk ikon kaca pembesar.', 'Klik salah satu hasil untuk membuka halamannya.', 'Hasil yang muncul hanya data yang boleh Anda lihat.'] },
-    { judul: 'Melihat pekerjaan yang menunggu', untuk: SEMUA_STAF, langkah: ['Klik ikon lonceng di kanan atas.', 'Klik salah satu baris untuk membuka halamannya. Angka di menu samping menunjukkan jumlah yang menunggu.'] },
+    { judul: 'Melihat pekerjaan yang menunggu', untuk: SEMUA_STAF, langkah: ['Angka di lonceng dan di menu berubah sendiri begitu ada yang masuk, disertai pemberitahuan di kanan bawah. Tidak perlu memuat ulang halaman.', 'Klik ikon lonceng di kanan atas.', 'Klik salah satu baris untuk membuka halamannya. Angka di menu samping menunjukkan jumlah yang menunggu.'] },
     { judul: 'Memakai ikon di kolom Aksi', langkah: ['Arahkan kursor ke ikon untuk membaca namanya. Di HP, namanya tertulis di samping ikon.', 'Klik ikonnya. Popup menampilkan data yang Anda pilih dan akibatnya.', 'Klik tombol konfirmasi untuk melanjutkan, atau Batal bila salah klik. Ikon mata hanya menampilkan data, jadi langsung terbuka.'] },
+    { judul: 'Menutup popup', langkah: ['Klik tanda silang atau tombol Tutup di kanan atas popup.', 'Isian yang belum disimpan tidak ikut tersimpan.'] },
     { judul: 'Membaca warna status', langkah: ['Hijau berarti selesai atau aktif.', 'Kuning berarti menunggu, misalnya menunggu persetujuan atau belum dibayar.', 'Merah berarti terlambat, ditolak, atau alpa. Abu-abu berarti nonaktif atau dibatalkan.'] },
     { judul: 'Membuka rincian di HP', langkah: ['Daftar di HP menampilkan nama, satu info penting, dan statusnya.', 'Ketuk kartunya untuk melihat data lain dan tombol aksinya. Ketuk lagi untuk menutup.'] },
     { judul: 'Mengganti nama atau password', langkah: ['Klik lingkaran inisial nama Anda di kanan atas, lalu pilih Profil saya.', 'Isi password saat ini dan password baru, lalu klik Ganti password. Anda akan keluar dari perangkat lain.'] },
@@ -35,7 +36,7 @@ export const PANDUAN: Record<string, Panduan> = {
     ringkas: 'Pekerjaan hari ini, lalu ringkasan siswa dan keuangan.',
     bagian: [
       { judul: 'Menyiapkan portal pertama kali', untuk: PENYETUJU, langkah: ['Lihat daftar Siapkan portal di bagian atas.', 'Klik langkah yang belum tercentang untuk membuka halamannya, lalu isi datanya.', 'Langkah tercentang sendiri setelah datanya ada dan disetujui. Daftarnya hilang setelah semuanya selesai.'] },
-      { judul: 'Mengisi absensi kelas hari ini', untuk: ['Guru'], langkah: ['Lihat Kelas hari ini, lalu klik Isi absensi. Kelas dan tanggalnya sudah terpilih.', 'Periksa juga Absensi belum diisi, yaitu pertemuan 14 hari terakhir yang terlewat.'] },
+      { judul: 'Mengisi absensi kelas hari ini', untuk: ['Guru'], langkah: ['Lihat Kelas hari ini, lalu klik Isi absensi. Daftar siswanya langsung terbuka.', 'Periksa juga Absensi belum diisi, yaitu pertemuan 14 hari terakhir yang terlewat.'] },
       { judul: 'Melihat yang perlu dikerjakan', untuk: SEMUA_STAF, langkah: ['Klik salah satu kotak di Perlu dikerjakan untuk membuka halamannya.'] },
       { judul: 'Membaca ringkasan siswa', langkah: ['Lihat jumlah siswa aktif, persentase kehadiran 30 hari, dan siswa yang sering alpa.', 'Guru hanya melihat angka dari siswa di kelasnya.'] },
       { judul: 'Membaca ringkasan keuangan', untuk: ['SA', 'Admin', 'Principal'], langkah: ['Pilih bulan di bagian Keuangan.', 'Uang diterima adalah pembayaran yang tercatat pada bulan itu.', 'Pendapatan bulan ini dihitung pada bulan kursusnya. Paket 4 bulan, misalnya, dibagi rata ke 4 bulan.', 'Belum dibayar siswa adalah tagihan yang belum lunas. Terlambat dibayar adalah yang sudah lewat jatuh tempo.'] },
@@ -81,9 +82,9 @@ export const PANDUAN: Record<string, Panduan> = {
   '/level': {
     ringkas: 'Tingkatan belajar di setiap program, misalnya Beginner di Bahasa Inggris.',
     bagian: [
-      { judul: 'Menambah level', untuk: PENYETUJU, langkah: ['Klik Tambah level.', 'Pilih program, isi nama level dan urutannya, lalu klik Simpan & ajukan.'] },
+      { judul: 'Menambah level', untuk: PENYETUJU, langkah: ['Klik Tambah level.', 'Pilih program, isi nama level dan urutannya, lalu klik Simpan & ajukan.', 'Angka urutan menentukan posisinya di semua pilihan level: angka kecil tampil lebih dulu. Contohnya SD, lalu SMP, lalu SMA.'] },
       ubahMaster(PENYETUJU),
-      { judul: 'Melihat daftar level', langkah: ['Cari dengan nama level atau program. Urutan menunjukkan tingkatannya.'] },
+      { judul: 'Melihat daftar level', langkah: ['Cari dengan nama level atau program. Daftar tersusun menurut program, lalu urutannya.'] },
     ],
     catatan: [{ teks: APPROVAL, untuk: PENYETUJU }, { teks: 'Placement Test dipakai untuk pendaftar yang belum tahu levelnya.' }],
   },
@@ -117,20 +118,21 @@ export const PANDUAN: Record<string, Panduan> = {
   '/absensi': {
     ringkas: 'Mencatat kehadiran siswa di setiap pertemuan.',
     bagian: [
-      { judul: 'Mengisi absensi', untuk: PENGISI, langkah: ['Di tab Input absensi, pilih jadwal. Tanggal pertemuan terakhir terisi otomatis.', 'Pilih kehadiran setiap siswa, atau klik Tandai hadir yang kosong lalu ubah yang tidak hadir.', 'Klik Simpan absensi.'] },
-      { judul: 'Mengisi absensi sebagai guru pengganti', untuk: ['Guru'], langkah: ['Di pilihan Jadwal, cari bagian Kelas yang Anda gantikan. Kelasnya muncul mulai hari pertemuan itu.', 'Pilih kelasnya, isi kehadiran, lalu klik Simpan absensi.'] },
+      { judul: 'Mengisi absensi', untuk: ['SA', 'Staff', 'Guru'], langkah: ['Di tab Isi absensi, cari kelasnya di Kelas hari ini atau Belum diisi, lalu klik Isi absensi.', 'Semua siswa sudah ditandai hadir. Ubah hanya yang izin, sakit, atau alpa.', 'Periksa jumlahnya di bawah, lalu klik Simpan absensi. Anda kembali ke daftar kelas untuk mengisi yang berikutnya.'] },
+      { judul: 'Mengubah absensi atau mengisi tanggal lain', untuk: PENGISI, langkah: ['Untuk kelas hari ini yang sudah terisi, klik Lihat.', 'Untuk tanggal lain, klik Kelas atau tanggal lain, pilih jadwal dan tanggalnya, lalu klik Buka absensi.', 'Ubah kehadiran siswa, lalu klik Simpan absensi.'] },
+      { judul: 'Mengisi absensi sebagai guru pengganti', untuk: ['Guru'], langkah: ['Kelas yang Anda gantikan muncul di daftar yang sama mulai hari pertemuannya, dengan keterangan menggantikan siapa.', 'Klik Isi absensi, ubah yang tidak hadir, lalu klik Simpan absensi.'] },
       { judul: 'Melihat riwayat', langkah: ['Buka tab Riwayat, lalu cari nama siswa atau guru.'] },
     ],
-    catatan: [{ teks: 'Bila Anda pindah halaman, kelas, atau tanggal sebelum menyimpan, portal bertanya dulu supaya isiannya tidak hilang.', untuk: PENGISI }, { teks: 'Tanggal harus sesuai hari jadwal dan tidak boleh di masa depan.', untuk: PENGISI }, { teks: 'Bila pertemuan digantikan, guru aslinya tidak bisa mengisi absensi tanggal itu. Nilai tetap diisi guru asli.', untuk: PENGISI }, { teks: 'Admin hanya bisa mengubah absensi yang sudah pernah diisi.', untuk: ['Admin'] }],
+    catatan: [{ teks: 'Bila Anda pindah halaman, kelas, atau tanggal sebelum menyimpan, portal bertanya dulu supaya isiannya tidak hilang.', untuk: PENGISI }, { teks: 'Tanda hadir otomatis baru tercatat setelah Anda klik Simpan absensi. Siswa yang terdaftar setelah tanggal pertemuan, dan pertemuan pada hari libur, tidak ditandai otomatis.', untuk: ['SA', 'Staff', 'Guru'] }, { teks: 'Tanggal harus sesuai hari jadwal dan tidak boleh di masa depan.', untuk: PENGISI }, { teks: 'Bila pertemuan digantikan, guru aslinya tidak bisa mengisi absensi tanggal itu. Nilai tetap diisi guru asli.', untuk: PENGISI }, { teks: 'Admin hanya bisa mengubah absensi yang sudah pernah diisi.', untuk: ['Admin'] }],
   },
   '/nilai': {
     ringkas: 'Nilai siswa per level, dengan rata-rata yang dihitung otomatis.',
     bagian: [
-      { judul: 'Mengatur komponen dan bobot', untuk: SEMUA_STAF, langkah: ['Pilih level, lalu klik Atur komponen & bobot.', 'Isi nama komponen (misalnya Tugas, UTS, UAS) dan bobotnya. Totalnya harus 100%.', 'Klik Simpan komponen.'] },
-      { judul: 'Mengisi nilai', untuk: PENGISI, langkah: ['Pilih level.', 'Isi nilai 0 sampai 100 di setiap kolom, lalu klik Simpan nilai.', 'Rata-rata muncul setelah semua komponen terisi.'] },
-      { judul: 'Melihat nilai', untuk: ['Principal'], langkah: ['Pilih level untuk menampilkan nilai siswanya.'] },
+      { judul: 'Mengatur komponen dan bobot', untuk: SEMUA_STAF, langkah: ['Pilih program, lalu level, lalu klik Atur komponen & bobot.', 'Isi nama komponen (misalnya Tugas, UTS, UAS) dan bobotnya. Totalnya harus 100%.', 'Klik Simpan komponen.'] },
+      { judul: 'Mengisi nilai', untuk: PENGISI, langkah: ['Pilih program, lalu level. Bila Anda hanya mengajar satu level, keduanya langsung terpilih.', 'Isi nilai 0 sampai 100 di setiap kolom, lalu klik Simpan nilai.', 'Rata-rata muncul setelah semua komponen terisi.'] },
+      { judul: 'Melihat nilai', untuk: ['Principal'], langkah: ['Pilih program, lalu level, untuk menampilkan nilai siswanya.'] },
     ],
-    catatan: [{ teks: 'Bila Anda pindah halaman atau level sebelum menyimpan, portal bertanya dulu supaya nilainya tidak hilang.', untuk: PENGISI }, { teks: 'Admin hanya bisa mengubah nilai yang sudah pernah diisi.', untuk: ['Admin'] }],
+    catatan: [{ teks: 'Bila Anda pindah halaman, program, atau level sebelum menyimpan, portal bertanya dulu supaya nilainya tidak hilang.', untuk: PENGISI }, { teks: 'Admin hanya bisa mengubah nilai yang sudah pernah diisi.', untuk: ['Admin'] }],
   },
   '/ujian': {
     ringkas: 'Ujian dan try out, peserta, serta hasilnya.',
@@ -153,15 +155,18 @@ export const PANDUAN: Record<string, Panduan> = {
     catatan: [{ teks: 'Raport tidak bisa diterbitkan bila ada nilai yang kosong, dan tidak bisa diubah setelah terbit.' }],
   },
   '/tagihan': {
-    ringkas: 'Tagihan siswa, pembayaran, dan bukti bayar. Tagihan yang lewat jatuh tempo berwarna merah, dengan jumlah hari terlambatnya.',
+    ringkas: 'Tagihan siswa, pembayaran, dan kwitansi. Tagihan yang lewat jatuh tempo berwarna merah, dengan jumlah hari terlambatnya.',
     bagian: [
-      { judul: 'Memeriksa bukti bayar dari siswa', untuk: SEMUA_STAF, langkah: ['Bukti yang menunggu tampil di bagian atas halaman. Klik Lihat bukti.', 'Klik Setujui bila uangnya sudah diterima. Pembayaran tercatat otomatis.', 'Klik Tolak dan isi alasannya bila tidak sesuai. Siswa bisa mengirim ulang.'] },
-      { judul: 'Mencatat pembayaran langsung', untuk: SEMUA_STAF, langkah: ['Cari tagihan, lalu klik ikon mata (Lihat rincian).', 'Di Catat pembayaran, isi jumlah dan metode. Klik Isi sisa tagihan bila dibayar lunas.', 'Klik Simpan pembayaran, lalu konfirmasi jumlahnya. Kwitansi bisa dicetak dengan ikon printer di riwayat pembayaran.'] },
+      { judul: 'Memeriksa pembayaran dari siswa', untuk: SEMUA_STAF, langkah: ['Pembayaran yang dikabarkan siswa tampil di bagian atas halaman, lengkap dengan cara bayarnya: tunai, QRIS, atau transfer.', 'Klik Lihat bukti bila ada. Bukti tidak wajib, jadi bila tidak ada cocokkan dengan uang yang masuk.', 'Klik Setujui bila uangnya sudah diterima. Pembayaran tercatat otomatis.', 'Klik Tolak dan isi alasannya bila tidak sesuai. Siswa bisa mengirim ulang.'] },
+      { judul: 'Mencatat pembayaran langsung', untuk: SEMUA_STAF, langkah: ['Cari tagihan, lalu klik ikon mata (Lihat rincian).', 'Klik Catat pembayaran, pilih cara bayarnya, lalu isi jumlahnya. Klik Isi sisa tagihan bila dibayar lunas.', 'Klik Simpan pembayaran, lalu konfirmasi jumlahnya. Kwitansinya langsung muncul di rincian.'] },
+      { judul: 'Melihat dan mencetak kwitansi', langkah: ['Buka tab Kwitansi, lalu cari nama siswa atau nomor kwitansinya.', 'Klik ikon kwitansi, lalu klik Cetak / simpan PDF.'] },
+      { judul: 'Mengubah tagihan', untuk: PENYETUJU, langkah: ['Buka rincian tagihan, lalu klik Ubah tagihan.', 'Ubah jatuh tempo atau nominalnya, isi alasannya, lalu klik Simpan perubahan.', 'Tagihan yang sudah ada pembayarannya tidak bisa diubah. Nominal paket mengikuti menu Tarif.'] },
       { judul: 'Membuat satu tagihan', untuk: SEMUA_STAF, langkah: ['Klik Buat tagihan, lalu cari dan pilih siswanya.', 'Pilih jenis tagihan dan lengkapi isiannya, lalu klik Buat tagihan.'] },
-      { judul: 'Membuat tagihan bulanan sekaligus', untuk: SEMUA_STAF, langkah: ['Klik Buat tagihan bulanan dan pilih bulannya.', 'Siswa yang sudah ditagih atau masih tercakup paket dilewati otomatis.'] },
-      { judul: 'Memberi diskon atau membatalkan', untuk: PENYETUJU, langkah: ['Buka rincian tagihan.', 'Isi nominal dan alasan di Diskon / beasiswa, atau alasan di Batalkan tagihan.', 'Tagihan paket tidak bisa diberi diskon, karena harga paket sudah termasuk diskon.', 'Tagihan yang sudah ada pembayarannya tidak bisa dibatalkan.'] },
+      { judul: 'Membuat tagihan bulanan sekaligus', untuk: SEMUA_STAF, langkah: ['Klik Buat tagihan bulanan dan pilih bulannya.', 'Siswa yang sudah ditagih, masih tercakup paket, atau baru mendaftar setelah bulan itu dilewati otomatis.'] },
+      { judul: 'Memberi diskon atau membatalkan', untuk: PENYETUJU, langkah: ['Buka rincian tagihan.', 'Klik Diskon / beasiswa lalu isi nominal dan alasannya, atau klik Batalkan tagihan lalu isi alasannya.', 'Tagihan paket tidak bisa diberi diskon, karena harga paket sudah termasuk diskon.', 'Tagihan yang sudah ada pembayarannya tidak bisa dibatalkan.'] },
       { judul: 'Melihat dan mengunduh', langkah: ['Saring dengan status atau jenis tagihan.', 'Klik Ekspor CSV untuk mengunduh daftar sesuai saringan, dan buka dengan Excel.'] },
     ],
+    catatan: [{ teks: 'Bulan tagihan dan jatuh tempo tidak bisa sebelum siswa mendaftar. Tagihan yang dibuat setelah jatuh tempo normalnya lewat diberi waktu 7 hari.' }],
   },
   '/tarif': {
     ringkas: 'Harga biaya kursus untuk setiap program dan level.',
@@ -191,9 +196,9 @@ export const PANDUAN: Record<string, Panduan> = {
   '/registrasi': {
     ringkas: 'Pendaftaran siswa baru, dari web maupun yang dibuat staf.',
     bagian: [
-      { judul: 'Mendaftarkan siswa dari kantor', langkah: ['Klik Pendaftaran baru, lalu isi data siswa. Data wali wajib untuk siswa di bawah 18 tahun.', 'Pilih program, level, dan cara bayar (bulanan atau paket).', 'Centang buku yang dibeli. Buku yang tidak dicentang tidak ditagihkan.', 'Unggah bukti bayar bila ada, lalu simpan.'] },
-      { judul: 'Menyetujui pendaftaran', untuk: PENYETUJU, langkah: ['Klik baris pendaftar, lalu periksa data dan bukti bayarnya.', 'Bila buktinya belum ada, unggah bukti yang Anda terima atau centang Bebaskan biaya registrasi.', 'Klik Lanjut: pilih jadwal, lalu pilih jadwalnya atau centang Tentukan nanti.', 'Klik Lanjut: periksa biaya, lalu periksa bukunya: beli, tidak beli, atau gratis. Buku gratis perlu alasan.', 'Isi jumlah uang yang diterima, lalu klik Setujui dan buat tagihan. Akun siswa langsung aktif.'] },
-      { judul: 'Meminta revisi atau menolak', untuk: PENYETUJU, langkah: ['Di langkah pertama, klik Minta revisi bila bukti bayar perlu diperbaiki, atau Tolak bila pendaftaran tidak diterima.', 'Isi alasannya. Pendaftar membacanya di halaman Cek status.'] },
+      { judul: 'Mendaftarkan siswa dari kantor', langkah: ['Klik Pendaftaran baru, lalu isi data siswa. Umur siswa harus 2 sampai 60 tahun. Data wali wajib untuk siswa di bawah 18 tahun.', 'Pilih program, level, dan cara bayar (bulanan atau paket).', 'Centang buku yang dibeli. Buku yang tidak dicentang tidak ditagihkan.', 'Pilih cara bayar: tunai, QRIS, atau transfer. Unggah bukti bayar bila ada, lalu simpan.'] },
+      { judul: 'Menyetujui pendaftaran', untuk: PENYETUJU, langkah: ['Klik baris pendaftar, lalu periksa data dan pembayarannya.', 'Bukti bayar tidak wajib. Bila tidak ada, pastikan uangnya sudah diterima, atau centang Bebaskan biaya registrasi.', 'Klik Lanjut: pilih jadwal, lalu pilih jadwalnya atau centang Tentukan nanti.', 'Klik Lanjut: periksa biaya, lalu periksa bukunya: beli, tidak beli, atau gratis. Buku gratis perlu alasan.', 'Isi jumlah uang yang diterima dan cara bayarnya, lalu klik Setujui dan buat tagihan. Akun siswa langsung aktif.'] },
+      { judul: 'Meminta revisi atau menolak', untuk: PENYETUJU, langkah: ['Di langkah pertama, klik Minta revisi bila pembayarannya perlu diperbaiki, atau Tolak bila pendaftaran tidak diterima.', 'Isi alasannya. Pendaftar membacanya di halaman Cek status.'] },
     ],
     catatan: [{ teks: 'Bila uang yang diterima kurang, sisanya menjadi tagihan. Bila lebih, pendaftaran tidak bisa disetujui sampai jumlahnya sesuai.', untuk: PENYETUJU }, { teks: 'Pendaftaran yang Anda buat sendiri harus disetujui orang lain.', untuk: ['Admin', 'Staff'] }],
   },
@@ -217,8 +222,8 @@ export const PANDUAN: Record<string, Panduan> = {
     ringkas: 'Akun yang bisa masuk ke portal dan web, beserta perannya.',
     bagian: [
       { judul: 'Membuat akun', untuk: ['SA'], langkah: ['Klik Tambah akun, isi nama, email, dan password, lalu pilih peran dan klik Simpan akun.', 'Untuk guru, pakai menu Guru supaya data dan akunnya dibuat sekaligus.'] },
-      { judul: 'Mengubah peran', untuk: ['SA'], langkah: ['Klik ikon orang bergerigi (Ubah peran) di baris akunnya.', 'Centang peran yang sesuai, lalu klik Simpan peran.'] },
-      { judul: 'Membantu yang lupa password', langkah: ['Klik ikon kunci (Reset password) pada permintaan yang masuk atau di baris akunnya.', 'Pastikan yang meminta memang pemilik akun, lalu kirim tautannya lewat WhatsApp.'] },
+      { judul: 'Mengubah peran', untuk: ['SA'], langkah: ['Klik ikon orang bergerigi (Ubah peran) di baris akunnya.', 'Centang peran yang sesuai, lalu klik Simpan peran.', 'Peran akun siswa tidak bisa diubah, jadi ikonnya tidak ada di baris siswa. Bila siswa juga bekerja sebagai guru atau staf, buat akun baru dengan email lain.'] },
+      { judul: 'Membantu yang lupa password', langkah: ['Klik ikon kunci (Reset password) pada permintaan yang masuk atau di baris akunnya.', 'Pastikan yang meminta memang pemilik akun, lalu kirim tautannya lewat WhatsApp.', 'Setelah membuat password baru, pemilik akun masuk lagi dengan password itu.'] },
       { judul: 'Menonaktifkan akun', langkah: ['Cari akunnya, lalu klik ikon daya merah (Nonaktifkan) dan konfirmasi. Orang itu tidak bisa masuk sampai diaktifkan kembali.'] },
     ],
     catatan: [{ teks: 'Anda hanya bisa mengelola akun Guru, Staff, dan Siswa.', untuk: ['Admin'] }],

@@ -6,7 +6,7 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Dua frontend: `portal` (SA, Admin, Staff, Guru, Principal) dan `web` (Publik, Siswa).
 - Matriks izin dan aturan approval ada di `packages/shared/src/rbac.ts` dan diuji otomatis. Mengubah matriks = mengubah file itu + test-nya.
 - Program (Bahasa Inggris, Bimbel, Coding) punya level; enrollment = pendaftaran siswa ke program+level; jadwal = kelompok belajar. Tidak ada tabel `kelas`.
-- Registrasi: bayar (transfer/QRIS, bukti diunggah) sebelum approval; waive hanya oleh Admin/SA.
+- Registrasi: bayar (tunai/QRIS/transfer, bukti opsional; lihat "Pembayaran, tagihan, dan kwitansi") sebelum approval; waive hanya oleh Admin/SA.
 - Diskon/beasiswa: nominal angka + alasan teks. Paket bayar di depan 4/6 bulan punya tarif sendiri.
 - Siswa di bawah 18 tahun wajib punya data wali; notifikasi ke nomor wali.
 - Satu user boleh punya lebih dari satu role (izin digabung, scope terluas menang).
@@ -195,3 +195,29 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Tabel portal di HP: atribut `data-kartu` menentukan judul, info penting, dan status di kartu; kolom lain tampil setelah diketuk. Tabel isian (absensi, nilai) sengaja tanpa atribut ini.
 - Isian rupiah memakai `InputRupiah`, tanggal memakai `tgl`/`tglJam`, halaman kosong memakai `Kosong`. Ekspor CSV tetap YYYY-MM-DD.
 - Warna status: hijau selesai atau aktif, kuning menunggu, merah terlambat atau ditolak, abu-abu nonaktif atau batal.
+
+## Isi absensi cepat (2026-12-23, tanpa migrasi)
+- Halaman Absensi dibuka dengan daftar kerja (`GET /akademik/absensi/pertemuan`): kelas hari ini dan pertemuan 14 hari terakhir yang belum diisi. Guru melihat kelasnya sendiri termasuk sebagai pengganti, staf melihat semua kelas. Kueri yang sama dipakai Beranda guru (`pertemuanTerakhir`).
+- Pertemuan yang belum pernah diisi dibuka dengan semua siswa "hadir"; pengisi hanya mengubah yang tidak hadir. Baru tercatat setelah disimpan. Tidak berlaku pada hari libur dan untuk siswa yang terdaftar setelah tanggal itu (`baru`).
+- Baris "hadir" yang tidak disentuh dikirim dengan `bawaan: true`, sehingga tidak menimpa isian orang lain yang lebih dulu tersimpan.
+- Satu kelas tampil penuh tanpa halaman, dan disimpan dengan satu perintah database. Pertemuan yang dibuka ada di alamat halaman (`?jadwal=&tanggal=`).
+- Nilai: pilih program dulu, baru level. Pilihan yang hanya satu langsung terpilih.
+
+## Pembayaran, tagihan, dan kwitansi (migrasi 018)
+- Cara bayar tunai, QRIS, dan transfer berlaku di pendaftaran (`registrasi.metode`), konfirmasi siswa (`pembayaran_klaim`), dan pencatatan staf. Daftarnya di `METODE_BAYAR` (`packages/shared`). Bukti opsional (keputusan pemilik).
+- Pembayaran tetap diverifikasi staf. Tanpa bukti, persetujuan pendaftaran mewajibkan jumlah yang diterima (`dibayar`), minimal biaya registrasi, kecuali dibebaskan. Ini menggantikan aturan "tanpa bukti harus dibebaskan".
+- Tanggal daftar = saat formulir pendaftaran masuk (`tanggalDaftar`). Bulan tagihan tidak boleh sebelum bulan daftar, dan jatuh tempo tidak boleh sebelum tanggal daftar. Tagihan massal melewati siswa yang belum mendaftar pada bulan itu.
+- Jatuh tempo biaya kursus tetap tanggal 10. Bila tanggal itu sudah lewat saat tagihan dibuat, jatuh temponya 7 hari setelah dibuat (`jatuhTempoWajar`). Migrasi 018 menggeser tagihan lama yang jatuh tempo sebelum siswa mendaftar.
+- Ubah tagihan (`PATCH /keuangan/tagihan/:id`, pilihan pemilik): Admin/SA, jatuh tempo dan nominal, selama belum ada pembayaran atau konfirmasi yang menunggu, alasan wajib, nilai lama dan baru masuk audit log. Nominal paket terkunci.
+- Kwitansi satu per pembayaran (`GET /keuangan/kwitansi`), bernomor menurut urutan pencatatan supaya nomornya tidak berubah. Tampil di atas halaman (`bukaKwitansi`), bukan di tab baru.
+
+## Kabar langsung, login, dan formulir (tanpa migrasi)
+- Kabar langsung (`core/realtime.ts`, `packages/ui/src/realtime.ts`): browser menahan satu permintaan `GET /api/realtime` (long polling, maks. 25 detik). Server menjawab begitu ada data yang berubah, hanya dengan nama topiknya, lalu layar memuat ulang datanya lewat endpoint biasa. Dipilih daripada SSE/WebSocket karena melewati rewrite Vercel tanpa masalah buffering. Catatannya di memori satu proses; bila API dijalankan lebih dari satu instance, kabar perlu lewat database. Pembaruan tiap 60 detik tetap ada sebagai cadangan.
+- Endpoint baru yang mengubah data: pastikan awalan alamatnya ada di `topikDari`. Daftar baru yang perlu segar sendiri: tambah di `SEGAR` (`paging.tsx`). Halaman yang sedang diisi (absensi, nilai, peserta ujian) sengaja tidak dimuat ulang.
+- Halaman Cek status (tanpa login) memeriksa ulang tiap 20 detik selama menunggu. Batas percobaannya hanya menghitung kode atau email yang salah.
+- Siswa yang mengganti password dikeluarkan dan diarahkan ke halaman masuk. Setelah memakai tautan reset, siswa mendapat tautan ke halaman masuk web; alamatnya diambil dari `CORS_ORIGINS` (asal selain portal), dan tidak ditampilkan bila isinya bukan tepat dua alamat.
+- Web memperbarui sesi yang habis (15 menit) sendiri, seperti portal. Pembaruan sesi antar-tab bergantian (`satuPerSatu`), karena token lama yang dipakai dua kali mengakhiri semua sesi.
+- Tanggal lahir: umur 2 sampai 60 tahun menurut tanggal WIB, tepat di batasnya boleh (`checkTglLahir` di `packages/shared`, dipakai API dan form). Data lama di luar batas tetap bisa diubah isian lainnya.
+- Level diurutkan menurut program lalu `urutan` di semua daftar dan dropdown.
+- Peran akun siswa tidak bisa diubah dan tidak bisa digabung; akun lain tidak bisa menjadi Siswa. Akun siswa yang terlanjur berubah perannya bisa dikembalikan dari Akun pengguna.
+- `Drawer` dan semua popup punya tombol tutup bawaan di kanan atas.

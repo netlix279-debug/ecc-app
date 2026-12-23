@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { hargaCourseFee, InputRupiah, RingkasanBiaya, rupiah as rp, totalBiaya, type BiayaResp, type PilihanBuku, type TipeBayar } from '@ecc/ui';
+import { hargaCourseFee, InputRupiah, PilihMetode, RingkasanBiaya, rupiah as rp, totalBiaya, type BiayaResp, type PilihanBuku, type TipeBayar } from '@ecc/ui';
 import { api } from '../api';
 import Field from './Field';
 import Loading from './Loading';
@@ -10,17 +10,19 @@ interface Ringkasan extends BiayaResp {
   items: (BiayaResp['items'][number] & { tipe: TipeBayar; jadwal: OpsiJadwal[] })[];
 }
 
-const LANGKAH = ['Data dan bukti bayar', 'Jadwal', 'Biaya'];
+const LANGKAH = ['Data dan pembayaran', 'Jadwal', 'Biaya'];
 
 /**
  * Persetujuan pendaftaran dalam tiga langkah: periksa data dan bukti bayar, pilih jadwal, lalu pastikan biayanya. Total dan tombolnya selalu terlihat di bawah.
  * Staf bisa mengubah bulan biaya kursus pertama, memberi diskon per program, menentukan buku dibeli / gratis / tidak dibeli, dan mengisi jumlah yang benar-benar diterima.
  * Kurang bayar menjadi tagihan terbuka; lebih bayar ditolak server.
  */
-export default function ApprovePanel({ id, waive, adaBukti, kurangBukti, periksa, tombolLain, onSubmit }: {
+export default function ApprovePanel({ id, waive, adaBukti, tanpaBukti, metode: metodeAwal, periksa, tombolLain, onSubmit }: {
   id: string; waive: boolean; adaBukti: boolean;
-  /** Biaya registrasi belum punya bukti dan belum dibebaskan, jadi langkah berikutnya ditahan. */
-  kurangBukti: boolean;
+  /** Biaya registrasi belum punya bukti dan belum dibebaskan, jadi jumlah yang diterima wajib diisi staf. */
+  tanpaBukti: boolean;
+  /** Cara bayar pilihan pendaftar. */
+  metode: string | null;
   /** Isi langkah pertama. */
   periksa: ReactNode;
   /** Minta revisi, Tolak, dan sejenisnya; tampil di langkah pertama. */
@@ -38,6 +40,7 @@ export default function ApprovePanel({ id, waive, adaBukti, kurangBukti, periksa
   const [jadwal, setJadwal] = useState<Record<number, string[]>>({});
   const [nanti, setNanti] = useState<Record<number, boolean>>({});
   const [dibayar, setDibayar] = useState<string | null>(null);
+  const [metode, setMetode] = useState(metodeAwal ?? '');
   const [busy, setBusy] = useState(false);
   useEffect(() => { api<Ringkasan>(`/registrasi/${id}/ringkasan`).then((r) => { setD(r); setBuku(r.buku_pilihan); setPeriode(r.periode.slice(0, 7)); }).catch((e) => setError(e.message)); }, [id]);
   if (!d) return <>{periksa}{error ? <p className="error" role="alert">{error}</p> : <Loading />}</>;
@@ -46,17 +49,18 @@ export default function ApprovePanel({ id, waive, adaBukti, kurangBukti, periksa
   const registrasi = d.dibebaskan || waive ? 0 : d.biaya_registrasi;
   const potongan = d.items.reduce((s, i) => s + (i.placement || i.tipe !== 'bulanan' ? 0 : Math.min(hargaCourseFee(i, i.tipe) ?? 0, Number(diskon[i.program_id]?.nominal) || 0)), 0);
   const total = totalBiaya(d, picks, buku, registrasi) - potongan;
-  const nilaiDibayar = dibayar ?? String(adaBukti ? total : 0);
+  const nilaiDibayar = dibayar ?? (adaBukti ? String(total) : tanpaBukti ? '' : '0');
 
   const ke = (n: number) => { setError(''); setStep(n); queueMicrotask(() => atas.current?.scrollIntoView({ block: 'nearest' })); };
   const lanjut = () => {
-    if (step === 0 && kurangBukti) return setError('Unggah bukti pembayaran atau bebaskan biaya registrasi dulu.');
     const belum = step === 1 && d.items.find((i) => i.jadwal.length > 0 && !nanti[i.program_id] && !jadwal[i.program_id]?.length);
     if (belum) return setError(`Pilih jadwal ${belum.program} ${belum.level}, atau centang "Tentukan nanti".`);
     ke(step + 1);
   };
   const kirim = async () => {
     if (adaGratis && !alasanBuku.trim()) return setError('Isi alasan buku digratiskan.');
+    if (tanpaBukti && (Number(nilaiDibayar) || 0) < registrasi) return setError(`Isi jumlah yang sudah diterima, minimal biaya registrasi ${rp(registrasi)}.`);
+    if (Number(nilaiDibayar) > 0 && !metode) return setError('Pilih cara bayarnya.');
     setBusy(true); setError('');
     try {
       await onSubmit({
@@ -65,6 +69,7 @@ export default function ApprovePanel({ id, waive, adaBukti, kurangBukti, periksa
         buku: Object.entries(buku).filter(([id]) => d.items.some((i) => i.buku.some((b) => b.id === id))).map(([buku_id, pilihan]) => ({ buku_id, pilihan })),
         buku_alasan: adaGratis ? alasanBuku.trim() : undefined,
         dibayar: Number(nilaiDibayar) || 0,
+        ...(metode ? { metode } : {}),
         diskon: d.items.filter((i) => !i.placement && i.tipe === 'bulanan' && Number(diskon[i.program_id]?.nominal) > 0).map((i) => ({ program_id: i.program_id, nominal: Number(diskon[i.program_id]!.nominal), alasan: diskon[i.program_id]!.alasan })),
       });
     } catch (e) { setError((e as Error).message); setBusy(false); }
@@ -107,12 +112,14 @@ export default function ApprovePanel({ id, waive, adaBukti, kurangBukti, periksa
           </Field>
         </div>
       ))}
-      <Field label={`Jumlah yang diterima (Rp). Total tagihan ${rp(total)}`} name="dibayar" hint="Kurang dari total: sisanya menjadi tagihan terbuka. Lebih dari total: tolak atau minta bukti ulang.">
+      <Field label={`Jumlah yang diterima (Rp). Total tagihan ${rp(total)}`} name="dibayar" hint="Kurang dari total: sisanya menjadi tagihan terbuka. Lebih dari total: tidak bisa disetujui.">
         <InputRupiah required value={nilaiDibayar} onChange={setDibayar} />
       </Field>
+      {nilaiDibayar !== String(total) && total > 0 && <div><button type="button" onClick={() => setDibayar(String(total))}>Isi sesuai total</button></div>}
+      <PilihMetode value={metode} onChange={setMetode} required={Number(nilaiDibayar) > 0} label="Diterima lewat" />
       </>}
-      {error && <p className="error" role="alert">{error}</p>}
       <div className="setuju-bawah">
+        {error && <p className="error" role="alert" style={{ flexBasis: '100%', margin: 0 }}>{error}</p>}
         <div><span className="muted">Total</span> <strong>{rp(total)}</strong></div>
         <div className="actions">
           {step > 0 && <button disabled={busy} onClick={() => ke(step - 1)}>Kembali</button>}

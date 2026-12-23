@@ -20,6 +20,8 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   if (err instanceof ZodError)
     return res.status(400).json({ error: { code: 'VALIDATION', message: 'Periksa kembali isian Anda.', details: err.flatten().fieldErrors } });
   if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: { code: 'VALIDATION', message: 'JSON tidak valid.' } });
+  // tanggal yang bentuknya benar tetapi tidak ada di kalender, mis. 2026-02-30
+  if (err?.code === '22007' || err?.code === '22008') return res.status(400).json({ error: { code: 'VALIDATION', message: 'Tanggal tidak valid.' } });
   if (err?.code === '23505') return res.status(409).json({ error: { code: 'CONFLICT', message: 'Data sudah ada.' } });
   console.error(err);
   res.status(500).json({ error: { code: 'INTERNAL', message: 'Terjadi kesalahan pada server.' } });

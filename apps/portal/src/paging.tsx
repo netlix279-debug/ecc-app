@@ -2,11 +2,20 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { api } from './api';
 import Loading from './components/Loading';
+import { useRealtime } from '@ecc/ui';
 
 export interface Paged<T> { items: T[]; total: number; page: number; pageSize: number }
 
 /** Nilai awal dari alamat halaman (mis. `?q=` yang diisi pencarian di navbar). */
 export const dariUrl = (kunci: string, bawaan = '') => new URLSearchParams(window.location.search).get(kunci) ?? bawaan;
+
+/** Daftar yang memuat ulang sendiri saat datanya berubah di server. Halaman yang sedang diisi (absensi, nilai, peserta ujian) sengaja tidak ada di sini. */
+const SEGAR: [RegExp, string[]][] = [
+  [/^\/registrasi$/, ['registrasi']], [/^\/approvals$/, ['approvals', 'master']], [/^\/master\//, ['master', 'approvals']], [/^\/siswa-perubahan$/, ['siswa-perubahan']],
+  [/^\/siswa$/, ['siswa', 'registrasi', 'siswa-perubahan', 'keuangan']], [/^\/keuangan\/tagihan$/, ['keuangan', 'registrasi', 'ujian', 'siswa']], [/^\/pesan$/, ['pesan']],
+  [/^\/raport$/, ['raport']], [/^\/akademik\/ujian$/, ['ujian']], [/^\/access\/users$/, ['access', 'master', 'approvals', 'registrasi', 'siswa']],
+];
+const topikDaftar = (path: string) => SEGAR.find(([re]) => re.test(path))?.[1] ?? [];
 
 /** Daftar server-side: pencarian (ditunda 300 ms), halaman, dan reload manual. Query tambahan lewat `extra`, isi awal pencarian lewat `awal`. */
 export function usePaged<T, X extends object = object>(path: string, extra?: Record<string, string>, awal = '') {
@@ -40,6 +49,7 @@ export function usePaged<T, X extends object = object>(path: string, extra?: Rec
   }, [path, extraKey, page, search, tick]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
+  useRealtime(topikDaftar(path), reload);
   return { data, items: data?.items ?? [], error, q, setQ, page, setPage, reload };
 }
 

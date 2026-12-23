@@ -29,7 +29,7 @@ export default function GuruPengganti({ jadwalId, tanggal, judul, onDone, onClos
       if (p?.status) { setCara(p.status === 'diganti' ? 'ganti' : 'tiada'); setGuru(p.pengganti_id ?? ''); setAlasan(p.alasan ?? ''); }
     }).catch((e) => setGagal((e as Error).message));
   }, [jadwalId, tanggal]);
-  if (gagal) return <div className="panel"><p className="error" role="alert">{gagal}</p><button onClick={onClose}>Tutup</button></div>;
+  if (gagal) return <div className="panel"><p className="error" role="alert">{gagal}</p></div>;
   if (!data) return <div className="panel"><Loading /></div>;
 
   const ini = data.items.find((x) => kunci(x) === `${jadwalId}:${tanggal}`)!;

@@ -6,11 +6,11 @@ import type { Db } from '../../core/db';
 import { AppError, conflict, invalid } from '../../core/errors';
 import { h } from '../../core/http';
 import { authorize } from '../../core/rbac';
+import { tanggalId } from '../../core/validators';
 import { guruSibuk, pertemuanDi, pertemuanSekelas } from './service';
 
 const idSchema = z.string().uuid();
-const isTanggal = (s: string) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
-const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-DD').refine(isTanggal, 'Tanggal tidak valid');
+const dateStr = tanggalId;
 const kunci = z.object({ jadwal_id: idSchema, tanggal: dateStr });
 const tglId = (iso: string) => iso.split('-').reverse().join('/');
 

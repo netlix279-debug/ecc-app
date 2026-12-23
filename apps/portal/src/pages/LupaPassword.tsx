@@ -47,7 +47,7 @@ export function AturPassword() {
   const [token] = useState(() => window.location.hash.slice(1));
   const [pw, setPw] = useState('');
   const [ulang, setUlang] = useState('');
-  const [done, setDone] = useState<{ portal: boolean } | null>(null);
+  const [done, setDone] = useState<{ portal: boolean; masuk?: string } | null>(null);
   const f = useForm();
   // token dihapus dari bilah alamat dan riwayat browser setelah dibaca
   useEffect(() => { window.history.replaceState(window.history.state, '', window.location.pathname); }, []);
@@ -56,6 +56,7 @@ export function AturPassword() {
       <h2>Password berhasil diganti</h2>
       <p className="lc-sub">Semua sesi lama sudah diakhiri. {done.portal ? 'Silakan masuk dengan password baru.' : 'Silakan masuk lewat halaman siswa dengan password baru.'}</p>
       {done.portal && <p className="lc-help"><AuthLink to="/">Masuk ke portal</AuthLink></p>}
+      {done.masuk && <p className="lc-help"><a href={done.masuk}>Buka halaman masuk siswa</a></p>}
     </div></Frame>
   );
   if (!token) return (
@@ -68,7 +69,7 @@ export function AturPassword() {
   return (
     <Frame><form className="login-card" noValidate onSubmit={f.submit(async () => {
       if (pw !== ulang) { f.setErrors({ ulang: 'Password tidak sama' }); return; }
-      setDone(await api<{ portal: boolean }>('/auth/reset', { method: 'POST', body: JSON.stringify({ token, password: pw }) }));
+      setDone(await api<{ portal: boolean; masuk?: string }>('/auth/reset', { method: 'POST', body: JSON.stringify({ token, password: pw }) }));
     })}>
       <h2>Buat password baru</h2>
       <p className="lc-sub">Setelah disimpan, Anda perlu masuk lagi di semua perangkat.</p>

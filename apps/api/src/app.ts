@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import { env } from './config';
 import type { Db } from './core/db';
 import { errorHandler, notFound } from './core/errors';
+import { createRealtime } from './core/realtime';
 import { accessRoutes } from './modules/access/routes';
 import { auditRoutes } from './modules/audit/routes';
 import { authRoutes } from './modules/auth/routes';
@@ -22,7 +23,7 @@ import { publicRoutes, registrasiRoutes } from './modules/siswa/registrasi';
 import { siswaRoutes } from './modules/siswa/routes';
 import { approvalRoutes, masterRoutes } from './modules/master/routes';
 
-export function createApp({ db }: { db: Db }) {
+export function createApp({ db, tahanMs }: { db: Db; tahanMs?: number }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', env.TRUST_PROXY ?? (env.NODE_ENV === 'production' ? 1 : 0));
@@ -31,6 +32,9 @@ export function createApp({ db }: { db: Db }) {
   app.use(express.json({ limit: '4mb' }));
   app.use(cookieParser());
   app.get('/health', (_req, res) => res.json({ ok: true }));
+  const realtime = createRealtime(tahanMs);
+  app.use(realtime.catat);
+  app.use('/api/realtime', realtime.rute(db));
   app.use('/api/auth', authRoutes(db));
   app.use('/api/access', accessRoutes(db));
   app.use('/api/audit', auditRoutes(db));

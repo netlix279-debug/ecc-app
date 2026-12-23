@@ -1,18 +1,19 @@
 import { canManageAccount, type Role } from '@ecc/shared';
 import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
-import { AppError, conflict, forbidden } from '../../core/errors';
+import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { likePattern, offsetOf, paged, type PageQuery } from '../../core/paging';
 import { hashPassword } from '../../core/security';
 import { clearReset } from '../auth/service';
 
 export interface Actor { userId: string; roles: Role[] }
-export interface UserRow { id: string; name: string; email: string; status: string; roles: Role[]; last_login_at: Date | null; created_at: Date }
+export interface UserRow { id: string; name: string; email: string; status: string; roles: Role[]; last_login_at: Date | null; created_at: Date; siswa: boolean }
 
 const isSA = (a: Actor) => a.roles.includes('SA');
 
 const USER_SELECT = `
   SELECT u.id, u.name, u.email, u.status, u.last_login_at, u.created_at,
+         EXISTS (SELECT 1 FROM siswa s WHERE s.user_id = u.id) AS siswa,
          COALESCE(array_agg(r.code ORDER BY r.id) FILTER (WHERE r.code IS NOT NULL), '{}')::text[] AS roles
     FROM users u
     LEFT JOIN user_roles ur ON ur.user_id = u.id
@@ -59,6 +60,7 @@ export async function insertUser(db: Db, u: { name: string; email: string; passw
 
 export async function createUser(db: Db, actor: Actor, input: { name: string; email: string; password: string; roles: Role[] }, ip?: string) {
   if (!isSA(actor)) throw forbidden('Hanya SA yang dapat membuat akun.');
+  if (input.roles.includes('Siswa') && input.roles.length > 1) throw invalid('Peran Siswa tidak bisa digabung dengan peran lain.', 'roles');
   const id = await insertUser(db, input);
   await audit(db, { actorId: actor.userId, action: 'user_create', entity: 'user', entityId: id, meta: { roles: input.roles }, ip });
   return id;
@@ -94,6 +96,10 @@ export async function updateUser(
 export async function setRoles(db: Db, actor: Actor, id: string, roles: Role[], ip?: string) {
   if (!isSA(actor)) throw forbidden('Hanya SA yang dapat mengubah role.');
   const t = await getTarget(db, id);
+  // Peran akun siswa tetap Siswa. Akun siswa yang terlanjur punya peran lain hanya bisa dikembalikan ke Siswa.
+  if (t.siswa || t.roles.includes('Siswa')) {
+    if (roles.length !== 1 || roles[0] !== 'Siswa') throw conflict('Peran akun siswa tidak bisa diubah. Buat akun baru bila orang ini juga bekerja sebagai staf atau guru.');
+  } else if (roles.includes('Siswa')) throw conflict('Peran Siswa hanya untuk akun siswa, yang dibuat lewat pendaftaran.');
   if (t.roles.includes('SA') && !roles.includes('SA') && (await otherActiveSA(db, id)) === 0)
     throw conflict('Tidak bisa mencabut role SA dari SA aktif terakhir.');
   await db.transaction(async (tx) => {

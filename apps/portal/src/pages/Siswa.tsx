@@ -8,7 +8,7 @@ import { tgl } from '@ecc/ui';
 import { BarisKosong } from '../components/Kosong';
 import Loading from '../components/Loading';
 import { useEffect, useState } from 'react';
-import { WALI_HUBUNGAN } from '@ecc/shared';
+import { WALI_HUBUNGAN, batasLahir } from '@ecc/shared';
 import { api } from '../api';
 import Field from '../components/Field';
 import { useForm } from '../form';
@@ -29,7 +29,7 @@ const FIELDS: [keyof Siswa, string, string][] = [
   ['wali_nama', 'Nama wali', 'text'], ['wali_hp', 'HP wali', 'tel'], ['wali_hubungan', 'Hubungan wali', 'wali'],
 ];
 
-function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
   const { hasRole } = useAuth();
   const [d, setD] = useState<{ item: Siswa; enrollments: Enr[] } | null>(null);
   const [form, setForm] = useState<Record<string, any> | null>(null);
@@ -57,13 +57,13 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
   const levels = lk.levels.filter((l) => l.group === Number(add.program_id));
   return (
     <div className="panel stack">
-      <div className="toolbar"><h2 style={{ margin: 0 }}>{s.nama} <span className="badge">{s.no_induk}</span> <span className={`status ${s.status === 'active' ? 'approved' : 'inactive'}`}>{s.status === 'active' ? 'Aktif' : 'Nonaktif'}</span></h2><button onClick={onClose}>Tutup</button></div>
+      <div className="toolbar"><h2 style={{ margin: 0 }}>{s.nama} <span className="badge">{s.no_induk}</span> <span className={`status ${s.status === 'active' ? 'approved' : 'inactive'}`}>{s.status === 'active' ? 'Aktif' : 'Nonaktif'}</span></h2></div>
       {error && <p className="error" role="alert">{error}</p>}
       {form ? (
         <form onSubmit={save} className="stack" noValidate>
           <div className="grid2">{FIELDS.map(([k, label, type]) => <Field key={k} label={label} name={k} error={fm.errors[k]}>{type === 'wali'
             ? <select value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })}><option value="">—</option>{WALI_HUBUNGAN.map((h) => <option key={h} value={h}>{h}</option>)}</select>
-            : <input type={type} data-kind={k === 'nama' || k === 'wali_nama' ? 'nama' : undefined} data-label={k === 'wali_nama' ? 'Nama wali' : undefined} maxLength={k === 'alamat' ? 300 : 120} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />}</Field>)}</div>
+            : <input type={type} {...(k === 'tgl_lahir' ? batasLahir() : {})} required={k === 'tgl_lahir'} data-kind={k === 'tgl_lahir' && form[k] !== s.tgl_lahir ? 'lahir' : k === 'nama' || k === 'wali_nama' ? 'nama' : undefined} data-label={k === 'wali_nama' ? 'Nama wali' : undefined} maxLength={k === 'alamat' ? 300 : 120} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />}</Field>)}</div>
           {fm.error && <p className="error" role="alert">{fm.error}</p>}
           <div className="actions"><button className="primary" disabled={fm.busy}>Simpan</button><button type="button" onClick={() => { fm.clear(); setForm(null); }}>Batal</button></div>
         </form>
@@ -128,7 +128,7 @@ export default function SiswaPage() {
         ]} />
       </div>
       {list.error && <p className="error" role="alert">{list.error}</p>}
-      {open && <Drawer onClose={() => setOpen(null)}><Detail id={open} onClose={() => setOpen(null)} onChanged={list.reload} /></Drawer>}
+      {open && <Drawer onClose={() => setOpen(null)}><Detail id={open} onChanged={list.reload} /></Drawer>}
       <div className="panel scroll"><table data-kartu="Nama,Program aktif,Status">
         <thead><tr><th>No. induk</th><th>Nama</th><th>Program aktif</th><th>HP</th><th>Email</th><th>Status</th></tr></thead>
         <tbody>

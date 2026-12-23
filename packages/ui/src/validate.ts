@@ -1,4 +1,5 @@
-import { checkEmail, checkNama, checkPhone } from '@ecc/shared';
+import { checkEmail, checkNama, checkPhone, checkTglLahir } from '@ecc/shared';
+import { tgl } from './format';
 
 type El = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
@@ -7,13 +8,14 @@ const isPhone = (el: El) => el.dataset.kind === 'phone' || (el instanceof HTMLIn
 /** Pesan Indonesia untuk satu input (kosong bila valid): aturan HTML (wajib, panjang, rentang) ditambah aturan nama, HP, dan email. */
 export function validateField(el: El): string {
   const v = el.validity;
-  if (v.valueMissing) return el instanceof HTMLSelectElement ? 'Wajib dipilih' : el.type === 'file' ? 'Wajib memilih file' : el.type === 'checkbox' ? 'Wajib dicentang' : 'Wajib diisi';
+  if (v.valueMissing) return el instanceof HTMLSelectElement || el.type === 'radio' ? 'Wajib dipilih' : el.type === 'file' ? 'Wajib memilih file' : el.type === 'checkbox' ? 'Wajib dicentang' : 'Wajib diisi';
   const value = el.type === 'checkbox' || el.type === 'file' ? '' : el.value;
   if (value.trim() !== '') {
     if (el.dataset.kind === 'rupiah') {
       const n = Number(value.replace(/\D/g, '')), { min, max } = el.dataset, rp = (x: string) => `Rp ${Number(x).toLocaleString('id-ID')}`;
       return min && n < Number(min) ? `Minimal ${rp(min)}` : max && n > Number(max) ? `Maksimal ${rp(max)}` : '';
     }
+    if (el.dataset.kind === 'lahir') return checkTglLahir(value) ?? '';
     if (el.dataset.kind === 'nama') { const m = checkNama(value, el.dataset.label ?? 'Nama'); if (m) return m; }
     else if (isPhone(el)) { const m = checkPhone(value); if (m) return m; }
     else if (el instanceof HTMLInputElement && el.type === 'email') { const m = checkEmail(value); if (m) return m; }
@@ -22,6 +24,10 @@ export function validateField(el: El): string {
   if (v.typeMismatch) return el.type === 'email' ? 'Format email tidak valid' : 'Format tidak valid';
   if (v.tooShort) return `Minimal ${(el as HTMLInputElement).minLength} karakter`;
   if (v.tooLong) return `Maksimal ${(el as HTMLInputElement).maxLength} karakter`;
+  if (el instanceof HTMLInputElement && (el.type === 'date' || el.type === 'month') && (v.rangeUnderflow || v.rangeOverflow)) {
+    const batas = v.rangeUnderflow ? el.min : el.max;
+    return `Paling ${v.rangeUnderflow ? 'awal' : 'lambat'} ${el.type === 'month' ? tgl(`${batas}-01`).slice(2) : tgl(batas)}`;
+  }
   if (v.rangeUnderflow) return `Minimal ${(el as HTMLInputElement).min}`;
   if (v.rangeOverflow) return `Maksimal ${(el as HTMLInputElement).max}`;
   if (v.badInput) return 'Isi dengan angka yang valid';

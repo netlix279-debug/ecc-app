@@ -5,18 +5,19 @@ import { usePublicInfo, waLink } from '../contact';
 
 const UMUM: [string, ReactNode][] = [
   ['Bagaimana cara mendaftar?', <>Buka <Link to="/daftar">Daftar</Link>, isi tiga langkah formulirnya, lalu simpan kode pendaftaran yang muncul. Isian tersimpan di perangkat Anda, jadi bisa dilanjutkan nanti.</>],
-  ['Ke mana saya membayar pendaftaran?', <>Nomor rekening atau QRIS tampil setelah formulir terkirim. Anda juga bisa membukanya lagi di <Link to="/status">Cek status</Link>.</>],
+  ['Ke mana saya membayar pendaftaran?', <>Pilih tunai, QRIS, atau transfer di formulir. Nomor rekening atau QRIS langsung tampil, dan bisa dibuka lagi di <Link to="/status">Cek status</Link>. Bila tunai, bayar di kantor ECC dan sebutkan kode pendaftaran.</>],
   ['Kapan saya bisa masuk ke akun?', <>Setelah admin menyetujui pendaftaran. Masuk dengan email dan password yang Anda buat di formulir. Kami tidak mengirim email, jadi cek statusnya secara berkala.</>],
   ['Saya kehilangan kode pendaftaran', <>Buka <Link to="/status">Cek status</Link> di perangkat yang dipakai mendaftar. Kodenya terisi otomatis. Bila tidak ada, hubungi admin.</>],
   ['Saya lupa password', <>Hubungi admin. Admin mengirim tautan untuk membuat password baru.</>],
 ];
 const SISWA: [string, ReactNode][] = [
-  ['Bagaimana cara membayar tagihan?', <>Buka <Link to="/akun/tagihan">Tagihan</Link>, tekan Bayar tagihan ini, transfer ke rekening yang tampil, lalu unggah buktinya. Status menjadi Lunas setelah admin memeriksanya.</>],
-  ['Saya membayar tunai di kantor', <>Tidak perlu mengunggah apa pun. Admin mencatat pembayarannya.</>],
+  ['Bagaimana cara membayar tagihan?', <>Buka <Link to="/akun/tagihan">Tagihan</Link>, tekan Bayar, lalu pilih tunai, QRIS, atau transfer. Setelah membayar, tekan Saya sudah bayar. Bukti boleh dilampirkan supaya lebih cepat diperiksa. Status menjadi Lunas setelah admin memeriksanya.</>],
+  ['Saya membayar tunai di kantor', <>Admin mencatat pembayarannya, jadi Anda tidak perlu mengirim apa pun. Bila belum tercatat, tekan Bayar di tagihannya, pilih Tunai, lalu Saya sudah bayar.</>],
+  ['Di mana kwitansi saya?', <>Buka <Link to="/akun/tagihan?tab=kwitansi">Tagihan, tab Kwitansi</Link>. Setiap pembayaran punya kwitansi yang bisa dicetak atau disimpan sebagai PDF.</>],
   ['Kapan kelas saya berikutnya?', <>Lihat di <Link to="/akun/beranda">Beranda</Link>, atau buka <Link to="/akun/kalender">Kalender</Link> untuk jadwal seminggu. Hari libur berwarna merah.</>],
   ['Di mana saya melihat nilai?', <>Buka <Link to="/akun/raport">Raport</Link> untuk raport yang sudah terbit, dan <Link to="/akun/ujian">Ujian</Link> untuk hasil ujian.</>],
   ['Data saya salah', <>Buka <Link to="/akun/profil">Data saya</Link> dan ajukan perubahannya. Data berubah setelah disetujui admin.</>],
-  ['Saya ingin mengganti password', <>Buka <Link to="/akun/profil">Data saya</Link>, lalu isi bagian Ganti password.</>],
+  ['Saya ingin mengganti password', <>Buka <Link to="/akun/profil">Data saya</Link>, lalu isi bagian Ganti password. Setelah itu Anda diarahkan ke halaman masuk untuk masuk dengan password baru.</>],
 ];
 
 /** Bantuan singkat. Siswa yang sudah masuk melihat pertanyaan seputar akunnya, pengunjung melihat pertanyaan seputar pendaftaran. */

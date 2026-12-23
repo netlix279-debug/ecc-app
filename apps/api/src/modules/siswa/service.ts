@@ -1,18 +1,18 @@
 import { randomBytes } from 'node:crypto';
-import { WALI_HUBUNGAN } from '@ecc/shared';
+import { WALI_HUBUNGAN, checkTglLahir } from '@ecc/shared';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
 import { AppError, conflict, invalid } from '../../core/errors';
 import { hashPassword } from '../../core/security';
-import { emailId, namaOrang, phoneId } from '../../core/validators';
+import { emailId, namaOrang, phoneId, tanggalId } from '../../core/validators';
 
 const phone = phoneId;
 const opt = (s: z.ZodTypeAny) => z.preprocess((v) => (v === '' ? null : v), s.nullable().default(null));
 
 export const biodataShape = {
   nama: namaOrang(),
-  tgl_lahir: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-DD'),
+  tgl_lahir: tanggalId,
   jenis_kelamin: z.enum(['L', 'P']).nullable().default(null),
   alamat: opt(z.string().trim().max(300)),
   hp: opt(phone),
@@ -32,10 +32,14 @@ export function ageOn(tgl: string, today = new Date()): number {
   return age;
 }
 
-/** Aturan: tanggal lahir masuk akal; siswa di bawah 18 tahun wajib punya data wali (nama + HP). */
-export function validateBiodata(b: Biodata) {
+/**
+ * Aturan: umur 2 sampai 60 tahun; siswa di bawah 18 tahun wajib punya data wali (nama + HP).
+ * `lahirTetap` = tanggal lahirnya tidak diubah, jadi data lama di luar batas umur tidak menghalangi perubahan isian lain.
+ */
+export function validateBiodata(b: Biodata, lahirTetap = false) {
+  const salah = lahirTetap ? null : checkTglLahir(b.tgl_lahir);
+  if (salah) throw invalid(salah, 'tgl_lahir');
   const age = ageOn(b.tgl_lahir);
-  if (Number.isNaN(age) || age < 2 || age > 100) throw invalid('Tanggal lahir tidak valid.', 'tgl_lahir');
   if (age < 18 && !b.wali_nama) throw invalid('Wajib diisi untuk siswa di bawah 18 tahun.', 'wali_nama');
   if (age < 18 && !b.wali_hp) throw invalid('Wajib diisi untuk siswa di bawah 18 tahun.', 'wali_hp');
   if (age < 18 && !b.wali_hubungan) throw invalid('Wajib dipilih untuk siswa di bawah 18 tahun.', 'wali_hubungan');

@@ -1,11 +1,11 @@
 import type { Role } from '@ecc/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { BellOff, KeyRound } from 'lucide-react';
-import { tglJam as waktu } from '@ecc/ui';
+import { tglJam as waktu, useRealtime } from '@ecc/ui';
 import { api } from '../api';
 import type { User } from '../auth';
 import Aksi from './Aksi';
-import { ui } from './Ui';
+import { TutupX, ui } from './Ui';
 
 interface Target { id: string; name: string; email: string }
 interface Link extends Target { url: string; expiresAt: string }
@@ -48,10 +48,10 @@ export function LinkDialog({ link, onClose }: { link: Link; onClose: () => void 
         <p className="muted">Kirim hanya kepada pemilik akun {link.email}. Berlaku sampai {waktu(link.expiresAt)}, sekali pakai. Tautan tidak ditampilkan lagi setelah ditutup.</p>
         <div className="field"><label htmlFor="reset-url">Tautan</label><input id="reset-url" readOnly autoFocus value={link.url} onFocus={(e) => e.target.select()} /></div>
         <div className="actions end">
-          <button onClick={onClose}>Tutup</button>
           <button onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(pesan)}`, '_blank', 'noopener')}>Kirim lewat WhatsApp</button>
           <button className="primary" onClick={copy}>Salin tautan</button>
         </div>
+        <TutupX onClick={onClose} />
       </div>
     </div>
   );
@@ -68,6 +68,7 @@ export function ResetRequests({ onCreate, version }: { onCreate: (t: Target) => 
   const load = useCallback(() => api<{ items: ResetRequest[] }>('/access/reset-requests')
     .then((d) => { setItems(d.items); setError(''); }).catch((e) => setError((e as Error).message)), []);
   useEffect(() => { load(); }, [load, version]);
+  useRealtime(['access'], load);
   const dismiss = async (r: ResetRequest) => {
     try { await api(`/access/reset-requests/${r.id}`, { method: 'DELETE' }); await load(); } catch (e) { setError((e as Error).message); }
   };
