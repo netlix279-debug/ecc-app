@@ -1,4 +1,4 @@
-import { canCreateRequest, canDecide, can, type Role } from '@ecc/shared';
+import { canCreateRequest, canDecide, can, type MetodeBayar, type Role } from '@ecc/shared';
 import { Router, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
@@ -9,6 +9,7 @@ import { h } from '../../core/http';
 import { batasi } from '../../core/limit';
 import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
+import { metodeBayar } from '../../core/validators';
 import {
   alokasiPembayaran, BULAN, billEnrollment, bukuUntuk, createRegistrasiTagihan, defaultPeriode, findTarif, isPlacement, periksaPilihanBuku, pilihanBuku, pilihanBukuSchema, TIPE_LABEL, type PilihanBuku, type TarifTipe,
 } from '../keuangan/service';
@@ -36,12 +37,13 @@ const createSchema = z.object({
   programs: z.array(programPick.extend({ tipe: tipeBayar.default('bulanan') })).min(1).max(3),
   password: z.string().min(8).max(72).optional(),
   bukti: buktiSchema.optional(),
+  metode: metodeBayar.optional(),
   /** Buku yang dibeli pendaftar. Buku lain di level itu tercatat tidak dibeli. */
   buku_beli: z.array(z.string().uuid()).max(30).optional(),
 });
 
 async function insertRegistrasi(db: Db, input: z.infer<typeof createSchema>, requestedBy: string | null, ip?: string) {
-  const { programs, password, bukti, buku_beli, ...bio } = input;
+  const { programs, password, bukti, metode, buku_beli, ...bio } = input;
   validateBiodata(bio as Biodata);
   if (ageOn(bio.tgl_lahir) >= 18 && !bio.hp) throw invalid('Wajib diisi untuk pendaftar dewasa (agar admin bisa menghubungi).', 'hp');
   await assertLevelsValid(db, programs);
@@ -57,10 +59,10 @@ async function insertRegistrasi(db: Db, input: z.infer<typeof createSchema>, req
   return db.transaction(async (tx) => {
     const [r] = await tx.query<{ id: string }>(
       `INSERT INTO registrasi (kode, nama, tgl_lahir, jenis_kelamin, alamat, hp, email, sekolah, wali_nama, wali_hp, wali_hubungan, password_hash, biaya,
-                               bukti_nama, bukti_tipe, bukti_data, requested_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,
+                               bukti_nama, bukti_tipe, bukti_data, requested_by, metode)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,
       [kode, bio.nama, bio.tgl_lahir, bio.jenis_kelamin, bio.alamat, bio.hp, bio.email, bio.sekolah, bio.wali_nama, bio.wali_hp, bio.wali_hubungan,
-       passwordHash, biaya, bukti?.nama ?? null, bukti?.tipe ?? null, buf, requestedBy],
+       passwordHash, biaya, bukti?.nama ?? null, bukti?.tipe ?? null, buf, requestedBy, metode ?? null],
     );
     for (const p of programs) await tx.query('INSERT INTO registrasi_program (registrasi_id, program_id, level_id, tipe) VALUES ($1,$2,$3,$4)', [r!.id, p.program_id, p.level_id, rincian.items.find((i) => i.program_id === p.program_id)!.placement ? 'bulanan' : p.tipe]);
     await simpanPilihanBuku(tx, r!.id, pilihan);
@@ -163,8 +165,8 @@ export function publicRoutes(db: Db) {
 
   const statusSchema = z.object({ kode: z.string().trim().min(5).max(30), email: z.string().trim().toLowerCase().email() });
   async function findOwn(kode: string, email: string) {
-    const [row] = await db.query<{ id: string; status: string; nama: string; reason: string | null; biaya: number; dibebaskan: boolean; has_bukti: boolean }>(
-      `SELECT id, status, nama, reason, biaya::float8 AS biaya, dibebaskan, bukti_data IS NOT NULL AS has_bukti FROM registrasi WHERE upper(kode) = upper($1) AND lower(email) = $2`, [kode, email]);
+    const [row] = await db.query<{ id: string; status: string; nama: string; reason: string | null; biaya: number; dibebaskan: boolean; has_bukti: boolean; metode: MetodeBayar | null }>(
+      `SELECT id, status, nama, reason, biaya::float8 AS biaya, dibebaskan, bukti_data IS NOT NULL AS has_bukti, metode FROM registrasi WHERE upper(kode) = upper($1) AND lower(email) = $2`, [kode, email]);
     if (!row) throw new AppError(404, 'NOT_FOUND', 'Kode atau email tidak cocok.');
     return row;
   }
@@ -175,12 +177,14 @@ export function publicRoutes(db: Db) {
     const total = buka ? totalPendaftaran(await ringkasanBiaya(db, await bacaPicks(db, id)), await bacaPilihanBuku(db, id), row.dibebaskan ? 0 : row.biaya) : null;
     res.json({ ...row, total });
   }));
+  /** Pendaftar memilih metode bayar dan, bila ada, mengunggah buktinya. */
   r.post('/registrasi/bukti', limiter, h(async (req, res) => {
-    const b = statusSchema.extend({ bukti: buktiSchema }).parse(req.body);
+    const b = statusSchema.extend({ metode: metodeBayar.optional(), bukti: buktiSchema.optional() }).parse(req.body);
+    if (!b.metode && !b.bukti) throw invalid('Pilih metode pembayaran', 'metode');
     const row = await findOwn(b.kode, b.email);
     if (row.status !== 'pending' && row.status !== 'needs_revision') throw conflict('Pendaftaran ini sudah diputuskan.');
-    const buf = decodeBukti(b.bukti);
-    await db.query(`UPDATE registrasi SET bukti_nama = $2, bukti_tipe = $3, bukti_data = $4, status = 'pending' WHERE id = $1`, [row.id, b.bukti.nama, b.bukti.tipe, buf]);
+    if (b.bukti) await db.query(`UPDATE registrasi SET bukti_nama = $2, bukti_tipe = $3, bukti_data = $4 WHERE id = $1`, [row.id, b.bukti.nama, b.bukti.tipe, decodeBukti(b.bukti)]);
+    await db.query(`UPDATE registrasi SET metode = COALESCE($2, metode), status = 'pending' WHERE id = $1`, [row.id, b.metode ?? null]);
     await audit(db, { action: 'registrasi_bukti', entity: 'registrasi', entityId: row.id, ip: req.ip });
     res.status(204).end();
   }));
@@ -192,9 +196,9 @@ const actorOf = (req: Request) => req.auth!;
 const mayCreate = (roles: readonly Role[]) => roles.includes('SA') || canCreateRequest(roles, 'registrasi_siswa');
 
 const LIST_COLS = `r.id, r.kode, r.status, r.nama, r.email, r.hp, r.tgl_lahir::text AS tgl_lahir, r.biaya::float8 AS biaya, r.dibebaskan,
-  r.bukti_data IS NOT NULL AS has_bukti, r.requested_by, ru.name AS requested_by_name, r.reason, r.created_at, r.decided_at, r.siswa_id`;
+  r.bukti_data IS NOT NULL AS has_bukti, r.metode, r.requested_by, ru.name AS requested_by_name, r.reason, r.created_at, r.decided_at, r.siswa_id`;
 
-interface DecideBody { periode?: string; dibayar?: number; diskon?: { program_id: number; nominal: number; alasan?: string }[];
+interface DecideBody { periode?: string; dibayar?: number; metode?: MetodeBayar; diskon?: { program_id: number; nominal: number; alasan?: string }[];
   jadwal?: { program_id: number; jadwal_ids: string[] }[]; buku?: { buku_id: string; pilihan: PilihanBuku }[]; buku_alasan?: string }
 
 /** Setelah siswa dibuat: jadwal per program, tagihan registrasi, course fee pertama (bulanan atau paket), dan buku; lalu satu pembayaran dibagi berurutan. */
@@ -232,7 +236,7 @@ async function tagihanAwal(tx: Db, o: { siswaId: string; reg: any; bebas: boolea
   const dibayar = b.dibayar ?? (reg.bukti_data ? total : 0);
   // lebih bayar: minta pendaftar kirim bukti ulang atau tolak; kurang bayar: sisanya tetap jadi tagihan terbuka
   if (dibayar > total) throw conflict(`Jumlah dibayar (${dibayar}) melebihi total tagihan (${total}). Tolak atau minta bukti ulang, atau isi jumlah yang benar.`);
-  if (dibayar > 0) await alokasiPembayaran(tx, ids, dibayar, { metode: reg.bukti_data ? 'transfer' : 'tunai', catatan: `Pembayaran pendaftaran ${reg.kode}`, actor });
+  if (dibayar > 0) await alokasiPembayaran(tx, ids, dibayar, { metode: b.metode ?? reg.metode ?? (reg.bukti_data ? 'transfer' : 'tunai'), catatan: `Pembayaran pendaftaran ${reg.kode}`, actor });
   return ids;
 }
 
@@ -275,14 +279,14 @@ export function registrasiRoutes(db: Db) {
     const id = idSchema.parse(req.params.id);
     const picks = await bacaPicks(db, id);
     const base = await ringkasanBiaya(db, picks);
-    const [reg] = await db.query<{ biaya: number; dibebaskan: boolean; bukti: boolean }>('SELECT biaya::float8 AS biaya, dibebaskan, bukti_data IS NOT NULL AS bukti FROM registrasi WHERE id = $1', [id]);
+    const [reg] = await db.query<{ biaya: number; dibebaskan: boolean; bukti: boolean; metode: MetodeBayar | null }>('SELECT biaya::float8 AS biaya, dibebaskan, metode, bukti_data IS NOT NULL AS bukti FROM registrasi WHERE id = $1', [id]);
     if (!reg) throw new AppError(404, 'NOT_FOUND', 'Pendaftaran tidak ditemukan.');
     const pilihan = await bacaPilihanBuku(db, id);
     const items = [];
     // stok hanya untuk staf, tidak ikut di ringkasan publik
     const stok = new Map((await db.query<{ id: string; stok: number }>('SELECT id, stok FROM buku WHERE id = ANY($1::uuid[])', [base.items.flatMap((i) => i.buku.map((k) => k.id))])).map((x) => [x.id, x.stok]));
     for (const i of base.items) items.push({ ...i, buku: i.buku.map((k) => ({ ...k, stok: stok.get(k.id) })), jadwal: await jadwalUntuk(db, i.program_id, i.level_id) });
-    res.json({ ...base, items, biaya_registrasi: reg.biaya, dibebaskan: reg.dibebaskan, ada_bukti: reg.bukti, buku_pilihan: Object.fromEntries(pilihan) });
+    res.json({ ...base, items, biaya_registrasi: reg.biaya, dibebaskan: reg.dibebaskan, ada_bukti: reg.bukti, metode: reg.metode, buku_pilihan: Object.fromEntries(pilihan) });
   }));
 
   r.get('/:id/bukti', ...canView, h(async (req, res) => {
@@ -316,6 +320,7 @@ export function registrasiRoutes(db: Db) {
     const id = idSchema.parse(req.params.id);
     const b = z.object({ decision: z.enum(['approve', 'reject', 'revise']), reason: z.string().trim().max(500).optional(), waive: z.boolean().optional(),
       periode: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Format bulan YYYY-MM').optional(),
+      metode: metodeBayar.optional(),
       dibayar: z.number().int().min(0).max(1_000_000_000).optional(),
       diskon: z.array(z.object({ program_id: z.number().int().positive(), nominal: z.number().int().min(0).max(100_000_000), alasan: z.string().trim().max(200).optional() })).max(3).optional(),
       jadwal: z.array(z.object({ program_id: z.number().int().positive(), jadwal_ids: z.array(z.string().uuid()).max(10) })).max(3).optional(),
@@ -330,8 +335,9 @@ export function registrasiRoutes(db: Db) {
       if (!chk.allowed) throw forbidden(chk.reason === 'SELF_APPROVAL' ? 'Anda tidak boleh menyetujui pendaftaran buatan sendiri.' : 'Hanya Admin atau SA yang boleh memutuskan pendaftaran.');
       if (b.decision === 'approve') {
         const bebas = reg.dibebaskan || b.waive === true;
-        // pembayaran diverifikasi sebelum approval: wajib ada bukti kecuali dibebaskan atau biaya 0
-        if (!bebas && Number(reg.biaya) > 0 && !reg.bukti_data) throw conflict('Bukti pembayaran belum ada. Minta pendaftar mengunggah bukti, atau bebaskan biaya.');
+        // bukti opsional: tanpa bukti, staf menyatakan uang yang benar-benar diterima, minimal biaya registrasinya
+        if (!bebas && !reg.bukti_data && (b.dibayar ?? 0) < Number(reg.biaya))
+          throw conflict(`Belum ada bukti pembayaran. Isi jumlah yang sudah diterima, minimal biaya registrasi (Rp ${Number(reg.biaya).toLocaleString('id-ID')}), atau bebaskan biayanya.`, 'dibayar');
         const picks = await tx.query<{ program_id: number; level_id: string }>('SELECT program_id, level_id FROM registrasi_program WHERE registrasi_id = $1', [id]);
         await assertLevelsValid(tx, picks);
         const bio: Biodata = {

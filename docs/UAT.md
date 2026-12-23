@@ -7,6 +7,7 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Daftar dewasa: HP wajib; tanpa centang persetujuan ditolak; password minimal 8 karakter.
 - [ ] Daftar anak (< 18 tahun): data wali muncul dan wajib; sekolah muncul.
 - [ ] Pilih level "Placement Test"; tambah program kedua; program tidak bisa dipilih dua kali.
+- [ ] Daftar dengan cara bayar tunai, QRIS, dan transfer; tanpa bukti tetap terkirim dan bisa disetujui setelah jumlah diterima diisi.
 - [ ] Unggah foto bukti bayar besar (3-8 MB): otomatis dikecilkan dan terkirim.
 - [ ] Kode pendaftaran bisa disalin; "Cek status" terisi otomatis; tampil tahapan.
 - [ ] Refresh di `/status` dan `/akun/tagihan` tidak 404.
@@ -33,6 +34,7 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 
 ## Keuangan
 - [ ] Tarif program/level; buat tagihan course fee; pembayaran sebagian lalu lunas; status ikut berubah.
+- [ ] Ubah jatuh tempo dan nominal hanya Admin/SA dan sebelum ada pembayaran; bulan atau jatuh tempo sebelum tanggal daftar ditolak.
 - [ ] Diskon dan pembatalan hanya Admin/SA; tagihan buku mengurangi stok.
 - [ ] Ganti level atau tetapkan level Placement Test: dialog menampilkan buku level baru; hanya buku yang dipilih Beli atau Gratis yang ditagihkan. Staff tidak melihat pilihan Gratis.
 - [ ] Dashboard: akrual dan kas bulan berjalan masuk akal; piutang cocok dengan daftar tagihan.

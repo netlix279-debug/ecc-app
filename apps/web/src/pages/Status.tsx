@@ -6,7 +6,7 @@ import Field from '../Field';
 import { useForm } from '../form';
 import { loadSaved } from './Daftar';
 
-interface St { status: string; nama: string; reason: string | null; biaya: number; total?: number | null; dibebaskan: boolean; has_bukti: boolean }
+interface St { status: string; nama: string; reason: string | null; biaya: number; total?: number | null; dibebaskan: boolean; has_bukti: boolean; metode?: string | null }
 const totalOf = (s: St) => s.total ?? (s.dibebaskan ? 0 : s.biaya);
 /** Tahap yang ditampilkan dan tahap sekarang. Tahap pembayaran hanya ada bila memang ada yang dibayar. */
 function tahap(s: St): [string[], number] {
@@ -46,13 +46,13 @@ export default function Status() {
               {langkah.map((s, i) => <li key={s} className={i < kini ? 'done' : i === kini ? 'now' : ''} aria-current={i === kini ? 'step' : undefined}><span>{i < kini ? '✓' : i + 1}</span>{s}</li>)}
             </ol>
           )}
-          {st.status === 'needs_revision' && <p className="banner warn"><strong>Perlu perbaikan.</strong> {st.reason ?? ''} Unggah ulang bukti pembayaran di bawah ini.</p>}
+          {st.status === 'needs_revision' && <p className="banner warn"><strong>Perlu perbaikan.</strong> {st.reason ?? ''} Perbaiki pembayarannya di bawah ini, lalu kirim ulang.</p>}
           {st.status === 'pending' && (butuhBukti && !st.has_bukti
-            ? <p className="banner warn"><strong>Menunggu pembayaran.</strong> Pendaftaran diperiksa admin setelah Anda membayar dan mengunggah buktinya.</p>
+            ? <p className="banner warn"><strong>Menunggu pembayaran.</strong> {!st.metode ? 'Pilih cara bayar di bawah ini.' : st.metode === 'tunai' ? 'Bayar di kantor ECC. Pendaftaran disetujui setelah admin menerima pembayarannya.' : 'Pendaftaran disetujui setelah pembayaran Anda diterima. Bila sudah membayar, tunggu admin memeriksanya.'}</p>
             : <p className="muted">Admin sedang memeriksa pendaftaran Anda. Buka halaman ini lagi nanti.</p>)}
           {st.status === 'approved' && <p className="banner good"><strong>Disetujui.</strong> Anda sudah bisa masuk dengan email dan password yang dibuat saat mendaftar. <Link className="btn-link primary" to="/masuk">Masuk sekarang</Link></p>}
           {st.reason && st.status === 'pending' && <p className="muted">Catatan admin: {st.reason}</p>}
-          {butuhBukti && <BayarPendaftaran kode={q.kode} email={q.email} total={totalOf(st)} ganti={st.has_bukti && st.status !== 'needs_revision'} onTerkirim={async () => { setMsg('Bukti pembayaran terkirim. Admin akan memeriksanya.'); await check(); }} />}
+          {butuhBukti && <BayarPendaftaran kode={q.kode} email={q.email} total={totalOf(st)} key={`${st.status}-${st.metode}-${st.has_bukti}`} metode={st.metode} adaBukti={st.has_bukti} revisi={st.status === 'needs_revision'} onTerkirim={async (_m, bukti) => { setMsg(bukti ? 'Bukti pembayaran terkirim. Admin akan memeriksanya.' : 'Cara bayar tersimpan.'); await check(); }} />}
         </div>
       )}
     </div>

@@ -153,15 +153,18 @@ export const PANDUAN: Record<string, Panduan> = {
     catatan: [{ teks: 'Raport tidak bisa diterbitkan bila ada nilai yang kosong, dan tidak bisa diubah setelah terbit.' }],
   },
   '/tagihan': {
-    ringkas: 'Tagihan siswa, pembayaran, dan bukti bayar. Tagihan yang lewat jatuh tempo berwarna merah, dengan jumlah hari terlambatnya.',
+    ringkas: 'Tagihan siswa, pembayaran, dan kwitansi. Tagihan yang lewat jatuh tempo berwarna merah, dengan jumlah hari terlambatnya.',
     bagian: [
-      { judul: 'Memeriksa bukti bayar dari siswa', untuk: SEMUA_STAF, langkah: ['Bukti yang menunggu tampil di bagian atas halaman. Klik Lihat bukti.', 'Klik Setujui bila uangnya sudah diterima. Pembayaran tercatat otomatis.', 'Klik Tolak dan isi alasannya bila tidak sesuai. Siswa bisa mengirim ulang.'] },
-      { judul: 'Mencatat pembayaran langsung', untuk: SEMUA_STAF, langkah: ['Cari tagihan, lalu klik ikon mata (Lihat rincian).', 'Di Catat pembayaran, isi jumlah dan metode. Klik Isi sisa tagihan bila dibayar lunas.', 'Klik Simpan pembayaran, lalu konfirmasi jumlahnya. Kwitansi bisa dicetak dengan ikon printer di riwayat pembayaran.'] },
+      { judul: 'Memeriksa pembayaran dari siswa', untuk: SEMUA_STAF, langkah: ['Pembayaran yang dikabarkan siswa tampil di bagian atas halaman, lengkap dengan cara bayarnya: tunai, QRIS, atau transfer.', 'Klik Lihat bukti bila ada. Bukti tidak wajib, jadi bila tidak ada cocokkan dengan uang yang masuk.', 'Klik Setujui bila uangnya sudah diterima. Pembayaran tercatat otomatis.', 'Klik Tolak dan isi alasannya bila tidak sesuai. Siswa bisa mengirim ulang.'] },
+      { judul: 'Mencatat pembayaran langsung', untuk: SEMUA_STAF, langkah: ['Cari tagihan, lalu klik ikon mata (Lihat rincian).', 'Klik Catat pembayaran, pilih cara bayarnya, lalu isi jumlahnya. Klik Isi sisa tagihan bila dibayar lunas.', 'Klik Simpan pembayaran, lalu konfirmasi jumlahnya. Kwitansinya langsung muncul di rincian.'] },
+      { judul: 'Melihat dan mencetak kwitansi', langkah: ['Buka tab Kwitansi, lalu cari nama siswa atau nomor kwitansinya.', 'Klik ikon kwitansi, lalu klik Cetak / simpan PDF.'] },
+      { judul: 'Mengubah tagihan', untuk: PENYETUJU, langkah: ['Buka rincian tagihan, lalu klik Ubah tagihan.', 'Ubah jatuh tempo atau nominalnya, isi alasannya, lalu klik Simpan perubahan.', 'Tagihan yang sudah ada pembayarannya tidak bisa diubah. Nominal paket mengikuti menu Tarif.'] },
       { judul: 'Membuat satu tagihan', untuk: SEMUA_STAF, langkah: ['Klik Buat tagihan, lalu cari dan pilih siswanya.', 'Pilih jenis tagihan dan lengkapi isiannya, lalu klik Buat tagihan.'] },
-      { judul: 'Membuat tagihan bulanan sekaligus', untuk: SEMUA_STAF, langkah: ['Klik Buat tagihan bulanan dan pilih bulannya.', 'Siswa yang sudah ditagih atau masih tercakup paket dilewati otomatis.'] },
-      { judul: 'Memberi diskon atau membatalkan', untuk: PENYETUJU, langkah: ['Buka rincian tagihan.', 'Isi nominal dan alasan di Diskon / beasiswa, atau alasan di Batalkan tagihan.', 'Tagihan paket tidak bisa diberi diskon, karena harga paket sudah termasuk diskon.', 'Tagihan yang sudah ada pembayarannya tidak bisa dibatalkan.'] },
+      { judul: 'Membuat tagihan bulanan sekaligus', untuk: SEMUA_STAF, langkah: ['Klik Buat tagihan bulanan dan pilih bulannya.', 'Siswa yang sudah ditagih, masih tercakup paket, atau baru mendaftar setelah bulan itu dilewati otomatis.'] },
+      { judul: 'Memberi diskon atau membatalkan', untuk: PENYETUJU, langkah: ['Buka rincian tagihan.', 'Klik Diskon / beasiswa lalu isi nominal dan alasannya, atau klik Batalkan tagihan lalu isi alasannya.', 'Tagihan paket tidak bisa diberi diskon, karena harga paket sudah termasuk diskon.', 'Tagihan yang sudah ada pembayarannya tidak bisa dibatalkan.'] },
       { judul: 'Melihat dan mengunduh', langkah: ['Saring dengan status atau jenis tagihan.', 'Klik Ekspor CSV untuk mengunduh daftar sesuai saringan, dan buka dengan Excel.'] },
     ],
+    catatan: [{ teks: 'Bulan tagihan dan jatuh tempo tidak bisa sebelum siswa mendaftar. Tagihan yang dibuat setelah jatuh tempo normalnya lewat diberi waktu 7 hari.' }],
   },
   '/tarif': {
     ringkas: 'Harga biaya kursus untuk setiap program dan level.',
@@ -191,9 +194,9 @@ export const PANDUAN: Record<string, Panduan> = {
   '/registrasi': {
     ringkas: 'Pendaftaran siswa baru, dari web maupun yang dibuat staf.',
     bagian: [
-      { judul: 'Mendaftarkan siswa dari kantor', langkah: ['Klik Pendaftaran baru, lalu isi data siswa. Data wali wajib untuk siswa di bawah 18 tahun.', 'Pilih program, level, dan cara bayar (bulanan atau paket).', 'Centang buku yang dibeli. Buku yang tidak dicentang tidak ditagihkan.', 'Unggah bukti bayar bila ada, lalu simpan.'] },
-      { judul: 'Menyetujui pendaftaran', untuk: PENYETUJU, langkah: ['Klik baris pendaftar, lalu periksa data dan bukti bayarnya.', 'Bila buktinya belum ada, unggah bukti yang Anda terima atau centang Bebaskan biaya registrasi.', 'Klik Lanjut: pilih jadwal, lalu pilih jadwalnya atau centang Tentukan nanti.', 'Klik Lanjut: periksa biaya, lalu periksa bukunya: beli, tidak beli, atau gratis. Buku gratis perlu alasan.', 'Isi jumlah uang yang diterima, lalu klik Setujui dan buat tagihan. Akun siswa langsung aktif.'] },
-      { judul: 'Meminta revisi atau menolak', untuk: PENYETUJU, langkah: ['Di langkah pertama, klik Minta revisi bila bukti bayar perlu diperbaiki, atau Tolak bila pendaftaran tidak diterima.', 'Isi alasannya. Pendaftar membacanya di halaman Cek status.'] },
+      { judul: 'Mendaftarkan siswa dari kantor', langkah: ['Klik Pendaftaran baru, lalu isi data siswa. Data wali wajib untuk siswa di bawah 18 tahun.', 'Pilih program, level, dan cara bayar (bulanan atau paket).', 'Centang buku yang dibeli. Buku yang tidak dicentang tidak ditagihkan.', 'Pilih cara bayar: tunai, QRIS, atau transfer. Unggah bukti bayar bila ada, lalu simpan.'] },
+      { judul: 'Menyetujui pendaftaran', untuk: PENYETUJU, langkah: ['Klik baris pendaftar, lalu periksa data dan pembayarannya.', 'Bukti bayar tidak wajib. Bila tidak ada, pastikan uangnya sudah diterima, atau centang Bebaskan biaya registrasi.', 'Klik Lanjut: pilih jadwal, lalu pilih jadwalnya atau centang Tentukan nanti.', 'Klik Lanjut: periksa biaya, lalu periksa bukunya: beli, tidak beli, atau gratis. Buku gratis perlu alasan.', 'Isi jumlah uang yang diterima dan cara bayarnya, lalu klik Setujui dan buat tagihan. Akun siswa langsung aktif.'] },
+      { judul: 'Meminta revisi atau menolak', untuk: PENYETUJU, langkah: ['Di langkah pertama, klik Minta revisi bila pembayarannya perlu diperbaiki, atau Tolak bila pendaftaran tidak diterima.', 'Isi alasannya. Pendaftar membacanya di halaman Cek status.'] },
     ],
     catatan: [{ teks: 'Bila uang yang diterima kurang, sisanya menjadi tagihan. Bila lebih, pendaftaran tidak bisa disetujui sampai jumlahnya sesuai.', untuk: PENYETUJU }, { teks: 'Pendaftaran yang Anda buat sendiri harus disetujui orang lain.', untuk: ['Admin', 'Staff'] }],
   },

@@ -91,7 +91,9 @@ describe('blast tagihan', () => {
   it('hanya siswa dengan sisa tagihan; placeholder total/rincian; Guru tidak boleh', async () => {
     await request(app).put('/api/keuangan/tarif').set(bearer(t.admin!)).send({ program_id: progInggris, level_id: null, tipe: 'bulanan', harga: 300000 }).expect(204);
     const enr = (await api('get', `/api/keuangan/siswa/${siswaA}/enrollment`, 'staff')).body.items[0].id;
+    await db.query(`UPDATE registrasi SET created_at = '2025-12-01'`); // siswa lama, supaya bulan lampau boleh ditagih
     const tid = (await api('post', '/api/keuangan/tagihan', 'staff', { jenis: 'course_fee', siswa_id: siswaA, enrollment_id: enr, tipe: 'bulanan', periode: '2026-01' })).body.id;
+    await db.query(`UPDATE tagihan SET jatuh_tempo = '2026-01-10' WHERE id = $1`, [tid]);
     const body = { jenis: 'tagihan', judul: 'Tagihan', isi: 'Yth {nama}, sisa {total_tagihan}:\n{rincian}', kanal: ['inapp'], target: { tipe: 'semua' } };
     await api('post', '/api/pesan', 'guru', body).expect(403);
     await api('post', '/api/pesan', 'principal', body).expect(403);

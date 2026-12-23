@@ -4,6 +4,7 @@ import { prepareBukti, type Upload } from './image';
 import Field from './Field';
 import { collectErrors } from './validate';
 import JadwalLevel, { type JadwalPublik } from './JadwalLevel';
+import PilihMetode from './PilihMetode';
 import RingkasanBiaya, { type BiayaResp, type Pick, type PilihanBuku, type TipeBayar } from './RingkasanBiaya';
 
 export interface RegInfo {
@@ -31,7 +32,7 @@ export interface RegistrasiFormProps {
 
 const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
 const STEPS = ['Data diri', 'Program', 'Akun & pembayaran'];
-const STEP_OF = (name: string) => (/^(program|level|programs)/.test(name) ? 1 : /^(email|password|bukti|setuju)$/.test(name) ? 2 : 0);
+const STEP_OF = (name: string) => (/^(program|level|programs)/.test(name) ? 1 : /^(email|password|metode|bukti|setuju)$/.test(name) ? 2 : 0);
 
 type PickForm = { program_id: string; level_id: string; tipe: TipeBayar };
 interface Draf { waktu: number; step: number; f: Record<string, string>; picks: PickForm[]; buku: Record<string, PilihanBuku> }
@@ -70,6 +71,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
   const pilihAwal = { ...KOSONG, program_id: programAwal && info.programs.some((p) => p.id === programAwal) ? String(programAwal) : '' };
   const [picks, setPicks] = useState<PickForm[]>(awal && awal.picks.some((p) => p.program_id) ? awal.picks : [pilihAwal]);
   const [bukti, setBukti] = useState<Upload | null>(null);
+  const [metode, setMetode] = useState('');
   const [setuju, setSetuju] = useState(false);
   const [buku, setBuku] = useState<Record<string, PilihanBuku>>(awal?.buku ?? {});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -134,7 +136,8 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
         ...rest, jenis_kelamin: f.jenis_kelamin || null,
         ...(password ? { password } : {}),
         programs: picks.map((p) => ({ program_id: Number(p.program_id), level_id: p.level_id, tipe: p.tipe })),
-        bukti: bukti ?? undefined,
+        ...(metode ? { metode } : {}),
+        bukti: (metode !== 'tunai' || staf) && bukti ? bukti : undefined,
         buku_beli: Object.keys(buku).filter((id) => buku[id] === 'beli'),
         ...(staf ? {} : { setuju: true }),
       });
@@ -241,12 +244,14 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
                 onTipe={(pid, tipe) => setPicks((x) => x.map((p) => (Number(p.program_id) === pid ? { ...p, tipe } : p)))} />
             )}
             {!staf && !loadBiaya && <p>Biaya registrasi: <strong>{biaya > 0 ? rp(biaya) : 'Gratis'}</strong>.</p>}
-            {!staf && info.info_pembayaran && (biaya > 0 || loadBiaya) && <pre className="pay">{info.info_pembayaran}</pre>}
-            <Field label="Bukti pembayaran" name="bukti" hint="JPG, PNG, atau PDF. Foto besar dikecilkan otomatis. Boleh diunggah nanti." error={errors.bukti}>
+            <PilihMetode value={metode} onChange={(m) => { setMetode(m); setErrors((x) => ({ ...x, metode: '' })); }} required={!staf} label={staf ? 'Cara bayar (opsional)' : 'Cara bayar *'} error={errors.metode} />
+            {!staf && metode === 'tunai' && <p className="info-tunai">Bayar di kantor ECC dan sebutkan kode pendaftaran Anda. Admin mencatat pembayarannya.</p>}
+            {!staf && metode && metode !== 'tunai' && info.info_pembayaran && (biaya > 0 || loadBiaya) && <pre className="pay">{info.info_pembayaran}</pre>}
+            {(staf || (metode && metode !== 'tunai')) && <Field label="Bukti pembayaran (opsional)" name="bukti" hint="JPG, PNG, atau PDF. Membantu admin memeriksa lebih cepat. Boleh diunggah nanti." error={errors.bukti}>
               <input type="file" accept="image/jpeg,image/png,application/pdf" onChange={pick} />
-            </Field>
+            </Field>}
             {fileBusy && <p className="hint">Memproses foto…</p>}
-            {bukti && !fileBusy && <p className="rf-file">✓ {bukti.nama} <button type="button" className="link" onClick={() => setBukti(null)}>Hapus</button></p>}
+            {bukti && !fileBusy && (staf || metode !== 'tunai') && <p className="rf-file">✓ {bukti.nama} <button type="button" className="link" onClick={() => setBukti(null)}>Hapus</button></p>}
           </fieldset>
         )}
         {!staf && (

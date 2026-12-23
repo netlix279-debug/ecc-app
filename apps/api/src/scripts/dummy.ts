@@ -143,8 +143,8 @@ export async function seedDummy(db: Db, opts: { password: string; masterOnly?: b
       }
       const [no] = await tx.query<{ n: string }>(`SELECT nextval('siswa_no_seq')::text AS n`);
       const [s] = await tx.query<{ id: string }>(
-        `INSERT INTO siswa (no_induk, user_id, nama, tgl_lahir, jenis_kelamin, alamat, hp, email, sekolah, wali_nama, wali_hp, wali_hubungan, status)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+        `INSERT INTO siswa (no_induk, user_id, nama, tgl_lahir, jenis_kelamin, alamat, hp, email, sekolah, wali_nama, wali_hp, wali_hubungan, status, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'2026-09-15T03:00:00Z') RETURNING id`,
         [`ECC2026${no!.n.padStart(4, '0')}`, userId, nama, lahir, i % 2 ? 'L' : 'P', `Jl. Melati No. ${i}, Jakarta`, `0857${String(1000000 + i * 311).slice(0, 7)}`,
          `siswa${String(i).padStart(2, '0')}${DUMMY_DOMAIN}`, `SD/SMP/SMA Negeri ${1 + (i % 9)}`,
          minor ? `Wali ${nama.split(' ')[0]}` : null, minor ? `0813${String(2000000 + i * 97).slice(0, 7)}` : null, minor ? 'Orang tua' : null, i === 30 ? 'inactive' : 'active']);
@@ -262,7 +262,10 @@ export async function seedDummy(db: Db, opts: { password: string; masterOnly?: b
     const tagihanIds: string[] = [];
     for (const e of enrs) for (const per of ['2026-10', '2026-11', '2026-12']) {
       const id = await createCourseFee(tx, { enrollment: e, tipe: 'bulanan', periode: per, actor: null, skipIfCovered: true });
-      if (id) tagihanIds.push(id);
+      if (!id) continue;
+      // contoh tagihan bulan lalu: jatuh tempo tanggal 10 bulannya, supaya ada yang terlambat
+      await tx.query('UPDATE tagihan SET jatuh_tempo = $2::date WHERE id = $1', [id, `${per}-10`]);
+      tagihanIds.push(id);
     }
     const bukus = await tx.query<{ id: string; judul: string; harga_jual: number }>(`SELECT id, judul, harga_jual::float8 AS harga_jual FROM buku WHERE created_by IS NULL AND status = 'approved' LIMIT 6`);
     const dsiswa = await tx.query<{ id: string }>(`SELECT id FROM siswa WHERE email LIKE '%${DUMMY_DOMAIN}' ORDER BY email LIMIT 10`);

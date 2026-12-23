@@ -1,3 +1,4 @@
+import { METODE_LABEL, type MetodeBayar } from '@ecc/shared';
 import { BarisKosong } from '../components/Kosong';
 import Loading from '../components/Loading';
 import { useEffect, useState } from 'react';
@@ -10,7 +11,7 @@ import { RegistrasiForm, prepareBukti, rupiah as rp, tgl, type BiayaResp } from 
 import { Drawer, ui } from '../components/Ui';
 import ApprovePanel from '../components/ApprovePanel';
 
-interface Row { id: string; kode: string; status: string; nama: string; email: string; hp: string | null; biaya: number; dibebaskan: boolean; has_bukti: boolean; requested_by: string | null; requested_by_name: string | null; created_at: string; reason: string | null }
+interface Row { id: string; kode: string; status: string; nama: string; email: string; hp: string | null; biaya: number; dibebaskan: boolean; has_bukti: boolean; metode: MetodeBayar | null; requested_by: string | null; requested_by_name: string | null; created_at: string; reason: string | null }
 interface Detail { item: Row & Record<string, any>; programs: { program: string; level: string; tipe: string }[] }
 function Bukti({ id }: { id: string }) {
   const [url, setUrl] = useState('');
@@ -45,7 +46,7 @@ function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => vo
   const bolehPutus = isApprover && (hasRole('SA') || r.requested_by !== user?.id);
   const bisaUnggah = pending || r.status === 'needs_revision';
   const perluBukti = r.biaya > 0 && !r.dibebaskan;
-  const kurangBukti = perluBukti && !r.has_bukti && !waive;
+  const tanpaBukti = perluBukti && !r.has_bukti && !waive;
   const pilihFile = (label: string) => <label>{label}<input type="file" accept="image/jpeg,image/png,application/pdf" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} /></label>;
   const periksa = (
     <>
@@ -54,15 +55,16 @@ function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => vo
           .map(([k, v]) => <div key={k as string}><dt>{k}</dt><dd>{(v as string) || '-'}</dd></div>)}
         <div><dt>Program</dt><dd>{d.programs.map((p) => `${p.program} - ${p.level} (${{ paket4: 'paket 4 bulan', paket6: 'paket 6 bulan' }[p.tipe] ?? 'bulanan'})`).join(', ')}</dd></div>
       </dl>
+      {perluBukti && <p><strong>Cara bayar:</strong> {r.metode ? METODE_LABEL[r.metode] : 'belum dipilih pendaftar'}</p>}
       {r.reason && <p className="muted">Catatan: {r.reason}</p>}
       <h3>Bukti pembayaran</h3>
       {r.has_bukti ? <><Bukti id={id} />{bisaUnggah && pilihFile('Ganti bukti (JPG, PNG, atau PDF)')}</> : !perluBukti ? <p className="muted">Tidak diperlukan.</p>
         : pending && bolehPutus ? (
           <div className="peringatan stack">
-            <strong>Pendaftar belum mengunggah bukti pembayaran</strong>
-            <span>Pilih salah satu supaya pendaftaran ini bisa disetujui:</span>
-            {!waive && pilihFile('1. Unggah bukti yang Anda terima (JPG, PNG, atau PDF)')}
-            <label className="check"><input type="checkbox" checked={waive} onChange={(e) => setWaive(e.target.checked)} />{waive ? 'Biaya registrasi dibebaskan' : '2. Bebaskan biaya registrasi'}</label>
+            <strong>Belum ada bukti pembayaran</strong>
+            <span>Bukti tidak wajib. Pastikan uangnya sudah diterima, lalu isi jumlahnya di langkah Biaya.</span>
+            {!waive && pilihFile('Unggah bukti bila ada (JPG, PNG, atau PDF)')}
+            <label className="check"><input type="checkbox" checked={waive} onChange={(e) => setWaive(e.target.checked)} />{waive ? 'Biaya registrasi dibebaskan' : 'Bebaskan biaya registrasi'}</label>
           </div>
         ) : <><p className="muted">Belum ada bukti pembayaran.</p>{bisaUnggah && pilihFile('Unggah bukti (JPG, PNG, atau PDF)')}</>}
       {pending && bolehPutus && perluBukti && r.has_bukti && <label className="check"><input type="checkbox" checked={waive} onChange={(e) => setWaive(e.target.checked)} />Bebaskan biaya registrasi</label>}
@@ -73,7 +75,7 @@ function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => vo
       <div className="toolbar"><h2 style={{ margin: 0 }}>{r.nama} <span className="badge">{r.kode}</span> <span className={`status ${r.status}`}>{STATUS_LABEL[r.status]}</span></h2><button onClick={onClose}>Tutup</button></div>
       {error && <p className="error" role="alert">{error}</p>}
       {pending && bolehPutus ? (
-        <ApprovePanel id={id} waive={waive || r.dibebaskan} adaBukti={r.has_bukti} kurangBukti={kurangBukti} periksa={periksa}
+        <ApprovePanel id={id} waive={waive || r.dibebaskan} adaBukti={r.has_bukti} tanpaBukti={tanpaBukti} metode={r.metode} periksa={periksa}
           tombolLain={<><button onClick={() => decide('revise')}>Minta revisi</button><button className="danger" onClick={() => decide('reject')}>Tolak</button></>}
           onSubmit={async (body) => { await api(`/registrasi/${id}/decide`, { method: 'POST', body: JSON.stringify({ decision: 'approve', waive, ...body }) }); ui.toast(`${r.nama} disetujui. Akun siswa aktif dan tagihan dibuat.`); await load(); onChanged(); }} />
       ) : periksa}
@@ -122,15 +124,15 @@ export default function Registrasi() {
       {list.error && <p className="error" role="alert">{list.error}</p>}
       {creating && <Drawer isian onClose={() => setCreating(false)}><CreateForm onDone={() => { setCreating(false); list.reload(); }} /></Drawer>}
       {open && <Drawer onClose={() => setOpen(null)}><DetailPanel id={open} onClose={() => setOpen(null)} onChanged={list.reload} /></Drawer>}
-      <div className="panel scroll"><table data-kartu="Nama,Bukti,Status">
-        <thead><tr><th>Kode</th><th>Nama</th><th>Email</th><th>Biaya</th><th>Bukti</th><th>Masuk</th><th>Status</th></tr></thead>
+      <div className="panel scroll"><table data-kartu="Nama,Pembayaran,Status">
+        <thead><tr><th>Kode</th><th>Nama</th><th>Email</th><th>Biaya</th><th>Pembayaran</th><th>Masuk</th><th>Status</th></tr></thead>
         <tbody>
           {list.data && list.items.length === 0 && (list.q
             ? <BarisKosong kolom={7} judul="Tidak ada yang cocok" tombol="Hapus pencarian" onClick={() => list.setQ('')}>Pilih Semua di saringan status bila pendaftarannya sudah diputuskan.</BarisKosong>
             : <BarisKosong kolom={7} judul={status === 'pending' ? 'Tidak ada pendaftaran yang menunggu' : 'Tidak ada pendaftaran'} {...(list.data.canCreate && !creating ? { tombol: 'Pendaftaran baru', onClick: () => setCreating(true) } : {})}>Pendaftaran dari web muncul di sini. Pendaftar yang datang ke kantor bisa Anda daftarkan sendiri.</BarisKosong>)}
           {list.items.map((r) => (
             <tr key={r.id} className="row-click" tabIndex={0} onClick={() => setOpen(r.id)} onKeyDown={(e) => e.key === 'Enter' && setOpen(r.id)}>
-              <td>{r.kode}</td><td>{r.nama}</td><td>{r.email}</td><td>{r.dibebaskan ? 'Dibebaskan' : rp(r.biaya)}</td><td>{r.has_bukti ? 'Ada' : r.dibebaskan || !r.biaya ? 'Tidak perlu' : 'Belum ada'}</td>
+              <td>{r.kode}</td><td>{r.nama}</td><td>{r.email}</td><td>{r.dibebaskan ? 'Dibebaskan' : rp(r.biaya)}</td><td>{r.metode ? METODE_LABEL[r.metode] : ''}{r.metode && <br />}{r.has_bukti ? 'Ada bukti' : r.dibebaskan || !r.biaya ? 'Tidak perlu' : 'Tanpa bukti'}</td>
               <td>{tgl(r.created_at)}</td><td><span className={`status ${r.status}`}>{STATUS_LABEL[r.status]}</span></td>
             </tr>
           ))}

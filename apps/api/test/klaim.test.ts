@@ -14,6 +14,7 @@ async function siswaBaru(n: number, prog: number, lv: string) {
   const reg = (await api('get', `/api/registrasi?q=klaim${n}@x.id`, 'staff')).body.items[0];
   await api('post', `/api/registrasi/${reg.id}/decide`, 'admin', { decision: 'approve' }).expect(204);
   const sid = (await api('get', `/api/siswa?q=klaim${n}@x.id`, 'admin')).body.items[0].id as string;
+  await db.query(`UPDATE registrasi SET created_at = '2025-12-01'`); // siswa lama, supaya bulan lampau boleh ditagih
   const enr = (await api('get', `/api/keuangan/siswa/${sid}/enrollment`, 'staff')).body.items[0].id as string;
   const tg = await api('post', '/api/keuangan/tagihan', 'staff', { jenis: 'course_fee', siswa_id: sid, enrollment_id: enr, tipe: 'bulanan', periode: '2026-01' }).expect(201);
   return (tg.body.id ?? tg.body.items?.[0]?.id) as string;
@@ -37,7 +38,7 @@ describe('bukti bayar tagihan oleh siswa', () => {
   it('siswa mengajukan; validasi jumlah, bukti, dan satu klaim menunggu per tagihan', async () => {
     await api('post', `/api/keuangan/tagihan/${tagA}/klaim`, 's1', { ...klaim, jumlah: 999999999 }).expect(400);
     await api('post', `/api/keuangan/tagihan/${tagA}/klaim`, 's1', { ...klaim, bukti: { ...png, data: Buffer.from('bukan gambar!').toString('base64') } }).expect(400);
-    await api('post', `/api/keuangan/tagihan/${tagA}/klaim`, 's1', { jumlah: 1000, metode: 'transfer' }).expect(400); // bukti wajib
+    await api('post', `/api/keuangan/tagihan/${tagA}/klaim`, 's1', { jumlah: 1000, metode: 'cek' }).expect(400);
     await api('post', `/api/keuangan/tagihan/${tagA}/klaim`, 's1', klaim).expect(201);
     await api('post', `/api/keuangan/tagihan/${tagA}/klaim`, 's1', klaim).expect(409);
   });

@@ -156,3 +156,15 @@ input:focus, select:focus, textarea:focus { outline: 0; border-color: var(--acce
   .akun-nav .lain { display: none; } .akun-nav .hp-saja { display: flex; } .akun-wa { display: none; }
   .depan-hero { padding: 26px 20px; } .prog li { font-size: 12px; }
 }
+
+/* ---- tagihan dan kwitansi siswa ---- */
+.tab-isi { border-bottom: 1px solid var(--line); margin-bottom: 14px; overflow-x: auto; } .tab-isi button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--muted); font-weight: 500; padding: 10px 12px; white-space: nowrap; }
+.tab-isi button[aria-selected=true] { border-color: var(--accent); color: #1e4fb5; }
+.bill-total { display: grid; padding: 14px 16px; margin-bottom: 12px; border-radius: 12px; background: #eef4ff; } .bill-total strong { font-size: 26px; line-height: 1.3; }
+.bill { padding: 14px 16px; gap: 10px; } .bill-besar { display: grid; } .bill-besar strong { font-size: 21px; line-height: 1.3; }
+.bill-maju { display: grid; gap: 2px; } .bill-maju progress { width: 100%; height: 8px; accent-color: #15803d; }
+.bill .banner { margin: 0; } .bayar-form .grid { margin: 0; } .bayar-form .pay { margin-top: 6px; }
+.bill-rinci { border-top: 1px dashed var(--line); padding-top: 10px; display: grid; gap: 10px; } .bill-rinci dl { margin: 0; display: grid; gap: 6px; } .bill-rinci dl > div { display: flex; justify-content: space-between; gap: 12px; } .bill-rinci dt { color: var(--muted); } .bill-rinci dd { margin: 0; text-align: right; white-space: nowrap; } .bill-rinci .tebal, .bill-rinci .tebal dt { font-weight: 700; color: var(--ink); }
+.bill-rinci ul, .kw-daftar { list-style: none; margin: 0; padding: 0; } .bill-rinci li, .kw-daftar li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); } .kw-daftar li:first-child { border-top: 0; }
+.bill-rinci li span, .kw-daftar li span { display: grid; min-width: 0; } .bill-rinci li button, .kw-daftar li button { flex: none; }
+.bayar-box { display: grid; gap: 12px; } .bayar-box > p { margin: 0; } .bayar-box .bayar-total { display: block; }

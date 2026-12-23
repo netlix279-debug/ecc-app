@@ -6,7 +6,8 @@ import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { h } from '../../core/http';
 import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
-import { TAGIHAN_SQL } from './service';
+import { metodeBayar, tanggalIso } from '../../core/validators';
+import { TAGIHAN_SQL, todayJakarta } from './service';
 
 const MAX_BUKTI = 2 * 1024 * 1024;
 const idSchema = z.string().uuid();
@@ -23,30 +24,31 @@ function decodeBukti(b: z.infer<typeof buktiSchema>) {
 const isStaff = (req: Request) => req.auth!.roles.some((r) => r === 'SA' || r === 'Admin' || r === 'Staff');
 const staffOnly = (req: Request) => { if (!isStaff(req)) throw forbidden('Hanya staf yang dapat melakukan ini.'); };
 
-/** Bukti bayar dari siswa -> diverifikasi staf -> baru tercatat sebagai pembayaran. Dipasang di router keuangan (sudah terautentikasi). */
+/** Konfirmasi pembayaran dari siswa (tunai, QRIS, atau transfer; bukti opsional) -> diverifikasi staf -> baru tercatat sebagai pembayaran. Dipasang di router keuangan (sudah terautentikasi). */
 export function klaimRoutes(db: Db, r: Router, loadOne: (req: Request, id: string) => Promise<any>) {
-  // siswa mengajukan bukti bayar untuk tagihannya sendiri
+  // siswa mengabarkan pembayaran untuk tagihannya sendiri
   r.post('/tagihan/:id/klaim', authorize('tagihan', 'read'), h(async (req, res) => {
-    if (req.scope !== 'own') throw forbidden('Hanya siswa yang dapat mengunggah bukti bayar sendiri. Staf mencatat pembayaran langsung.');
+    if (req.scope !== 'own') throw forbidden('Hanya siswa yang dapat mengirim konfirmasi pembayaran. Staf mencatat pembayaran langsung.');
     const t = await loadOne(req, idSchema.parse(req.params.id));
     const b = z.object({
       jumlah: z.coerce.number({ invalid_type_error: 'Harus berupa angka' }).int('Harus bilangan bulat').min(1, 'Harus lebih dari 0').max(10_000_000_000),
-      metode: z.enum(['transfer', 'qris'], { errorMap: () => ({ message: 'Pilih metode pembayaran' }) }),
-      tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-DD').optional(),
+      metode: metodeBayar,
+      tanggal: tanggalIso.optional(),
       catatan: z.string().trim().max(300).optional(),
-      bukti: buktiSchema,
+      bukti: buktiSchema.optional(),
     }).parse(req.body);
+    if (b.tanggal && b.tanggal > todayJakarta()) throw invalid('Tanggal bayar tidak boleh di masa depan.', 'tanggal');
     if (t.batal) throw conflict('Tagihan sudah dibatalkan.');
     if (!(t.sisa > 0)) throw conflict('Tagihan ini sudah lunas.');
     if (b.jumlah > t.sisa) throw invalid(`Melebihi sisa tagihan (Rp ${Number(t.sisa).toLocaleString('id-ID')}).`, 'jumlah');
     const [pend] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM pembayaran_klaim WHERE tagihan_id = $1 AND status = 'pending'`, [t.id]);
-    if (pend!.n > 0) throw conflict('Bukti bayar sebelumnya masih menunggu verifikasi.');
-    const buf = decodeBukti(b.bukti);
+    if (pend!.n > 0) throw conflict('Pembayaran sebelumnya masih diperiksa admin.');
+    const buf = b.bukti ? decodeBukti(b.bukti) : null;
     const [row] = await db.query<{ id: string }>(
       `INSERT INTO pembayaran_klaim (tagihan_id, diajukan_oleh, jumlah, metode, tanggal, catatan, bukti_nama, bukti_tipe, bukti_data)
        VALUES ($1,$2,$3,$4,COALESCE($5::date,(now() AT TIME ZONE 'Asia/Jakarta')::date),$6,$7,$8,$9) RETURNING id`,
-      [t.id, req.auth!.userId, b.jumlah, b.metode, b.tanggal ?? null, b.catatan || null, b.bukti.nama, b.bukti.tipe, buf]);
-    await audit(db, { actorId: req.auth!.userId, action: 'klaim_bayar_ajukan', entity: 'tagihan', entityId: t.id, meta: { jumlah: b.jumlah }, ip: req.ip });
+      [t.id, req.auth!.userId, b.jumlah, b.metode, b.tanggal ?? null, b.catatan || null, b.bukti?.nama ?? null, b.bukti?.tipe ?? null, buf]);
+    await audit(db, { actorId: req.auth!.userId, action: 'klaim_bayar_ajukan', entity: 'tagihan', entityId: t.id, meta: { jumlah: b.jumlah, metode: b.metode, bukti: !!buf }, ip: req.ip });
     res.status(201).json({ id: row!.id });
   }));
 
@@ -76,10 +78,11 @@ export function klaimRoutes(db: Db, r: Router, loadOne: (req: Request, id: strin
 
   r.get('/klaim/:id/bukti', authorize('tagihan', 'read'), h(async (req, res) => {
     const id = idSchema.parse(req.params.id);
-    const [row] = await db.query<{ bukti_tipe: string; bukti_data: Buffer; tagihan_id: string }>('SELECT bukti_tipe, bukti_data, tagihan_id FROM pembayaran_klaim WHERE id = $1', [id]);
+    const [row] = await db.query<{ bukti_tipe: string | null; bukti_data: Buffer | null; tagihan_id: string }>('SELECT bukti_tipe, bukti_data, tagihan_id FROM pembayaran_klaim WHERE id = $1', [id]);
     if (!row) throw new AppError(404, 'NOT_FOUND', 'Bukti bayar tidak ditemukan.');
     await loadOne(req, row.tagihan_id); // siswa hanya boleh melihat milik tagihannya sendiri (404 bila bukan)
-    res.set({ 'Content-Type': row.bukti_tipe, 'Content-Disposition': 'inline; filename="bukti-bayar"', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+    if (!row.bukti_data) throw new AppError(404, 'NOT_FOUND', 'Pembayaran ini dikirim tanpa bukti.');
+    res.set({ 'Content-Type': row.bukti_tipe!, 'Content-Disposition': 'inline; filename="bukti-bayar"', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" });
     res.send(Buffer.from(row.bukti_data));
   }));
 
@@ -90,21 +93,22 @@ export function klaimRoutes(db: Db, r: Router, loadOne: (req: Request, id: strin
     const b = z.object({ decision: z.enum(['approve', 'reject']), alasan: z.string().trim().max(300).optional() }).parse(req.body);
     if (b.decision === 'reject' && !b.alasan) throw invalid('Alasan penolakan wajib diisi.', 'alasan');
     await db.transaction(async (tx) => {
-      const [k] = await tx.query<{ tagihan_id: string; jumlah: number; metode: string; tanggal: string; status: string }>(
-        `SELECT tagihan_id, jumlah::float8 AS jumlah, metode, tanggal::text AS tanggal, status FROM pembayaran_klaim WHERE id = $1`, [id]);
-      if (!k) throw new AppError(404, 'NOT_FOUND', 'Bukti bayar tidak ditemukan.');
-      if (k.status !== 'pending') throw conflict('Bukti bayar ini sudah diputuskan.');
+      const [k] = await tx.query<{ tagihan_id: string; jumlah: number; metode: string; tanggal: string; status: string; ada_bukti: boolean }>(
+        `SELECT tagihan_id, jumlah::float8 AS jumlah, metode, tanggal::text AS tanggal, status, bukti_data IS NOT NULL AS ada_bukti FROM pembayaran_klaim WHERE id = $1 FOR UPDATE`, [id]);
+      if (!k) throw new AppError(404, 'NOT_FOUND', 'Konfirmasi pembayaran tidak ditemukan.');
+      if (k.status !== 'pending') throw conflict('Pembayaran ini sudah diputuskan.');
       if (b.decision === 'reject') {
         await tx.query(`UPDATE pembayaran_klaim SET status = 'ditolak', alasan_tolak = $2, diputuskan_oleh = $3, diputuskan_at = now() WHERE id = $1`, [id, b.alasan, a.userId]);
         await audit(tx, { actorId: a.userId, action: 'klaim_bayar_tolak', entity: 'tagihan', entityId: k.tagihan_id, meta: { alasan: b.alasan }, ip: req.ip });
         return;
       }
+      await tx.query('SELECT 1 FROM tagihan WHERE id = $1 FOR UPDATE', [k.tagihan_id]);
       const [t] = await tx.query<{ sisa: number; batal: boolean }>(`SELECT t.sisa::float8 AS sisa, t.batal FROM (${TAGIHAN_SQL}) t WHERE t.id = $1`, [k.tagihan_id]);
       if (!t || t.batal) throw conflict('Tagihan sudah dibatalkan.');
       if (k.jumlah > t.sisa) throw conflict(`Jumlah melebihi sisa tagihan (Rp ${t.sisa.toLocaleString('id-ID')}). Tolak atau minta siswa mengajukan ulang.`);
       const [p] = await tx.query<{ id: string }>(
         `INSERT INTO pembayaran (tagihan_id, jumlah, metode, tanggal, catatan, dicatat_oleh) VALUES ($1,$2,$3,$4::date,$5,$6) RETURNING id`,
-        [k.tagihan_id, k.jumlah, k.metode, k.tanggal, 'Dikonfirmasi dari bukti bayar siswa', a.userId]);
+        [k.tagihan_id, k.jumlah, k.metode, k.tanggal, k.ada_bukti ? 'Dikonfirmasi dari bukti bayar siswa' : 'Dikonfirmasi siswa, tanpa bukti', a.userId]);
       await tx.query(`UPDATE pembayaran_klaim SET status = 'disetujui', diputuskan_oleh = $2, diputuskan_at = now(), pembayaran_id = $3 WHERE id = $1`, [id, a.userId, p!.id]);
       await audit(tx, { actorId: a.userId, action: 'klaim_bayar_setuju', entity: 'tagihan', entityId: k.tagihan_id, meta: { jumlah: k.jumlah }, ip: req.ip });
     });

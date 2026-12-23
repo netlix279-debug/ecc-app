@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { MessageCircle } from 'lucide-react';
-import { prepareBukti, rupiah } from '@ecc/ui';
+import { PilihMetode, prepareBukti, rupiah, type Upload } from '@ecc/ui';
 import { api } from './api';
 import { usePublicInfo, waLink } from './contact';
 import Field from './Field';
@@ -19,31 +19,37 @@ export function CaraBayar({ teks }: { teks?: string }) {
   );
 }
 
-/** Pembayaran pendaftaran: jumlah, tujuan transfer, dan unggah bukti di satu tempat. Dipakai di "Pendaftaran terkirim" dan "Cek status". */
-export default function BayarPendaftaran({ kode, email, total, ganti, onTerkirim }: { kode: string; email: string; total: number; ganti?: boolean; onTerkirim: () => void | Promise<void> }) {
-  const fu = useForm();
-  const [busy, setBusy] = useState(false);
-  async function upload(file?: File) {
-    if (!file) return;
-    fu.clear(); setBusy(true);
-    try { await api('/public/registrasi/bukti', { method: 'POST', body: JSON.stringify({ kode, email, bukti: await prepareBukti(file) }) }); await onTerkirim(); } catch (err) { fu.fail(err); } finally { setBusy(false); }
-  }
-  const unggah = (
-    <Field label={ganti ? 'Ganti bukti pembayaran' : 'Unggah bukti pembayaran'} name="bukti" hint="Foto atau tangkapan layar (JPG, PNG) atau PDF. Langsung terkirim setelah dipilih." error={fu.errors.bukti}>
-      <input type="file" disabled={busy} accept="image/jpeg,image/png,application/pdf" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
-    </Field>
-  );
+/** Pembayaran pendaftaran: jumlah, cara bayar, tujuan transfer, dan bukti (opsional) di satu tempat. Dipakai di "Pendaftaran terkirim" dan "Cek status". */
+export default function BayarPendaftaran({ kode, email, total, metode: awal, adaBukti, revisi, onTerkirim }: {
+  kode: string; email: string; total: number; metode?: string | null; adaBukti?: boolean; revisi?: boolean; onTerkirim: (metode: string, bukti: boolean) => void | Promise<void>;
+}) {
+  const fm = useForm();
+  const [metode, setMetode] = useState(awal ?? '');
+  const [file, setFile] = useState<Upload | null>(null);
+  const pick = async (x?: File) => {
+    fm.clear(); setFile(null); if (!x) return;
+    try { setFile(await prepareBukti(x)); } catch (e) { fm.setErrors({ bukti: (e as Error).message }); }
+  };
+  const tunai = metode === 'tunai';
+  const kirimBukti = !tunai && file;
+  // tidak ada yang baru untuk dikirim: cara bayar sama dan tidak ada bukti baru
+  const sama = !revisi && metode === (awal ?? '') && !kirimBukti;
   return (
-    <section className="bayar-box" aria-label="Pembayaran pendaftaran">
-      {ganti ? unggah : (
-        <ol>
-          <li><span>Bayar sejumlah</span><strong className="bayar-total">{rupiah(total)}</strong></li>
-          <li><span>Transfer atau scan ke</span><CaraBayar /></li>
-          <li>{unggah}</li>
-        </ol>
-      )}
-      {busy && <p className="hint" role="status">Mengirim bukti…</p>}
-      {fu.error && <p className="error" role="alert">{fu.error}</p>}
-    </section>
+    <form className="bayar-box" aria-label="Pembayaran pendaftaran" noValidate onSubmit={fm.submit(async () => {
+      await api('/public/registrasi/bukti', { method: 'POST', body: JSON.stringify({ kode, email, metode, bukti: kirimBukti || undefined }) });
+      setFile(null); await onTerkirim(metode, !!kirimBukti || !!adaBukti);
+    })}>
+      <p>Jumlah yang dibayar <strong className="bayar-total">{rupiah(total)}</strong></p>
+      <PilihMetode value={metode} onChange={setMetode} error={fm.errors.metode} />
+      {tunai && <p className="info-tunai">Bayar di kantor ECC dan sebutkan kode <strong>{kode}</strong>. Admin mencatat pembayarannya.</p>}
+      {metode && !tunai && <>
+        <CaraBayar />
+        <Field label={adaBukti ? 'Ganti bukti pembayaran (opsional)' : 'Bukti pembayaran (opsional)'} name="bukti" hint="Foto, tangkapan layar, atau PDF. Membantu admin memeriksa lebih cepat." error={fm.errors.bukti}>
+          <input type="file" accept="image/jpeg,image/png,application/pdf" onChange={(e) => pick(e.target.files?.[0])} />
+        </Field>
+      </>}
+      {fm.error && <p className="error" role="alert">{fm.error}</p>}
+      {!sama && <div><button className="primary" disabled={fm.busy}>{fm.busy ? 'Mengirim…' : kirimBukti ? 'Kirim bukti pembayaran' : revisi ? 'Kirim ulang' : 'Simpan cara bayar'}</button></div>}
+    </form>
   );
 }

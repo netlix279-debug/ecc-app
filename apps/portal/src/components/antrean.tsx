@@ -26,6 +26,6 @@ export function AntreanProvider({ children }: { children: ReactNode }) {
 /** Daftar pekerjaan menunggu: kunci data, label, dan halaman tujuan (dipakai lonceng, badge menu, dan Dashboard). */
 export const ANTREAN_ITEMS: [keyof Antrean, string, string][] = [
   ['registrasi', 'Pendaftaran menunggu', '/registrasi'], ['approval', 'Pengajuan data master', '/approval'], ['perubahan_siswa', 'Ubah data siswa', '/perubahan-siswa'],
-  ['pesan', 'Pesan menunggu persetujuan', '/pesan'], ['blast_tagihan', 'Pengingat tagihan menunggu', '/blast-tagihan'], ['klaim_bayar', 'Bukti bayar perlu diperiksa', '/tagihan'], ['reset_password', 'Permintaan reset password', '/access'],
+  ['pesan', 'Pesan menunggu persetujuan', '/pesan'], ['blast_tagihan', 'Pengingat tagihan menunggu', '/blast-tagihan'], ['klaim_bayar', 'Pembayaran siswa perlu diperiksa', '/tagihan'], ['reset_password', 'Permintaan reset password', '/access'],
 ];
 export const totalAntrean = (a: Antrean | null) => (a ? a.registrasi + a.approval + a.perubahan_siswa + a.pesan + a.blast_tagihan + (a.klaim_bayar ?? 0) + (a.reset_password ?? 0) : 0);
