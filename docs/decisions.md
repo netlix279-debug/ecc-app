@@ -128,6 +128,7 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Daftar absensi hanya memuat siswa jadwal itu. Siswa yang belum punya jadwal berlaku tetap muncul di semua jadwal levelnya, supaya data lama tidak hilang. Akses guru ke nilai dan data siswa tetap berdasarkan level.
 - Cara bayar course fee dipilih saat daftar (`registrasi_program.tipe`): bulanan, paket 4, atau paket 6. Paket hanya muncul bila tarifnya ada; harga dari menu Tarif. Harga paket sudah termasuk diskon (keputusan pemilik): tagihan paket tidak bisa diberi diskon manual, dan diskon per siswa hanya memotong tagihan bulanan. Program gratis tetap Rp 0.
 - Buku (`registrasi_buku.pilihan`): pendaftar boleh tidak membeli, termasuk buku wajib. Gratis hanya ditetapkan Admin/SA saat persetujuan, dengan alasan; tercatat sebagai tagihan Rp 0. Buku yang ditolak tidak ditagihkan lagi saat ganti level.
+- Stok buku berkurang di semua jalur penagihan, termasuk pendaftaran, ganti level, dan buku gratis. Stok habis: persetujuan ditolak dengan pesan (pilih "Tidak beli" atau tambah stok); ganti level tetap jalan dengan peringatan dan bukunya tidak ditagihkan.
 
 ## Paket 13 (biaya buku, course fee per siswa, satu pembayaran saat daftar)
 - Migrasi 012: `buku.wajib`; `enrollment.diskon_cf` + `diskon_cf_alasan` (diskon course fee melekat ke program siswa, berlaku seterusnya, nominal Rp per bulan + alasan teks bebas); tagihan jenis `registrasi`; tabel `registrasi_buku` (buku opsional yang dipilih pendaftar).

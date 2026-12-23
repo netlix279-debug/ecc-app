@@ -113,10 +113,15 @@ export type PilihanBuku = 'beli' | 'tidak' | 'gratis';
 /** Tanpa pilihan eksplisit: buku wajib dibeli, buku opsional tidak. */
 export const pilihanBuku = (b: { id: string; wajib: boolean }, m: Map<string, PilihanBuku>): PilihanBuku => m.get(b.id) ?? (b.wajib ? 'beli' : 'tidak');
 
-/** Tagihan buku (qty 1). Idempotent: dilewati bila siswa sudah punya tagihan aktif untuk buku yang sama. `gratis` = alasan buku digratiskan. */
-export async function createBukuTagihan(db: Db, siswaId: string, b: BukuRow, actor: string | null, gratis?: string): Promise<string | null> {
+/**
+ * Tagihan buku (qty 1) dan pengurangan stoknya, termasuk buku gratis karena bukunya tetap diserahkan. `gratis` = alasan buku digratiskan.
+ * Idempotent: null bila siswa sudah punya tagihan aktif untuk buku yang sama. 'habis' bila stok kosong; tidak ada yang disimpan.
+ */
+export async function createBukuTagihan(db: Db, siswaId: string, b: BukuRow, actor: string | null, gratis?: string): Promise<string | 'habis' | null> {
   const [dup] = await db.query(`SELECT 1 FROM tagihan WHERE siswa_id = $1 AND buku_id = $2 AND jenis = 'buku' AND NOT batal LIMIT 1`, [siswaId, b.id]);
   if (dup) return null;
+  const [ada] = await db.query('UPDATE buku SET stok = stok - 1 WHERE id = $1 AND stok >= 1 RETURNING id', [b.id]);
+  if (!ada) return 'habis';
   const [row] = await db.query<{ id: string }>(
     `INSERT INTO tagihan (nomor, siswa_id, jenis, buku_id, qty, deskripsi, jumlah_kotor, diskon, diskon_alasan, jumlah, jatuh_tempo, created_by)
      VALUES ($1,$2,'buku',$3,1,$4,$5::bigint,$7::bigint,$8,$5::bigint-$7::bigint,current_date + 7,$6) RETURNING id`,
@@ -135,9 +140,9 @@ export async function createRegistrasiTagihan(db: Db, siswaId: string, biaya: nu
  * Membuat tagihan awal untuk satu enrollment: course fee pertama (bulanan atau paket) + buku menurut `buku` (default: hanya buku wajib).
  * Level Placement Test tidak ditagih apa pun; tagihannya dibuat setelah level sebenarnya ditetapkan.
  */
-export async function billEnrollment(db: Db, e: Enr, o: { periode: string; actor: string | null; tipe?: TarifTipe; buku?: Map<string, PilihanBuku>; alasanGratis?: string; courseFee?: boolean }): Promise<{ ids: string[]; peringatan: string[] }> {
-  const ids: string[] = [], peringatan: string[] = [];
-  if (isPlacement(e.level)) return { ids, peringatan };
+export async function billEnrollment(db: Db, e: Enr, o: { periode: string; actor: string | null; tipe?: TarifTipe; buku?: Map<string, PilihanBuku>; alasanGratis?: string; courseFee?: boolean }): Promise<{ ids: string[]; peringatan: string[]; bukuHabis: string[] }> {
+  const ids: string[] = [], peringatan: string[] = [], bukuHabis: string[] = [];
+  if (isPlacement(e.level)) return { ids, peringatan, bukuHabis };
   if (o.courseFee !== false) {
     const tipe = o.tipe ?? 'bulanan';
     // paket yang sudah dipilih pendaftar tidak boleh hilang diam-diam: tarif yang belum diatur menjadi galat
@@ -149,9 +154,10 @@ export async function billEnrollment(db: Db, e: Enr, o: { periode: string; actor
     const pilihan = pilihanBuku(b, o.buku ?? new Map());
     if (pilihan === 'tidak') continue;
     const id = await createBukuTagihan(db, e.siswa_id, b, o.actor, pilihan === 'gratis' ? o.alasanGratis ?? 'Buku gratis' : undefined);
-    if (id) ids.push(id);
+    if (id === 'habis') bukuHabis.push(b.judul);
+    else if (id) ids.push(id);
   }
-  return { ids, peringatan };
+  return { ids, peringatan, bukuHabis };
 }
 
 /** Membagi satu pembayaran ke daftar tagihan berurutan (registrasi, course fee, buku). Mengembalikan sisa yang tidak terpakai. */
@@ -186,5 +192,5 @@ export async function gantiLevel(db: Db, eid: string, levelId: string, o: { acto
   const buku = new Map((await db.query<{ buku_id: string }>(
     `SELECT rb.buku_id FROM registrasi_buku rb JOIN registrasi r ON r.id = rb.registrasi_id WHERE r.siswa_id = $1 AND rb.pilihan = 'tidak'`, [e.siswa_id])).map((x) => [x.buku_id, 'tidak' as const]));
   const r = await billEnrollment(db, e, { periode: o.periode ? `${o.periode.slice(0, 7)}-01` : defaultPeriode(), actor: o.actor, courseFee: !ada, buku });
-  return { tagihan_baru: r.ids.length, peringatan: r.peringatan };
+  return { tagihan_baru: r.ids.length, peringatan: [...r.peringatan, ...r.bukuHabis.map((j) => `Stok buku ${j} habis, bukunya belum ditagihkan. Buat tagihannya setelah stok ada.`)] };
 }
