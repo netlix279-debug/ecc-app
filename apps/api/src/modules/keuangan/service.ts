@@ -186,6 +186,22 @@ export async function createBukuTagihan(db: Db, siswaId: string, b: BukuRow, act
   return row!.id;
 }
 
+/** Penjualan buku oleh staf: boleh lebih dari satu eksemplar dan boleh membeli buku yang sama lagi. Stok langsung berkurang. */
+export async function jualBuku(db: Db, siswaId: string, o: { buku_id: string; qty: number }, actor: string | null): Promise<string> {
+  const [bk] = await db.query<{ judul: string; harga_jual: number }>(
+    `UPDATE buku SET stok = stok - $2 WHERE id = $1 AND status = 'approved' AND stok >= $2 RETURNING judul, harga_jual::float8 AS harga_jual`, [o.buku_id, o.qty]);
+  if (!bk) {
+    const [ex] = await db.query<{ judul: string; stok: number; status: string }>('SELECT judul, stok, status FROM buku WHERE id = $1', [o.buku_id]);
+    if (!ex || ex.status !== 'approved') throw invalid('Buku tidak tersedia.', 'buku_id');
+    throw conflict(`Stok ${ex.judul} tidak cukup (tersisa ${ex.stok}).`, 'qty');
+  }
+  const [row] = await db.query<{ id: string }>(
+    `INSERT INTO tagihan (nomor, siswa_id, jenis, buku_id, qty, deskripsi, jumlah_kotor, jumlah, jatuh_tempo, created_by)
+     VALUES ($1,$2,'buku',$3,$4,$5,$6,$6,(now() AT TIME ZONE 'Asia/Jakarta')::date + 7,$7) RETURNING id`,
+    [await nextNomor(db), siswaId, o.buku_id, o.qty, `Buku: ${bk.judul}${o.qty > 1 ? ` x${o.qty}` : ''}`, bk.harga_jual * o.qty, actor]);
+  return row!.id;
+}
+
 export async function createRegistrasiTagihan(db: Db, siswaId: string, biaya: number, actor: string | null): Promise<string> {
   const [row] = await db.query<{ id: string }>(
     `INSERT INTO tagihan (nomor, siswa_id, jenis, deskripsi, jumlah_kotor, jumlah, jatuh_tempo, created_by)

@@ -50,7 +50,7 @@ export default function KartuBayaran({ d, dipilih, onPilih, onTahun }: { d: Data
           <section key={p.program_id}><h4>{p.program} <span>{p.level}{!p.aktif && ', sudah tidak aktif'}</span></h4>
             <ol className="kb-grid">{p.bulan.map((b, i) => kotak(b.bulan, BLN[i]!, b, b.paket ? ' (paket)' : ''))}</ol></section>
         ))}
-        {d.lainnya.length > 0 && <section><h4>Registrasi, buku, dan ujian</h4><ul className="kb-grid lain">{d.lainnya.map((x) => kotak(x.tagihan_id, x.deskripsi, x))}</ul></section>}
+        {d.lainnya.length > 0 && <section><h4>Registrasi, buku, ujian, dan lainnya</h4><ul className="kb-grid lain">{d.lainnya.map((x) => kotak(x.tagihan_id, x.deskripsi, x))}</ul></section>}
       </div>
     </div>
   );
