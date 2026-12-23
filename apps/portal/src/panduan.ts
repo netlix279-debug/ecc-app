@@ -51,7 +51,7 @@ export const PANDUAN: Record<string, Panduan> = {
       { judul: 'Melihat data siswa', langkah: ['Cari dengan nama, nomor induk, email, atau nomor HP.', 'Klik barisnya untuk membuka rincian.'] },
       { judul: 'Mengubah data siswa', untuk: SEMUA_STAF, langkah: ['Buka rincian siswa, lalu klik Ubah data.', 'Perbaiki isiannya, lalu klik Simpan.'] },
       { judul: 'Memilih atau memindah jadwal', untuk: SEMUA_STAF, langkah: ['Buka rincian siswa, lalu cari bagian Jadwal.', 'Klik Pilih jadwal atau Ubah jadwal, centang jadwalnya, lalu klik Simpan.', 'Jadwal yang penuh atau bentrok tidak bisa dipilih.'] },
-      { judul: 'Menetapkan atau menaikkan level', untuk: SEMUA_STAF, langkah: ['Di bagian Biaya siswa, pilih level baru.', 'Klik Tetapkan level untuk siswa Placement Test, atau Naik / ubah level untuk siswa lain.', 'Buku wajib level baru otomatis ditagihkan. Pilih lagi jadwalnya setelah level berubah.'] },
+      { judul: 'Menetapkan atau menaikkan level', untuk: SEMUA_STAF, langkah: ['Di bagian Biaya siswa, pilih level baru.', 'Klik Tetapkan level untuk siswa Placement Test, atau Naik / ubah level untuk siswa lain.', 'Di jendela yang muncul, pilih setiap buku: beli atau tidak beli. Admin dan SA juga bisa memilih gratis, dengan alasan.', 'Klik Ubah level. Buku yang tidak dipilih tidak ditagihkan. Pilih lagi jadwalnya setelah level berubah.'] },
       { judul: 'Memberi diskon course fee', untuk: PENYETUJU, langkah: ['Di bagian Biaya siswa, klik Atur diskon.', 'Isi nominal dan alasan. Diskon memotong tagihan bulanan berikutnya, bukan tagihan yang sudah dibuat.', 'Paket tidak mendapat diskon ini, karena harga paket sudah termasuk diskon.'] },
       { judul: 'Menonaktifkan siswa', untuk: PENYETUJU, langkah: ['Buka rincian siswa, lalu klik Nonaktifkan. Siswa tidak bisa masuk lagi sampai diaktifkan kembali.'] },
     ],
@@ -76,9 +76,9 @@ export const PANDUAN: Record<string, Panduan> = {
     catatan: [{ teks: APPROVAL, untuk: PENYETUJU }, { teks: 'Placement Test dipakai untuk pendaftar yang belum tahu levelnya.' }],
   },
   '/buku': {
-    ringkas: 'Daftar buku, harga, dan stok.',
+    ringkas: 'Daftar buku, harga, dan stok. Setiap buku dipilih beli, tidak beli, atau gratis saat siswa mendaftar atau ganti level.',
     bagian: [
-      { judul: 'Menambah buku', untuk: SEMUA_STAF, langkah: ['Klik Tambah buku.', 'Isi judul, penerbit, harga, dan stok. Pilih program dan levelnya bila khusus level tertentu.', 'Centang Buku wajib bila buku harus ditagihkan otomatis ke siswa level itu.', 'Klik Simpan & ajukan.'] },
+      { judul: 'Menambah buku', untuk: SEMUA_STAF, langkah: ['Klik Tambah buku.', 'Isi judul, penerbit, harga, dan stok. Pilih program dan levelnya bila khusus level tertentu.', 'Klik Simpan & ajukan.'] },
       ubahMaster(SEMUA_STAF),
       { judul: 'Melihat daftar buku', langkah: ['Cari dengan judul, penerbit, atau program.'] },
     ],
@@ -178,7 +178,7 @@ export const PANDUAN: Record<string, Panduan> = {
   '/registrasi': {
     ringkas: 'Pendaftaran siswa baru, dari web maupun yang dibuat staf.',
     bagian: [
-      { judul: 'Mendaftarkan siswa dari kantor', langkah: ['Klik Pendaftaran baru, lalu isi data siswa. Data wali wajib untuk siswa di bawah 18 tahun.', 'Pilih program, level, dan cara bayar (bulanan atau paket).', 'Pilih buku yang dibeli, unggah bukti bayar bila ada, lalu simpan.'] },
+      { judul: 'Mendaftarkan siswa dari kantor', langkah: ['Klik Pendaftaran baru, lalu isi data siswa. Data wali wajib untuk siswa di bawah 18 tahun.', 'Pilih program, level, dan cara bayar (bulanan atau paket).', 'Centang buku yang dibeli. Buku yang tidak dicentang tidak ditagihkan.', 'Unggah bukti bayar bila ada, lalu simpan.'] },
       { judul: 'Menyetujui pendaftaran', untuk: PENYETUJU, langkah: ['Klik baris pendaftar, lalu periksa data dan bukti bayarnya.', 'Klik Setujui (pembayaran valid).', 'Pilih jadwal yang sesuai level, atau centang Tentukan nanti.', 'Periksa bukunya: beli, tidak beli, atau gratis. Buku gratis perlu alasan.', 'Isi jumlah uang yang diterima, lalu klik Setujui dan buat tagihan. Akun siswa langsung aktif.'] },
       { judul: 'Meminta revisi atau menolak', untuk: PENYETUJU, langkah: ['Klik Minta revisi bila bukti bayar perlu diperbaiki, atau Tolak bila pendaftaran tidak diterima.', 'Isi alasannya. Pendaftar membacanya di halaman Cek status.'] },
     ],

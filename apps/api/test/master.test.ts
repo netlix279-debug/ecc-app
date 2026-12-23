@@ -122,6 +122,16 @@ describe('buku', () => {
     await api('post', '/api/master/buku', 'staff', { ...buku, harga_jual: -1 }).expect(400);
     await api('post', '/api/master/buku', 'staff', { ...buku, program_id: programs.coding, level_id: level.id }).expect(409);
   });
+  it('pengajuan lama yang masih memuat penanda wajib tetap bisa disetujui', async () => {
+    const pending = async (id: string) => ((await api('get', '/api/approvals?view=pending&pageSize=500', 'admin')).body.items as any[]).find((x) => x.entity_id === id).id;
+    const id = (await api('post', '/api/master/buku?submit=1', 'staff', { ...buku, judul: 'Lama' })).body.id;
+    await api('post', `/api/approvals/${await pending(id)}/decide`, 'admin', { decision: 'approve' }).expect(204);
+    await api('patch', `/api/master/buku/${id}`, 'staff', { harga_jual: 90000 }).expect((r: any) => expect(r.status).toBeLessThan(300));
+    const rid = await pending(id);
+    await db.query(`UPDATE approval_requests SET payload_before = payload_before || '{"wajib":false}', payload_after = payload_after || '{"wajib":true}' WHERE id = $1`, [rid]);
+    await api('post', `/api/approvals/${rid}/decide`, 'admin', { decision: 'approve' }).expect(204);
+    expect((await api('get', `/api/master/buku/${id}`, 'admin')).body.item).toMatchObject({ harga_jual: 90000 });
+  });
   it('Siswa tidak bisa membuat buku; draft tidak terlihat Siswa', async () => {
     await api('post', '/api/master/buku', 'siswa', buku).expect(403);
     const id = (await api('post', '/api/master/buku', 'staff', { ...buku, judul: 'Draft' })).body.id;

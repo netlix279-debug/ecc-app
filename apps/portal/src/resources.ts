@@ -43,7 +43,6 @@ export const RESOURCES: Record<Resource['key'], Resource> = {
       { key: 'harga_beli', label: 'Harga beli', type: 'money', required: true },
       { key: 'stok', label: 'Stok', type: 'number', required: true },
       { key: 'hp_sales', label: 'HP sales penerbit', type: 'tel' },
-      { key: 'wajib', label: 'Buku wajib (ditagih otomatis ke siswa level ini)', type: 'bool' },
     ],
   },
   guru: {
