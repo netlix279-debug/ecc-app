@@ -5,7 +5,7 @@ import { api } from '../api';
 import { useAuth } from '../auth';
 import Field from '../components/Field';
 import { useForm } from '../form';
-import { Pager, SearchBox, usePaged } from '../paging';
+import { dariUrl, Pager, SearchBox, usePaged } from '../paging';
 
 interface Row { id: string; name: string; email: string; status: string; roles: Role[]; last_login_at: string | null }
 const ASSIGNABLE = ROLES.filter((r) => r !== 'Publik');
@@ -15,7 +15,7 @@ export default function AccessUsers() {
   const [error, setError] = useState('');
   const [form, setForm] = useState({ name: '', email: '', password: '', roles: ['Staff'] as Role[] });
 
-  const list = usePaged<Row>('/access/users');
+  const list = usePaged<Row>('/access/users', undefined, dariUrl('q'));
   const rows = list.items;
   const load = async () => list.reload();
 

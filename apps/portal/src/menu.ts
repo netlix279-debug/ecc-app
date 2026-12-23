@@ -1,5 +1,5 @@
 import {
-  Award, BadgeCheck, DoorOpen, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, GraduationCap, Layers, LayoutDashboard,
+  Award, BadgeCheck, DoorOpen, BookOpen, CalendarDays, CalendarRange, ClipboardCheck, ClipboardList, GraduationCap, Layers, LayoutDashboard,
   Megaphone, MessageSquare, Settings, UserPlus, Presentation, Receipt, ScrollText, ShieldCheck, Tag, UserCog, Users, type LucideIcon,
 } from 'lucide-react';
 import type { AuthState } from './auth';
@@ -19,7 +19,10 @@ const read = (m: Parameters<AuthState['allowed']>[0]) => (a: AuthState) => a.all
 export const MENU: MenuSegment[] = [
   {
     segment: 'Overview',
-    items: [{ label: 'Dashboard', to: '/', icon: LayoutDashboard, visible: (a) => a.allowed('dashboard_siswa', 'read') || a.allowed('dashboard_keuangan', 'read') }],
+    items: [
+      { label: 'Dashboard', to: '/', icon: LayoutDashboard, visible: (a) => a.allowed('dashboard_siswa', 'read') || a.allowed('dashboard_keuangan', 'read') },
+      { label: 'Kalender', to: '/kalender', icon: CalendarRange, visible: read('kalender') },
+    ],
   },
   {
     segment: 'Data Master',

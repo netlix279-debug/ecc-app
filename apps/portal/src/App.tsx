@@ -8,6 +8,7 @@ import AccessUsers from './pages/AccessUsers';
 import Audit from './pages/Audit';
 import Dashboard from './pages/Dashboard';
 import Login from './pages/Login';
+import Kalender from './pages/Kalender';
 import Absensi from './pages/Absensi';
 import Nilai from './pages/Nilai';
 import Pengaturan from './pages/Pengaturan';
@@ -62,6 +63,7 @@ function Shell() {
         {([['siswa', Siswa], ['registrasi', Registrasi], ['absensi', Absensi], ['nilai', Nilai], ['ujian', Ujian], ['raport', Raport], ['perubahan-siswa', PerubahanSiswa], ['tagihan', Tagihan], ['tarif', Tarif], ['pengaturan', Pengaturan]] as const).map(([k, Page]) => (
           <Route key={k} path={k} element={<Guarded visible={item('/' + k).visible(auth)}><Page /></Guarded>} />
         ))}
+        <Route path="kalender" element={<Guarded visible={item('/kalender').visible(auth)}><Kalender /></Guarded>} />
         <Route path="pesan" element={<Guarded visible={item('/pesan').visible(auth)}><Pesan jenis="umum" /></Guarded>} />
         <Route path="blast-tagihan" element={<Guarded visible={item('/blast-tagihan').visible(auth)}><Pesan jenis="tagihan" /></Guarded>} />
         <Route path="ruang" element={<Guarded visible={item('/ruang').visible(auth)}><Ruang /></Guarded>} />

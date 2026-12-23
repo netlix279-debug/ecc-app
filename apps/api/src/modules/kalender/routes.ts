@@ -1,0 +1,136 @@
+import { can, type Role } from '@ecc/shared';
+import { Router, type Request } from 'express';
+import { z } from 'zod';
+import { audit } from '../../core/audit';
+import { authenticate } from '../../core/authenticate';
+import type { Db } from '../../core/db';
+import { AppError, invalid } from '../../core/errors';
+import { h } from '../../core/http';
+import { authorize } from '../../core/rbac';
+
+const idSchema = z.string().uuid();
+const isTanggal = (s: string) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
+const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-DD').refine(isTanggal, 'Tanggal tidak valid');
+const actorOf = (req: Request) => req.auth!;
+const MAKS_HARI = 62;
+
+export type Audiens = 'publik' | 'siswa' | 'staf';
+/** Audiens kegiatan yang boleh dilihat: belum login = publik; Siswa = publik + siswa; akun portal = semua. */
+export function audiensUntuk(roles: readonly Role[]): Audiens[] {
+  if (roles.some((r) => r !== 'Siswa' && r !== 'Publik')) return ['publik', 'siswa', 'staf'];
+  return roles.includes('Siswa') ? ['publik', 'siswa'] : ['publik'];
+}
+
+/** Satu entri kalender. `selesai` = tanggal terakhir (sama dengan `tanggal` bila sehari). */
+export interface EntriKalender {
+  id: string; tipe: 'libur' | 'kegiatan' | 'kelas';
+  tanggal: string; selesai: string; judul: string; keterangan: string | null; jam?: string;
+  audiens?: Audiens; aktif?: boolean;
+  /** hanya untuk kelas: judul libur yang meniadakan pertemuan ini, null = masuk */
+  libur?: string | null;
+}
+
+function rentang(q: unknown) {
+  const r = z.object({ dari: dateStr, sampai: dateStr }).parse(q);
+  const hari = (Date.parse(r.sampai) - Date.parse(r.dari)) / 864e5;
+  if (hari < 0) throw invalid('Tanggal akhir tidak boleh sebelum tanggal awal.', 'sampai');
+  if (hari > MAKS_HARI) throw invalid(`Rentang paling panjang ${MAKS_HARI} hari.`, 'sampai');
+  return r;
+}
+
+const kegiatanDi = (db: Db, r: { dari: string; sampai: string }, audiens: Audiens[], termasukTersembunyi: boolean) =>
+  db.query<EntriKalender>(
+    `SELECT id, jenis AS tipe, tanggal_mulai::text AS tanggal, tanggal_selesai::text AS selesai, judul, keterangan, audiens, aktif
+       FROM kegiatan WHERE tanggal_mulai <= $2::date AND tanggal_selesai >= $1::date AND audiens = ANY($3::text[]) ${termasukTersembunyi ? '' : 'AND aktif'}
+      ORDER BY tanggal_mulai, judul`, [r.dari, r.sampai, audiens]);
+
+export function publicKalenderRoutes(db: Db) {
+  const r = Router();
+  r.get('/', h(async (req, res) => {
+    const items = await kegiatanDi(db, rentang(req.query), ['publik'], false);
+    res.json({ items: items.map(({ audiens: _a, aktif: _b, ...x }) => x) });
+  }));
+  return r;
+}
+
+export function kalenderRoutes(db: Db) {
+  const r = Router();
+  r.use(authenticate(db));
+
+  /** Pertemuan kelas dari jadwal yang disetujui; pada tanggal libur ditandai `libur` (tidak masuk). Scope own: jadwal yang diajar guru, atau kelas yang diikuti siswa. */
+  async function kelas(req: Request, rg: { dari: string; sampai: string }): Promise<EntriKalender[]> {
+    const { roles, userId } = actorOf(req);
+    const scope = can(roles, 'jadwal', 'read');
+    if (!scope) return [];
+    const args: unknown[] = [rg.dari, rg.sampai];
+    let w = '';
+    if (scope !== 'all') {
+      args.push(userId);
+      w = `AND (g.user_id = $3 OR EXISTS (SELECT 1 FROM enrollment e JOIN siswa s ON s.id = e.siswa_id
+             WHERE s.user_id = $3 AND s.status = 'active' AND e.status = 'active' AND e.program_id = j.program_id AND e.level_id = j.level_id AND d.tgl::date >= e.mulai))`;
+    }
+    return db.query<EntriKalender>(
+      `SELECT j.id || ':' || d.tgl::date::text AS id, 'kelas' AS tipe, d.tgl::date::text AS tanggal, d.tgl::date::text AS selesai, p.name || ' - ' || l.nama AS judul,
+              'Guru ' || g.nama || ', ruang ' || r.kode AS keterangan, left(j.jam_mulai::text, 5) || '-' || left(j.jam_selesai::text, 5) AS jam,
+              (SELECT string_agg(k.judul, ', ' ORDER BY k.tanggal_mulai, k.judul) FROM kegiatan k WHERE k.jenis = 'libur' AND k.aktif AND d.tgl::date BETWEEN k.tanggal_mulai AND k.tanggal_selesai) AS libur
+         FROM jadwal j JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id JOIN guru g ON g.id = j.guru_id JOIN ruang r ON r.id = j.ruang_id
+         CROSS JOIN LATERAL generate_series(greatest(j.tanggal_mulai, $1::date)::timestamp, least(j.tanggal_selesai, $2::date)::timestamp, interval '1 day') AS d(tgl)
+        WHERE j.status = 'approved' AND extract(isodow FROM d.tgl) = j.hari ${w} ORDER BY d.tgl, j.jam_mulai, g.nama`, args);
+  }
+
+  r.get('/', authorize('kalender', 'read'), h(async (req, res) => {
+    const rg = rentang(req.query);
+    const { roles } = actorOf(req);
+    const kelola = can(roles, 'kalender', 'update') === 'all';
+    const [a, b] = await Promise.all([kegiatanDi(db, rg, audiensUntuk(roles), kelola), kelas(req, rg)]);
+    res.json({ items: [...a, ...b], canWrite: kelola, canDelete: can(roles, 'kalender', 'delete') === 'all' });
+  }));
+
+  /* ---------- libur & kegiatan (tanpa approval, tercatat di audit log) ---------- */
+  const schema = z.object({
+    judul: z.string().trim().min(3, 'Minimal 3 karakter').max(150),
+    jenis: z.enum(['libur', 'kegiatan']),
+    tanggal_mulai: dateStr,
+    tanggal_selesai: dateStr,
+    keterangan: z.string().trim().max(500).nullable().default(null),
+    audiens: z.enum(['publik', 'siswa', 'staf']).default('siswa'),
+    aktif: z.boolean().default(true),
+  });
+  const cek = (d: z.infer<typeof schema>) => {
+    if (d.tanggal_selesai < d.tanggal_mulai) throw invalid('Tanggal selesai tidak boleh sebelum tanggal mulai.', 'tanggal_selesai');
+    if (d.jenis === 'libur' && d.audiens === 'staf') throw invalid('Libur harus terlihat oleh siswa.', 'audiens'); // libur meniadakan kelas, jadi siswa wajib tahu
+    return d;
+  };
+
+  r.post('/kegiatan', authorize('kalender', 'create'), h(async (req, res) => {
+    const d = cek(schema.parse(req.body));
+    const [row] = await db.query<{ id: string }>(
+      'INSERT INTO kegiatan (judul, jenis, tanggal_mulai, tanggal_selesai, keterangan, audiens, aktif, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',
+      [d.judul, d.jenis, d.tanggal_mulai, d.tanggal_selesai, d.keterangan, d.audiens, d.aktif, actorOf(req).userId]);
+    await audit(db, { actorId: actorOf(req).userId, action: 'kegiatan_create', entity: 'kegiatan', entityId: row!.id, meta: { judul: d.judul }, ip: req.ip });
+    res.status(201).json({ id: row!.id });
+  }));
+
+  r.patch('/kegiatan/:id', authorize('kalender', 'update'), h(async (req, res) => {
+    const id = idSchema.parse(req.params.id);
+    const [cur] = await db.query(
+      'SELECT judul, jenis, tanggal_mulai::text AS tanggal_mulai, tanggal_selesai::text AS tanggal_selesai, keterangan, audiens, aktif FROM kegiatan WHERE id = $1', [id]);
+    if (!cur) throw new AppError(404, 'NOT_FOUND', 'Kegiatan tidak ditemukan.');
+    const patch = z.record(z.unknown()).parse(req.body);
+    const d = cek(schema.parse({ ...cur, ...patch }));
+    const cols = Object.keys(schema.shape).filter((c) => c in patch);
+    if (!cols.length) throw new AppError(400, 'VALIDATION', 'Tidak ada perubahan.');
+    await db.query(`UPDATE kegiatan SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')}, updated_at = now() WHERE id = $1`, [id, ...cols.map((c) => (d as any)[c])]);
+    await audit(db, { actorId: actorOf(req).userId, action: 'kegiatan_update', entity: 'kegiatan', entityId: id, meta: { fields: cols }, ip: req.ip });
+    res.status(204).end();
+  }));
+
+  r.delete('/kegiatan/:id', authorize('kalender', 'delete'), h(async (req, res) => {
+    const id = idSchema.parse(req.params.id);
+    const [row] = await db.query<{ judul: string }>('DELETE FROM kegiatan WHERE id = $1 RETURNING judul', [id]);
+    if (!row) throw new AppError(404, 'NOT_FOUND', 'Kegiatan tidak ditemukan.');
+    await audit(db, { actorId: actorOf(req).userId, action: 'kegiatan_delete', entity: 'kegiatan', entityId: id, meta: { judul: row.judul }, ip: req.ip });
+    res.status(204).end();
+  }));
+  return r;
+}

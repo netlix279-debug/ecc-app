@@ -5,7 +5,7 @@ import { useAuth } from '../auth';
 import { HARI, RESOURCES, STATUS_LABEL, type Field, type Resource } from '../resources';
 import FormField from '../components/Field';
 import { useForm } from '../form';
-import { Pager, SearchBox, usePaged } from '../paging';
+import { dariUrl, Pager, SearchBox, usePaged } from '../paging';
 import { useLookups, type Lookups } from './Lookups';
 
 type Row = Record<string, any> & { id: string; status: string; has_pending: boolean };
@@ -56,7 +56,7 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
   const [tick, setTick] = useState(0);
   const fm = useForm();
   const lk = useLookups(tick);
-  const list = usePaged<Row, { canWrite: boolean }>(`/master/${res.key}`);
+  const list = usePaged<Row, { canWrite: boolean }>(`/master/${res.key}`, undefined, dariUrl('q'));
   const rows = list.items;
   const canWrite = list.data?.canWrite ?? false;
   const load = list.reload;

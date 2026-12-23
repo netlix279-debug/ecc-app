@@ -4,6 +4,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { titleFor, visibleMenu } from '../menu';
 import UserMenu from './UserMenu';
+import CariPortal from './CariPortal';
 import NotifBell from './NotifBell';
 import { GraduationCap } from 'lucide-react';
 import { AntreanProvider, antreanKey, totalAntrean, useAntrean } from './antrean';
@@ -40,7 +41,7 @@ export default function Layout() { return <AntreanProvider><LayoutInner /></Antr
 function LayoutInner() {
   const auth = useAuth();
   const antrean = useAntrean();
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [closed, setClosed] = useState<Record<string, boolean>>({});
   const segments = visibleMenu(auth);
@@ -108,9 +109,10 @@ function LayoutInner() {
               : <button className="icon-btn" onClick={toggleSidebar} aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}>{collapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}</button>}
             <h1 className="page-title">{titleFor(pathname, auth)}</h1>
           </div>
+          <CariPortal />
           <div className="nav-right"><NotifBell /><UserMenu /></div>
         </header>
-        <main className="page"><Outlet /></main>
+        <main className="page"><Outlet key={(state as { cari?: number } | null)?.cari} /></main>
       </div>
     </div>
   );

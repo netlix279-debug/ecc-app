@@ -130,3 +130,9 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Persetujuan membuat tagihan registrasi, course fee, dan buku, lalu membagi jumlah yang diterima berurutan registrasi, course fee, buku. Kurang bayar: sisanya tetap tagihan terbuka. Lebih bayar: ditolak server (409), staf menolak atau meminta bukti ulang. Bila `dibayar` tidak diisi, dianggap sama dengan total bila ada bukti, 0 bila tidak ada.
 - Level: Placement Test tidak ditagih apa pun. Setelah level ditetapkan (`POST /keuangan/enrollment/:id/level` atau PATCH enrollment), buku wajib level baru ditagihkan (idempotent per buku) dan course fee pertama dibuat bila belum pernah ada. Naik level biasa hanya menagih buku wajib; course fee berikutnya memakai tarif level baru dikurangi diskon.
 - Dashboard: tagihan registrasi dihitung dari tagihan; pendaftaran lama tanpa tagihan tetap dihitung dari tabel registrasi.
+
+## Pencarian dan kalender (migrasi 016)
+- Pencarian di navbar (`CariGlobal` di `packages/ui`): hasil menu dihitung di browser, data dari `GET /api/cari` (setelah login) atau `GET /api/public/cari` (pengunjung). Tiap jenis data hanya dicari bila peran punya hak baca, dengan batasan baris yang sama seperti halaman daftarnya. Siswa hanya menemukan tagihan, pesan, ujian, dan kalendernya. Jenis baru: tambah di `modules/cari/routes.ts` dan `TUJUAN` di `CariPortal.tsx`.
+- Hasil pencarian membuka halaman daftar dengan `?q=` terisi (`dariUrl` di `paging.tsx`).
+- Kalender: SA/Admin/Staff mengatur waktu libur dan kegiatan (`kegiatan`), tanpa approval, tercatat di audit log. Pertemuan kelas dibaca langsung dari jadwal; pada tanggal libur ditandai tidak masuk. Guru dan siswa hanya melihat kelasnya sendiri. Sesuai pola matriks, hanya SA yang menghapus; Admin/Staff bisa menyembunyikan.
+- Libur selalu terlihat siswa (tidak bisa "staf saja"). Ujian dan jatuh tempo tagihan tidak ditampilkan di kalender karena tidak diminta. Libur belum memblokir pengisian absensi.

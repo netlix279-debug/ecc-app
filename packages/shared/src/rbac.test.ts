@@ -40,7 +40,7 @@ describe('invarian matriks', () => {
     expect(writes.every((g) => g.module === 'pesan' && g.action === 'create')).toBe(true);
   });
   it('Siswa dan Publik hanya punya scope luas untuk data katalog (baca) atau registrasi', () => {
-    const catalog = new Set(['level', 'buku', 'ujian']);
+    const catalog = new Set(['level', 'buku', 'ujian', 'kalender']);
     for (const role of ['Siswa', 'Publik'] as const)
       for (const g of grantsOf(role).filter((x) => x.scope === 'all')) {
         const ok = (catalog.has(g.module) && g.action === 'read') || (role === 'Publik' && g.module === 'siswa' && g.action === 'create');

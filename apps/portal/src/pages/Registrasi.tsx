@@ -2,7 +2,7 @@ import Loading from '../components/Loading';
 import { useEffect, useState } from 'react';
 import { api, apiBlob } from '../api';
 import { useAuth } from '../auth';
-import { Pager, SearchBox, usePaged } from '../paging';
+import { dariUrl, Pager, SearchBox, usePaged } from '../paging';
 import { STATUS_LABEL } from '../resources';
 import { useLookups } from './Lookups';
 import { RegistrasiForm, prepareBukti, type BiayaResp } from '@ecc/ui';
@@ -103,8 +103,8 @@ function CreateForm({ onDone }: { onDone: () => void }) {
 }
 
 export default function Registrasi() {
-  const [status, setStatus] = useState('pending');
-  const list = usePaged<Row, { canCreate: boolean }>('/registrasi', { status });
+  const [status, setStatus] = useState(dariUrl('status', 'pending'));
+  const list = usePaged<Row, { canCreate: boolean }>('/registrasi', { status }, dariUrl('q'));
   const [open, setOpen] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   return (

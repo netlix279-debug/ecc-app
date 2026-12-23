@@ -7,7 +7,7 @@ import { api } from '../api';
 import Field from '../components/Field';
 import { useForm } from '../form';
 import { useAuth } from '../auth';
-import { Pager, SearchBox, usePaged } from '../paging';
+import { dariUrl, Pager, SearchBox, usePaged } from '../paging';
 import ExportButton from '../components/ExportButton';
 import { useLookups } from './Lookups';
 
@@ -103,7 +103,7 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
 
 export default function SiswaPage() {
   const [status, setStatus] = useState('all');
-  const list = usePaged<Siswa, { canWrite: boolean }>('/siswa', { status });
+  const list = usePaged<Siswa, { canWrite: boolean }>('/siswa', { status }, dariUrl('q'));
   const [open, setOpen] = useState<string | null>(null);
   return (
     <section className="stack">

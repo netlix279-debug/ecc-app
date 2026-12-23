@@ -5,7 +5,7 @@ import { api, apiBlob } from '../api';
 import ExportButton from '../components/ExportButton';
 import Field from '../components/Field';
 import { useForm } from '../form';
-import { Pager, SearchBox, usePaged } from '../paging';
+import { dariUrl, Pager, SearchBox, usePaged } from '../paging';
 
 export const rp = (n: number) => 'Rp ' + Math.round(n).toLocaleString('id-ID');
 export const STATUS_LABEL: Record<string, string> = { belum_bayar: 'Belum bayar', sebagian: 'Sebagian', lunas: 'Lunas', batal: 'Batal' };
@@ -205,9 +205,9 @@ function CreateForm({ onDone, onClose }: { onDone: (m: string) => void; onClose:
 }
 
 export default function Tagihan() {
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState(dariUrl('status'));
   const [jenis, setJenis] = useState('');
-  const list = usePaged<T, Extra>('/keuangan/tagihan', { ...(status ? { status } : {}), ...(jenis ? { jenis } : {}) });
+  const list = usePaged<T, Extra>('/keuangan/tagihan', { ...(status ? { status } : {}), ...(jenis ? { jenis } : {}) }, dariUrl('q'));
   const [sel, setSel] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [msg, setMsg] = useState('');
