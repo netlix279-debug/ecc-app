@@ -138,8 +138,6 @@ export function publicRoutes(db: Db) {
 /* ================= portal ================= */
 const actorOf = (req: Request) => req.auth!;
 const mayCreate = (roles: readonly Role[]) => roles.includes('SA') || canCreateRequest(roles, 'registrasi_siswa');
-/** Admin/SA adalah verifikator pembayaran sekaligus pendaftar di loket, jadi boleh menyetujui pendaftaran buatannya sendiri. Staff tetap tidak boleh. */
-const canSelfApprove = (roles: readonly Role[]) => roles.includes('SA') || roles.includes('Admin');
 
 const LIST_COLS = `r.id, r.kode, r.status, r.nama, r.email, r.hp, r.tgl_lahir::text AS tgl_lahir, r.biaya::float8 AS biaya, r.dibebaskan,
   r.bukti_data IS NOT NULL AS has_bukti, r.requested_by, ru.name AS requested_by_name, r.reason, r.created_at, r.decided_at, r.siswa_id`;
@@ -256,8 +254,7 @@ export function registrasiRoutes(db: Db) {
       if (!reg) throw new AppError(404, 'NOT_FOUND', 'Pendaftaran tidak ditemukan.');
       if (reg.status !== 'pending') throw conflict('Pendaftaran ini sudah diputuskan atau perlu revisi dari pendaftar.');
       const chk = canDecide({ id: a.userId, roles: a.roles }, 'registrasi_siswa', reg.requested_by ?? '');
-      const selfOk = chk.reason === 'SELF_APPROVAL' && canSelfApprove(a.roles);
-      if (!chk.allowed && !selfOk) throw forbidden(chk.reason === 'SELF_APPROVAL' ? 'Anda tidak boleh menyetujui pendaftaran buatan sendiri.' : 'Hanya Admin atau SA yang boleh memutuskan pendaftaran.');
+      if (!chk.allowed) throw forbidden(chk.reason === 'SELF_APPROVAL' ? 'Anda tidak boleh menyetujui pendaftaran buatan sendiri.' : 'Hanya Admin atau SA yang boleh memutuskan pendaftaran.');
       if (b.decision === 'approve') {
         const bebas = reg.dibebaskan || b.waive === true;
         // pembayaran diverifikasi sebelum approval: wajib ada bukti kecuali dibebaskan atau biaya 0

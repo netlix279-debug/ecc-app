@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APPROVAL_RULES, MODULES, ROLES, canCreateRequest, canDecide, can, grantsOf, type ApprovalObject } from './rbac';
+import { APPROVAL_RULES, MODULES, ROLES, canCreateRequest, canDecide, canManageAccount, can, grantsOf, type ApprovalObject } from './rbac';
 
 describe('matriks izin per sel', () => {
   it('Guru hanya melihat siswa kelasnya', () => {
@@ -58,14 +58,24 @@ describe('invarian matriks', () => {
   });
 });
 
+describe('kelola akun', () => {
+  it('Admin hanya mengelola akun Guru, Staff, Siswa; SA semua', () => {
+    for (const r of ['Guru', 'Staff', 'Siswa'] as const) expect(canManageAccount(['Admin'], [r])).toBe(true);
+    for (const r of ['SA', 'Admin', 'Principal'] as const) expect(canManageAccount(['Admin'], [r])).toBe(false);
+    expect(canManageAccount(['Admin'], ['Guru', 'SA'])).toBe(false);
+    expect(canManageAccount(['SA'], ['SA'])).toBe(true);
+    expect(canManageAccount(['Staff'], ['Siswa'])).toBe(false);
+  });
+});
+
 describe('approval', () => {
   const admin = { id: 'a1', roles: ['Admin'] as const };
   const sa = { id: 's1', roles: ['SA'] as const };
   const staff = { id: 'st1', roles: ['Staff'] as const };
 
-  it('pembuat tidak boleh menyetujui item sendiri', () => {
+  it('pembuat tidak boleh menyetujui item sendiri, kecuali SA', () => {
     expect(canDecide(admin, 'level', 'a1')).toEqual({ allowed: false, reason: 'SELF_APPROVAL' });
-    expect(canDecide(sa, 'level', 's1').allowed).toBe(false);
+    for (const o of Object.keys(APPROVAL_RULES) as ApprovalObject[]) expect(canDecide(sa, o, 's1')).toEqual({ allowed: true });
   });
   it('Admin lain dan SA boleh menyetujui level buatan Admin', () => {
     expect(canDecide({ id: 'a2', roles: ['Admin'] }, 'level', 'a1').allowed).toBe(true);

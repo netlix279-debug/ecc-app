@@ -130,3 +130,11 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Persetujuan membuat tagihan registrasi, course fee, dan buku, lalu membagi jumlah yang diterima berurutan registrasi, course fee, buku. Kurang bayar: sisanya tetap tagihan terbuka. Lebih bayar: ditolak server (409), staf menolak atau meminta bukti ulang. Bila `dibayar` tidak diisi, dianggap sama dengan total bila ada bukti, 0 bila tidak ada.
 - Level: Placement Test tidak ditagih apa pun. Setelah level ditetapkan (`POST /keuangan/enrollment/:id/level` atau PATCH enrollment), buku wajib level baru ditagihkan (idempotent per buku) dan course fee pertama dibuat bila belum pernah ada. Naik level biasa hanya menagih buku wajib; course fee berikutnya memakai tarif level baru dikurangi diskon.
 - Dashboard: tagihan registrasi dihitung dari tagihan; pendaftaran lama tanpa tagihan tetap dihitung dari tabel registrasi.
+
+## Paket 14 (menu siswa, hak akses, akun guru)
+- Web: siswa yang sudah masuk tidak melihat menu Daftar, Cek status, Masuk; `/daftar` dan `/status` dialihkan ke `/akun`. Akun staf yang membuka web tetap melihatnya.
+- SA boleh menyetujui buatannya sendiri untuk semua jenis pengajuan (`canDecide`). Ini menggantikan larangan di Fase 3. Peran lain tidak boleh, termasuk Admin untuk pendaftaran siswa (menggantikan pengecualian di Revisi Paket 2).
+- Admin tidak bisa menonaktifkan SA, Admin, atau Principal: aturan `canManageAccount` di `packages/shared` dipakai API dan tombol di portal.
+- Membuat master guru sekaligus membuat akun role Guru (password awal di form yang sama). Akun berstatus `pending` sampai data guru disetujui, dan tidak bisa diaktifkan lewat Access Management. Akun Guru yang sudah ada dengan email sama dihubungkan tanpa mengubah password. Tombol "Buat akun" tinggal untuk guru lama yang belum punya akun.
+- Menghapus akun guru melepas hubungannya dari master guru, sehingga akun bisa dibuat lagi.
+- Data dummy: `npm run db:seed-dummy -w @ecc/api -- --master` hanya mengisi master data (guru + akun login, ruang, buku, jadwal, tarif). Tanpa `--master` siswa dan transaksi ikut dibuat. Keduanya tidak jalan bila data dummy sudah ada, kecuali dengan `--reset`.

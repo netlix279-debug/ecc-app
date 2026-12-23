@@ -44,6 +44,15 @@ Untuk masing-masing (portal dan web): Add New → Project → pilih repo →
 
 Alternatif tanpa rewrite: isi `VITE_API_URL=https://<api>` saat build, `CORS_ORIGINS` dengan kedua alamat, dan `COOKIE_SAMESITE=none` di API.
 
+## 3b. Migrasi dan data dummy dari browser (GitHub Actions)
+Tidak perlu memasang apa pun. Sekali saja: repo → Settings → Secrets and variables → Actions → New repository secret,
+isi `DATABASE_URL` (connection string dari Neon) dan `DUMMY_PASSWORD` (minimal 8 karakter, untuk akun guru dummy).
+Repo ini publik, jadi jangan menulis kedua nilai itu di kode, issue, atau PR.
+
+Menjalankan: tab Actions → **Database** → Run workflow → pilih branch dan tugas → Run workflow.
+- **Isi data dummy master**: guru beserta akun login, ruang, buku, jadwal, tarif. Berhenti tanpa mengubah apa pun bila data dummy sudah ada.
+- **Jalankan migrasi**: menerapkan migrasi di branch yang dipilih yang belum ada di database. Jalankan dari branch PR **sebelum** PR itu di-merge.
+
 ## 4. Uji sesudah deploy (checklist)
 Uji otomatis alur utama (daftar, verifikasi, login siswa, hak akses). Membuat satu siswa uji lalu menonaktifkannya:
 ```bash
@@ -53,7 +62,7 @@ Isi alamat API di kedua `vercel.json` dengan satu perintah: `npm run set-api-hos
 Pengujian manual per peran: lihat `docs/UAT.md`.
 
 - [ ] `/health` API OK; portal dan web terbuka; refresh di halaman dalam (mis. `/siswa`) tidak 404.
-- [ ] Login SA di portal; ubah password; buat akun Admin/Staff/Guru lewat Access Management.
+- [ ] Login SA di portal; ubah password; buat akun Admin/Staff lewat Access Management; guru lewat menu Guru (akun dibuat otomatis).
 - [ ] Atur Pengaturan (biaya registrasi + info pembayaran) dan Tarif.
 - [ ] Daftar siswa uji dari web publik → verifikasi di portal → login siswa di web.
 - [ ] Buat tagihan, catat pembayaran, cek Dashboard keuangan.

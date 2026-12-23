@@ -19,6 +19,7 @@ const when = (s: string | null) => (s ? new Date(s).toLocaleString('id-ID', { da
 export default function Approvals() {
   const { user, hasRole } = useAuth();
   const isApprover = hasRole('SA', 'Admin');
+  const isSA = hasRole('SA');
   const [view, setView] = useState<View>(isApprover ? 'pending' : 'mine');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -75,7 +76,7 @@ export default function Approvals() {
           {r.reason && <p className="muted">Catatan: {r.reason}{r.decided_by_name ? ` (${r.decided_by_name}, ${when(r.decided_at)})` : ''}</p>}
           {r.status === 'pending' && (
             <div className="actions">
-              {isApprover && r.requested_by !== user?.id && (
+              {isApprover && (isSA || r.requested_by !== user?.id) && (
                 <>
                   <button className="primary" disabled={busy} onClick={() => decide(r, 'approve')}>Setujui</button>
                   <button disabled={busy} onClick={() => decide(r, 'revise')}>Minta revisi</button>
@@ -83,7 +84,7 @@ export default function Approvals() {
                 </>
               )}
               {r.requested_by === user?.id && <button onClick={() => cancel(r)}>Batalkan</button>}
-              {isApprover && r.requested_by === user?.id && <span className="muted">Menunggu approver lain (tidak boleh menyetujui sendiri).</span>}
+              {isApprover && !isSA && r.requested_by === user?.id && <span className="muted">Menunggu approver lain (tidak boleh menyetujui sendiri).</span>}
             </div>
           )}
         </article>

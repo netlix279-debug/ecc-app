@@ -2,13 +2,16 @@ export type Source = 'programs' | 'levels' | 'guru' | 'ruang' | 'hari';
 export interface Field {
   key: string;
   label: string;
-  type: 'text' | 'number' | 'money' | 'select' | 'time' | 'date' | 'tel' | 'email' | 'bool';
+  type: 'text' | 'number' | 'money' | 'select' | 'time' | 'date' | 'tel' | 'email' | 'bool' | 'password';
   source?: Source;
   required?: boolean;
   /** aturan khusus: nama orang (hanya huruf) */
   kind?: 'nama';
   /** hanya tampil di tabel / hanya di form */
   hideInTable?: boolean;
+  /** hanya diisi saat membuat data baru */
+  createOnly?: boolean;
+  hint?: string;
 }
 export interface Resource {
   key: 'level' | 'buku' | 'guru' | 'jadwal';
@@ -48,6 +51,7 @@ export const RESOURCES: Record<Resource['key'], Resource> = {
     fields: [
       { key: 'nama', label: 'Nama', type: 'text', required: true, kind: 'nama' },
       { key: 'email', label: 'Email', type: 'email', required: true },
+      { key: 'password', label: 'Password awal akun', type: 'password', required: true, hideInTable: true, createOnly: true, hint: 'Minimal 8 karakter. Akun login guru dibuat otomatis dengan email di atas dan aktif setelah data disetujui.' },
       { key: 'hp', label: 'No. HP', type: 'tel' },
       { key: 'alamat', label: 'Alamat', type: 'text', hideInTable: true },
     ],

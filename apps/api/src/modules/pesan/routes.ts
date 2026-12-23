@@ -137,8 +137,7 @@ export function pesanRoutes(db: Db) {
     const p = await loadPesan(req, id);
     if (p.status !== 'pending') throw conflict('Pesan ini sudah diproses.');
     const chk = canDecide({ id: a.userId, roles: a.roles }, objekOf(p.jenis), p.created_by);
-    // SA boleh menyetujui miliknya sendiri (override), role lain tidak
-    if (!chk.allowed && !(chk.reason === 'SELF_APPROVAL' && a.roles.includes('SA'))) throw forbidden(chk.reason === 'SELF_APPROVAL' ? 'Anda tidak dapat menyetujui pesan buatan sendiri.' : 'Hanya Admin atau SA yang dapat menyetujui.');
+    if (!chk.allowed) throw forbidden(chk.reason === 'SELF_APPROVAL' ? 'Anda tidak dapat menyetujui pesan buatan sendiri.' : 'Hanya Admin atau SA yang dapat menyetujui.');
     if (b.decision === 'reject') {
       if (!b.reason) throw invalid('Alasan penolakan wajib diisi.', 'reason');
       await db.query(`UPDATE pesan SET status = 'rejected', reason = $2, decided_by = $3, decided_at = now() WHERE id = $1`, [id, b.reason, a.userId]);

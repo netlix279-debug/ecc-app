@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { addUser, bearer, loginAs, setup } from './helpers';
+import { PASSWORD, addUser, bearer, loginAs, setup } from './helpers';
 
 let app: Awaited<ReturnType<typeof setup>>['app'];
 let db: Awaited<ReturnType<typeof setup>>['db'];
@@ -25,7 +25,7 @@ beforeAll(async () => {
   level = lv.find((l) => l.nama === 'Beginner');
 });
 
-const guruBody = (n: number) => ({ nama: `Guru ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, email: `guru${n}@x.id`, hp: '08123456789' });
+const guruBody = (n: number) => ({ nama: `Guru ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, email: `guru${n}@x.id`, hp: '08123456789', password: PASSWORD });
 async function makeGuru(n: number, creator = 'admin', approver = 'admin2') {
   const id = (await api('post', '/api/master/guru?submit=1', creator, guruBody(n))).body.id;
   const reqs = (await api('get', '/api/approvals?view=pending&pageSize=500', approver)).body.items as any[];
@@ -60,6 +60,17 @@ describe('level approval', () => {
     await api('post', `/api/approvals/${rid}/decide`, 'admin2', { decision: 'approve' }).expect(204);
     expect(((await api('get', '/api/master/level?pageSize=500', 'siswa')).body.items as any[]).some((l) => l.nama === 'Proficiency')).toBe(true);
     await api('post', `/api/approvals/${rid}/decide`, 'admin2', { decision: 'approve' }).expect(409);
+  });
+  it('SA boleh menyetujui data baru dan perubahan buatannya sendiri', async () => {
+    const approveOwn = async (id: string) => {
+      const rid = ((await api('get', '/api/approvals?view=pending&pageSize=500', 'sa')).body.items as any[]).find((x) => x.entity_id === id).id;
+      await api('post', `/api/approvals/${rid}/decide`, 'sa', { decision: 'approve' }).expect(204);
+    };
+    const id = (await api('post', '/api/master/level?submit=1', 'sa', { program_id: programs.inggris, nama: 'Level SA' })).body.id;
+    await approveOwn(id);
+    await api('patch', `/api/master/level/${id}`, 'sa', { nama: 'Level SA Dua' }).expect(202);
+    await approveOwn(id);
+    expect((await api('get', `/api/master/level/${id}`, 'siswa')).body.item.nama).toBe('Level SA Dua');
   });
   it('tolak wajib alasan; ditolak bisa diperbaiki dan diajukan ulang', async () => {
     const id = (await api('post', '/api/master/level?submit=1', 'admin', { program_id: programs.inggris, nama: 'Salah' })).body.id;
@@ -119,15 +130,53 @@ describe('buku', () => {
 });
 
 describe('guru dan akun', () => {
-  it('Staff tidak bisa membuat guru; email unik; akun hanya SA', async () => {
+  const userOf = async (email: string) => (await db.query<{ id: string; name: string; status: string }>('SELECT id, name, status FROM users WHERE email = $1 AND deleted_at IS NULL', [email]))[0];
+  const requestOf = async (id: string) => ((await api('get', '/api/approvals?view=pending&pageSize=500', 'sa')).body.items as any[]).find((x) => x.entity_id === id);
+
+  it('Staff tidak bisa membuat guru; password wajib; email unik', async () => {
     await api('post', '/api/master/guru', 'staff', guruBody(1)).expect(403);
-    const id = await makeGuru(1);
+    const { password: _p, ...tanpa } = guruBody(1);
+    expect((await api('post', '/api/master/guru', 'admin', tanpa).expect(400)).body.error.details.password).toBeTruthy();
+    expect(await userOf('guru1@x.id')).toBeUndefined();
+    await api('post', '/api/master/guru', 'admin', guruBody(1)).expect(201);
     await api('post', '/api/master/guru', 'admin', guruBody(1)).expect(409);
-    await api('post', `/api/master/guru/${id}/account`, 'admin', { password: 'Passw0rd!xyz' }).expect(403);
-    await api('post', `/api/master/guru/${id}/account`, 'sa', { password: 'Passw0rd!xyz' }).expect(201);
-    await api('post', `/api/master/guru/${id}/account`, 'sa', { password: 'Passw0rd!xyz' }).expect(409);
-    const g = await loginAs(app, 'guru1@x.id');
+  });
+  it('satu input membuat akun Guru yang baru aktif setelah disetujui; password tidak ikut ke pengajuan', async () => {
+    const id = (await api('post', '/api/master/guru?submit=1', 'admin', guruBody(11)).expect(201)).body.id;
+    const u = (await userOf('guru11@x.id'))!;
+    expect(u.status).toBe('pending');
+    expect((await loginAs(app, 'guru11@x.id')).res.status).toBe(401);
+    // approval tidak bisa dilewati lewat Access Management
+    for (const who of ['admin', 'sa']) for (const status of ['active', 'inactive']) await api('patch', `/api/access/users/${u.id}`, who, { status }).expect(409);
+    const req = await requestOf(id);
+    expect(JSON.stringify(req)).not.toContain('password');
+    await api('post', `/api/approvals/${req.id}/decide`, 'admin2', { decision: 'approve' }).expect(204);
+    const g = await loginAs(app, 'guru11@x.id');
     expect(g.res.status).toBe(200);
+    expect(g.res.body.user.roles).toEqual(['Guru']);
+  });
+  it('perbaikan nama/email draft ikut ke akun; email milik akun lain ditolak', async () => {
+    const id = (await api('post', '/api/master/guru', 'admin', guruBody(12)).expect(201)).body.id;
+    await api('patch', `/api/master/guru/${id}`, 'admin', { nama: 'Guru Baru', email: 'gurubaru@x.id' }).expect(200);
+    expect(await userOf('gurubaru@x.id')).toMatchObject({ name: 'Guru Baru', status: 'pending' });
+    expect((await api('patch', `/api/master/guru/${id}`, 'admin', { email: 'staff@x.id' }).expect(409)).body.error.details.email).toBeTruthy();
+    expect((await api('get', `/api/master/guru/${id}`, 'admin')).body.item.email).toBe('gurubaru@x.id'); // dibatalkan utuh
+  });
+  it('akun Guru yang sudah ada dihubungkan tanpa mengubah password; akun bukan guru ditolak tanpa sisa data', async () => {
+    const uid = await addUser(db, { email: 'gurulama@x.id', roles: ['Guru'] });
+    const id = (await api('post', '/api/master/guru', 'admin', { ...guruBody(13), email: 'gurulama@x.id', password: 'LainSekali123' }).expect(201)).body.id;
+    expect((await api('get', `/api/master/guru/${id}`, 'admin')).body.item.user_id).toBe(uid);
+    expect((await loginAs(app, 'gurulama@x.id')).res.status).toBe(200);
+    expect((await api('post', '/api/master/guru', 'admin', { ...guruBody(14), email: 'staff@x.id' }).expect(409)).body.error.details.email).toBeTruthy();
+    expect(await db.query(`SELECT 1 FROM guru WHERE email = 'staff@x.id'`)).toEqual([]);
+  });
+  it('guru tanpa akun (data lama atau akunnya dihapus): SA membuatkan akun', async () => {
+    const id = await makeGuru(15);
+    await api('post', `/api/master/guru/${id}/account`, 'sa', { password: PASSWORD }).expect(409);
+    await request(app).delete(`/api/access/users/${(await userOf('guru15@x.id'))!.id}`).set(bearer(t.sa!)).expect(204);
+    await api('post', `/api/master/guru/${id}/account`, 'admin', { password: PASSWORD }).expect(403);
+    await api('post', `/api/master/guru/${id}/account`, 'sa', { password: PASSWORD }).expect(201);
+    expect((await loginAs(app, 'guru15@x.id')).res.status).toBe(200);
   });
 });
 
@@ -164,7 +213,6 @@ describe('jadwal', () => {
   });
   it('guru dengan akun hanya melihat jadwal sendiri; siswa belum melihat apa pun', async () => {
     const g = await makeGuru(4);
-    await api('post', `/api/master/guru/${g}/account`, 'sa', { password: 'Passw0rd!xyz' }).expect(201);
     t.guru4 = (await loginAs(app, 'guru4@x.id')).token;
     const id = (await api('post', '/api/master/jadwal?submit=1', 'staff', body({ guru_id: g, hari: 5 }))).body.id;
     const rid = ((await api('get', '/api/approvals?view=pending&pageSize=500', 'admin')).body.items as any[]).find((x) => x.entity_id === id).id;

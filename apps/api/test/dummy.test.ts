@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { resetDummy, seedDummy } from '../src/scripts/dummy';
-import { addUser, loginAs, setup } from './helpers';
+import request from 'supertest';
+import { addUser, bearer, loginAs, setup } from './helpers';
 
 describe('seed dummy', () => {
   let ctx: Awaited<ReturnType<typeof setup>>;
@@ -24,6 +25,11 @@ describe('seed dummy', () => {
     expect(after).toEqual(before);
     expect((await loginAs(ctx.app, 'siswa01@dummy.ecc.id', 'Dummy#12345')).res.status).toBe(200);
   });
+  it('akun guru dummy bisa masuk dan melihat jadwalnya', async () => {
+    const g = await loginAs(ctx.app, 'guru1@dummy.ecc.id', 'Dummy#12345');
+    expect(g.res.body.user.roles).toEqual(['Guru']);
+    expect((await request(ctx.app).get('/api/master/jadwal').set(bearer(g.token))).body.total).toBeGreaterThan(0);
+  });
   it('jadwal dummy tidak bentrok dan reset hanya menghapus dummy', async () => {
     const clash = await ctx.db.query(
       `SELECT 1 FROM jadwal a JOIN jadwal b ON a.id < b.id AND a.hari = b.hari AND a.jam_mulai < b.jam_selesai AND b.jam_mulai < a.jam_selesai
@@ -33,5 +39,13 @@ describe('seed dummy', () => {
     expect((await ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM siswa`))[0]!.n).toBe(0);
     expect((await ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM users WHERE email IN ('asli.admin@ecc.id','asli.sa@ecc.id','admin.demo@dummy.ecc.id')`))[0]!.n).toBe(3);
     expect((await ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM levels`))[0]!.n).toBeGreaterThan(20);
+  });
+  it('mode master hanya mengisi master data', async () => {
+    const out = await seedDummy(ctx.db, { password: 'Dummy#12345', masterOnly: true });
+    expect(Object.keys((out as { counts: Record<string, number> }).counts).sort()).toEqual(['akun guru', 'buku', 'guru', 'jadwal', 'ruang', 'tarif']);
+    for (const t of ['siswa', 'registrasi', 'tagihan', 'pesan', 'ujian']) expect((await ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${t}`))[0]!.n, t).toBe(0);
+    expect((await seedDummy(ctx.db, { password: 'x', masterOnly: true })).skipped).toBe(true);
+    await resetDummy(ctx.db);
+    expect((await ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM guru`))[0]!.n).toBe(0);
   });
 });
