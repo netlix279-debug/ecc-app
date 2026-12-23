@@ -111,12 +111,13 @@ describe('course fee', () => {
     await api('post', `/api/keuangan/tagihan/${tid}/pembayaran`, 'principal', { jumlah: 1, metode: 'tunai' }).expect(403);
   });
   it('diskon dan pembatalan hanya Admin/SA; tidak bisa batal bila sudah dibayar', async () => {
-    const id = (await api('post', '/api/keuangan/tagihan', 'staff', { jenis: 'course_fee', siswa_id: siswaB, enrollment_id: (await api('get', `/api/keuangan/siswa/${siswaB}/enrollment`, 'staff')).body.items[0].id, tipe: 'paket4', periode: '2027-03' }).expect(201)).body.id;
+    const id = (await api('post', '/api/keuangan/tagihan', 'staff', { jenis: 'course_fee', siswa_id: siswaB, enrollment_id: (await api('get', `/api/keuangan/siswa/${siswaB}/enrollment`, 'staff')).body.items[0].id, tipe: 'bulanan', periode: '2027-03' }).expect(201)).body.id;
     await api('post', `/api/keuangan/tagihan/${id}/diskon`, 'staff', { diskon: 1000, alasan: 'x' }).expect(403);
     const noReason = await api('post', `/api/keuangan/tagihan/${id}/diskon`, 'admin', { diskon: 100000 }).expect(400);
     expect(noReason.body.error.details.alasan).toBeTruthy();
     await api('post', `/api/keuangan/tagihan/${id}/diskon`, 'admin', { diskon: 100000, alasan: 'Beasiswa prestasi' }).expect(204);
-    expect((await api('get', `/api/keuangan/tagihan/${id}`, 'admin')).body.jumlah).toBe(1000000);
+    const t1 = (await api('get', `/api/keuangan/tagihan/${id}`, 'admin')).body;
+    expect(t1.diskon).toBe(100000); expect(t1.jumlah).toBe(t1.jumlah_kotor - 100000);
     await api('post', `/api/keuangan/tagihan/${id}/diskon`, 'admin', { diskon: 99999999, alasan: 'x' }).expect(400);
     await api('post', `/api/keuangan/tagihan/${id}/pembayaran`, 'staff', { jumlah: 10000, metode: 'tunai' }).expect(201);
     await api('post', `/api/keuangan/tagihan/${id}/batal`, 'staff', { alasan: 'x' }).expect(403);

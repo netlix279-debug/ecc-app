@@ -126,7 +126,7 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 ## Pendaftaran: jadwal, paket, dan buku (migrasi 015)
 - Persetujuan memilih jadwal per program (`enrollment_jadwal`, boleh lebih dari satu). Hanya jadwal disetujui, sesuai level, dan belum berakhir; ruang penuh dan jadwal bentrok ditolak. Bila ada jadwal, staf wajib memilih atau menandai "Tentukan nanti" (API: `jadwal_ids: []`). Jadwal bisa diisi atau dipindah di detail siswa. Ganti level melepas jadwal level lama.
 - Daftar absensi hanya memuat siswa jadwal itu. Siswa yang belum punya jadwal berlaku tetap muncul di semua jadwal levelnya, supaya data lama tidak hilang. Akses guru ke nilai dan data siswa tetap berdasarkan level.
-- Cara bayar course fee dipilih saat daftar (`registrasi_program.tipe`): bulanan, paket 4, atau paket 6. Paket hanya muncul bila tarifnya ada; harga dari menu Tarif. Diskon course fee dipotong sekali per tagihan, termasuk tagihan paket (perilaku lama).
+- Cara bayar course fee dipilih saat daftar (`registrasi_program.tipe`): bulanan, paket 4, atau paket 6. Paket hanya muncul bila tarifnya ada; harga dari menu Tarif. Harga paket sudah termasuk diskon (keputusan pemilik): tagihan paket tidak bisa diberi diskon manual, dan diskon per siswa hanya memotong tagihan bulanan. Program gratis tetap Rp 0.
 - Buku (`registrasi_buku.pilihan`): pendaftar boleh tidak membeli, termasuk buku wajib. Gratis hanya ditetapkan Admin/SA saat persetujuan, dengan alasan; tercatat sebagai tagihan Rp 0. Buku yang ditolak tidak ditagihkan lagi saat ganti level.
 
 ## Paket 13 (biaya buku, course fee per siswa, satu pembayaran saat daftar)

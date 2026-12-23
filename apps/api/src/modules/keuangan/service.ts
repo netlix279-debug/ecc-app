@@ -53,7 +53,8 @@ export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TarifT
   }
   const kotor = harga;
   const [dk] = await db.query<{ d: number; a: string | null }>(`SELECT diskon_cf::float8 AS d, diskon_cf_alasan AS a FROM enrollment WHERE id = $1`, [o.enrollment.id]);
-  const diskon = o.enrollment.gratis ? kotor : Math.min(kotor, dk?.d ?? 0);
+  // harga paket sudah termasuk diskon, jadi diskon per siswa hanya memotong tagihan bulanan
+  const diskon = o.enrollment.gratis ? kotor : bulan > 1 ? 0 : Math.min(kotor, dk?.d ?? 0);
   const alasan = o.enrollment.gratis ? 'Gratis program' : diskon > 0 ? (dk?.a ?? 'Diskon course fee') : null;
   const nomor = await nextNomor(db);
   const label = bulan === 1 ? bulanLabel(start) : `${bulanLabel(start)} s.d. ${bulanLabel(addMonths(start, bulan - 1))}`;

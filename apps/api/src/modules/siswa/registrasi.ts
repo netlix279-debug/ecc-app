@@ -182,14 +182,15 @@ interface DecideBody { periode?: string; dibayar?: number; diskon?: { program_id
 async function tagihanAwal(tx: Db, o: { siswaId: string; reg: any; bebas: boolean; a: { userId: string }; b: DecideBody; ip?: string }) {
   const { siswaId, reg, bebas, a, b } = o;
   const actor = a.userId;
+  const tipe = new Map((await bacaPicks(tx, reg.id)).map((p) => [p.program_id, p.tipe]));
   for (const d of b.diskon ?? []) {
+    if (d.nominal > 0 && (tipe.get(d.program_id) ?? 'bulanan') !== 'bulanan') throw invalid('Paket tidak bisa diberi diskon manual; harga paket sudah termasuk diskon.', 'diskon');
     if (d.nominal > 0 && !d.alasan) throw invalid('Alasan diskon wajib diisi.', 'diskon');
     await tx.query(`UPDATE enrollment SET diskon_cf = $3::bigint, diskon_cf_alasan = $4 WHERE siswa_id = $1 AND program_id = $2`, [siswaId, d.program_id, d.nominal, d.nominal > 0 ? d.alasan : null]);
   }
   const ids: string[] = [];
   if (Number(reg.biaya) > 0 && !bebas) ids.push(await createRegistrasiTagihan(tx, siswaId, Number(reg.biaya), actor));
   const pilihan = await bacaPilihanBuku(tx, reg.id);
-  const tipe = new Map((await bacaPicks(tx, reg.id)).map((p) => [p.program_id, p.tipe]));
   const periode = b.periode ? `${b.periode}-01` : defaultPeriode();
   const enrs = await tx.query<any>(
     `SELECT e.id, e.siswa_id, e.program_id, e.level_id, e.gratis, p.name AS program, l.nama AS level FROM enrollment e
