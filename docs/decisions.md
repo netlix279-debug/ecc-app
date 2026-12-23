@@ -158,3 +158,4 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 ## User manual
 - Ikon tanda tanya di navbar portal (sebelah lonceng) membuka `/panduan`, langsung ke panduan halaman yang sedang dibuka. Isinya di `apps/portal/src/panduan.ts`, satu kunci per alamat menu, disaring menurut peran. Mengubah alur atau nama tombol = perbarui juga file ini.
 - Data dummy: `npm run db:seed-dummy -w @ecc/api -- --master` hanya mengisi master data (guru + akun login, ruang, buku, jadwal, tarif). Tanpa `--master` siswa dan transaksi ikut dibuat. Keduanya tidak jalan bila data dummy sudah ada, kecuali dengan `--reset`.
+- Diskon course fee per siswa (`PUT /keuangan/enrollment/:id/biaya`) hanya Admin/SA, sama seperti diskon tagihan. Staff tetap bisa menetapkan atau menaikkan level (menagih buku wajib), tetapi tidak mengubah diskon.
