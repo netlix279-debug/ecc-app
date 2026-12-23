@@ -168,3 +168,11 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 
 ## User manual
 - Ikon tanda tanya di navbar portal (sebelah lonceng) membuka `/panduan`, langsung ke panduan halaman yang sedang dibuka. Isinya di `apps/portal/src/panduan.ts`, satu kunci per alamat menu, disaring menurut peran. Mengubah alur atau nama tombol = perbarui juga file ini.
+
+## Guru pengganti (migrasi 017)
+- SA/Admin/Staff menunjuk pengganti tanpa approval (keputusan pemilik). Tercatat di audit log.
+- Tabel `pertemuan` hanya menyimpan pengecualian per jadwal + tanggal: `guru_pengganti_id` terisi = diganti, NULL = ditiadakan. Jadwal utama tidak berubah.
+- Bentrok dihitung per tanggal (`guruSibuk`): guru yang sedang digantikan atau kelasnya ditiadakan dianggap bebas. Jadwal baru atau perubahan jam jadwal juga diperiksa terhadap penunjukan yang akan datang.
+- Absensi tanggal itu hanya diisi pengganti (selain staf). Nilai tetap mengikuti guru jadwal, karena dicatat per level. Riwayat absensi menampilkan guru yang mengajar.
+- Alasan hanya terlihat oleh SA/Admin/Staff. Honor guru tidak dihitung.
+- Pertemuan yang ditiadakan memakai kolom `libur` di respons kalender, jadi tampil dan dihitung seperti hari tidak masuk.

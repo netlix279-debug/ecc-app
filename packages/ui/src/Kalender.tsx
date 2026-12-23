@@ -21,6 +21,7 @@ const HARI_DIMUAT = 42; // minggu yang tampil ditambah lima minggu berikutnya, u
 const geser = (iso: string, n: number) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
 const hariKe = (iso: string) => (new Date(iso).getUTCDay() + 6) % 7; // 0 = Senin
 export const hariIniWib = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
+export const tanggalPanjang = (iso: string) => `${HARI[hariKe(iso)]}, ${Number(iso.slice(8))} ${BULAN[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 const pendek = (iso: string, tahun = false) => `${Number(iso.slice(8))} ${BULAN[Number(iso.slice(5, 7)) - 1]!.slice(0, 3)}${tahun ? ` ${iso.slice(0, 4)}` : ''}`;
 const isTanggal = (s?: string | null): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s;
 const daftarKata = (x: string[]) => (x.length < 2 ? x.join('') : `${x.slice(0, -1).join(', ')} dan ${x[x.length - 1]}`);

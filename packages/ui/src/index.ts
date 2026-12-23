@@ -12,5 +12,5 @@ export { default as RingkasanBiaya, totalBiaya, bulanLabel, hargaCourseFee, pili
 export type { BiayaResp, Pick as BiayaPick, PilihanBuku, TipeBayar } from './RingkasanBiaya';
 export { default as CariGlobal } from './CariGlobal';
 export type { HasilCari, KelompokCari } from './CariGlobal';
-export { default as Kalender, hariIniWib } from './Kalender';
+export { default as Kalender, hariIniWib, tanggalPanjang } from './Kalender';
 export type { EntriKalender, TipeKalender } from './Kalender';
