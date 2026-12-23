@@ -42,11 +42,11 @@ Untuk masing-masing (portal dan web): Add New → Project → pilih repo →
 - Jangan isi `VITE_API_URL` (kosong = pakai `/api` di domain yang sama).
 - Setelah dapat alamatnya (mis. `ecc-portal.vercel.app`, `ecc-web.vercel.app`), isi `CORS_ORIGINS` di Render.
 
-Alternatif tanpa rewrite: isi `VITE_API_URL=https://<api>` saat build, `CORS_ORIGINS` dengan kedua alamat, dan `COOKIE_SAMESITE=none` di API.
+Alternatif tanpa rewrite: isi `VITE_API_URL=https://<api>` saat build, `CORS_ORIGINS` dengan kedua alamat, dan `COOKIE_SAMESITE=none` di API. Tambahkan juga alamat API itu ke `connect-src` di `Content-Security-Policy` pada `apps/*/vercel.json`.
 
 ## 3b. Migrasi dan data dummy dari browser (GitHub Actions)
 Tidak perlu memasang apa pun. Sekali saja: repo → Settings → Secrets and variables → Actions → New repository secret,
-isi `DATABASE_URL` (connection string dari Neon) dan `DUMMY_PASSWORD` (minimal 8 karakter, untuk akun guru dummy).
+isi `DATABASE_URL` (connection string dari Neon) dan `DUMMY_PASSWORD` (minimal 12 karakter, untuk akun guru dummy; pakai nilai acak yang tidak dipakai di tempat lain).
 Repo ini publik, jadi jangan menulis kedua nilai itu di kode, issue, atau PR.
 
 Menjalankan: tab Actions → **Database** → Run workflow → pilih branch dan tugas → Run workflow.
@@ -100,3 +100,7 @@ Jalankan manual ke database produksi sebelum merge (hanya menambah tabel, aman u
 ```
 DATABASE_URL='<string ecc-prod>' npm run db:migrate -w @ecc/api
 ```
+
+## Migrasi 019 (sesi dan password)
+Jalankan dari branch PR **sebelum** merge (Actions → Database → Jalankan migrasi). Hanya menambah kolom, jadi aman untuk kode lama. Tanpa migrasi ini tidak ada yang bisa masuk.
+API memerlukan Node 22.12 atau lebih baru (`NODE_VERSION` di Render).

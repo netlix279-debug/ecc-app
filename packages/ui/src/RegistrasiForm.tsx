@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type InputHTMLAttributes } from 'react';
-import { WALI_HUBUNGAN, batasLahir, isMinor } from '@ecc/shared';
+import { PASSWORD_MIN_SISWA, WALI_HUBUNGAN, batasLahir, isMinor } from '@ecc/shared';
 import { prepareBukti, type Upload } from './image';
 import Field from './Field';
 import { collectErrors } from './validate';
@@ -232,8 +232,8 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
         <fieldset><legend>Akun untuk masuk</legend>
           <div className="rf-grid">
             <Field label="Email *" name="email" error={errors.email}><input type="email" inputMode="email" required value={f.email ?? ''} onChange={set('email')} autoComplete="email" /></Field>
-            <Field label={staf ? 'Password akun siswa' : 'Password *'} name="password" hint={staf ? 'Opsional, minimal 8 karakter. Tanpa password, siswa belum bisa login.' : 'Minimal 8 karakter'} error={errors.password}>
-              <PasswordInput required={!staf} minLength={8} value={f.password ?? ''} onChange={set('password')} autoComplete="new-password" />
+            <Field label={staf ? 'Password akun siswa' : 'Password *'} name="password" hint={staf ? 'Opsional, minimal 8 karakter. Siswa diminta menggantinya saat pertama masuk. Tanpa password, siswa belum bisa login.' : 'Minimal 8 karakter'} error={errors.password}>
+              <PasswordInput required={!staf} data-kind="password" data-min={PASSWORD_MIN_SISWA} value={f.password ?? ''} onChange={set('password')} autoComplete="new-password" />
             </Field>
           </div>
         </fieldset>

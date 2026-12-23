@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PASSWORD_MIN_PORTAL } from '@ecc/shared';
 import { api } from '../api';
 import { useAuth, type User } from '../auth';
 import Field from '../components/Field';
@@ -35,7 +36,7 @@ export default function Profile() {
       })}>
         <h2>Ganti password</h2>
         <Field label="Password saat ini" name="current" error={f2.errors.current}><input type="password" required autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
-        <Field label="Password baru" name="next" hint="Minimal 8 karakter" error={f2.errors.next}><input type="password" required minLength={8} autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
+        <Field label="Password baru" name="next" hint={`Minimal ${PASSWORD_MIN_PORTAL} karakter, misalnya gabungan beberapa kata`} error={f2.errors.next}><input type="password" required data-kind="password" data-min={PASSWORD_MIN_PORTAL} autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
         {f2.error && <p className="error" role="alert">{f2.error}</p>}{ok2 && <p className="ok" role="status">{ok2}</p>}
         <button className="primary" disabled={f2.busy}>Ganti password</button>
       </form>

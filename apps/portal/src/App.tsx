@@ -6,6 +6,7 @@ import Layout from './components/Layout';
 import { MENU } from './menu';
 import AccessUsers from './pages/AccessUsers';
 import Audit from './pages/Audit';
+import GantiPasswordAwal from './pages/GantiPasswordAwal';
 import Dashboard from './pages/Dashboard';
 import Login from './pages/Login';
 import Kalender from './pages/Kalender';
@@ -54,6 +55,7 @@ function Shell() {
         </div>
       </div>
     );
+  if (user.ganti_password) return <GantiPasswordAwal />;
   const item = (to: string) => MENU.flatMap((s) => s.items).find((i) => i.to === to)!;
   return (
     <Routes>

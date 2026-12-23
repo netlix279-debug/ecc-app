@@ -20,7 +20,7 @@ export async function attachGuruAccount(tx: Db, guruId: string, g: { nama: strin
     const [linked] = await tx.query('SELECT 1 FROM guru WHERE user_id = $1', [existing.id]);
     if (linked || !existing.roles.includes('Guru')) throw conflict(EMAIL_DIPAKAI, 'email');
   }
-  const userId = existing?.id ?? (await insertUser(tx, { name: g.nama, email: g.email, password: g.password, roles: ['Guru'], status: 'pending' }));
+  const userId = existing?.id ?? (await insertUser(tx, { name: g.nama, email: g.email, password: g.password, roles: ['Guru'], status: 'pending', gantiPassword: true }));
   await tx.query('UPDATE guru SET user_id = $2 WHERE id = $1', [guruId, userId]);
 }
 

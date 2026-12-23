@@ -25,7 +25,9 @@ export const PANDUAN_UMUM: Panduan = {
     { judul: 'Menutup popup', langkah: ['Klik tanda silang atau tombol Tutup di kanan atas popup.', 'Isian yang belum disimpan tidak ikut tersimpan.'] },
     { judul: 'Membaca warna status', langkah: ['Hijau berarti selesai atau aktif.', 'Kuning berarti menunggu, misalnya menunggu persetujuan atau belum dibayar.', 'Merah berarti terlambat, ditolak, atau alpa. Abu-abu berarti nonaktif atau dibatalkan.'] },
     { judul: 'Membuka rincian di HP', langkah: ['Daftar di HP menampilkan nama, satu info penting, dan statusnya.', 'Ketuk kartunya untuk melihat data lain dan tombol aksinya. Ketuk lagi untuk menutup.'] },
-    { judul: 'Mengganti nama atau password', langkah: ['Klik lingkaran inisial nama Anda di kanan atas, lalu pilih Profil saya.', 'Isi password saat ini dan password baru, lalu klik Ganti password. Anda akan keluar dari perangkat lain.'] },
+    { judul: 'Mengganti nama atau password', langkah: ['Klik lingkaran inisial nama Anda di kanan atas, lalu pilih Profil saya.', 'Isi password saat ini dan password baru, lalu klik Ganti password. Password baru minimal 12 karakter, misalnya gabungan beberapa kata. Anda akan keluar dari perangkat lain.'] },
+    { judul: 'Masuk pertama kali', langkah: ['Masuk dengan email dan password yang diberikan Admin atau SA.', 'Portal meminta Anda membuat password sendiri. Isi password dari admin, lalu password baru minimal 12 karakter.', 'Klik Simpan dan lanjutkan. Portal langsung terbuka.'] },
+    { judul: 'Tidak bisa masuk karena terlalu banyak percobaan', langkah: ['Setelah 10 kali salah password, percobaan masuk ke akun itu ditahan 15 menit.', 'Tunggu 15 menit, lalu coba lagi. Perangkat yang sudah pernah dipakai masuk punya hitungan sendiri, jadi Anda juga bisa mencoba dari perangkat yang biasa dipakai.', 'Bila lupa password, klik Lupa password di halaman masuk.'] },
     { judul: 'Lupa password', langkah: ['Di halaman masuk, klik Lupa password dan isi email Anda.', 'Admin atau SA mengirimkan tautan kepada Anda. Tautan berlaku 24 jam dan hanya sekali pakai.', 'Buka tautan itu, lalu buat password baru.'] },
   ],
 };
@@ -221,7 +223,7 @@ export const PANDUAN: Record<string, Panduan> = {
   '/access': {
     ringkas: 'Akun yang bisa masuk ke portal dan web, beserta perannya.',
     bagian: [
-      { judul: 'Membuat akun', untuk: ['SA'], langkah: ['Klik Tambah akun, isi nama, email, dan password, lalu pilih peran dan klik Simpan akun.', 'Untuk guru, pakai menu Guru supaya data dan akunnya dibuat sekaligus.'] },
+      { judul: 'Membuat akun', untuk: ['SA'], langkah: ['Klik Tambah akun, isi nama, email, dan password, lalu pilih peran dan klik Simpan akun. Password minimal 12 karakter.', 'Berikan password itu kepada pemilik akun. Portal memintanya membuat password sendiri saat pertama masuk.', 'Untuk guru, pakai menu Guru supaya data dan akunnya dibuat sekaligus.'] },
       { judul: 'Mengubah peran', untuk: ['SA'], langkah: ['Klik ikon orang bergerigi (Ubah peran) di baris akunnya.', 'Centang peran yang sesuai, lalu klik Simpan peran.', 'Peran akun siswa tidak bisa diubah, jadi ikonnya tidak ada di baris siswa. Bila siswa juga bekerja sebagai guru atau staf, buat akun baru dengan email lain.'] },
       { judul: 'Membantu yang lupa password', langkah: ['Klik ikon kunci (Reset password) pada permintaan yang masuk atau di baris akunnya.', 'Pastikan yang meminta memang pemilik akun, lalu kirim tautannya lewat WhatsApp.', 'Setelah membuat password baru, pemilik akun masuk lagi dengan password itu.'] },
       { judul: 'Menonaktifkan akun', langkah: ['Cari akunnya, lalu klik ikon daya merah (Nonaktifkan) dan konfirmasi. Orang itu tidak bisa masuk sampai diaktifkan kembali.'] },

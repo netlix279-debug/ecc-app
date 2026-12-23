@@ -193,7 +193,33 @@ describe('siswa dan scope', () => {
   it('enrollment: tidak boleh ganda aktif di program yang sama; level harus cocok', async () => {
     await api('post', `/api/siswa/${s1.id}/enrollments`, 'admin', { program_id: progInggris, level_id: lvBeginner }).expect(409);
     await api('post', `/api/siswa/${s1.id}/enrollments`, 'admin', { program_id: progCoding, level_id: lvBeginner }).expect(400);
-    await api('post', `/api/siswa/${s1.id}/enrollments`, 'admin', { program_id: progCoding, level_id: lvDasar, gratis: true }).expect(201);
+    await api('post', `/api/siswa/${s1.id}/enrollments`, 'admin', { program_id: progCoding, level_id: lvDasar, gratis: true }).expect(400);
+    await api('post', `/api/siswa/${s1.id}/enrollments`, 'staff', { program_id: progCoding, level_id: lvDasar, gratis: true, alasan: 'Beasiswa' }).expect(403);
+    await api('post', `/api/siswa/${s1.id}/enrollments`, 'admin', { program_id: progCoding, level_id: lvDasar, gratis: true, alasan: 'Beasiswa' }).expect(201);
+    const [log] = await db.query<{ meta: any }>(`SELECT meta FROM audit_logs WHERE action = 'enrollment_create' ORDER BY created_at DESC LIMIT 1`);
+    expect(log!.meta).toMatchObject({ gratis: true, alasan: 'Beasiswa' });
+  });
+  it('program gratis dan email siswa hanya diubah Admin atau SA', async () => {
+    const e = (await api('get', `/api/siswa/${s1.id}`, 'admin')).body.enrollments.find((x: any) => x.program_id === progInggris);
+    const url = `/api/siswa/enrollments/${e.id}`;
+    await api('patch', url, 'staff', { gratis: true, alasan: 'x' }).expect(403);
+    await api('patch', url, 'admin', { gratis: true }).expect(400);
+    await api('patch', url, 'admin', { gratis: true, alasan: 'Beasiswa' }).expect(204);
+    await api('patch', url, 'staff', { gratis: false }).expect(403);
+    await api('patch', url, 'admin', { gratis: false }).expect(204);
+    const tolak = await api('patch', `/api/siswa/${s1.id}`, 'staff', { email: 'lain21@x.id' }).expect(400);
+    expect(tolak.body.error.details.email[0]).toMatch('Admin');
+    await api('patch', `/api/siswa/${s1.id}`, 'staff', { email: 'SISWA21@x.id', alamat: 'Jl. Baru 2' }).expect(204);
+    await api('patch', `/api/siswa/${s1.id}`, 'admin', { email: 'lain21@x.id' }).expect(204);
+    await api('patch', `/api/siswa/${s1.id}`, 'admin', { email: 'siswa21@x.id' }).expect(204);
+  });
+  it('mengubah satu isian tidak mengosongkan isian lain', async () => {
+    const baca = async () => (await api('get', `/api/siswa/${s1.id}`, 'admin')).body.item;
+    await api('patch', `/api/siswa/${s1.id}`, 'admin', { sekolah: 'SMA 1', wali_nama: 'Ibu Wali', wali_hp: '081200000001', wali_hubungan: 'Orang tua' }).expect(204);
+    const lama = await baca();
+    await api('patch', `/api/siswa/${s1.id}`, 'staff', { alamat: 'Jl. Baru 3' }).expect(204);
+    const { updated_at: _a, ...baru } = await baca(); const { updated_at: _b, ...awal } = lama;
+    expect(baru).toEqual({ ...awal, alamat: 'Jl. Baru 3' });
   });
 });
 

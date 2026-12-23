@@ -10,7 +10,7 @@ import { authorize } from '../../core/rbac';
 import { tanggalId } from '../../core/validators';
 import { pesertaJadwal } from '../siswa/jadwal';
 
-const idSchema = z.string().uuid();
+const idSchema = z.guid();
 const dateStr = tanggalId;
 const actorOf = (req: Request) => req.auth!;
 const MAKS_HARI = 62;
@@ -122,7 +122,7 @@ export function kalenderRoutes(db: Db) {
     const [cur] = await db.query(
       `SELECT judul, jenis, tanggal_mulai::text AS tanggal_mulai, tanggal_selesai::text AS tanggal_selesai, keterangan, ${AUDIENS_SQL} AS audiens, aktif FROM kegiatan WHERE id = $1`, [id]);
     if (!cur) throw new AppError(404, 'NOT_FOUND', 'Kegiatan tidak ditemukan.');
-    const patch = z.record(z.unknown()).parse(req.body);
+    const patch = z.record(z.string(), z.unknown()).parse(req.body);
     const d = cek(schema.parse({ ...cur, ...patch }));
     const cols = Object.keys(schema.shape).filter((c) => c in patch);
     if (!cols.length) throw new AppError(400, 'VALIDATION', 'Tidak ada perubahan.');

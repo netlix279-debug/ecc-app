@@ -45,7 +45,7 @@ export function validateBiodata(b: Biodata, lahirTetap = false) {
   if (age < 18 && !b.wali_hubungan) throw invalid('Wajib dipilih untuk siswa di bawah 18 tahun.', 'wali_hubungan');
 }
 
-export const programPick = z.object({ program_id: z.number().int().positive(), level_id: z.string().uuid() });
+export const programPick = z.object({ program_id: z.number().int().positive(), level_id: z.guid() });
 
 export async function assertLevelsValid(db: Db, picks: { program_id: number; level_id: string }[]) {
   if (new Set(picks.map((p) => p.program_id)).size !== picks.length) throw invalid('Satu program hanya boleh dipilih sekali.', 'programs');
@@ -75,14 +75,14 @@ export const newKode = () => 'REG-' + randomBytes(5).toString('hex').toUpperCase
 /** Membuat siswa + (opsional) akun login Siswa + enrollment. Dipanggil saat registrasi disetujui. */
 export async function createSiswa(
   tx: Db, b: Biodata, picks: { program_id: number; level_id: string }[],
-  o: { passwordHash?: string | null; actorId: string | null; ip?: string },
+  o: { passwordHash?: string | null; gantiPassword?: boolean; actorId: string | null; ip?: string },
 ): Promise<string> {
   const [dup] = await tx.query<{ n: number }>(
     `SELECT (SELECT count(*) FROM users WHERE lower(email) = $1 AND deleted_at IS NULL) + (SELECT count(*) FROM siswa WHERE lower(email) = $1) AS n`, [b.email]);
   if (Number(dup!.n) > 0) throw conflict('Email sudah dipakai akun atau siswa lain.', 'email');
   let userId: string | null = null;
   if (o.passwordHash) {
-    const [u] = await tx.query<{ id: string }>(`INSERT INTO users (name, email, password_hash) VALUES ($1, $2, $3) RETURNING id`, [b.nama, b.email, o.passwordHash]);
+    const [u] = await tx.query<{ id: string }>(`INSERT INTO users (name, email, password_hash, ganti_password) VALUES ($1, $2, $3, $4) RETURNING id`, [b.nama, b.email, o.passwordHash, o.gantiPassword ?? false]);
     userId = u!.id;
     await tx.query(`INSERT INTO user_roles (user_id, role_id) SELECT $1, id FROM roles WHERE code = 'Siswa'`, [userId]);
   }

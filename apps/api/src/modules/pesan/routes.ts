@@ -10,7 +10,7 @@ import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import { dispatchPesan, resolvePenerima, targetSchema, type Target } from './service';
 
-const idSchema = z.string().uuid();
+const idSchema = z.guid();
 const actorOf = (req: Request) => req.auth!;
 const moduleOf = (jenis: 'umum' | 'tagihan'): Module => (jenis === 'umum' ? 'pesan' : 'blast_tagihan');
 const objekOf = (jenis: 'umum' | 'tagihan') => (jenis === 'umum' ? 'pesan' : 'blast_tagihan') as 'pesan' | 'blast_tagihan';

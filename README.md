@@ -26,9 +26,11 @@ npm run typecheck
 ```
 
 ## Keamanan yang sudah ada
-- Password di-hash bcrypt; login dibatasi laju; pesan error login generik.
+- Password di-hash bcrypt; akun portal minimal 12 karakter, siswa 8; password buatan orang lain wajib diganti saat pertama masuk.
+- Percobaan login dibatasi per akun dan per alamat IP; pesan error login generik.
 - Access token singkat (15 menit, header Bearer) + refresh token acak di cookie httpOnly, dirotasi tiap pakai; pemakaian ulang token lama mencabut semua sesi.
-- Role dibaca dari database di setiap request, jadi perubahan role dan penonaktifan langsung berlaku.
+- Sesi dan role dibaca dari database di setiap request, jadi keluar, ganti password, perubahan role, dan penonaktifan langsung berlaku.
+- Portal dan web memakai Content-Security-Policy dan tidak bisa ditampilkan di dalam situs lain (`apps/*/vercel.json`).
 - SA terakhir dan akun sendiri tidak bisa dinonaktifkan/dihapus; Admin hanya mengelola akun Guru, Staff, Siswa.
 - Semua perubahan akun tercatat di `audit_logs`.
 

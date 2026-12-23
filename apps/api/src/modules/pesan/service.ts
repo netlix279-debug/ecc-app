@@ -4,10 +4,10 @@ import { AppError } from '../../core/errors';
 import { guruKelasSiswa } from '../../core/scope';
 
 export const targetSchema = z.object({
-  tipe: z.enum(['semua', 'program', 'level', 'siswa'], { errorMap: () => ({ message: 'Pilih target penerima' }) }),
+  tipe: z.enum(['semua', 'program', 'level', 'siswa'], { error: 'Pilih target penerima' }),
   program_id: z.coerce.number().int().positive().optional(),
-  level_id: z.string().uuid().optional(),
-  siswa_ids: z.array(z.string().uuid()).max(500).optional(),
+  level_id: z.guid().optional(),
+  siswa_ids: z.array(z.guid()).max(500).optional(),
   hanya_lewat_jatuh_tempo: z.boolean().default(false),
 });
 export type Target = z.infer<typeof targetSchema>;

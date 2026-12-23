@@ -267,6 +267,9 @@ describe('jadwal', () => {
   it('guru dengan akun hanya melihat jadwal sendiri; siswa belum melihat apa pun', async () => {
     const g = await makeGuru(4);
     t.guru4 = (await loginAs(app, 'guru4@x.id')).token;
+    // password awal dibuatkan staf, jadi harus diganti dulu
+    await api('get', '/api/master/jadwal', 'guru4').expect(403);
+    t.guru4 = (await api('post', '/api/auth/password', 'guru4', { current: PASSWORD, next: 'kopi-pagi-hujan' }).expect(200)).body.accessToken;
     const id = (await api('post', '/api/master/jadwal?submit=1', 'staff', body({ guru_id: g, hari: 5 }))).body.id;
     const rid = ((await api('get', '/api/approvals?view=pending&pageSize=500', 'admin')).body.items as any[]).find((x) => x.entity_id === id).id;
     await api('post', `/api/approvals/${rid}/decide`, 'admin', { decision: 'approve' }).expect(204);

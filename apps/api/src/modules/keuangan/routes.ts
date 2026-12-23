@@ -13,10 +13,10 @@ import { klaimRoutes } from './klaim';
 import { BULAN, bukuUntuk, KWITANSI_SQL, createCourseFee, defaultPeriode, findTarif, gantiLevel, isPlacement, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, TAGIHAN_SQL, tanggalDaftar, type TarifTipe } from './service';
 import { assertLevelsValid } from '../siswa/service';
 
-const idSchema = z.string().uuid();
+const idSchema = z.guid();
 const tipeSchema = z.enum(['bulanan', 'paket4', 'paket6']);
 const periodeSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])(-01)?$/, 'Format periode YYYY-MM');
-const rupiah = z.coerce.number({ invalid_type_error: 'Harus berupa angka' }).int('Harus bilangan bulat').min(0, 'Tidak boleh negatif').max(10_000_000_000);
+const rupiah = z.coerce.number({ error: 'Harus berupa angka' }).int('Harus bilangan bulat').min(0, 'Tidak boleh negatif').max(10_000_000_000);
 const actorOf = (req: Request) => req.auth!;
 /** Hanya Admin/SA: diskon, pembatalan, tarif. Staff boleh mencatat pembayaran dan membuat tagihan. */
 const isAdmin = (req: Request) => actorOf(req).roles.some((r) => r === 'SA' || r === 'Admin');
@@ -236,7 +236,7 @@ export function keuanganRoutes(db: Db) {
     const b = z.object({
       jatuh_tempo: tanggalId.optional(),
       jumlah_kotor: rupiah.refine((v) => v > 0, 'Harus lebih dari 0').optional(),
-      alasan: z.string({ required_error: 'Alasan wajib diisi' }).trim().min(1, 'Alasan wajib diisi').max(300),
+      alasan: z.string({ error: (i) => (i.input === undefined ? 'Alasan wajib diisi' : undefined) }).trim().min(1, 'Alasan wajib diisi').max(300),
     }).parse(req.body);
     await db.transaction(async (tx) => {
       const [ada] = await tx.query<{ id: string }>('SELECT id FROM tagihan WHERE id = $1 FOR UPDATE', [id]);
@@ -329,7 +329,7 @@ export function keuanganRoutes(db: Db) {
   /** Naik level / penetapan level setelah Placement Test: buku ditagihkan menurut pilihan staf (gratis hanya Admin/SA); course fee pertama dibuat bila belum ada. */
   r.post('/enrollment/:eid/level', authorize('tagihan', 'create'), h(async (req, res) => {
     const eid = idSchema.parse(req.params.eid);
-    const b = z.object({ level_id: z.string().uuid(), periode: periodeSchema.optional(), ...pilihanBukuSchema }).parse(req.body);
+    const b = z.object({ level_id: z.guid(), periode: periodeSchema.optional(), ...pilihanBukuSchema }).parse(req.body);
     if (b.buku?.some((x) => x.pilihan === 'gratis')) adminOnly(req);
     const [e] = await db.query<{ program_id: number }>(`SELECT program_id FROM enrollment WHERE id = $1 AND status = 'active'`, [eid]);
     if (!e) throw new AppError(404, 'NOT_FOUND', 'Program aktif siswa tidak ditemukan.');

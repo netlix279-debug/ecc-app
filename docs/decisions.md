@@ -221,3 +221,13 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Level diurutkan menurut program lalu `urutan` di semua daftar dan dropdown.
 - Peran akun siswa tidak bisa diubah dan tidak bisa digabung; akun lain tidak bisa menjadi Siswa. Akun siswa yang terlanjur berubah perannya bisa dikembalikan dari Akun pengguna.
 - `Drawer` dan semua popup punya tombol tutup bawaan di kanan atas.
+
+## Password, sesi, dan batas login (migrasi 019)
+- Password akun portal minimal 12 karakter, siswa 8 (`packages/shared/src/password.ts`, dipakai API dan form). Password umum, berurutan, dan berulang ditolak. Berlaku untuk password baru; yang lama tetap bisa dipakai.
+- Akun yang passwordnya dibuatkan orang lain (`users.ganti_password`) hanya bisa memakai `/api/auth` sampai pemiliknya membuat password sendiri. Akun yang sudah ada sebelum migrasi tidak diminta mengganti.
+- Access token membawa id sesi (`refresh_tokens.sesi_id`) dan diperiksa di setiap permintaan, jadi keluar atau ganti password langsung mengakhirinya. Token tanpa id sesi ditolak; browser memperbaruinya sendiri.
+- Batas login menggantikan aturan per IP + email: 10 password salah per 15 menit per akun dari mana pun, 100 per alamat IP. Perangkat yang pernah berhasil masuk ditandai cookie `ecc_perangkat` (180 hari, hanya untuk hitungan ini) dan punya jatah sendiri, supaya orang lain tidak bisa mengunci pemilik akun.
+- IP pengunjung diambil dari alamat paling kiri di `X-Forwarded-For`. Alamat itu bisa diisi sembarang oleh yang memanggil API langsung, jadi jangan dipakai untuk memberi akses.
+- Program gratis hanya oleh Admin/SA dengan alasan (masuk audit log), dan email siswa hanya diubah Admin/SA (keputusan pemilik). Siswa hanya melihat baris ujiannya sendiri.
+- Header keamanan ada di `apps/*/vercel.json`, kecuali `/api` yang mengatur sendiri. Skrip, font, atau gambar dari situs lain harus ditambahkan di sana dulu.
+- Workflow Database: secret hanya diberikan ke langkah yang memakainya, action dikunci ke commit tertentu, dan log tidak memuat password maupun alamat database.

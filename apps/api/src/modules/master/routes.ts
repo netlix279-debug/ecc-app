@@ -7,13 +7,14 @@ import { AppError, conflict, forbidden } from '../../core/errors';
 import { h } from '../../core/http';
 import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
+import { parseSebagian, passwordBaru, periksaPassword } from '../../core/validators';
 import { insertUser } from '../access/service';
 import { ENTITIES, type EntityKey } from '../approval/entities';
 import {
   approveMany, cancelRequest, createEntity, decide, getEntity, listApprovable, listEntities, listRequests, MAKS_MASSAL, mayWrite, sanitize, submitEntity, toggleActive, updateEntity,
 } from '../approval/engine';
 
-const idSchema = z.string().uuid();
+const idSchema = z.guid();
 const actorOf = (req: Request) => req.auth!;
 
 export function masterRoutes(db: Db) {
@@ -47,7 +48,7 @@ export function masterRoutes(db: Db) {
   }));
   r.patch('/ruang/:id', authorize('jadwal', 'update'), h(async (req, res) => {
     const id = idSchema.parse(req.params.id);
-    const d = ruangSchema.partial().parse(req.body);
+    const d = parseSebagian(ruangSchema, req.body);
     const cols = Object.keys(d);
     if (!cols.length) throw new AppError(400, 'VALIDATION', 'Tidak ada perubahan.');
     if (d.aktif === false) {
@@ -80,7 +81,7 @@ export function masterRoutes(db: Db) {
       res.status(201).json({ id });
     }));
     r.patch(`${base}/:id`, authorize(def.module, 'update'), h(async (req, res) => {
-      const result = await updateEntity(db, def, actorOf(req), idSchema.parse(req.params.id), z.record(z.unknown()).parse(req.body), req.ip);
+      const result = await updateEntity(db, def, actorOf(req), idSchema.parse(req.params.id), z.record(z.string(), z.unknown()).parse(req.body), req.ip);
       res.status(result === 'updated' ? 200 : 202).json({ result });
     }));
     r.post(`${base}/:id/submit`, authorize(def.module, 'create'), h(async (req, res) => {
@@ -101,12 +102,13 @@ export function masterRoutes(db: Db) {
   r.post('/guru/:id/account', h(async (req, res) => {
     const a = actorOf(req);
     if (!a.roles.includes('SA')) throw forbidden('Hanya Super Admin yang boleh membuat akun guru.');
-    const { password } = z.object({ password: z.string().min(8).max(72) }).parse(req.body);
+    const { password } = z.object({ password: passwordBaru }).parse(req.body);
+    periksaPassword(password, ['Guru'], 'password');
     const g = await getEntity(db, ENTITIES.guru, idSchema.parse(req.params.id));
     if (g.status !== 'approved') throw conflict('Guru harus sudah disetujui.');
     if (g.user_id) throw conflict('Guru ini sudah punya akun.');
     const userId = await db.transaction(async (tx) => {
-      const uid = await insertUser(tx, { name: g.nama as string, email: g.email as string, password, roles: ['Guru'] });
+      const uid = await insertUser(tx, { name: g.nama as string, email: g.email as string, password, roles: ['Guru'], gantiPassword: true });
       await tx.query('UPDATE guru SET user_id = $2 WHERE id = $1', [g.id, uid]);
       await audit(tx, { actorId: a.userId, action: 'guru_account_create', entity: 'guru', entityId: g.id as string, ip: req.ip });
       return uid;

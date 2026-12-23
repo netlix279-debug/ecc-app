@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Power, PowerOff, Trash2, Undo2, UserCog } from 'lucide-react';
 import Aksi from '../components/Aksi';
-import { ROLES, canManageAccount, type Role } from '@ecc/shared';
+import { PASSWORD_MIN_PORTAL, ROLES, canManageAccount, type Role } from '@ecc/shared';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import Field from '../components/Field';
@@ -75,7 +75,7 @@ export default function AccessUsers() {
           <p className="muted">Untuk guru baru, cukup tambah lewat menu Guru. Akunnya dibuat otomatis.</p>
           <Field label="Nama" name="name" error={fm.errors.name}><input data-kind="nama" maxLength={100} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Field>
           <Field label="Email" name="email" error={fm.errors.email}><input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></Field>
-          <Field label="Password" name="password" hint="Minimal 8 karakter" error={fm.errors.password}><input type="password" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required autoComplete="new-password" /></Field>
+          <Field label="Password" name="password" hint={`Minimal ${PASSWORD_MIN_PORTAL} karakter. Pemilik akun diminta menggantinya saat pertama masuk.`} error={fm.errors.password}><input type="password" data-kind="password" data-min={PASSWORD_MIN_PORTAL} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required autoComplete="new-password" /></Field>
           <fieldset>
             <legend>Peran</legend>
             {ASSIGNABLE.map((role) => (

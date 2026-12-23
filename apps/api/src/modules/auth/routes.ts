@@ -3,11 +3,11 @@ import { z } from 'zod';
 import { env } from '../../config';
 import { authenticate } from '../../core/authenticate';
 import type { Db } from '../../core/db';
-import { AppError } from '../../core/errors';
+import { AppError, invalid } from '../../core/errors';
 import { h } from '../../core/http';
 import { batasi } from '../../core/limit';
-import { verifyPassword } from '../../core/security';
-import { emailId } from '../../core/validators';
+import { newRefreshToken, sha256, signPerangkat, verifyPassword, verifyPerangkat } from '../../core/security';
+import { emailId, passwordBaru, periksaPassword } from '../../core/validators';
 import { completeReset, requestReset } from './reset';
 import { changePassword, loadAuthUser, login, logout, refresh, startSession, updateProfile } from './service';
 
@@ -21,15 +21,31 @@ const cookieOptions = () => ({
 const setRefreshCookie = (res: Response, token: string) =>
   res.cookie(COOKIE, token, { ...cookieOptions(), maxAge: env.REFRESH_TOKEN_TTL_DAYS * 86_400_000 });
 
+const COOKIE_PERANGKAT = 'ecc_perangkat';
+const UMUR_PERANGKAT = 180;
+const kunciEmail = (email: unknown) => sha256(String(email ?? '').trim().toLowerCase().slice(0, 200)).slice(0, 32);
+/** Mengingat bahwa perangkat ini pernah masuk sebagai `email` (maks. 5 akun per perangkat, mis. komputer bersama). */
+function ingatPerangkat(req: Request, res: Response, email: string) {
+  const lama = verifyPerangkat(req.cookies?.[COOKIE_PERANGKAT]);
+  const kunci = kunciEmail(email);
+  const p = { id: lama?.id ?? newRefreshToken(), email: [kunci, ...(lama?.email ?? []).filter((e) => e !== kunci)].slice(0, 5) };
+  res.cookie(COOKIE_PERANGKAT, signPerangkat(p, UMUR_PERANGKAT), { ...cookieOptions(), maxAge: UMUR_PERANGKAT * 86_400_000 });
+}
+
 const loginSchema = z.object({ email: z.string().email(), password: z.string().min(1) });
 
 export function authRoutes(db: Db) {
   const r = Router();
-  // Yang dihitung hanya password salah, per akun: satu orang yang salah ketik tidak mengunci orang lain di jaringan yang sama.
+  // Yang dihitung hanya password salah. Batas per akun tidak melihat alamat IP, jadi berganti alamat tidak menambah jatah tebakan.
+  // Supaya orang lain tidak bisa mengunci pemilik akun, perangkat yang pernah berhasil masuk ke akun itu punya jatah sendiri.
   // Batas per IP yang lebih longgar menahan percobaan ke banyak akun sekaligus.
   const max = env.LOGIN_RATE_LIMIT_MAX;
   const salah = (status: number) => (res: Response) => res.statusCode === status;
-  const akunLogin = (req: Request) => `${req.ip}|${String(req.body?.email ?? '').trim().toLowerCase().slice(0, 200)}`;
+  const akunLogin = (req: Request) => {
+    const email = kunciEmail(req.body?.email);
+    const p = verifyPerangkat(req.cookies?.[COOKIE_PERANGKAT]);
+    return p?.email.includes(email) ? `perangkat|${p.id}|${email}` : `akun|${email}`;
+  };
   const loginLimiter = [batasi({ limit: max * 10, gagal: salah(401) }), batasi({ limit: max, key: akunLogin, gagal: salah(401) })];
   const passwordLimiter = batasi({ limit: max, key: (req) => req.auth!.userId, gagal: salah(400) });
 
@@ -48,6 +64,7 @@ export function authRoutes(db: Db) {
       throw new AppError(401, 'INVALID_CREDENTIALS', 'Email atau password salah.');
     }
     setRefreshCookie(res, result.refreshToken);
+    ingatPerangkat(req, res, email);
     res.json({ accessToken: result.accessToken, user: result.user });
   }));
 
@@ -58,8 +75,9 @@ export function authRoutes(db: Db) {
     res.status(204).end();
   }));
   r.post('/reset', resetLimiter, h(async (req, res) => {
-    const { token, password } = z.object({ token: z.string().min(1).max(200), password: z.string().min(8).max(72) }).strict().parse(req.body);
-    const { portal } = await completeReset(db, token, password, req.ip);
+    const { token, password } = z.object({ token: z.string().min(1).max(200), password: passwordBaru }).strict().parse(req.body);
+    const { portal, email } = await completeReset(db, token, password, req.ip);
+    ingatPerangkat(req, res, email);
     // Tautan reset dibuka di portal. Untuk siswa, sertakan alamat web (asal lain di CORS_ORIGINS) agar bisa langsung ke halaman masuknya.
     const lain = env.CORS_ORIGINS.filter((o) => o !== req.headers.origin);
     res.json({ portal, ...(!portal && req.headers.origin && lain.length === 1 ? { masuk: `${lain[0]!.replace(/\/$/, '')}/masuk` } : {}) });
@@ -94,7 +112,9 @@ export function authRoutes(db: Db) {
   }));
 
   r.post('/password', authenticate(db), passwordLimiter, h(async (req, res) => {
-    const { current, next } = z.object({ current: z.string().min(1), next: z.string().min(8).max(72) }).strict().parse(req.body);
+    const { current, next } = z.object({ current: z.string().min(1), next: passwordBaru }).strict().parse(req.body);
+    periksaPassword(next, req.auth!.roles, 'next');
+    if (next === current) throw invalid('Password baru harus berbeda dari password saat ini.', 'next');
     if (!(await changePassword(db, req.auth!.userId, current, next, req.ip)))
       throw new AppError(400, 'WRONG_PASSWORD', 'Password saat ini salah.');
     const session = await startSession(db, req.auth!.userId);

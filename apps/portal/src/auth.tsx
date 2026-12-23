@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { can, type Action, type Module, type Role } from '@ecc/shared';
 import { api, refreshSession, setToken } from './api';
 
-export interface User { id: string; name: string; email: string; roles: Role[] }
+export interface User { id: string; name: string; email: string; roles: Role[]; /** Password dibuatkan orang lain dan harus diganti dulu. */ ganti_password: boolean }
 export interface AuthState {
   user: User | null;
   loading: boolean;

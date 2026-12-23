@@ -1,4 +1,4 @@
-import { checkEmail, checkNama, checkPhone, checkTglLahir } from '@ecc/shared';
+import { checkEmail, checkNama, checkPassword, checkPhone, checkTglLahir } from '@ecc/shared';
 import { tgl } from './format';
 
 type El = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
@@ -16,6 +16,7 @@ export function validateField(el: El): string {
       return min && n < Number(min) ? `Minimal ${rp(min)}` : max && n > Number(max) ? `Maksimal ${rp(max)}` : '';
     }
     if (el.dataset.kind === 'lahir') return checkTglLahir(value) ?? '';
+    if (el.dataset.kind === 'password') return checkPassword(value, Number(el.dataset.min)) ?? '';
     if (el.dataset.kind === 'nama') { const m = checkNama(value, el.dataset.label ?? 'Nama'); if (m) return m; }
     else if (isPhone(el)) { const m = checkPhone(value); if (m) return m; }
     else if (el instanceof HTMLInputElement && el.type === 'email') { const m = checkEmail(value); if (m) return m; }

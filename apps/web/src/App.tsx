@@ -2,7 +2,7 @@ import Loading from './Loading';
 import { useEffect, useState } from 'react';
 import { GraduationCap } from 'lucide-react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { api, refreshSession } from './api';
+import { api, refreshSession, setToken } from './api';
 import Bantuan from './pages/Bantuan';
 import Daftar from './pages/Daftar';
 import Depan from './pages/Depan';
@@ -10,10 +10,11 @@ import Status from './pages/Status';
 import Masuk from './pages/Masuk';
 import CariWeb from './CariWeb';
 import Akun from './pages/Akun';
+import { GantiPassword } from './pages/Profil';
 import './styles.css';
 import '@ecc/ui/ui.css';
 
-export interface Me { id: string; name: string; email: string; roles: string[] }
+export interface Me { id: string; name: string; email: string; roles: string[]; /** Password dibuatkan admin dan harus diganti dulu. */ ganti_password: boolean }
 
 /** Pesan di halaman masuk setelah siswa dikeluarkan karena mengganti password. */
 export interface InfoMasuk { info: string; email: string }
@@ -42,7 +43,7 @@ export default function App() {
       {!siswa && <Route path="/status" element={<Status />} />}
       {siswa && <Route path="/kalender" element={<Navigate to="/akun/kalender" replace />} />}
       <Route path="/masuk" element={me ? <Navigate to="/akun" replace /> : <Masuk dari={infoMasuk} setMe={(m) => { setInfoMasuk(null); setMe(m); }} />} />
-      <Route path="/akun/*" element={me ? <Akun me={me} siswa={siswa} onKeluar={(info) => { setInfoMasuk(info ?? null); setMe(null); }} /> : <Navigate to="/masuk" replace />} />
+      <Route path="/akun/*" element={me?.ganti_password && siswa ? <div className="wrap"><GantiPassword awal onSelesai={async (user) => setMe(user)} onKeluar={async () => { await api('/auth/logout', { method: 'POST' }).catch(() => {}); setToken(null); setMe(null); }} /></div> : me ? <Akun me={me} siswa={siswa} onKeluar={(info) => { setInfoMasuk(info ?? null); setMe(null); }} /> : <Navigate to="/masuk" replace />} />
       <Route path="*" element={<Navigate to={siswa ? '/akun' : '/'} replace />} />
     </Routes>
   );
@@ -52,7 +53,7 @@ export default function App() {
     <>
       <header className="site-nav">
         <Link to={siswa ? '/akun' : '/'} className="brand"><span className="logo"><GraduationCap size={20} /></span><span>ECC<small>Pendaftaran dan portal siswa</small></span></Link>
-        {siswa && <CariWeb />}
+        {siswa && !me?.ganti_password && <CariWeb />}
         {/* siswa yang sudah masuk memakai menu di area akunnya */}
         {!siswa && (
           <nav className="tabs" aria-label="Menu utama">

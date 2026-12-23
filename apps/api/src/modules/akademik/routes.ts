@@ -14,7 +14,7 @@ import { cancelUjianTagihan, createUjianTagihan } from '../keuangan/service';
 import { cekGuruPertemuan, pertemuanDi, pertemuanTerakhir } from '../pertemuan/service';
 import { pesertaJadwal } from '../siswa/jadwal';
 
-const idSchema = z.string().uuid();
+const idSchema = z.guid();
 const dateStr = tanggalId;
 const actorOf = (req: Request) => req.auth!;
 const TODAY = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
@@ -236,7 +236,7 @@ export function akademikRoutes(db: Db) {
   /* ===================== UJIAN / TRY OUT ===================== */
   const ujianSchema = z.object({
     nama: z.string().trim().min(3, 'Minimal 3 karakter').max(150), jenis: z.enum(['ujian', 'tryout']), program_id: z.number().int().positive(),
-    level_id: z.string().uuid().nullable().default(null), tanggal: dateStr, biaya: z.number().int().min(0).max(100_000_000).default(0), aktif: z.boolean().default(true),
+    level_id: z.guid().nullable().default(null), tanggal: dateStr, biaya: z.number().int().min(0).max(100_000_000).default(0), aktif: z.boolean().default(true),
   });
   const UJIAN_COLS = `u.id, u.nama, u.jenis, u.program_id, p.name AS program, u.level_id, l.nama AS level, u.tanggal::text AS tanggal, u.biaya::float8 AS biaya, u.aktif,
     (SELECT count(*)::int FROM ujian_peserta x WHERE x.ujian_id = u.id) AS peserta`;
@@ -279,7 +279,7 @@ export function akademikRoutes(db: Db) {
     const id = idSchema.parse(req.params.id);
     const [cur] = await db.query<any>('SELECT nama, jenis, program_id, level_id, tanggal::text AS tanggal, biaya::float8 AS biaya, aktif FROM ujian WHERE id = $1', [id]);
     if (!cur) throw new AppError(404, 'NOT_FOUND', 'Ujian tidak ditemukan.');
-    const patch = z.record(z.unknown()).parse(req.body);
+    const patch = z.record(z.string(), z.unknown()).parse(req.body);
     const d = ujianSchema.parse({ ...cur, ...patch });
     await assertUjianLevel(d);
     const cols = Object.keys(ujianSchema.shape).filter((c) => c in patch);
@@ -302,7 +302,8 @@ export function akademikRoutes(db: Db) {
     const id = idSchema.parse(req.params.id);
     const args: unknown[] = [id];
     const w: string[] = ['x.ujian_id = $1'];
-    if (req.scope === 'own') { args.push(actorOf(req).userId); w.push(`s.user_id = $${args.length}`); }
+    // daftar ujian boleh dibaca semua siswa, tetapi peserta dan nilainya mengikuti hak modul nilai: siswa hanya barisnya sendiri
+    if ((can(actorOf(req).roles, 'nilai', 'read') ?? 'own') === 'own') { args.push(actorOf(req).userId); w.push(`s.user_id = $${args.length}`); }
     if (pq.q) { args.push(likePattern(pq.q)); w.push(`(s.nama ILIKE $${args.length} OR s.no_induk ILIKE $${args.length})`); }
     const from = `FROM ujian_peserta x JOIN siswa s ON s.id = x.siswa_id WHERE ${w.join(' AND ')}`;
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);

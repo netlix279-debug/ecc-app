@@ -10,7 +10,7 @@ import { metodeBayar, tanggalBayar } from '../../core/validators';
 import { kunciTagihan, TAGIHAN_SQL } from './service';
 
 const MAX_BUKTI = 2 * 1024 * 1024;
-const idSchema = z.string().uuid();
+const idSchema = z.guid();
 const buktiSchema = z.object({ nama: z.string().trim().min(1).max(120), tipe: z.enum(['image/jpeg', 'image/png', 'application/pdf']), data: z.string().min(10) });
 
 function decodeBukti(b: z.infer<typeof buktiSchema>) {
@@ -31,7 +31,7 @@ export function klaimRoutes(db: Db, r: Router, loadOne: (req: Request, id: strin
     if (req.scope !== 'own') throw forbidden('Hanya siswa yang dapat mengirim konfirmasi pembayaran. Staf mencatat pembayaran langsung.');
     const t = await loadOne(req, idSchema.parse(req.params.id));
     const b = z.object({
-      jumlah: z.coerce.number({ invalid_type_error: 'Harus berupa angka' }).int('Harus bilangan bulat').min(1, 'Harus lebih dari 0').max(10_000_000_000),
+      jumlah: z.coerce.number({ error: 'Harus berupa angka' }).int('Harus bilangan bulat').min(1, 'Harus lebih dari 0').max(10_000_000_000),
       metode: metodeBayar,
       tanggal: tanggalBayar.optional(),
       catatan: z.string().trim().max(300).optional(),

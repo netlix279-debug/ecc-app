@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { emailId, namaOrang, phoneId, tanggalId } from '../../core/validators';
+import { checkPassword, PASSWORD_MIN_PORTAL } from '@ecc/shared';
+import { emailId, namaOrang, passwordBaru, phoneId, tanggalId } from '../../core/validators';
 import type { ApprovalObject, Module } from '@ecc/shared';
 import type { Db } from '../../core/db';
 import { conflict, invalid } from '../../core/errors';
@@ -73,7 +74,7 @@ export const bukuDef: EntityDef = {
     harga_beli: money,
     stok: z.number().int().min(0).max(1_000_000),
     program_id: z.number().int().positive().nullable().default(null),
-    level_id: z.string().uuid().nullable().default(null),
+    level_id: z.guid().nullable().default(null),
     hp_sales: phone.nullable().default(null),
     /** tidak dipakai lagi; diterima agar pengajuan lama yang memuatnya tetap bisa diputuskan */
     wajib: z.boolean().optional(),
@@ -99,7 +100,7 @@ export const guruDef: EntityDef = {
     hp: phone.nullable().default(null),
     alamat: z.string().trim().max(300).nullable().default(null),
   }),
-  createExtra: z.object({ password: z.string({ required_error: 'Wajib diisi' }).min(8, 'Minimal 8 karakter').max(72, 'Maksimal 72 karakter') }),
+  createExtra: z.object({ password: passwordBaru.superRefine((v, ctx) => { const m = checkPassword(v, PASSWORD_MIN_PORTAL); if (m) ctx.addIssue({ code: 'custom', message: m }); }) }),
   onCreate: (tx, id, d, extra) => attachGuruAccount(tx, id, { nama: d.nama as string, email: d.email as string, password: extra.password as string }),
   onDraftUpdate: syncPendingGuruAccount,
   onApproveCreate: activateGuruAccount,
@@ -125,9 +126,9 @@ export const jadwalDef: EntityDef = {
            tanggal_mulai::text AS tanggal_mulai, tanggal_selesai::text AS tanggal_selesai, catatan, status, created_by, created_at`,
   schema: z.object({
     program_id: z.number().int().positive(),
-    level_id: z.string().uuid(),
-    guru_id: z.string().uuid(),
-    ruang_id: z.string().uuid(),
+    level_id: z.guid(),
+    guru_id: z.guid(),
+    ruang_id: z.guid(),
     hari: z.number().int().min(1).max(7),
     jam_mulai: time,
     jam_selesai: time,

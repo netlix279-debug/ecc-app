@@ -5,26 +5,26 @@ import { authenticate } from '../../core/authenticate';
 import type { Db } from '../../core/db';
 import { h } from '../../core/http';
 import { pageQuery } from '../../core/paging';
-import { emailId, namaOrang } from '../../core/validators';
+import { emailId, namaOrang, passwordBaru } from '../../core/validators';
 import { authorize } from '../../core/rbac';
 import { createResetToken, dismissResetRequest, listResetRequests } from '../auth/reset';
 import { createUser, deleteUser, listUsers, setRoles, updateUser } from './service';
 
 const roleCodes = ROLES.filter((r) => r !== 'Publik') as [Role, ...Role[]];
 const rolesSchema = z.array(z.enum(roleCodes)).min(1).max(roleCodes.length);
-const idSchema = z.string().uuid();
+const idSchema = z.guid();
 
 const createSchema = z.object({
   name: namaOrang(),
   email: emailId,
-  password: z.string().min(8).max(72),
+  password: passwordBaru,
   roles: rolesSchema,
 });
 const patchSchema = z
   .object({
     name: namaOrang().optional(),
     status: z.enum(['active', 'inactive']).optional(),
-    password: z.string().min(8).max(72).optional(),
+    password: passwordBaru.optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, 'Minimal satu field harus diisi.');

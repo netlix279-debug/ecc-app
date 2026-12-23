@@ -1,5 +1,5 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
-import { ZodError } from 'zod';
+import { z, ZodError } from 'zod';
 
 export class AppError extends Error {
   constructor(public status: number, public code: string, message: string, public field?: string) {
@@ -18,7 +18,8 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   if (err instanceof AppError)
     return res.status(err.status).json({ error: { code: err.code, message: err.message, ...(err.field ? { details: { [err.field]: [err.message] } } : {}) } });
   if (err instanceof ZodError)
-    return res.status(400).json({ error: { code: 'VALIDATION', message: 'Periksa kembali isian Anda.', details: err.flatten().fieldErrors } });
+    return res.status(400).json({ error: { code: 'VALIDATION', message: 'Periksa kembali isian Anda.', details: z.flattenError(err).fieldErrors } });
+  if (err?.type === 'entity.too.large') return res.status(413).json({ error: { code: 'VALIDATION', message: 'Data yang dikirim terlalu besar.' } });
   if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: { code: 'VALIDATION', message: 'JSON tidak valid.' } });
   // tanggal yang bentuknya benar tetapi tidak ada di kalender, mis. 2026-02-30
   if (err?.code === '22007' || err?.code === '22008') return res.status(400).json({ error: { code: 'VALIDATION', message: 'Tanggal tidak valid.' } });

@@ -9,7 +9,7 @@ import { authorize } from '../../core/rbac';
 import { tanggalId } from '../../core/validators';
 import { guruSibuk, pertemuanDi, pertemuanSekelas } from './service';
 
-const idSchema = z.string().uuid();
+const idSchema = z.guid();
 const dateStr = tanggalId;
 const kunci = z.object({ jadwal_id: idSchema, tanggal: dateStr });
 const tglId = (iso: string) => iso.split('-').reverse().join('/');
