@@ -251,3 +251,7 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Cuti guru dan staf per tanggal, tanpa batas jumlah hari. Menyetujuinya tidak menunjuk pengganti; kelas yang terdampak ditampilkan dengan tombol ke formulir guru pengganti. Guru yang cuti tidak bisa dipilih menjadi pengganti. Staff melihat cuti guru yang disetujui tanpa alasannya.
 - Permintaan pemilik (2026-12-23): yang boleh mengubah jadwal (izin `jadwal` update: Staff, Admin, SA) mendapat notifikasi untuk mengisi guru pengganti. `antrean.pengganti` menghitung kelas dari hari ini ke depan yang masih atas nama guru yang cutinya disetujui, dan berkurang begitu diisi atau ditiadakan.
 - Akun Guru yang juga Admin tidak bisa memutuskan cutinya sendiri; hanya SA yang boleh memutuskan miliknya sendiri.
+
+## Vercel hanya men-deploy `main`
+- Pemilik setuju (2026-12-23) push ke PR tidak lagi membuat preview, untuk menghemat kuota 100 deployment sehari. Pola `**` mencakup nama branch yang memakai garis miring; `main: true` menang karena satu aturan `true` cukup.
+- Branch yang belum memuat pengaturan ini masih ikut di-deploy.
