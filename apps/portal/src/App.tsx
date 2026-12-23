@@ -10,6 +10,7 @@ import Dashboard from './pages/Dashboard';
 import Login from './pages/Login';
 import Kalender from './pages/Kalender';
 import { AturPassword, LupaPassword } from './pages/LupaPassword';
+import Panduan from './pages/Panduan';
 import Absensi from './pages/Absensi';
 import Nilai from './pages/Nilai';
 import Pengaturan from './pages/Pengaturan';
@@ -71,6 +72,7 @@ function Shell() {
         <Route path="blast-tagihan" element={<Guarded visible={item('/blast-tagihan').visible(auth)}><Pesan jenis="tagihan" /></Guarded>} />
         <Route path="ruang" element={<Guarded visible={item('/ruang').visible(auth)}><Ruang /></Guarded>} />
         <Route path="approval" element={<Guarded visible={item('/approval').visible(auth)}><Approvals /></Guarded>} />
+        <Route path="panduan/:modul?" element={<Panduan />} />
         <Route path="profile" element={<Profile />} />
         {PLACEHOLDER_ROUTES.map((i) => (
           <Route key={i.to} path={i.to.slice(1)} element={<Guarded visible={i.visible(auth)}><Placeholder /></Guarded>} />

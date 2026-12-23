@@ -82,6 +82,7 @@ export function visibleMenu(a: AuthState): MenuSegment[] {
 
 export function titleFor(pathname: string, a: AuthState): string {
   if (pathname.startsWith('/profile')) return 'Profil saya';
+  if (pathname.startsWith('/panduan')) return 'User manual';
   const all = MENU.flatMap((s) => s.items);
   const hit = all.filter((i) => (i.to === '/' ? pathname === '/' : pathname === i.to || pathname.startsWith(i.to + '/')))[0];
   return hit && hit.visible(a) ? hit.label : 'ECC Portal';

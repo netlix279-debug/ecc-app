@@ -154,3 +154,6 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Admin hanya melihat dan menangani akun Guru, Staff, dan Siswa; akun Admin dan SA hanya oleh SA. SA satu-satunya yang lupa password memakai `npm run db:reset-sa-password -w @ecc/api`.
 - `POST /auth/forgot` selalu menjawab 204 agar email terdaftar tidak bisa ditebak. Hanya hash token yang disimpan (`password_reset`, migrasi 013); token dibawa di fragment URL. Tautan batal bila dibuat tautan baru, atau password, role, atau status akun berubah.
 - Siswa tetap meminta bantuan lewat WhatsApp; Admin membuat tautannya dari tombol "Reset password" di Access Management.
+
+## User manual
+- Ikon tanda tanya di navbar portal (sebelah lonceng) membuka `/panduan`, langsung ke panduan halaman yang sedang dibuka. Isinya di `apps/portal/src/panduan.ts`, satu kunci per alamat menu, disaring menurut peran. Mengubah alur atau nama tombol = perbarui juga file ini.
