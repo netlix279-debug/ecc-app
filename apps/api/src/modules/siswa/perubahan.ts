@@ -81,17 +81,17 @@ export function perubahanRoutes(db: Db) {
     const a = actorOf(req);
     const id = idSchema.parse(req.params.id);
     const b = z.object({ decision: z.enum(['approve', 'reject']), reason: z.string().trim().max(300).optional() }).parse(req.body);
-    const [c] = await db.query<any>(`SELECT * FROM siswa_perubahan WHERE id = $1`, [id]);
-    if (!c) throw new AppError(404, 'NOT_FOUND', 'Pengajuan tidak ditemukan.');
-    if (c.status !== 'pending') throw conflict('Pengajuan ini sudah diproses.');
-    const chk = canDecide({ id: a.userId, roles: a.roles }, 'ubah_data_siswa', c.requested_by);
-    if (!chk.allowed) throw forbidden('Hanya Admin atau SA yang dapat memutuskan pengajuan ini.');
-    if (b.decision === 'reject') {
-      if (!b.reason) throw invalid('Alasan penolakan wajib diisi.', 'reason');
-      await db.query(`UPDATE siswa_perubahan SET status = 'rejected', reason = $2, decided_by = $3, decided_at = now() WHERE id = $1`, [id, b.reason, a.userId]);
-      return res.status(204).end();
-    }
     await db.transaction(async (tx) => {
+      const [c] = await tx.query<any>(`SELECT * FROM siswa_perubahan WHERE id = $1 FOR UPDATE`, [id]);
+      if (!c) throw new AppError(404, 'NOT_FOUND', 'Pengajuan tidak ditemukan.');
+      if (c.status !== 'pending') throw conflict('Pengajuan ini sudah diproses.');
+      const chk = canDecide({ id: a.userId, roles: a.roles }, 'ubah_data_siswa', c.requested_by);
+      if (!chk.allowed) throw forbidden('Hanya Admin atau SA yang dapat memutuskan pengajuan ini.');
+      if (b.decision === 'reject') {
+        if (!b.reason) throw invalid('Alasan penolakan wajib diisi.', 'reason');
+        await tx.query(`UPDATE siswa_perubahan SET status = 'rejected', reason = $2, decided_by = $3, decided_at = now() WHERE id = $1`, [id, b.reason, a.userId]);
+        return;
+      }
       const [s] = await tx.query<any>(`SELECT ${COLS.join(', ')}, tgl_lahir::text AS tgl_lahir, email, user_id FROM siswa WHERE id = $1`, [c.siswa_id]);
       const legacy = (WALI_HUBUNGAN as readonly string[]).includes(s.wali_hubungan) ? s.wali_hubungan : null;
       const merged = biodataSchema.parse({ ...s, wali_hubungan: legacy, ...c.payload });

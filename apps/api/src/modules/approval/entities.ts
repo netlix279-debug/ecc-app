@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { emailId, namaOrang, phoneId } from '../../core/validators';
+import { emailId, namaOrang, phoneId, tanggalId } from '../../core/validators';
 import type { ApprovalObject, Module } from '@ecc/shared';
 import type { Db } from '../../core/db';
 import { conflict, invalid } from '../../core/errors';
@@ -41,7 +41,7 @@ export interface EntityDef {
 
 const money = z.number().int().min(0).max(2_000_000_000);
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Format jam HH:MM');
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-DD');
+const date = tanggalId;
 const phone = phoneId;
 const HARI = ['', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 

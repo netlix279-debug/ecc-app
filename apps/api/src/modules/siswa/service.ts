@@ -5,14 +5,14 @@ import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
 import { AppError, conflict, invalid } from '../../core/errors';
 import { hashPassword } from '../../core/security';
-import { emailId, namaOrang, phoneId } from '../../core/validators';
+import { emailId, namaOrang, phoneId, tanggalId } from '../../core/validators';
 
 const phone = phoneId;
 const opt = (s: z.ZodTypeAny) => z.preprocess((v) => (v === '' ? null : v), s.nullable().default(null));
 
 export const biodataShape = {
   nama: namaOrang(),
-  tgl_lahir: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-DD'),
+  tgl_lahir: tanggalId,
   jenis_kelamin: z.enum(['L', 'P']).nullable().default(null),
   alamat: opt(z.string().trim().max(300)),
   hp: opt(phone),

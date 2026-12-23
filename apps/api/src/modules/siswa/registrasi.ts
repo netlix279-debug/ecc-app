@@ -49,12 +49,14 @@ async function insertRegistrasi(db: Db, input: z.infer<typeof createSchema>, req
   for (const [i, p] of programs.entries())
     if (p.tipe !== 'bulanan' && !rincian.items[i]!.opsi.some((o) => o.tipe === p.tipe)) throw invalid(`${TIPE_LABEL[p.tipe]} tidak tersedia untuk program ini.`, 'programs');
   const pilihan = new Map<string, PilihanBuku>(rincian.items.flatMap((i) => i.buku).map((b) => [b.id, buku_beli?.includes(b.id) ? 'beli' : 'tidak']));
-  if (await emailTaken(db, bio.email)) throw conflict('Email sudah terdaftar atau sedang diproses.', 'email');
   const biaya = Number(await getSetting(db, 'biaya_registrasi')) || 0;
   const kode = newKode();
   const passwordHash = await hashOptional(password);
   const buf = bukti ? decodeBukti(bukti) : null;
   return db.transaction(async (tx) => {
+    // kiriman ganda (klik dua kali) dengan email yang sama diproses bergantian, lalu yang kedua ditolak
+    await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`registrasi:${bio.email}`]);
+    if (await emailTaken(tx, bio.email)) throw conflict('Email sudah terdaftar atau sedang diproses.', 'email');
     const [r] = await tx.query<{ id: string }>(
       `INSERT INTO registrasi (kode, nama, tgl_lahir, jenis_kelamin, alamat, hp, email, sekolah, wali_nama, wali_hp, wali_hubungan, password_hash, biaya,
                                bukti_nama, bukti_tipe, bukti_data, requested_by)
@@ -323,7 +325,7 @@ export function registrasiRoutes(db: Db) {
     }).parse(req.body);
     if (b.decision !== 'approve' && !b.reason) throw new AppError(400, 'VALIDATION', 'Alasan wajib diisi untuk penolakan atau permintaan revisi.');
     await db.transaction(async (tx) => {
-      const [reg] = await tx.query<any>('SELECT * FROM registrasi WHERE id = $1', [id]);
+      const [reg] = await tx.query<any>('SELECT * FROM registrasi WHERE id = $1 FOR UPDATE', [id]);
       if (!reg) throw new AppError(404, 'NOT_FOUND', 'Pendaftaran tidak ditemukan.');
       if (reg.status !== 'pending') throw conflict('Pendaftaran ini sudah diputuskan atau perlu revisi dari pendaftar.');
       const chk = canDecide({ id: a.userId, roles: a.roles }, 'registrasi_siswa', reg.requested_by ?? '');
@@ -361,7 +363,8 @@ export function registrasiRoutes(db: Db) {
     if (!reg) throw new AppError(404, 'NOT_FOUND', 'Pendaftaran tidak ditemukan.');
     if (reg.status !== 'pending' && reg.status !== 'needs_revision') throw conflict('Pendaftaran ini sudah diputuskan.');
     if (reg.requested_by !== a.userId) throw forbidden('Hanya pembuat pendaftaran yang bisa membatalkannya.');
-    await db.query(`UPDATE registrasi SET status = 'cancelled', decided_at = now(), password_hash = NULL WHERE id = $1`, [id]);
+    const [batal] = await db.query(`UPDATE registrasi SET status = 'cancelled', decided_at = now(), password_hash = NULL WHERE id = $1 AND status IN ('pending','needs_revision') RETURNING id`, [id]);
+    if (!batal) throw conflict('Pendaftaran ini sudah diputuskan.');
     await audit(db, { actorId: a.userId, action: 'registrasi_cancel', entity: 'registrasi', entityId: id, ip: req.ip });
     res.status(204).end();
   }));

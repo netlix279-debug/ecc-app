@@ -9,12 +9,13 @@ import { h } from '../../core/http';
 import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import { guruKelasSiswa } from '../../core/scope';
+import { tanggalId } from '../../core/validators';
 import { cancelUjianTagihan, createUjianTagihan } from '../keuangan/service';
 import { cekGuruPertemuan, pertemuanDi } from '../pertemuan/service';
 import { pesertaJadwal } from '../siswa/jadwal';
 
 const idSchema = z.string().uuid();
-const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-DD');
+const dateStr = tanggalId;
 const actorOf = (req: Request) => req.auth!;
 const TODAY = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
 

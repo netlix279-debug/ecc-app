@@ -8,13 +8,14 @@ import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { h } from '../../core/http';
 import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
+import { tanggalBayar } from '../../core/validators';
 import { klaimRoutes } from './klaim';
-import { BULAN, bukuUntuk, createCourseFee, defaultPeriode, findTarif, gantiLevel, isPlacement, createUjianTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, TAGIHAN_SQL, type TarifTipe } from './service';
+import { BULAN, bukuUntuk, createCourseFee, defaultPeriode, findTarif, gantiLevel, isPlacement, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, TAGIHAN_SQL, type TarifTipe } from './service';
 import { assertLevelsValid } from '../siswa/service';
 
 const idSchema = z.string().uuid();
 const tipeSchema = z.enum(['bulanan', 'paket4', 'paket6']);
-const periodeSchema = z.string().regex(/^\d{4}-\d{2}(-\d{2})?$/, 'Format periode YYYY-MM');
+const periodeSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])(-01)?$/, 'Format periode YYYY-MM');
 const rupiah = z.coerce.number({ invalid_type_error: 'Harus berupa angka' }).int('Harus bilangan bulat').min(0, 'Tidak boleh negatif').max(10_000_000_000);
 const actorOf = (req: Request) => req.auth!;
 /** Hanya Admin/SA: diskon, pembatalan, tarif. Staff boleh mencatat pembayaran dan membuat tagihan. */
@@ -160,7 +161,7 @@ export function keuanganRoutes(db: Db) {
       const rows = await tx.query<any>(
         `SELECT e.id, e.siswa_id, e.program_id, e.level_id, e.gratis, p.name AS program, l.nama AS level
            FROM enrollment e JOIN siswa s ON s.id = e.siswa_id JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
-          WHERE e.status = 'active' AND s.status = 'active' ORDER BY s.nama`);
+          WHERE e.status = 'active' AND s.status = 'active' ORDER BY s.nama, e.id`);
       let dibuat = 0, dilewati = 0;
       for (const e of rows) (await createCourseFee(tx, { enrollment: e, tipe: 'bulanan', periode: b.periode, actor: a.userId, skipIfCovered: true })) ? dibuat++ : dilewati++;
       await audit(tx, { actorId: a.userId, action: 'tagihan_generate', entity: 'tagihan', meta: { periode: b.periode, dibuat, dilewati }, ip: req.ip });
@@ -175,10 +176,11 @@ export function keuanganRoutes(db: Db) {
     const b = z.object({
       jumlah: rupiah.refine((v) => v > 0, 'Harus lebih dari 0'),
       metode: z.enum(['transfer', 'qris', 'tunai'], { errorMap: () => ({ message: 'Pilih metode pembayaran' }) }),
-      tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-DD').optional(),
+      tanggal: tanggalBayar.optional(),
       catatan: z.string().trim().max(300).optional(),
     }).parse(req.body);
     await db.transaction(async (tx) => {
+      await kunciTagihan(tx, id);
       const [t] = await tx.query<{ sisa: number; batal: boolean }>(`SELECT t.sisa, t.batal FROM (${TAGIHAN_SQL}) t WHERE t.id = $1`, [id]);
       if (!t) throw new AppError(404, 'NOT_FOUND', 'Tagihan tidak ditemukan.');
       if (t.batal) throw conflict('Tagihan sudah dibatalkan.');
@@ -197,6 +199,7 @@ export function keuanganRoutes(db: Db) {
     const b = z.object({ diskon: rupiah, alasan: z.string().trim().max(300).default('') }).parse(req.body);
     if (b.diskon > 0 && !b.alasan) throw invalid('Alasan diskon wajib diisi.', 'alasan');
     await db.transaction(async (tx) => {
+      await kunciTagihan(tx, id);
       const [t] = await tx.query<{ jumlah_kotor: number; dibayar: number; batal: boolean; periode_bulan: number | null }>(`SELECT t.jumlah_kotor, t.dibayar, t.batal, t.periode_bulan FROM (${TAGIHAN_SQL}) t WHERE t.id = $1`, [id]);
       if (!t) throw new AppError(404, 'NOT_FOUND', 'Tagihan tidak ditemukan.');
       if (t.batal) throw conflict('Tagihan sudah dibatalkan.');
@@ -214,6 +217,7 @@ export function keuanganRoutes(db: Db) {
     const id = idSchema.parse(req.params.id);
     const b = z.object({ alasan: z.string().trim().min(1, 'Alasan wajib diisi').max(300) }).parse(req.body);
     await db.transaction(async (tx) => {
+      await kunciTagihan(tx, id);
       const [t] = await tx.query<{ batal: boolean; dibayar: number; jenis: string; buku_id: string | null; qty: number }>(`SELECT t.batal, t.dibayar, t.jenis, t.buku_id, t.qty FROM (${TAGIHAN_SQL}) t WHERE t.id = $1`, [id]);
       if (!t) throw new AppError(404, 'NOT_FOUND', 'Tagihan tidak ditemukan.');
       if (t.batal) throw conflict('Tagihan sudah dibatalkan.');

@@ -6,7 +6,8 @@ import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { h } from '../../core/http';
 import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
-import { TAGIHAN_SQL } from './service';
+import { tanggalBayar } from '../../core/validators';
+import { kunciTagihan, TAGIHAN_SQL } from './service';
 
 const MAX_BUKTI = 2 * 1024 * 1024;
 const idSchema = z.string().uuid();
@@ -32,7 +33,7 @@ export function klaimRoutes(db: Db, r: Router, loadOne: (req: Request, id: strin
     const b = z.object({
       jumlah: z.coerce.number({ invalid_type_error: 'Harus berupa angka' }).int('Harus bilangan bulat').min(1, 'Harus lebih dari 0').max(10_000_000_000),
       metode: z.enum(['transfer', 'qris'], { errorMap: () => ({ message: 'Pilih metode pembayaran' }) }),
-      tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-MM-DD').optional(),
+      tanggal: tanggalBayar.optional(),
       catatan: z.string().trim().max(300).optional(),
       bukti: buktiSchema,
     }).parse(req.body);
@@ -91,7 +92,7 @@ export function klaimRoutes(db: Db, r: Router, loadOne: (req: Request, id: strin
     if (b.decision === 'reject' && !b.alasan) throw invalid('Alasan penolakan wajib diisi.', 'alasan');
     await db.transaction(async (tx) => {
       const [k] = await tx.query<{ tagihan_id: string; jumlah: number; metode: string; tanggal: string; status: string }>(
-        `SELECT tagihan_id, jumlah::float8 AS jumlah, metode, tanggal::text AS tanggal, status FROM pembayaran_klaim WHERE id = $1`, [id]);
+        `SELECT tagihan_id, jumlah::float8 AS jumlah, metode, tanggal::text AS tanggal, status FROM pembayaran_klaim WHERE id = $1 FOR UPDATE`, [id]);
       if (!k) throw new AppError(404, 'NOT_FOUND', 'Bukti bayar tidak ditemukan.');
       if (k.status !== 'pending') throw conflict('Bukti bayar ini sudah diputuskan.');
       if (b.decision === 'reject') {
@@ -99,6 +100,7 @@ export function klaimRoutes(db: Db, r: Router, loadOne: (req: Request, id: strin
         await audit(tx, { actorId: a.userId, action: 'klaim_bayar_tolak', entity: 'tagihan', entityId: k.tagihan_id, meta: { alasan: b.alasan }, ip: req.ip });
         return;
       }
+      await kunciTagihan(tx, k.tagihan_id);
       const [t] = await tx.query<{ sisa: number; batal: boolean }>(`SELECT t.sisa::float8 AS sisa, t.batal FROM (${TAGIHAN_SQL}) t WHERE t.id = $1`, [k.tagihan_id]);
       if (!t || t.batal) throw conflict('Tagihan sudah dibatalkan.');
       if (k.jumlah > t.sisa) throw conflict(`Jumlah melebihi sisa tagihan (Rp ${t.sisa.toLocaleString('id-ID')}). Tolak atau minta siswa mengajukan ulang.`);

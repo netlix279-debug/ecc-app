@@ -135,18 +135,24 @@ export function pesanRoutes(db: Db) {
     const id = idSchema.parse(req.params.id);
     const b = z.object({ decision: z.enum(['approve', 'reject']), reason: z.string().trim().max(300).optional() }).parse(req.body);
     const p = await loadPesan(req, id);
-    if (p.status !== 'pending') throw conflict('Pesan ini sudah diproses.');
     const chk = canDecide({ id: a.userId, roles: a.roles }, objekOf(p.jenis), p.created_by);
     if (!chk.allowed) throw forbidden(chk.reason === 'SELF_APPROVAL' ? 'Anda tidak dapat menyetujui pesan buatan sendiri.' : 'Hanya Admin atau SA yang dapat menyetujui.');
-    if (b.decision === 'reject') {
-      if (!b.reason) throw invalid('Alasan penolakan wajib diisi.', 'reason');
-      await db.query(`UPDATE pesan SET status = 'rejected', reason = $2, decided_by = $3, decided_at = now() WHERE id = $1`, [id, b.reason, a.userId]);
-      await audit(db, { actorId: a.userId, action: 'pesan_tolak', entity: 'pesan', entityId: id, ip: req.ip });
-      return res.status(204).end();
-    }
-    await db.query(`UPDATE pesan SET decided_by = $2, decided_at = now() WHERE id = $1`, [id, a.userId]);
-    const out = await dispatchPesan(db, p);
-    await audit(db, { actorId: a.userId, action: 'pesan_setujui', entity: 'pesan', entityId: id, meta: out, ip: req.ip });
+    const out = await db.transaction(async (tx) => {
+      // dikunci agar dua persetujuan bersamaan tidak mengirim pesan dua kali
+      const [kini] = await tx.query<{ status: string }>('SELECT status FROM pesan WHERE id = $1 FOR UPDATE', [id]);
+      if (kini?.status !== 'pending') throw conflict('Pesan ini sudah diproses.');
+      if (b.decision === 'reject') {
+        if (!b.reason) throw invalid('Alasan penolakan wajib diisi.', 'reason');
+        await tx.query(`UPDATE pesan SET status = 'rejected', reason = $2, decided_by = $3, decided_at = now() WHERE id = $1`, [id, b.reason, a.userId]);
+        await audit(tx, { actorId: a.userId, action: 'pesan_tolak', entity: 'pesan', entityId: id, ip: req.ip });
+        return null;
+      }
+      await tx.query(`UPDATE pesan SET decided_by = $2, decided_at = now() WHERE id = $1`, [id, a.userId]);
+      const hasil = await dispatchPesan(tx, p);
+      await audit(tx, { actorId: a.userId, action: 'pesan_setujui', entity: 'pesan', entityId: id, meta: hasil, ip: req.ip });
+      return hasil;
+    });
+    if (!out) return res.status(204).end();
     res.json(out);
   }));
 

@@ -18,6 +18,9 @@ export const TAGIHAN_SQL = `SELECT t.id, t.nomor, t.siswa_id, t.jenis, t.enrollm
   FROM tagihan t JOIN siswa s ON s.id = t.siswa_id
   LEFT JOIN (SELECT tagihan_id, sum(jumlah) AS total FROM pembayaran GROUP BY tagihan_id) p ON p.tagihan_id = t.id`;
 
+/** Mengunci baris tagihan sampai transaksi selesai, supaya dua permintaan bersamaan tidak sama-sama membaca sisa atau status yang lama. */
+export const kunciTagihan = (tx: Db, id: string) => tx.query('SELECT 1 FROM tagihan WHERE id = $1 FOR UPDATE', [id]);
+
 export async function nextNomor(db: Db) {
   const [r] = await db.query<{ n: string; y: string }>(`SELECT nextval('tagihan_no_seq')::text AS n, to_char(now() AT TIME ZONE 'Asia/Jakarta', 'YYYY') AS y`);
   return `INV-${r!.y}-${r!.n.padStart(6, '0')}`;
@@ -37,10 +40,12 @@ const addMonths = (iso: string, n: number) => {
 
 export interface Enr { id: string; siswa_id: string; program_id: number; level_id: string; gratis: boolean; program: string; level: string }
 
-/** Membuat tagihan course fee untuk satu enrollment. Menolak periode yang sudah tertagih. */
+/** Membuat tagihan course fee untuk satu enrollment. Menolak periode yang sudah tertagih. Panggil di dalam transaksi. */
 export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TarifTipe; periode: string; actor: string | null; skipIfCovered?: boolean }): Promise<string | null> {
   const bulan = BULAN[o.tipe];
   const start = `${o.periode.slice(0, 7)}-01`, end = addMonths(start, bulan);
+  // dikunci agar permintaan bersamaan (klik dua kali, dua staf) tidak membuat tagihan bulan yang sama dua kali
+  await db.query('SELECT 1 FROM enrollment WHERE id = $1 FOR UPDATE', [o.enrollment.id]);
   const [dup] = await db.query(
     `SELECT 1 FROM tagihan WHERE enrollment_id = $1 AND jenis = 'course_fee' AND NOT batal
        AND periode_mulai < $3::date AND ($2::date) < (periode_mulai + make_interval(months => periode_bulan))::date LIMIT 1`, [o.enrollment.id, start, end]);
