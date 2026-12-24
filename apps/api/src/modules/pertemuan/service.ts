@@ -1,5 +1,6 @@
 import type { Db } from '../../core/db';
 import { AppError, forbidden } from '../../core/errors';
+import type { BatasJadwal } from '../../core/scope';
 import { pesertaJadwal, sedangCuti } from '../siswa/jadwal';
 
 const WIB = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
@@ -73,9 +74,9 @@ export interface PertemuanAbsensi {
 }
 /**
  * Pertemuan antara dua tanggal (tidak melewati hari ini) beserta rekap absensinya, terbaru dulu.
- * `userId` = hanya yang diajar guru itu (termasuk sebagai pengganti); null = semua kelas, untuk staf.
+ * `b` = batas kelasnya (lihat batasJadwal): program, level, dan/atau yang diajar guru itu termasuk sebagai pengganti; null = semua kelas.
  */
-export async function pertemuanAntara(db: Db, userId: string | null, dari: string, sampai: string): Promise<PertemuanAbsensi[]> {
+export async function pertemuanAntara(db: Db, b: BatasJadwal | null, dari: string, sampai: string): Promise<PertemuanAbsensi[]> {
   const jumlah = (syarat: string) => `(SELECT count(DISTINCT s.id)::int FROM enrollment e JOIN siswa s ON s.id = e.siswa_id
               WHERE e.program_id = j.program_id AND e.level_id = j.level_id AND e.status = 'active' AND s.status = 'active' ${syarat} AND ${pesertaJadwal('j.id', 'd.tgl')})`;
   return db.query<PertemuanAbsensi>(
@@ -90,19 +91,19 @@ export async function pertemuanAntara(db: Db, userId: string | null, dari: strin
                                   count(*) FILTER (WHERE status = 'sakit')::int AS sakit, count(*) FILTER (WHERE status = 'alpa')::int AS alpa
                              FROM absensi b WHERE b.jadwal_id = j.id AND b.tanggal = d.tgl::date AND NOT ${sedangCuti('b.siswa_id', 'b.tanggal')}) a
       WHERE j.status = 'approved' AND extract(isodow FROM d.tgl) = j.hari
-        AND ($1::uuid IS NULL OR CASE WHEN gp.id IS NULL THEN g.user_id = $1 ELSE coalesce(gp.user_id = $1, false) END)
-      ORDER BY d.tgl DESC, j.jam_mulai, l.nama`, [userId, dari, sampai]);
+        AND ($4::boolean OR j.program_id = ANY($5::int[]) OR j.level_id = ANY($6::uuid[]) OR CASE WHEN gp.id IS NULL THEN g.user_id = $1::uuid ELSE coalesce(gp.user_id = $1::uuid, false) END)
+      ORDER BY d.tgl DESC, j.jam_mulai, l.nama`, [b?.userId ?? null, dari, sampai, !b, b?.program_ids ?? [], b?.level_ids ?? []]);
 }
 
 /** Hari ini dan 14 hari terakhir, tanpa libur dan pertemuan yang ditiadakan: daftar kelas yang absensinya perlu diisi. */
-export async function pertemuanTerakhir(db: Db, userId: string | null): Promise<PertemuanAbsensi[]> {
+export async function pertemuanTerakhir(db: Db, b: BatasJadwal | null): Promise<PertemuanAbsensi[]> {
   const hariIni = hariIniWib();
-  return (await pertemuanAntara(db, userId, geserHari(hariIni, -14), hariIni)).filter((x) => !x.libur && !x.ditiadakan);
+  return (await pertemuanAntara(db, b, geserHari(hariIni, -14), hariIni)).filter((x) => !x.libur && !x.ditiadakan);
 }
 /** Pertemuan yang sudah selesai dalam 14 hari terakhir tetapi absensinya belum disimpan. Kelas hari ini baru dihitung setelah jam selesainya. */
-export async function absensiBelumDisimpan(db: Db, userId: string | null): Promise<number> {
+export async function absensiBelumDisimpan(db: Db, b: BatasJadwal | null): Promise<number> {
   const jam = new Date(Date.now() + 7 * 36e5).toISOString().slice(11, 16);
-  return (await pertemuanTerakhir(db, userId)).filter((x) => !x.terisi && x.siswa > 0 && (!x.hari_ini || x.jam_selesai <= jam)).length;
+  return (await pertemuanTerakhir(db, b)).filter((x) => !x.terisi && x.siswa > 0 && (!x.hari_ini || x.jam_selesai <= jam)).length;
 }
 export const hariIniWib = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
 export const geserHari = (iso: string, n: number) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
@@ -115,14 +116,14 @@ export interface TidakMasuk {
   tanggal_absen: string[];
 }
 /** Siswa yang izin, sakit, atau alpa pada satu tanggal. Hitungan berturut-turut dan 30 hari dipisah per program dan hanya memakai absensi yang tercatat. */
-export async function siswaTidakMasuk(db: Db, userId: string | null, tanggal: string): Promise<TidakMasuk[]> {
+export async function siswaTidakMasuk(db: Db, b: BatasJadwal | null, tanggal: string): Promise<TidakMasuk[]> {
   type Baris = Omit<TidakMasuk, 'berturut' | 'tanggal_absen'> & { program_id: number };
   const rows = await db.query<Baris>(
     `SELECT s.id AS siswa_id, s.nama, s.no_induk, p.name AS program, l.nama AS level, coalesce(gp.nama, g.nama) AS guru, left(j.jam_mulai::text, 5) AS jam_mulai, a.status, a.catatan, j.program_id
        FROM absensi a JOIN siswa s ON s.id = a.siswa_id JOIN jadwal j ON j.id = a.jadwal_id JOIN guru g ON g.id = j.guru_id JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id
        LEFT JOIN pertemuan pt ON pt.jadwal_id = j.id AND pt.tanggal = a.tanggal LEFT JOIN guru gp ON gp.id = pt.guru_pengganti_id
-      WHERE a.tanggal = $1 AND a.status <> 'hadir' AND NOT ${sedangCuti('a.siswa_id', 'a.tanggal')} AND ($2::uuid IS NULL OR g.user_id = $2 OR gp.user_id = $2)
-      ORDER BY s.nama, j.jam_mulai`, [tanggal, userId]);
+      WHERE a.tanggal = $1 AND a.status <> 'hadir' AND NOT ${sedangCuti('a.siswa_id', 'a.tanggal')} AND ($3::boolean OR j.program_id = ANY($4::int[]) OR j.level_id = ANY($5::uuid[]) OR g.user_id = $2::uuid OR gp.user_id = $2::uuid)
+      ORDER BY s.nama, j.jam_mulai`, [tanggal, b?.userId ?? null, !b, b?.program_ids ?? [], b?.level_ids ?? []]);
   if (!rows.length) return [];
   const riwayat = await db.query<{ siswa_id: string; program_id: number; tanggal: string; jam_mulai: string; status: string }>(
     `SELECT a.siswa_id, j.program_id, a.tanggal::text AS tanggal, left(j.jam_mulai::text, 5) AS jam_mulai, a.status FROM absensi a JOIN jadwal j ON j.id = a.jadwal_id

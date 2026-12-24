@@ -122,7 +122,7 @@ function Roster({ jadwalId, tanggal, bolehBaru }: { jadwalId: string; tanggal: s
 
 /** Pilih tanggal, lalu kelas pada hari itu. Di bawahnya pertemuan 14 hari terakhir yang belum diisi. */
 function DaftarKelas({ tanggal, onTanggal, bolehBaru }: { tanggal: string; onTanggal: (v: string) => void; bolehBaru: boolean }) {
-  const { hasRole } = useAuth();
+  const { cakupan } = useAuth();
   const [d, setD] = useState<{ kelas: Kelas[]; belum: Kelas[]; libur: string | null } | null>(null);
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
@@ -135,7 +135,7 @@ function DaftarKelas({ tanggal, onTanggal, bolehBaru }: { tanggal: string; onTan
     api<{ kelas: Kelas[]; belum: Kelas[]; libur: string | null }>(`/akademik/absensi/pertemuan?tanggal=${tanggal}`).then((x) => { if (!batal) setD(x); }).catch((e) => { if (!batal) setError(e.message); });
     return () => { batal = true; };
   }, [tanggal, tick]);
-  const staf = hasRole('SA', 'Admin', 'Staff');
+  const staf = cakupan('absensi', 'read') !== 'kelas';
   const cocok = (k: Kelas) => `${k.program} ${k.level} ${k.guru} ${k.ruang}`.toLowerCase().includes(q.trim().toLowerCase());
   const kelas = d?.kelas.filter(cocok) ?? [], belum = d?.belum.filter(cocok) ?? [];
   const kosong = q.trim() ? 'Tidak ada kelas yang cocok.' : null;
@@ -182,9 +182,9 @@ function History() {
 }
 
 export default function Absensi() {
-  const { hasRole, allowed } = useAuth();
-  const canInput = hasRole('SA', 'Admin', 'Guru', 'Staff');
-  const bolehBaru = allowed('absensi', 'create'); // Admin hanya mengubah yang sudah diisi
+  const { allowed } = useAuth();
+  const canInput = allowed('absensi', 'update');
+  const bolehBaru = allowed('absensi', 'create');
   const [tab, setTab] = useState<'input' | 'laporan' | 'riwayat'>(canInput ? 'input' : 'laporan');
   // pertemuan yang dibuka tersimpan di alamat halaman, jadi tombol kembali browser menuju daftar kelas
   const [sp, setSp] = useSearchParams();

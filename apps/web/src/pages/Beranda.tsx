@@ -7,7 +7,7 @@ import Loading from '../Loading';
 import { InfoCuti } from './Cuti';
 import type { T } from './Tagihan';
 
-interface Isi { kelas: EntriKalender | null; tagihan: T[]; nTagihan: number; sisa: number; pesan: number }
+interface Isi { kelas: EntriKalender | null; ujian: EntriKalender | null; tagihan: T[]; nTagihan: number; sisa: number; pesan: number }
 const jamWib = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(11, 16);
 
 async function muat(): Promise<Isi> {
@@ -22,7 +22,8 @@ async function muat(): Promise<Isi> {
   // kelas yang sudah selesai hari ini dan kelas yang libur dilewati
   const kelas = k.items.filter((x) => x.tipe === 'kelas' && !x.libur && (x.tanggal > hari || (x.jam?.slice(6) ?? '99') > kini))
     .sort((a, b) => (a.tanggal + a.jam).localeCompare(b.tanggal + b.jam))[0] ?? null;
-  return { kelas, tagihan: t.items, nTagihan: t.total, sisa: t.total_sisa, pesan: p.belum_dibaca };
+  const ujian = k.items.find((x) => x.terdaftar && (x.tanggal > hari || (x.jam?.slice(6) ?? '99') > kini)) ?? null;
+  return { kelas, ujian, tagihan: t.items, nTagihan: t.total, sisa: t.total_sisa, pesan: p.belum_dibaca };
 }
 
 /** Beranda siswa: kelas berikutnya, yang perlu dibayar, dan pesan baru. */
@@ -33,7 +34,7 @@ export default function Beranda() {
   useRealtime(['keuangan', 'cuti', 'pesan', 'kalender', 'pertemuan', 'siswa', 'ujian'], () => { muat().then(setD).catch(() => {}); });
   if (err) return <p className="error" role="alert">{err}</p>;
   if (!d) return <Loading />;
-  const { kelas } = d;
+  const { kelas, ujian } = d;
   const lagi = kelas ? selisihHari(kelas.tanggal) : 0;
   return (
     <section className="beranda">
@@ -47,6 +48,7 @@ export default function Beranda() {
             <p>{kelas.judul}. {kelas.keterangan}.{kelas.catatan ? ` ${kelas.catatan}.` : ''}</p>
           </>
         ) : <p className="muted">Belum ada kelas dalam 30 hari ke depan. Jadwal muncul di sini setelah diatur admin.</p>}
+        {ujian && <p><strong>{ujian.judul}</strong><br />{tanggalPanjang(ujian.tanggal)}{ujian.jam ? `, ${ujian.jam.replace(/:/g, '.')}` : ''}. {ujian.keterangan}.</p>}
         <Link to="/akun/kalender">Lihat kalender</Link>
       </article>
       <article>

@@ -14,11 +14,14 @@ const roleCodes = ROLES.filter((r) => r !== 'Publik') as [Role, ...Role[]];
 const rolesSchema = z.array(z.enum(roleCodes)).min(1).max(roleCodes.length);
 const idSchema = z.string().uuid();
 
+const pegangan = { program_ids: z.array(z.number().int().positive()).max(20).optional(), level_ids: z.array(idSchema).max(200).optional() };
+
 const createSchema = z.object({
   name: namaOrang(),
   email: emailId,
   password: z.string().min(8).max(72),
   roles: rolesSchema,
+  ...pegangan,
 });
 const patchSchema = z
   .object({
@@ -49,16 +52,16 @@ export function accessRoutes(db: Db) {
     res.status(204).end();
   }));
   r.put('/users/:id/roles', authorize('access', 'create'), h(async (req, res) => {
-    const { roles } = z.object({ roles: rolesSchema }).parse(req.body);
-    await setRoles(db, actor(req), idSchema.parse(req.params.id), roles, req.ip);
+    const { roles, ...pilihan } = z.object({ roles: rolesSchema, ...pegangan }).parse(req.body);
+    await setRoles(db, actor(req), idSchema.parse(req.params.id), roles, pilihan, req.ip);
     res.status(204).end();
   }));
   r.delete('/users/:id', authorize('access', 'delete'), h(async (req, res) => {
     await deleteUser(db, actor(req), idSchema.parse(req.params.id), req.ip);
     res.status(204).end();
   }));
-  r.get('/reset-requests', authorize('access', 'read'), h(async (_req, res) => {
-    res.json({ items: await listResetRequests(db) });
+  r.get('/reset-requests', authorize('access', 'read'), h(async (req, res) => {
+    res.json({ items: await listResetRequests(db, actor(req)) });
   }));
   r.post('/users/:id/reset-link', authorize('access', 'update'), h(async (req, res) => {
     res.status(201).json(await createResetToken(db, actor(req), idSchema.parse(req.params.id), req.ip));

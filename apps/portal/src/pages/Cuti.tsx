@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
+import { canApproveOwn, canCreateRequest, isApprover } from '@ecc/shared';
 import { useLocation } from 'react-router-dom';
 import { bulanLabel, hariIniWib, rupiah, tanggalPanjang, tgl, useRealtime } from '@ecc/ui';
 import { api } from '../api';
 import { useAuth } from '../auth';
+import { mengurusSiswa } from '../menu';
 import Field from '../components/Field';
 import GuruPengganti from '../components/GuruPengganti';
 import Kosong from '../components/Kosong';
@@ -16,7 +18,7 @@ interface Kelas { jadwal_id: string; tanggal: string; jam_mulai: string; jam_sel
 interface Pegawai { id: string; user_id: string; tanggal_mulai: string; tanggal_selesai: string; alasan: string | null; status: string; reason: string | null; created_at: string; nama: string; diputuskan_oleh: string | null; guru: boolean; kelas: Kelas[] }
 interface Siswa {
   id: string; nama: string; no_induk: string; hp: string | null; wali_hp: string | null; program: string | null; bulan_mulai: string; lama: number; alasan: string; status: string; reason: string | null; created_at: string;
-  tanggal_mulai: string; tanggal_kembali: string | null; nonaktif: boolean; daftar_ulang: boolean; batas: string; pilihan_kembali: string[]; bisa_batal: boolean; belum_dibayar: number;
+  tanggal_mulai: string; tanggal_kembali: string | null; nonaktif: boolean; daftar_ulang: boolean; batas: string; pilihan_kembali: string[]; bisa_batal: boolean; /** null bila tidak boleh melihat tagihan */ belum_dibayar: number | null;
   dampak: { id: string; nomor: string; deskripsi: string; aksi: 'batal' | 'geser'; sampai: string | null }[];
 }
 const STATUS: Record<string, [string, string]> = { pending: ['Menunggu', 'pending'], approved: ['Disetujui', 'approved'], rejected: ['Ditolak', 'rejected'], cancelled: ['Dibatalkan', 'inactive'] };
@@ -82,7 +84,7 @@ function CutiSaya() {
             <Field label="Tanggal mulai *" name="tanggal_mulai" error={fm.errors.tanggal_mulai}><input type="date" required min={hariIniWib()} value={f.tanggal_mulai} onChange={(e) => setF({ ...f, tanggal_mulai: e.target.value, tanggal_selesai: f.tanggal_selesai < e.target.value ? e.target.value : f.tanggal_selesai })} /></Field>
             <Field label="Tanggal selesai *" name="tanggal_selesai" error={fm.errors.tanggal_selesai}><input type="date" required min={f.tanggal_mulai || hariIniWib()} value={f.tanggal_selesai} onChange={(e) => setF({ ...f, tanggal_selesai: e.target.value })} /></Field>
           </div>
-          <Field label="Alasan * (terlihat oleh Admin dan SA)" name="alasan" error={fm.errors.alasan}><textarea rows={2} required minLength={3} maxLength={300} value={f.alasan} onChange={(e) => setF({ ...f, alasan: e.target.value })} /></Field>
+          <Field label="Alasan * (terlihat oleh yang memutuskan cuti Anda)" name="alasan" error={fm.errors.alasan}><textarea rows={2} required minLength={3} maxLength={300} value={f.alasan} onChange={(e) => setF({ ...f, alasan: e.target.value })} /></Field>
           {fm.error && <p className="error" role="alert">{fm.error}</p>}
           <div className="actions"><button className="primary" disabled={fm.busy}>Ajukan cuti</button></div>
         </form>
@@ -101,9 +103,10 @@ function CutiSaya() {
 }
 
 function CutiPegawai({ admin, pengganti }: { admin: boolean; pengganti: boolean }) {
-  const { user, hasRole } = useAuth();
+  const { user, allowed } = useAuth();
+  const sendiri = canApproveOwn(user?.roles ?? [], 'cuti_pegawai');
   const [status, setStatus] = useState(admin && !pengganti ? 'pending' : 'approved');
-  const list = usePaged<Pegawai>('/cuti/pegawai', { status });
+  const list = usePaged<Pegawai, { canCancel: boolean }>('/cuti/pegawai', { status });
   const [atur, setAtur] = useState<{ c: Pegawai; k: Kelas } | null>(null);
   const { busy, run } = useAksi(list.reload);
   return (
@@ -121,13 +124,13 @@ function CutiPegawai({ admin, pengganti }: { admin: boolean; pengganti: boolean 
           <div className="toolbar"><strong>{c.nama} <span className="badge">{c.guru ? 'Guru' : 'Staf'}</span></strong><span className={'status ' + cls}>{l}</span></div>
           <p style={{ margin: 0 }}>{rentang(c.tanggal_mulai, c.tanggal_selesai)}{c.alasan && <><br /><span className="muted">{c.alasan}</span></>}</p>
           {c.reason && <p className="muted" style={{ margin: 0 }}>Alasan penolakan: {c.reason}</p>}
-          <KelasTerdampak c={c} atur onAtur={(k) => setAtur({ c, k })} />
-          {admin && c.status === 'pending' && c.user_id === user?.id && !hasRole('SA') && <p className="muted" style={{ margin: 0 }}>Ini pengajuan Anda sendiri, jadi Admin lain atau SA yang memutuskan.</p>}
-          {admin && c.status === 'pending' && (c.user_id !== user?.id || hasRole('SA')) && <div className="actions">
+          <KelasTerdampak c={c} atur={allowed('jadwal', 'update')} onAtur={(k) => setAtur({ c, k })} />
+          {admin && c.status === 'pending' && c.user_id === user?.id && !sendiri && <p className="muted" style={{ margin: 0 }}>Ini pengajuan Anda sendiri, jadi orang lain yang memutuskan.</p>}
+          {admin && c.status === 'pending' && (c.user_id !== user?.id || sendiri) && <div className="actions">
             <button className="primary" disabled={busy} onClick={() => putuskan(`/cuti/pegawai/${c.id}/decide`, c.nama, `${rentang(c.tanggal_mulai, c.tanggal_selesai)}.${c.kelas.length ? ` ${c.kelas.length} kelas perlu diatur penggantinya setelah ini.` : ''}`, run, true)}>Setujui</button>
             <button className="danger" disabled={busy} onClick={() => putuskan(`/cuti/pegawai/${c.id}/decide`, c.nama, '', run, false)}>Tolak</button>
           </div>}
-          {admin && c.status === 'approved' && hariIniWib() <= c.tanggal_selesai && <div className="actions"><button disabled={busy} onClick={async () => (await ui.confirm({ title: `Batalkan cuti ${c.nama}?`, message: 'Guru pengganti yang sudah ditunjuk tidak ikut berubah. Kembalikan lewat Kalender bila perlu.', confirmLabel: 'Batalkan cuti', danger: true })) && run(() => kirim(`/cuti/pegawai/${c.id}/batal`), 'Cuti dibatalkan.')}>Batalkan</button></div>}
+          {list.data?.canCancel && c.status === 'approved' && hariIniWib() <= c.tanggal_selesai && <div className="actions"><button disabled={busy} onClick={async () => (await ui.confirm({ title: `Batalkan cuti ${c.nama}?`, message: 'Guru pengganti yang sudah ditunjuk tidak ikut berubah. Kembalikan lewat Kalender bila perlu.', confirmLabel: 'Batalkan cuti', danger: true })) && run(() => kirim(`/cuti/pegawai/${c.id}/batal`), 'Cuti dibatalkan.')}>Batalkan</button></div>}
         </div>); })}
       <Pager data={list.data} onPage={list.setPage} />
     </>
@@ -141,9 +144,10 @@ function keadaan(c: Siswa): [string, string] {
   return hariIniWib() < c.tanggal_mulai ? ['Disetujui, belum mulai', 'approved'] : ['Sedang cuti', 'pending'];
 }
 
-function CutiSiswa({ admin }: { admin: boolean }) {
+function CutiSiswa() {
   const [status, setStatus] = useState('pending');
-  const list = usePaged<Siswa>('/cuti/siswa', { status });
+  const list = usePaged<Siswa, { canDecide: boolean; canManage: boolean }>('/cuti/siswa', { status });
+  const admin = list.data?.canDecide ?? false, urus = list.data?.canManage ?? false;
   const { busy, run } = useAksi(list.reload);
   const kembali = async (c: Siswa, tanggal: string) => {
     if (await ui.confirm({ title: `${c.nama} masuk lagi ${tgl(tanggal)}?`, message: `Biaya kursus ${bulanLabel(tanggal)} ditagihkan penuh, kecuali masih tercakup pembayaran sebelumnya.`, confirmLabel: 'Masuk lagi' }))
@@ -167,7 +171,7 @@ function CutiSiswa({ admin }: { admin: boolean }) {
             <div><dt>Alasan</dt><dd>{c.alasan}</dd></div>
             <div><dt>Program</dt><dd>{c.program ?? '-'}</dd></div>
             <div><dt>HP siswa / wali</dt><dd>{[c.hp, c.wali_hp].filter(Boolean).join(' / ') || '-'}</dd></div>
-            <div><dt>Belum dibayar</dt><dd>{rupiah(c.belum_dibayar)}</dd></div>
+            {c.belum_dibayar !== null && <div><dt>Belum dibayar</dt><dd>{rupiah(c.belum_dibayar)}</dd></div>}
             {c.status === 'approved' && !c.tanggal_kembali && !c.nonaktif && <div><dt>Paling lambat masuk lagi</dt><dd>{tgl(sehariSebelum(c.batas))}</dd></div>}
           </dl>
           {c.status === 'pending' && <div>
@@ -183,8 +187,8 @@ function CutiSiswa({ admin }: { admin: boolean }) {
               <button className="primary" disabled={busy} onClick={() => putuskan(`/cuti/siswa/${c.id}/decide`, c.nama, `Mulai ${tgl(c.tanggal_mulai)}, bebas biaya ${bulanCuti(c)}. Selama cuti siswa tidak muncul di absensi.`, run, true)}>Setujui</button>
               <button className="danger" disabled={busy} onClick={() => putuskan(`/cuti/siswa/${c.id}/decide`, c.nama, '', run, false)}>Tolak</button>
             </>}
-            {c.pilihan_kembali.map((d) => <button key={d} disabled={busy} onClick={() => kembali(c, d)}>Masuk lagi {d === hariIniWib() ? 'hari ini' : tgl(d)}</button>)}
-            {c.bisa_batal && c.status === 'approved' && <button disabled={busy} onClick={async () => (await ui.confirm({ title: `Batalkan cuti ${c.nama}?`, message: 'Tagihan yang ikut dibatalkan dibuat lagi.', confirmLabel: 'Batalkan cuti', danger: true })) && run(() => kirim(`/cuti/siswa/${c.id}/batal`), 'Cuti dibatalkan.')}>Batalkan</button>}
+            {urus && c.pilihan_kembali.map((d) => <button key={d} disabled={busy} onClick={() => kembali(c, d)}>Masuk lagi {d === hariIniWib() ? 'hari ini' : tgl(d)}</button>)}
+            {urus && c.bisa_batal && c.status === 'approved' && <button disabled={busy} onClick={async () => (await ui.confirm({ title: `Batalkan cuti ${c.nama}?`, message: 'Tagihan yang ikut dibatalkan dibuat lagi.', confirmLabel: 'Batalkan cuti', danger: true })) && run(() => kirim(`/cuti/siswa/${c.id}/batal`), 'Cuti dibatalkan.')}>Batalkan</button>}
           </div>
         </div>); })}
       <Pager data={list.data} onPage={list.setPage} />
@@ -200,15 +204,17 @@ export default function Cuti() {
 }
 
 function Isi({ pengganti }: { pengganti: boolean }) {
-  const { hasRole } = useAuth();
-  const admin = hasRole('SA', 'Admin');
-  const staf = admin || hasRole('Staff');
-  const tabs: [Tab, string][] = [...(staf ? [['siswa', 'Siswa'], ['pegawai', admin ? 'Guru dan staf' : 'Guru']] as [Tab, string][] : []), ...(hasRole('Guru', 'Staff') ? [['saya', 'Cuti saya']] as [Tab, string][] : [])];
-  const [tab, setTab] = useState<Tab>(pengganti && staf ? 'pegawai' : tabs[0]![0]);
+  const auth = useAuth();
+  const roles = auth.user?.roles ?? [];
+  const admin = isApprover(roles, 'cuti_pegawai');
+  // yang mengatur guru pengganti, dan Koordinator Level untuk guru di levelnya, melihat cuti guru yang sudah disetujui
+  const pegawai = admin || roles.includes('Staff') || roles.includes('KoorLevel');
+  const tabs: [Tab, string][] = [...(mengurusSiswa(auth) ? [['siswa', 'Siswa']] as [Tab, string][] : []), ...(pegawai ? [['pegawai', admin ? 'Guru dan staf' : 'Guru']] as [Tab, string][] : []), ...(canCreateRequest(roles, 'cuti_pegawai') ? [['saya', 'Cuti saya']] as [Tab, string][] : [])];
+  const [tab, setTab] = useState<Tab>(pengganti && pegawai ? 'pegawai' : tabs[0]![0]);
   return (
     <section className="stack">
       {tabs.length > 1 && <div className="tabs" role="tablist" aria-label="Jenis cuti">{tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>}
-      {tab === 'saya' ? <CutiSaya /> : tab === 'siswa' ? <CutiSiswa admin={admin} /> : <CutiPegawai admin={admin} pengganti={pengganti} />}
+      {tab === 'saya' ? <CutiSaya /> : tab === 'siswa' ? <CutiSiswa /> : <CutiPegawai admin={admin} pengganti={pengganti} />}
     </section>
   );
 }

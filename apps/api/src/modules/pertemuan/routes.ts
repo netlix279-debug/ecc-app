@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import { scopesOf } from '@ecc/shared';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
 import { authenticate } from '../../core/authenticate';
@@ -6,7 +7,9 @@ import type { Db } from '../../core/db';
 import { AppError, conflict, invalid } from '../../core/errors';
 import { h } from '../../core/http';
 import { authorize } from '../../core/rbac';
+import { batas, bolehProgram } from '../../core/scope';
 import { tanggalId } from '../../core/validators';
+import { ENTITIES } from '../approval/entities';
 import { guruSibuk, pertemuanDi, pertemuanSekelas } from './service';
 
 const idSchema = z.string().uuid();
@@ -14,10 +17,17 @@ const dateStr = tanggalId;
 const kunci = z.object({ jadwal_id: idSchema, tanggal: dateStr });
 const tglId = (iso: string) => iso.split('-').reverse().join('/');
 
-/** Guru pengganti dan pertemuan yang ditiadakan, per tanggal. Diatur SA/Admin/Staff tanpa approval (keputusan pemilik), tercatat di audit log. */
+/** Guru pengganti dan pertemuan yang ditiadakan, per tanggal. Diatur tanpa approval (keputusan pemilik) oleh yang boleh mengubah jadwal, dan tercatat di audit log. Koordinator Program hanya untuk kelas dan guru di programnya. */
 export function pertemuanRoutes(db: Db) {
   const r = Router();
   r.use(authenticate(db));
+
+  async function cekJadwal(d: Db, req: Request, jadwalId: string) {
+    const [j] = await d.query<{ program_id: number }>('SELECT program_id FROM jadwal WHERE id = $1', [jadwalId]);
+    if (!j || !bolehProgram(req.auth!, 'jadwal', 'update', j.program_id)) throw new AppError(404, 'NOT_FOUND', 'Pertemuan tidak ditemukan.');
+  }
+  /** Guru yang boleh ditunjuk pengguna ini. */
+  const guruBoleh = (req: Request, args: unknown[]) => batas(req.auth!, scopesOf(req.auth!.roles, 'guru', 'read'), args, ENTITIES.guru.batas) ?? 'true';
 
   /** Kelas yang digantikan guru yang login, untuk halaman Absensi. */
   r.get('/saya', authorize('absensi', 'read'), h(async (req, res) => {
@@ -34,9 +44,11 @@ export function pertemuanRoutes(db: Db) {
   /** Data untuk formulir: pertemuan ini dan berikutnya, serta guru lain beserta pertemuan yang bentrok baginya. */
   r.get('/', authorize('jadwal', 'update'), h(async (req, res) => {
     const q = kunci.parse(req.query);
+    await cekJadwal(db, req, q.jadwal_id);
     if (!(await pertemuanDi(db, q.jadwal_id, q.tanggal))) throw new AppError(404, 'NOT_FOUND', 'Pertemuan tidak ditemukan.');
     const items = await pertemuanSekelas(db, q.jadwal_id, q.tanggal);
-    const guru = await db.query<{ id: string; nama: string }>(`SELECT id, nama FROM guru WHERE status = 'approved' AND id <> $1 ORDER BY nama`, [items[0]!.guru_id]);
+    const args: unknown[] = [items[0]!.guru_id];
+    const guru = await db.query<{ id: string; nama: string }>(`SELECT t.id, t.nama FROM guru t WHERE t.status = 'approved' AND t.id <> $1 AND ${guruBoleh(req, args)} ORDER BY t.nama`, args);
     const bentrok: Record<string, string[]> = {};
     for (const m of items)
       for (const g of await guruSibuk(db, { tanggal: m.tanggal, mulai: m.jam_mulai, selesai: m.jam_selesai, kecuali: m.jadwal_id, denganCuti: true })) (bentrok[g] ??= []).push(`${m.jadwal_id}:${m.tanggal}`);
@@ -53,10 +65,12 @@ export function pertemuanRoutes(db: Db) {
     await db.transaction(async (tx) => {
       if (b.guru_id) {
         // baris guru dikunci supaya dua penunjukan bersamaan tidak sama-sama lolos cek bentrok
-        const [g] = await tx.query<{ status: string }>('SELECT status FROM guru WHERE id = $1 FOR UPDATE', [b.guru_id]);
+        const args: unknown[] = [b.guru_id];
+        const [g] = await tx.query<{ status: string }>(`SELECT t.status FROM guru t WHERE t.id = $1 AND ${guruBoleh(req, args)} FOR UPDATE`, args);
         if (g?.status !== 'approved') throw invalid('Guru pengganti tidak ditemukan atau tidak aktif.', 'guru_id');
       }
       for (const k of b.pertemuan) {
+        await cekJadwal(tx, req, k.jadwal_id);
         const m = await pertemuanDi(tx, k.jadwal_id, k.tanggal);
         if (!m) throw invalid(`Tidak ada pertemuan kelas ini pada ${tglId(k.tanggal)}.`, 'pertemuan');
         if (m.libur) throw conflict(`Tanggal ${tglId(k.tanggal)} sudah libur.`, 'pertemuan');
@@ -77,6 +91,7 @@ export function pertemuanRoutes(db: Db) {
   r.delete('/:jadwal_id/:tanggal', authorize('jadwal', 'update'), h(async (req, res) => {
     const k = kunci.parse(req.params);
     await db.transaction(async (tx) => {
+      await cekJadwal(tx, req, k.jadwal_id);
       const m = await pertemuanDi(tx, k.jadwal_id, k.tanggal);
       if (!m?.status) throw new AppError(404, 'NOT_FOUND', 'Pertemuan ini tidak sedang digantikan atau ditiadakan.');
       if (m.status === 'diganti' && m.ada_absensi) throw conflict('Absensi sudah diisi atas nama guru pengganti, jadi tidak bisa dikembalikan.');

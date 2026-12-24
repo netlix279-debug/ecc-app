@@ -19,6 +19,7 @@ function display(f: Field, row: Row, lk: Lookups): string {
   const v = row[f.key];
   if (v === null || v === undefined || v === '') return '-';
   if (f.rentang) { const isi = (x: string) => (f.type === 'date' ? tgl(x) : x); return `${isi(v)} - ${isi(row[f.rentang.sampai])}`; }
+  if (f.type === 'programs') return lk.programs.filter((o) => (v as number[]).includes(Number(o.value))).map((o) => o.label).join(', ') || '-';
   if (f.type === 'money') return rupiah(v);
   if (f.type === 'date') return tgl(v);
   if (f.type === 'bool') return v ? 'Ya' : 'Tidak';
@@ -41,6 +42,10 @@ function Input({ f, value, onChange, lk, form, ...attrs }: { f: Field; value: an
       </select>
     );
   }
+  if (f.type === 'programs') {
+    const ada: number[] = value ?? [];
+    return <div id={attrs.id} role="group" aria-label={f.label} className="pilihan">{lk.programs.map((o) => { const id = Number(o.value); return <label key={id} className="check"><input type="checkbox" checked={ada.includes(id)} onChange={() => onChange(ada.includes(id) ? ada.filter((x) => x !== id) : [...ada, id].sort((a, b) => a - b))} />{o.label}</label>; })}</div>;
+  }
   if (f.type === 'bool') return <label className="check"><input {...attrs} type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />Ya</label>;
   if (f.type === 'money') return <InputRupiah {...attrs} required={f.required} value={value} onChange={(x) => onChange(x === '' ? null : Number(x))} />;
   const numeric = f.type === 'number';
@@ -55,7 +60,7 @@ function Input({ f, value, onChange, lk, form, ...attrs }: { f: Field; value: an
 
 export default function ResourcePage({ resource }: { resource: Resource['key'] }) {
   const res = RESOURCES[resource];
-  const { hasRole } = useAuth();
+  const { allowed } = useAuth();
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState<Row | 'new' | null>(null);
@@ -63,6 +68,7 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
   const [tick, setTick] = useState(0);
   const fm = useForm();
   const lk = useLookups(tick);
+  const isian = res.fields.filter((f) => !f.harga || allowed('harga_buku', 'update'));
   const list = usePaged<Row, { canWrite: boolean }>(`/master/${res.key}`, undefined, dariUrl('q'));
   const rows = list.items;
   const canWrite = list.data?.canWrite ?? false;
@@ -87,9 +93,16 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
     } catch (e) { setError((e as Error).message); }
   }
 
+  /** Koordinator yang memegang satu program tidak perlu memilihnya lagi. */
+  const awal = (): Record<string, any> => {
+    if (lk.programs.length !== 1) return {};
+    const satu = Number(lk.programs[0]!.value), isi: Record<string, any> = {};
+    for (const f of isian) { if (f.key === 'program_id') isi[f.key] = satu; else if (f.type === 'programs') isi[f.key] = [satu]; }
+    return isi;
+  };
   const open = (row: Row | 'new') => {
     setEditing(row);
-    setForm(row === 'new' ? {} : Object.fromEntries(res.fields.filter((f) => !f.createOnly).map((f) => [f.key, row[f.key] ?? null])));
+    setForm(row === 'new' ? awal() : Object.fromEntries(isian.filter((f) => !f.createOnly).map((f) => [f.key, row[f.key] ?? null])));
     setError(''); setNotice('');
   };
 
@@ -101,7 +114,7 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
         return submit ? 'Data dibuat dan diajukan untuk disetujui.' : 'Draft tersimpan.';
       }
       const row = editing as Row;
-      const patch = Object.fromEntries(Object.entries(form).filter(([k, v]) => (v ?? null) !== (row[k] ?? null)));
+      const patch = Object.fromEntries(Object.entries(form).filter(([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify(row[k] ?? null)));
       if (!Object.keys(patch).length) return 'Tidak ada perubahan.';
       const r = await api<{ result: string }>(`/master/${res.key}/${row.id}`, { method: 'PATCH', body: JSON.stringify(patch) });
       if (submit && (row.status === 'draft' || row.status === 'rejected')) await api(`/master/${res.key}/${row.id}/submit`, { method: 'POST' });
@@ -147,7 +160,8 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
         <Drawer isian onClose={() => setEditing(null)}><form className="panel" noValidate onSubmit={fm.submit(() => save(true))}>
           <h2>{editing === 'new' ? `Tambah ${res.title.toLowerCase()}` : `Ubah ${res.title.toLowerCase()}`}</h2>
           {editing !== 'new' && editing.status === 'approved' && <p className="muted">Data ini sudah disetujui. Perubahan perlu disetujui dulu; data lama tetap berlaku.</p>}
-          {res.fields.filter((f) => editing === 'new' || !f.createOnly).map((f) => (
+          {res.key === 'buku' && isian.length < res.fields.length && <p className="muted">Harganya diisi Koordinator Program atau Admin saat menyetujui.</p>}
+          {isian.filter((f) => editing === 'new' || !f.createOnly).map((f) => (
             <FormField key={f.key} hint={f.hint} label={f.label + (f.required ? ' *' : '')} name={f.key} error={fm.errors[f.key]}>
               <Input f={f} lk={lk} form={form} value={form[f.key]} onChange={(v) => setForm((s) => ({ ...s, [f.key]: v, ...(f.key === 'program_id' ? { level_id: null } : {}) }))} />
             </FormField>
@@ -181,9 +195,9 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
                 <td><div className="actions">
                   {r.status !== 'pending' && r.status !== 'inactive' && !r.has_pending && <Aksi ikon={Pencil} label="Ubah" tanya={{ judul: `Ubah ${jenis}?`, isi: <><p><strong>{sebut(r)}</strong></p>{r.status === 'approved' && <p>Perubahan perlu disetujui. Data lama tetap dipakai sampai saat itu.</p>}</>, tombol: 'Ya, ubah' }} onClick={() => open(r)} />}
                   {(r.status === 'draft' || r.status === 'rejected') && <Aksi ikon={Send} label="Ajukan" tanya={{ judul: `Ajukan ${jenis} untuk disetujui?`, isi: <strong>{sebut(r)}</strong>, tombol: 'Ya, ajukan' }} onClick={() => act(r, 'submit', 'Diajukan untuk disetujui.')} />}
-                  {r.status === 'approved' && !r.has_pending && <Aksi ikon={PowerOff} label="Nonaktifkan" bahaya tanya={{ judul: `Nonaktifkan ${jenis}?`, isi: <><p><strong>{sebut(r)}</strong></p><p>Perlu persetujuan Admin/SA sebelum berlaku.{res.guruAccount ? ' Setelah disetujui, akun guru ini juga tidak bisa masuk.' : ''}</p></>, tombol: 'Ajukan penonaktifan' }} onClick={() => act(r, 'deactivate', 'Penonaktifan diajukan.')} />}
-                  {r.status === 'inactive' && !r.has_pending && <Aksi ikon={Power} label="Aktifkan" tanya={{ judul: `Aktifkan kembali ${jenis}?`, isi: <><p><strong>{sebut(r)}</strong></p><p>Perlu persetujuan Admin/SA sebelum berlaku.</p></>, tombol: 'Ajukan pengaktifan' }} onClick={() => act(r, 'activate', 'Pengaktifan diajukan.')} />}
-                  {res.guruAccount && r.status === 'approved' && !r.user_id && hasRole('SA') && <Aksi ikon={KeyRound} label="Buat akun" onClick={() => makeAccount(r)} />}
+                  {r.status === 'approved' && !r.has_pending && <Aksi ikon={PowerOff} label="Nonaktifkan" bahaya tanya={{ judul: `Nonaktifkan ${jenis}?`, isi: <><p><strong>{sebut(r)}</strong></p><p>Berlaku setelah disetujui.{res.guruAccount ? ' Setelah disetujui, akun guru ini juga tidak bisa masuk.' : ''}</p></>, tombol: 'Ajukan penonaktifan' }} onClick={() => act(r, 'deactivate', 'Penonaktifan diajukan.')} />}
+                  {r.status === 'inactive' && !r.has_pending && <Aksi ikon={Power} label="Aktifkan" tanya={{ judul: `Aktifkan kembali ${jenis}?`, isi: <><p><strong>{sebut(r)}</strong></p><p>Berlaku setelah disetujui.</p></>, tombol: 'Ajukan pengaktifan' }} onClick={() => act(r, 'activate', 'Pengaktifan diajukan.')} />}
+                  {res.guruAccount && r.status === 'approved' && !r.user_id && allowed('access', 'create') && <Aksi ikon={KeyRound} label="Buat akun" onClick={() => makeAccount(r)} />}
                 </div></td>
               )}
             </tr>

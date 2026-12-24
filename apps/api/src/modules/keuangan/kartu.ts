@@ -1,5 +1,8 @@
+import type { Scope } from '@ecc/shared';
 import type { Db } from '../../core/db';
 import { AppError } from '../../core/errors';
+import type { AuthContext } from '../../core/rbac';
+import { batasTagihan } from '../../core/scope';
 import { bulanCuti } from '../cuti/tagihan';
 import { TAGIHAN_SQL, tanggalDaftar, todayJakarta } from './service';
 
@@ -26,22 +29,26 @@ function statusTagihan(t: any, hariIni: string): StatusBulan {
 
 /**
  * Kartu bayaran satu siswa untuk satu tahun, dihitung dari tagihan dan pembayaran (tidak ada data tersendiri).
+ * `batas`: koordinator hanya melihat program dan tagihan di programnya.
  * Tagihan paket mengisi semua bulan yang dicakupnya. Bulan tanpa tagihan: "belum ditagih" selama programnya aktif, selain itu kosong.
  */
-export async function kartuBayaran(db: Db, siswaId: string, tahunDiminta?: number) {
+export async function kartuBayaran(db: Db, siswaId: string, tahunDiminta?: number, batas?: { auth: AuthContext; scopes: readonly Scope[] }) {
   const hariIni = todayJakarta();
   const [siswa] = await db.query<{ id: string; nama: string; no_induk: string }>('SELECT id, nama, no_induk FROM siswa WHERE id = $1', [siswaId]);
   if (!siswa) throw new AppError(404, 'NOT_FOUND', 'Siswa tidak ditemukan.');
+  const programSaja = batas && !batas.scopes.includes('all') && !batas.scopes.includes('own') ? batas.auth.program_ids : null;
+  const args: unknown[] = [siswaId];
+  const bt = programSaja ? batasTagihan(batas!.auth, batas!.scopes, args) : null;
   const enr = await db.query<{ id: string; program_id: number; program: string; level: string; status: string; mulai: string }>(
     `SELECT e.id, e.program_id, p.name AS program, l.nama AS level, e.status, to_char(e.mulai, 'YYYY-MM') AS mulai
        FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
-      WHERE e.siswa_id = $1 ORDER BY p.id, (e.status = 'active') DESC, e.created_at DESC`, [siswaId]);
+      WHERE e.siswa_id = $1 AND ($2::int[] IS NULL OR e.program_id = ANY($2)) ORDER BY p.id, (e.status = 'active') DESC, e.created_at DESC`, [siswaId, programSaja]);
   const tagihan = await db.query<any>(
     `SELECT t.*, (SELECT x.bulan_dilewati::text[] FROM tagihan x WHERE x.id = t.id) AS bulan_dilewati, (t.created_at AT TIME ZONE 'Asia/Jakarta')::date::text AS dibuat,
             (SELECT max(p.tanggal)::text FROM pembayaran p WHERE p.tagihan_id = t.id) AS bayar_terakhir, k.status AS klaim_status, k.alasan_tolak AS klaim_alasan
        FROM (${TAGIHAN_SQL}) t
        LEFT JOIN LATERAL (SELECT status, alasan_tolak FROM pembayaran_klaim WHERE tagihan_id = t.id ORDER BY created_at DESC LIMIT 1) k ON true
-      WHERE t.siswa_id = $1 AND NOT t.batal ORDER BY t.jatuh_tempo, t.nomor`, [siswaId]);
+      WHERE t.siswa_id = $1 AND NOT t.batal ${bt ? `AND ${bt}` : ''} ORDER BY t.jatuh_tempo, t.nomor`, args);
 
   const daftar = await tanggalDaftar(db, siswaId);
   const kursus = tagihan.filter((t) => t.jenis === 'course_fee' && t.periode_mulai).map((t) => ({ ...t, bulan: cakupan(t) }));

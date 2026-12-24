@@ -49,8 +49,11 @@ export const sedangCuti = (siswaId: string, tanggal: string) =>
  * Potongan SQL: enrollment `e` adalah peserta jadwal `pJadwal` pada tanggal `pTanggal`.
  * Siswa yang belum punya jadwal berlaku pada tanggal itu tetap dianggap peserta semua jadwal levelnya (data sebelum ada pilihan jadwal).
  */
-export const pesertaJadwal = (pJadwal: string, pTanggal: string) => `((
+export const pesertaJadwal = (pJadwal: string, pTanggal: string) => `(${terdaftarDiJadwal(pJadwal, pTanggal)}
+  AND NOT ${sedangCuti('e.siswa_id', pTanggal)})`;
+
+/** Sama dengan pesertaJadwal, tetapi siswa yang sedang cuti tetap dihitung: ia masih milik kelas itu. */
+export const terdaftarDiJadwal = (pJadwal: string, pTanggal: string) => `(
   EXISTS (SELECT 1 FROM enrollment_jadwal ej WHERE ej.enrollment_id = e.id AND ej.jadwal_id = ${pJadwal})
   OR NOT EXISTS (SELECT 1 FROM enrollment_jadwal ej JOIN jadwal jj ON jj.id = ej.jadwal_id
-      WHERE ej.enrollment_id = e.id AND jj.status = 'approved' AND jj.level_id = e.level_id AND jj.tanggal_selesai >= ${pTanggal}::date)))
-  AND NOT ${sedangCuti('e.siswa_id', pTanggal)}`;
+      WHERE ej.enrollment_id = e.id AND jj.status = 'approved' AND jj.level_id = e.level_id AND jj.tanggal_selesai >= ${pTanggal}::date))`;
