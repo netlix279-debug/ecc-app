@@ -138,12 +138,11 @@ describe('approval registrasi', () => {
 });
 
 describe('registrasi oleh Admin/SA', () => {
-  it('hanya SA yang boleh menyetujui pendaftaran buatannya sendiri; Admin dan Staff butuh orang lain', async () => {
-    for (const [who, n, approver] of [['admin', 71, 'admin2'], ['sa', 72, 'sa']] as const) {
+  it('SA dan Admin boleh menyetujui pendaftaran buatannya sendiri; Staff butuh orang lain', async () => {
+    for (const [who, n] of [['admin', 71], ['sa', 72]] as const) {
       const { password: _p, ...body } = dewasa(n);
       const r = await api('post', '/api/registrasi', who, body).expect(201);
-      if (who === 'admin') await api('post', `/api/registrasi/${r.body.id}/decide`, who, { decision: 'approve' }).expect(403);
-      await api('post', `/api/registrasi/${r.body.id}/decide`, approver, { decision: 'approve', jadwal: jadwalUji() }).expect(204);
+      await api('post', `/api/registrasi/${r.body.id}/decide`, who, { decision: 'approve', jadwal: jadwalUji() }).expect(204);
       expect((await api('get', `/api/siswa?q=siswa${n}@x.id`, 'admin')).body.total).toBe(1);
     }
     const { password: _p, ...body } = dewasa(73);
@@ -212,8 +211,8 @@ describe('absensi', () => {
     await api('put', '/api/akademik/absensi', 'guru', body('2099-01-05')).expect(400);
     await api('put', '/api/akademik/absensi', 'guru2', body('2026-06-01')).expect(404);
   });
-  it('guru menyimpan dan mengubah; Admin hanya mengubah yang sudah ada; Principal ditolak', async () => {
-    await api('put', '/api/akademik/absensi', 'admin', body('2026-06-01')).expect(403);
+  it('guru menyimpan dan mengubah; Admin juga; Principal ditolak', async () => {
+    await api('put', '/api/akademik/absensi', 'admin', body('2026-06-01')).expect(204);
     await api('put', '/api/akademik/absensi', 'guru', body('2026-06-01')).expect(204);
     await api('put', '/api/akademik/absensi', 'guru', body('2026-06-01', 'izin')).expect(204);
     await api('put', '/api/akademik/absensi', 'admin', body('2026-06-01', 'sakit')).expect(204);

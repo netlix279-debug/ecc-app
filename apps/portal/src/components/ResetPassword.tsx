@@ -12,7 +12,7 @@ interface Link extends Target { url: string; expiresAt: string }
 interface ResetRequest extends Target { roles: Role[]; requested_at: string }
 
 
-/** Halaman ini hanya untuk SA. Password akun sendiri diganti lewat Profil. */
+/** Password akun sendiri diganti lewat Profil. */
 export const bolehReset = (user: User, r: { id: string; status: string }) => r.id !== user.id && r.status === 'active';
 
 export function useResetLink() {

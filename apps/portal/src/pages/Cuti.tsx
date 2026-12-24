@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { canApproveOwn } from '@ecc/shared';
 import { useLocation } from 'react-router-dom';
 import { bulanLabel, hariIniWib, rupiah, tanggalPanjang, tgl, useRealtime } from '@ecc/ui';
 import { api } from '../api';
@@ -101,7 +102,7 @@ function CutiSaya() {
 }
 
 function CutiPegawai({ admin, pengganti }: { admin: boolean; pengganti: boolean }) {
-  const { user, hasRole } = useAuth();
+  const { user } = useAuth();
   const [status, setStatus] = useState(admin && !pengganti ? 'pending' : 'approved');
   const list = usePaged<Pegawai>('/cuti/pegawai', { status });
   const [atur, setAtur] = useState<{ c: Pegawai; k: Kelas } | null>(null);
@@ -122,8 +123,8 @@ function CutiPegawai({ admin, pengganti }: { admin: boolean; pengganti: boolean 
           <p style={{ margin: 0 }}>{rentang(c.tanggal_mulai, c.tanggal_selesai)}{c.alasan && <><br /><span className="muted">{c.alasan}</span></>}</p>
           {c.reason && <p className="muted" style={{ margin: 0 }}>Alasan penolakan: {c.reason}</p>}
           <KelasTerdampak c={c} atur onAtur={(k) => setAtur({ c, k })} />
-          {admin && c.status === 'pending' && c.user_id === user?.id && !hasRole('SA') && <p className="muted" style={{ margin: 0 }}>Ini pengajuan Anda sendiri, jadi Admin lain atau SA yang memutuskan.</p>}
-          {admin && c.status === 'pending' && (c.user_id !== user?.id || hasRole('SA')) && <div className="actions">
+          {admin && c.status === 'pending' && c.user_id === user?.id && !canApproveOwn(user?.roles ?? []) && <p className="muted" style={{ margin: 0 }}>Ini pengajuan Anda sendiri, jadi Admin atau SA yang memutuskan.</p>}
+          {admin && c.status === 'pending' && (c.user_id !== user?.id || canApproveOwn(user?.roles ?? [])) && <div className="actions">
             <button className="primary" disabled={busy} onClick={() => putuskan(`/cuti/pegawai/${c.id}/decide`, c.nama, `${rentang(c.tanggal_mulai, c.tanggal_selesai)}.${c.kelas.length ? ` ${c.kelas.length} kelas perlu diatur penggantinya setelah ini.` : ''}`, run, true)}>Setujui</button>
             <button className="danger" disabled={busy} onClick={() => putuskan(`/cuti/pegawai/${c.id}/decide`, c.nama, '', run, false)}>Tolak</button>
           </div>}

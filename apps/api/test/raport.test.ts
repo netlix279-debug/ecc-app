@@ -75,10 +75,10 @@ describe('raport', () => {
     await api('get', `/api/raport/${raportA}`, 'siswaB').expect(404);
     await api('post', `/api/raport/${raportA}/refresh`, 'admin').expect(409);
   });
-  it('hanya SA yang menghapus draft', async () => {
+  it('hanya SA dan Admin yang menghapus draft', async () => {
     const id = (await api('get', '/api/raport?q=Murid ck', 'admin')).body.items[0].id;
-    await api('delete', `/api/raport/${id}`, 'admin').expect(403);
-    await api('delete', `/api/raport/${id}`, 'sa').expect(204);
+    await api('delete', `/api/raport/${id}`, 'staff').expect(403);
+    await api('delete', `/api/raport/${id}`, 'admin').expect(204);
   });
 });
 

@@ -17,7 +17,7 @@ export async function getEntity(db: Db, def: EntityDef, id: string): Promise<Dat
   return row;
 }
 
-/** SA boleh membuat (override) dan menyetujui buatannya sendiri; peran lain harus lolos matriks DAN aturan approval. */
+/** SA boleh membuat (override); peran lain harus lolos matriks DAN aturan approval. */
 export function mayWrite(roles: readonly Role[], def: EntityDef): boolean {
   if (roles.includes('SA')) return true;
   return can(roles, def.module, 'create') !== null && canCreateRequest(roles, def.type);

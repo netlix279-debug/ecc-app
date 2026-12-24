@@ -98,10 +98,9 @@ export function masterRoutes(db: Db) {
     }));
   }
 
-  /* ---------- akun login untuk guru lama yang belum punya akun (guru baru otomatis punya): hanya SA ---------- */
-  r.post('/guru/:id/account', h(async (req, res) => {
+  /* ---------- akun login untuk guru lama yang belum punya akun (guru baru otomatis punya) ---------- */
+  r.post('/guru/:id/account', authorize('access', 'create'), h(async (req, res) => {
     const a = actorOf(req);
-    if (!a.roles.includes('SA')) throw forbidden('Hanya Super Admin yang boleh membuat akun guru.');
     const { password } = z.object({ password: z.string().min(8).max(72) }).parse(req.body);
     const g = await getEntity(db, ENTITIES.guru, idSchema.parse(req.params.id));
     if (g.status !== 'approved') throw conflict('Guru harus sudah disetujui.');

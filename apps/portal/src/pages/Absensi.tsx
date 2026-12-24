@@ -184,7 +184,7 @@ function History() {
 export default function Absensi() {
   const { hasRole, allowed } = useAuth();
   const canInput = hasRole('SA', 'Admin', 'Guru', 'Staff');
-  const bolehBaru = allowed('absensi', 'create'); // Admin hanya mengubah yang sudah diisi
+  const bolehBaru = allowed('absensi', 'create');
   const [tab, setTab] = useState<'input' | 'laporan' | 'riwayat'>(canInput ? 'input' : 'laporan');
   // pertemuan yang dibuka tersimpan di alamat halaman, jadi tombol kembali browser menuju daftar kelas
   const [sp, setSp] = useSearchParams();

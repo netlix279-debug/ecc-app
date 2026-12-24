@@ -268,3 +268,9 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Tur tampil sekali per pengguna di tiap perangkat, dicatat di localStorage (`ecc.tur.<id pengguna>`), jadi tidak perlu kolom baru. Bisa diulang dari menu profil. Skrip uji browser perlu menutupnya dulu atau mengisi kunci itu.
 - `.toolbar`: isi pertama di kiri, sisanya berkumpul di kanan, berapa pun jumlahnya. Di HP, pencarian selebar layar dan sisanya berbagi baris berikutnya. Halaman baru cukup memakai `.toolbar` tanpa pengaturan sendiri.
 - Web: judul halaman akun memakai `h2`. Tombol yang berdampingan dengan isian berlabel mengikuti pola `.cek-form`.
+
+## Admin memakai semua modul (2026-12-25, tanpa migrasi)
+- Keputusan pemilik: peran Admin dipertahankan, dengan CRUD di semua modul dan boleh menyetujui buatannya sendiri. Ini menggantikan aturan "hanya SA yang boleh menyetujui buatannya sendiri" dan "Akun pengguna hanya untuk SA" di bagian-bagian sebelumnya.
+- Isi matriks Admin sama dengan SA. Satu-satunya batas: akun SA. Admin tidak bisa mengubah, menonaktifkan, menghapus, atau mereset akun SA, dan tidak bisa memberi peran SA kepada siapa pun (`canManageAccount` di `packages/shared`, dipakai API dan portal).
+- Riwayat perubahan menampilkan tindakan semua orang bagi Admin.
+- Persetujuan sendiri diatur `canApproveOwn`. Peran penyetuju lain yang ditambahkan nanti tetap tidak boleh menyetujui buatannya sendiri.

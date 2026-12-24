@@ -1,4 +1,4 @@
-import type { Role } from '@ecc/shared';
+import { canManageAccount, type Role } from '@ecc/shared';
 import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
 import { AppError, conflict, forbidden, invalid } from '../../core/errors';
@@ -9,7 +9,10 @@ import { clearReset } from '../auth/service';
 export interface Actor { userId: string; roles: Role[] }
 export interface UserRow { id: string; name: string; email: string; status: string; roles: Role[]; last_login_at: Date | null; created_at: Date; siswa: boolean }
 
-const isSA = (a: Actor) => a.roles.includes('SA');
+/** Dipakai untuk peran akun yang dituju dan peran yang akan diberikan, supaya Admin tidak bisa menyentuh akun SA atau membuat SA baru. */
+export function assertManageable(actor: Actor, roles: readonly Role[]) {
+  if (!canManageAccount(actor.roles, roles)) throw forbidden('Akun dan peran SA hanya bisa dikelola oleh SA.');
+}
 
 const USER_SELECT = `
   SELECT u.id, u.name, u.email, u.status, u.last_login_at, u.created_at,
@@ -59,7 +62,7 @@ export async function insertUser(db: Db, u: { name: string; email: string; passw
 }
 
 export async function createUser(db: Db, actor: Actor, input: { name: string; email: string; password: string; roles: Role[] }, ip?: string) {
-  if (!isSA(actor)) throw forbidden('Hanya SA yang dapat membuat akun.');
+  assertManageable(actor, input.roles);
   if (input.roles.includes('Siswa') && input.roles.length > 1) throw invalid('Peran Siswa tidak bisa digabung dengan peran lain.', 'roles');
   const id = await insertUser(db, input);
   await audit(db, { actorId: actor.userId, action: 'user_create', entity: 'user', entityId: id, meta: { roles: input.roles }, ip });
@@ -70,8 +73,8 @@ export async function updateUser(
   db: Db, actor: Actor, id: string,
   patch: { name?: string; status?: 'active' | 'inactive'; password?: string }, ip?: string,
 ) {
-  if (!isSA(actor)) throw forbidden('Hanya SA yang dapat mengubah akun.');
   const t = await getTarget(db, id);
+  assertManageable(actor, t.roles);
   // akun 'pending' dibuat bersama master guru dan hanya aktif lewat persetujuan data gurunya
   if (patch.status && t.status === 'pending') throw conflict('Akun ini aktif otomatis setelah data gurunya disetujui.');
   if (patch.status === 'active' && t.siswa) {
@@ -95,8 +98,8 @@ export async function updateUser(
 }
 
 export async function setRoles(db: Db, actor: Actor, id: string, roles: Role[], ip?: string) {
-  if (!isSA(actor)) throw forbidden('Hanya SA yang dapat mengubah role.');
   const t = await getTarget(db, id);
+  assertManageable(actor, [...t.roles, ...roles]);
   // Peran akun siswa tetap Siswa. Akun siswa yang terlanjur punya peran lain hanya bisa dikembalikan ke Siswa.
   if (t.siswa || t.roles.includes('Siswa')) {
     if (roles.length !== 1 || roles[0] !== 'Siswa') throw conflict('Peran akun siswa tidak bisa diubah. Buat akun baru bila orang ini juga bekerja sebagai staf atau guru.');
@@ -112,9 +115,9 @@ export async function setRoles(db: Db, actor: Actor, id: string, roles: Role[], 
 }
 
 export async function deleteUser(db: Db, actor: Actor, id: string, ip?: string) {
-  if (!isSA(actor)) throw forbidden('Hanya SA yang dapat menghapus akun.');
   if (id === actor.userId) throw conflict('Tidak bisa menghapus akun sendiri.');
   const t = await getTarget(db, id);
+  assertManageable(actor, t.roles);
   if (t.roles.includes('SA') && (await otherActiveSA(db, id)) === 0) throw conflict('Tidak bisa menghapus SA aktif terakhir.');
   await db.transaction(async (tx) => {
     await tx.query(`UPDATE users SET deleted_at = now(), status = 'inactive', updated_at = now() WHERE id = $1`, [id]);

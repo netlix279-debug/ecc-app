@@ -55,7 +55,7 @@ function Input({ f, value, onChange, lk, form, ...attrs }: { f: Field; value: an
 
 export default function ResourcePage({ resource }: { resource: Resource['key'] }) {
   const res = RESOURCES[resource];
-  const { hasRole } = useAuth();
+  const { allowed } = useAuth();
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState<Row | 'new' | null>(null);
@@ -183,7 +183,7 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
                   {(r.status === 'draft' || r.status === 'rejected') && <Aksi ikon={Send} label="Ajukan" tanya={{ judul: `Ajukan ${jenis} untuk disetujui?`, isi: <strong>{sebut(r)}</strong>, tombol: 'Ya, ajukan' }} onClick={() => act(r, 'submit', 'Diajukan untuk disetujui.')} />}
                   {r.status === 'approved' && !r.has_pending && <Aksi ikon={PowerOff} label="Nonaktifkan" bahaya tanya={{ judul: `Nonaktifkan ${jenis}?`, isi: <><p><strong>{sebut(r)}</strong></p><p>Perlu persetujuan Admin/SA sebelum berlaku.{res.guruAccount ? ' Setelah disetujui, akun guru ini juga tidak bisa masuk.' : ''}</p></>, tombol: 'Ajukan penonaktifan' }} onClick={() => act(r, 'deactivate', 'Penonaktifan diajukan.')} />}
                   {r.status === 'inactive' && !r.has_pending && <Aksi ikon={Power} label="Aktifkan" tanya={{ judul: `Aktifkan kembali ${jenis}?`, isi: <><p><strong>{sebut(r)}</strong></p><p>Perlu persetujuan Admin/SA sebelum berlaku.</p></>, tombol: 'Ajukan pengaktifan' }} onClick={() => act(r, 'activate', 'Pengaktifan diajukan.')} />}
-                  {res.guruAccount && r.status === 'approved' && !r.user_id && hasRole('SA') && <Aksi ikon={KeyRound} label="Buat akun" onClick={() => makeAccount(r)} />}
+                  {res.guruAccount && r.status === 'approved' && !r.user_id && allowed('access', 'create') && <Aksi ikon={KeyRound} label="Buat akun" onClick={() => makeAccount(r)} />}
                 </div></td>
               )}
             </tr>

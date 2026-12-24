@@ -3,6 +3,7 @@ import Kosong from '../components/Kosong';
 import { DaftarGagal, type Gagal } from '../components/SetujuiSemua';
 import { ui } from '../components/Ui';
 import { useState } from 'react';
+import { canApproveOwn } from '@ecc/shared';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
@@ -39,7 +40,7 @@ const DI_TEMPAT_LAIN: [string, string][] = [['/registrasi', 'Pendaftaran siswa']
 export default function Approvals() {
   const { user, hasRole } = useAuth();
   const isApprover = hasRole('SA', 'Admin');
-  const isSA = hasRole('SA');
+  const bolehSendiri = canApproveOwn(user?.roles ?? []);
   const [view, setView] = useState<View>(isApprover ? 'pending' : 'mine');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -134,7 +135,7 @@ export default function Approvals() {
           {r.reason && <p className="muted">Catatan: {r.reason}{r.decided_by_name ? ` (${r.decided_by_name}, ${when(r.decided_at)})` : ''}</p>}
           {r.status === 'pending' && (
             <div className="actions">
-              {isApprover && (isSA || r.requested_by !== user?.id) && (
+              {isApprover && (bolehSendiri || r.requested_by !== user?.id) && (
                 <>
                   <button className="primary" disabled={busy} onClick={() => decide(r, 'approve')}>Setujui</button>
                   <button disabled={busy} onClick={() => decide(r, 'revise')}>Minta revisi</button>
@@ -142,7 +143,7 @@ export default function Approvals() {
                 </>
               )}
               {r.requested_by === user?.id && <button onClick={() => cancel(r)}>Batalkan</button>}
-              {isApprover && !isSA && r.requested_by === user?.id && <span className="muted">Menunggu disetujui orang lain. Pengajuan sendiri tidak bisa Anda setujui.</span>}
+              {isApprover && !bolehSendiri && r.requested_by === user?.id && <span className="muted">Menunggu disetujui orang lain. Pengajuan sendiri tidak bisa Anda setujui.</span>}
             </div>
           )}
         </article>

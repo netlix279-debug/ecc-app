@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Power, PowerOff, Trash2, Undo2, UserCog } from 'lucide-react';
 import Aksi from '../components/Aksi';
-import { ROLES, type Role } from '@ecc/shared';
+import { ROLES, canManageAccount, type Role } from '@ecc/shared';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import Field from '../components/Field';
@@ -19,7 +19,7 @@ const akunSiswa = (r: Row) => r.siswa || r.roles.includes('Siswa');
 const pilihPeran = (ada: Role[], x: Role): Role[] => (ada.includes(x) ? ada.filter((y) => y !== x) : x === 'Siswa' ? ['Siswa'] : [...ada.filter((y) => y !== 'Siswa'), x]);
 
 /** Mengubah role lewat popup, supaya tidak berubah hanya karena satu centang di tabel tersentuh. */
-function RoleDialog({ r, onClose, onSave }: { r: Row; onClose: () => void; onSave: (roles: Role[]) => void }) {
+function RoleDialog({ r, bolehPeran, onClose, onSave }: { r: Row; bolehPeran: (x: Role) => boolean; onClose: () => void; onSave: (roles: Role[]) => void }) {
   const [roles, setRoles] = useState(r.roles);
   const sama = roles.length === r.roles.length && roles.every((x) => r.roles.includes(x));
   return (
@@ -28,7 +28,7 @@ function RoleDialog({ r, onClose, onSave }: { r: Row; onClose: () => void; onSav
         <h2 id="role-t">Ubah peran {r.name}</h2>
         <div className="modal-isi">Peran menentukan menu dan data yang bisa dibuka {r.email}.</div>
         <fieldset className="role-pilih">
-          {PERAN_STAF.map((x) => <label key={x} className="check"><input type="checkbox" checked={roles.includes(x)} onChange={() => setRoles(roles.includes(x) ? roles.filter((y) => y !== x) : [...roles, x])} />{x}</label>)}
+          {PERAN_STAF.filter(bolehPeran).map((x) => <label key={x} className="check"><input type="checkbox" checked={roles.includes(x)} onChange={() => setRoles(roles.includes(x) ? roles.filter((y) => y !== x) : [...roles, x])} />{x}</label>)}
         </fieldset>
         {!roles.length && <small className="field-error" role="alert">Pilih minimal satu peran.</small>}
         <div className="actions end"><button onClick={onClose}>Batal</button><button className="primary" disabled={!roles.length || sama} onClick={() => onSave(roles)}>Simpan peran</button></div>
@@ -63,11 +63,14 @@ export default function AccessUsers() {
   });
   const patch = (id: string, body: object) => run(() => api(`/access/users/${id}`, { method: 'PATCH', body: JSON.stringify(body) }));
   const canCreate = allowed('access', 'create');
+  // sama dengan aturan server: akun SA dan pemberian peran SA hanya untuk SA
+  const kelola = (r: Row) => canManageAccount(user?.roles ?? [], r.roles);
+  const bolehPeran = (x: Role) => canManageAccount(user?.roles ?? [], [x]);
   return (
     <section className="stack">
             {(error || list.error) && <p className="error" role="alert">{error || list.error}</p>}
       {reset.link && <LinkDialog link={reset.link} onClose={reset.close} />}
-      {role && <RoleDialog r={role} onClose={() => setRole(null)} onSave={(roles) => { setRole(null); run(() => api(`/access/users/${role.id}/roles`, { method: 'PUT', body: JSON.stringify({ roles }) })); }} />}
+      {role && <RoleDialog r={role} bolehPeran={bolehPeran} onClose={() => setRole(null)} onSave={(roles) => { setRole(null); run(() => api(`/access/users/${role.id}/roles`, { method: 'PUT', body: JSON.stringify({ roles }) })); }} />}
       <ResetRequests onCreate={reset.create} version={reset.version} />
       {creating && (
         <Drawer isian onClose={() => setCreating(false)}><form className="panel" onSubmit={create} noValidate>
@@ -78,7 +81,7 @@ export default function AccessUsers() {
           <Field label="Password" name="password" hint="Minimal 8 karakter" error={fm.errors.password}><input type="password" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required autoComplete="new-password" /></Field>
           <fieldset>
             <legend>Peran</legend>
-            {ASSIGNABLE.map((role) => (
+            {ASSIGNABLE.filter(bolehPeran).map((role) => (
               <label key={role} className="check">
                 <input type="checkbox" checked={form.roles.includes(role)} onChange={() => setForm({ ...form, roles: pilihPeran(form.roles, role) })} />{role}
               </label>
@@ -102,13 +105,13 @@ export default function AccessUsers() {
               </td>
               <td><span className={`status ${{ active: 'approved', pending: 'pending' }[r.status] ?? 'inactive'}`}>{r.status === 'active' ? 'Aktif' : r.status === 'pending' ? 'Menunggu data guru disetujui' : 'Nonaktif'}</span></td>
               <td><div className="actions">
-                {canCreate && !akunSiswa(r) && <Aksi ikon={UserCog} label="Ubah peran" onClick={() => setRole(r)} />}
-                {canCreate && akunSiswa(r) && r.roles.join() !== 'Siswa' && (
+                {canCreate && kelola(r) && !akunSiswa(r) && <Aksi ikon={UserCog} label="Ubah peran" onClick={() => setRole(r)} />}
+                {canCreate && kelola(r) && akunSiswa(r) && r.roles.join() !== 'Siswa' && (
                   <Aksi ikon={Undo2} label="Kembalikan ke peran Siswa" tanya={{ judul: `Kembalikan ${r.name} ke peran Siswa?`, isi: `Ini akun siswa, tetapi perannya sekarang ${r.roles.join(', ') || 'kosong'}.`, tombol: 'Kembalikan' }}
                     onClick={() => run(() => api(`/access/users/${r.id}/roles`, { method: 'PUT', body: JSON.stringify({ roles: ['Siswa'] }) }))} />
                 )}
-                {user && bolehReset(user, r) && <AksiReset r={r} onCreate={reset.create} />}
-                {r.id !== user?.id && (
+                {user && kelola(r) && bolehReset(user, r) && <AksiReset r={r} onCreate={reset.create} />}
+                {r.id !== user?.id && kelola(r) && (
                   <>
                     {r.status !== 'pending' && (
                       <Aksi ikon={r.status === 'active' ? PowerOff : Power} label={r.status === 'active' ? 'Nonaktifkan' : 'Aktifkan'} bahaya={r.status === 'active'}

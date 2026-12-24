@@ -176,7 +176,7 @@ export function pesanRoutes(db: Db) {
     const id = idSchema.parse(req.params.id);
     const p = await loadPesan(req, id);
     if (p.status !== 'pending') throw conflict('Hanya pesan yang menunggu yang dapat dibatalkan.');
-    if (p.created_by !== actorOf(req).userId && !actorOf(req).roles.includes('SA')) throw forbidden('Hanya pembuat yang dapat membatalkan.');
+    if (p.created_by !== actorOf(req).userId && !actorOf(req).roles.some((x) => x === 'SA' || x === 'Admin')) throw forbidden('Hanya pembuat yang dapat membatalkan.');
     await db.query(`UPDATE pesan SET status = 'cancelled' WHERE id = $1`, [id]);
     res.status(204).end();
   }));

@@ -1,4 +1,4 @@
-import { can } from '@ecc/shared';
+import { canApproveOwn, can } from '@ecc/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate } from '../../core/authenticate';
@@ -121,24 +121,24 @@ export function dashboardRoutes(db: Db) {
   r.get('/antrean', h(async (req, res) => {
     const roles = req.auth!.roles as string[];
     const uid = req.auth!.userId;
-    const sa = roles.includes('SA');
-    const approver = sa || roles.includes('Admin');
+    const approver = roles.includes('SA') || roles.includes('Admin');
+    const punyaSendiri = canApproveOwn(req.auth!.roles);
     const staff = approver || roles.includes('Staff');
-    // hanya bagi yang boleh mengisi absensi baru: guru untuk kelasnya, SA dan Staff untuk semua kelas
+    // hanya bagi yang boleh mengisi absensi baru: guru untuk kelasnya, SA, Admin, dan Staff untuk semua kelas
     const isi = can(req.auth!.roles, 'absensi', 'create');
     const n = async (sql: string, args: unknown[] = []) => Number(((await db.query<{ n: number }>(sql, args))[0] as any)?.n ?? 0);
-    // Admin tidak bisa memutuskan pengajuannya sendiri (kecuali SA), jadi tidak dihitung sebagai antrean.
+    // Buatan sendiri hanya dihitung bagi yang boleh menyetujuinya sendiri.
     const out = {
       registrasi: staff ? await n(`SELECT count(*)::int AS n FROM registrasi WHERE status = 'pending'`) : 0,
-      approval: approver ? await n(`SELECT count(*)::int AS n FROM approval_requests WHERE status = 'pending' AND ($2::boolean OR requested_by IS DISTINCT FROM $1::uuid)`, [uid, sa]) : 0,
+      approval: approver ? await n(`SELECT count(*)::int AS n FROM approval_requests WHERE status = 'pending' AND ($2::boolean OR requested_by IS DISTINCT FROM $1::uuid)`, [uid, punyaSendiri]) : 0,
       perubahan_siswa: approver ? await n(`SELECT count(*)::int AS n FROM siswa_perubahan WHERE status = 'pending'`) : 0,
-      pesan: approver ? await n(`SELECT count(*)::int AS n FROM pesan WHERE status = 'pending' AND jenis = 'umum' AND ($2::boolean OR created_by IS DISTINCT FROM $1::uuid)`, [uid, sa]) : 0,
-      cuti: approver ? await n(`SELECT (SELECT count(*) FROM cuti_siswa WHERE status = 'pending')::int + (SELECT count(*) FROM cuti_pegawai WHERE status = 'pending' AND ($2::boolean OR user_id <> $1::uuid))::int AS n`, [uid, sa]) : 0,
+      pesan: approver ? await n(`SELECT count(*)::int AS n FROM pesan WHERE status = 'pending' AND jenis = 'umum' AND ($2::boolean OR created_by IS DISTINCT FROM $1::uuid)`, [uid, punyaSendiri]) : 0,
+      cuti: approver ? await n(`SELECT (SELECT count(*) FROM cuti_siswa WHERE status = 'pending')::int + (SELECT count(*) FROM cuti_pegawai WHERE status = 'pending' AND ($2::boolean OR user_id <> $1::uuid))::int AS n`, [uid, punyaSendiri]) : 0,
       // izinnya sama dengan mengatur guru pengganti di /pertemuan
       pengganti: can(req.auth!.roles, 'jadwal', 'update') ? await jumlahTanpaPengganti(db) : 0,
       klaim_bayar: staff ? await n(`SELECT count(*)::int AS n FROM pembayaran_klaim WHERE status = 'pending'`) : 0,
-      blast_tagihan: approver ? await n(`SELECT count(*)::int AS n FROM pesan WHERE status = 'pending' AND jenis = 'tagihan' AND ($2::boolean OR created_by IS DISTINCT FROM $1::uuid)`, [uid, sa]) : 0,
-      reset_password: sa ? (await listResetRequests(db)).length : 0,
+      blast_tagihan: approver ? await n(`SELECT count(*)::int AS n FROM pesan WHERE status = 'pending' AND jenis = 'tagihan' AND ($2::boolean OR created_by IS DISTINCT FROM $1::uuid)`, [uid, punyaSendiri]) : 0,
+      reset_password: approver ? (await listResetRequests(db, req.auth!)).length : 0,
       absensi: isi ? await absensiBelumDisimpan(db, isi === 'kelas' ? uid : null) : 0,
     };
     res.json(out);

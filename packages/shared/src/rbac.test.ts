@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APPROVAL_RULES, MODULES, ROLES, canCreateRequest, canDecide, can, grantsOf, type ApprovalObject } from './rbac';
+import { APPROVAL_RULES, MODULES, ROLES, canCreateRequest, canDecide, canManageAccount, can, grantsOf, type ApprovalObject } from './rbac';
 
 describe('matriks izin per sel', () => {
   it('Guru hanya melihat siswa kelasnya', () => {
@@ -20,8 +20,12 @@ describe('matriks izin per sel', () => {
     expect(can(['Publik'], 'level', 'read')).toBe('all');
     expect(can(['Publik'], 'siswa', 'read')).toBeNull();
   });
-  it('Akun pengguna hanya untuk SA', () => {
-    for (const r of ROLES.filter((x) => x !== 'SA')) for (const a of ['read', 'create', 'update', 'delete'] as const) expect(can([r], 'access', a)).toBeNull();
+  it('Akun pengguna hanya untuk SA dan Admin; akun SA hanya dikelola SA', () => {
+    for (const r of ['Admin', 'Guru', 'Staff', 'Principal', 'Siswa'] as const) expect(canManageAccount(['Admin'], [r])).toBe(true);
+    expect(canManageAccount(['Admin'], ['Guru', 'SA'])).toBe(false);
+    expect(canManageAccount(['SA'], ['SA'])).toBe(true);
+    expect(canManageAccount(['Staff'], ['Siswa'])).toBe(false);
+    for (const r of ROLES.filter((x) => x !== 'SA' && x !== 'Admin')) for (const a of ['read', 'create', 'update', 'delete'] as const) expect(can([r], 'access', a)).toBeNull();
     expect(can(['SA'], 'access', 'create')).toBe('all');
   });
   it('gabungan role: scope terluas menang', () => {
@@ -31,8 +35,11 @@ describe('matriks izin per sel', () => {
 });
 
 describe('invarian matriks', () => {
-  it('hanya SA yang boleh delete', () => {
-    for (const role of ROLES.filter((r) => r !== 'SA'))
+  it('Admin punya izin yang sama dengan SA', () => {
+    expect(grantsOf('Admin')).toEqual(grantsOf('SA'));
+  });
+  it('hanya SA dan Admin yang boleh delete', () => {
+    for (const role of ROLES.filter((r) => r !== 'SA' && r !== 'Admin'))
       expect(grantsOf(role).filter((g) => g.action === 'delete')).toEqual([]);
   });
   it('Principal read-only, kecuali membuat pesan', () => {
@@ -63,9 +70,12 @@ describe('approval', () => {
   const sa = { id: 's1', roles: ['SA'] as const };
   const staff = { id: 'st1', roles: ['Staff'] as const };
 
-  it('pembuat tidak boleh menyetujui item sendiri, kecuali SA', () => {
-    expect(canDecide(admin, 'level', 'a1')).toEqual({ allowed: false, reason: 'SELF_APPROVAL' });
-    for (const o of Object.keys(APPROVAL_RULES) as ApprovalObject[]) expect(canDecide(sa, o, 's1')).toEqual({ allowed: true });
+  it('SA dan Admin boleh menyetujui item sendiri; peran lain tidak', () => {
+    for (const o of Object.keys(APPROVAL_RULES) as ApprovalObject[]) {
+      expect(canDecide(sa, o, 's1')).toEqual({ allowed: true });
+      expect(canDecide(admin, o, 'a1')).toEqual({ allowed: true });
+      expect(canDecide(staff, o, 'st1')).toEqual({ allowed: false, reason: 'SELF_APPROVAL' });
+    }
   });
   it('Admin lain dan SA boleh menyetujui level buatan Admin', () => {
     expect(canDecide({ id: 'a2', roles: ['Admin'] }, 'level', 'a1').allowed).toBe(true);

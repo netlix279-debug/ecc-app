@@ -3,6 +3,7 @@ import Aksi from '../components/Aksi';
 import { Drawer, ui } from '../components/Ui';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { useAuth } from '../auth';
 import { tgl } from '@ecc/ui';
 import { BarisKosong } from '../components/Kosong';
 import Field from '../components/Field';
@@ -44,7 +45,8 @@ export function RaportView({ d }: { d: Det }) {
   );
 }
 
-function DetailPanel({ id, x, onChanged }: { id: string; x: Extra; onChanged: () => void }) {
+function DetailPanel({ id, x, onChanged, onDeleted }: { id: string; x: Extra; onChanged: () => void; onDeleted: () => void }) {
+  const { allowed } = useAuth();
   const [d, setD] = useState<Det | null>(null);
   const [tick, setTick] = useState(0);
   const [catatan, setCatatan] = useState('');
@@ -56,6 +58,11 @@ function DetailPanel({ id, x, onChanged }: { id: string; x: Extra; onChanged: ()
     if (tanya && !(await ui.confirm(tanya))) return;
     await api(`/raport/${id}${path}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
     setMsg(ok); setTick(tick + 1); await load(); onChanged();
+  });
+  const hapus = fm.submit(async () => {
+    if (!(await ui.confirm({ title: `Hapus draft raport ${d?.siswa_nama}?`, message: 'Catatan guru di draft ini ikut terhapus dan tidak bisa dikembalikan.', confirmLabel: 'Hapus draft', danger: true }))) return;
+    await api(`/raport/${id}`, { method: 'DELETE' });
+    ui.toast('Draft raport dihapus.'); onDeleted();
   });
   if (!d) return <div className="panel"><p className="muted">Memuat…</p></div>;
   const draft = d.status === 'draft';
@@ -75,6 +82,7 @@ function DetailPanel({ id, x, onChanged }: { id: string; x: Extra; onChanged: ()
         <div className="actions">
           {x.canGenerate && <form onSubmit={act('/refresh', 'POST', undefined, 'Nilai dan absensi diperbarui.', { title: 'Hitung ulang nilai & absensi?', message: 'Isi draft diganti dengan nilai dan absensi terbaru. Catatan guru tidak berubah.', confirmLabel: 'Hitung ulang' })}><button disabled={fm.busy}>Hitung ulang nilai &amp; absensi</button></form>}
           {x.canPublish && <form onSubmit={act('/terbit', 'POST', undefined, 'Raport diterbitkan dan kini terlihat oleh siswa.', { title: `Terbitkan raport ${d.siswa_nama}?`, message: 'Siswa langsung bisa melihatnya, dan raport tidak bisa diubah lagi.', confirmLabel: 'Terbitkan' })}><button className="primary" disabled={fm.busy}>Terbitkan</button></form>}
+          {allowed('raport', 'delete') && <form onSubmit={hapus}><button className="danger" disabled={fm.busy}>Hapus draft</button></form>}
         </div>
       )}
     </div>
@@ -118,7 +126,7 @@ export default function Raport() {
           <div><button className="primary" disabled={fm.busy}>Buat draft</button></div>
         </form>
       )}
-      {sel && <Drawer onClose={() => setSel(null)}><DetailPanel key={sel} id={sel} x={x} onChanged={list.reload} /></Drawer>}
+      {sel && <Drawer onClose={() => setSel(null)}><DetailPanel key={sel} id={sel} x={x} onChanged={list.reload} onDeleted={() => { setSel(null); list.reload(); }} /></Drawer>}
       <div className="panel">
         <table data-kartu="Siswa,Periode,Status">
           <thead><tr><th>Siswa</th><th>Program</th><th>Level</th><th>Periode</th><th>Rata-rata</th><th>Status</th><th className="kol-aksi">Aksi</th></tr></thead>

@@ -72,7 +72,7 @@ describe('peran akun siswa', () => {
   });
   it('SA pun tidak bisa mengganti atau menambah peran akun siswa', async () => {
     for (const r of [['Guru'], ['Siswa', 'Admin'], ['SA']]) await ubah('sa', 'siswa', r).expect(409);
-    await ubah('admin', 'siswa', ['Guru']).expect(403);
+    await ubah('admin', 'siswa', ['Guru']).expect(409);
     expect(await peran('siswa')).toEqual(['Siswa']);
   });
   it('akun lain tidak bisa menjadi Siswa, tetapi peran staf tetap bisa diubah', async () => {

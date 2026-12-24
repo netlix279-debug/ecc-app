@@ -1,4 +1,4 @@
-import { METODE_LABEL, type MetodeBayar } from '@ecc/shared';
+import { canApproveOwn, METODE_LABEL, type MetodeBayar } from '@ecc/shared';
 import { BarisKosong } from '../components/Kosong';
 import Loading from '../components/Loading';
 import { useEffect, useState } from 'react';
@@ -43,7 +43,7 @@ function DetailPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
   };
   const upload = async (f: File | undefined) => { if (f) run(async () => { await api(`/registrasi/${id}/bukti`, { method: 'POST', body: JSON.stringify(await prepareBukti(f)) }); ui.toast('Bukti pembayaran diunggah.'); }); };
   const pending = r.status === 'pending';
-  const bolehPutus = isApprover && (hasRole('SA') || r.requested_by !== user?.id);
+  const bolehPutus = isApprover && (canApproveOwn(user?.roles ?? []) || r.requested_by !== user?.id);
   const bisaUnggah = pending || r.status === 'needs_revision';
   const perluBukti = r.biaya > 0 && !r.dibebaskan;
   const tanpaBukti = perluBukti && !r.has_bukti && !waive;

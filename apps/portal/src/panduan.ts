@@ -27,7 +27,7 @@ export const PANDUAN_UMUM: Panduan = {
     { judul: 'Membuka rincian di HP', langkah: ['Daftar di HP menampilkan nama, satu info penting, dan statusnya.', 'Ketuk kartunya untuk melihat data lain dan tombol aksinya. Ketuk lagi untuk menutup.'] },
     { judul: 'Mengulang tur singkat', langkah: ['Klik lingkaran inisial nama Anda di kanan atas.', 'Pilih Lihat tur singkat. Tur ini juga tampil sendiri saat Anda pertama kali masuk di sebuah perangkat.'] },
     { judul: 'Mengganti nama atau password', langkah: ['Klik lingkaran inisial nama Anda di kanan atas, lalu pilih Profil saya.', 'Isi password saat ini dan password baru, lalu klik Ganti password. Anda akan keluar dari perangkat lain.'] },
-    { judul: 'Lupa password', langkah: ['Di halaman masuk, klik Lupa password dan isi email Anda.', 'SA mengirimkan tautan kepada Anda. Tautan berlaku 24 jam dan hanya sekali pakai.', 'Buka tautan itu, lalu buat password baru.'] },
+    { judul: 'Lupa password', langkah: ['Di halaman masuk, klik Lupa password dan isi email Anda.', 'Admin atau SA mengirimkan tautan kepada Anda. Tautan berlaku 24 jam dan hanya sekali pakai.', 'Buka tautan itu, lalu buat password baru.'] },
   ],
 };
 
@@ -55,7 +55,7 @@ export const PANDUAN: Record<string, Panduan> = {
       { judul: 'Meniadakan satu pertemuan', untuk: SEMUA_STAF, langkah: ['Klik kelasnya di papan, lalu klik Guru berhalangan di baris tanggalnya.', 'Di Tindakan, pilih Tiadakan pertemuan.', 'Isi alasan, lalu klik Simpan dan konfirmasi.'] },
       { judul: 'Mengembalikan ke jadwal biasa', untuk: SEMUA_STAF, langkah: ['Klik kelasnya di papan, lalu klik Ubah guru pengganti (atau Ubah pertemuan bila ditiadakan).', 'Klik Kembalikan ke guru asli. Tombol ini ditolak bila absensinya sudah diisi guru pengganti.'] },
       { judul: 'Bila Anda digantikan atau menggantikan', untuk: ['Guru'], langkah: ['Beri tahu kantor bila Anda berhalangan. Staff atau Admin yang menunjuk pengganti.', 'Kelas yang Anda gantikan muncul di kalender Anda dengan tanda "Menggantikan".', 'Pertemuan Anda yang diajar guru lain bertanda "Digantikan".'] },
-      { judul: 'Menghapus permanen', untuk: ['SA'], langkah: ['Cari liburnya di daftar Libur dan kegiatan, lalu klik ikon tempat sampah (Hapus). Data yang dihapus tidak bisa dikembalikan.'] },
+      { judul: 'Menghapus permanen', untuk: PENYETUJU, langkah: ['Cari liburnya di daftar Libur dan kegiatan, lalu klik ikon tempat sampah (Hapus). Data yang dihapus tidak bisa dikembalikan.'] },
     ],
     catatan: [{ teks: 'Libur, kegiatan, dan guru pengganti langsung berlaku tanpa persetujuan.', untuk: SEMUA_STAF }, { teks: 'Guru pengganti hanya berlaku pada tanggal yang dipilih. Jadwal utama tidak berubah. Alasannya tidak terlihat oleh siswa dan guru.', untuk: SEMUA_STAF }],
   },
@@ -140,7 +140,7 @@ export const PANDUAN: Record<string, Panduan> = {
       { judul: 'Mengisi absensi sebagai guru pengganti', untuk: ['Guru'], langkah: ['Kelas yang Anda gantikan muncul di daftar yang sama mulai hari pertemuannya, dengan keterangan menggantikan siapa.', 'Klik Isi absensi, ubah yang tidak hadir, lalu klik Simpan absensi.'] },
       { judul: 'Melihat riwayat', langkah: ['Buka tab Riwayat, lalu cari nama siswa atau guru.'] },
     ],
-    catatan: [{ teks: 'Bila Anda pindah halaman, kelas, atau tanggal sebelum menyimpan, portal bertanya dulu supaya isiannya tidak hilang.', untuk: PENGISI }, { teks: 'Tanda hadir otomatis baru tercatat setelah Anda klik Simpan absensi. Bila kelas berisi siswa lama dan siswa yang terdaftar setelah tanggal itu, siswa barunya tidak ditandai otomatis.', untuk: ['SA', 'Staff', 'Guru'] }, { teks: 'Siswa yang belum punya jadwal muncul di semua kelas levelnya. Setelah diabsen di satu kelas, ia tidak bisa diabsen lagi di kelas lain level itu pada tanggal yang sama.', untuk: PENGISI }, { teks: 'Bila pertemuan digantikan, guru aslinya tidak bisa mengisi absensi tanggal itu. Nilai tetap diisi guru asli.', untuk: PENGISI }, { teks: 'Admin hanya bisa mengubah absensi yang sudah pernah diisi.', untuk: ['Admin'] }],
+    catatan: [{ teks: 'Bila Anda pindah halaman, kelas, atau tanggal sebelum menyimpan, portal bertanya dulu supaya isiannya tidak hilang.', untuk: PENGISI }, { teks: 'Tanda hadir otomatis baru tercatat setelah Anda klik Simpan absensi. Bila kelas berisi siswa lama dan siswa yang terdaftar setelah tanggal itu, siswa barunya tidak ditandai otomatis.', untuk: PENGISI }, { teks: 'Siswa yang belum punya jadwal muncul di semua kelas levelnya. Setelah diabsen di satu kelas, ia tidak bisa diabsen lagi di kelas lain level itu pada tanggal yang sama.', untuk: PENGISI }, { teks: 'Bila pertemuan digantikan, guru aslinya tidak bisa mengisi absensi tanggal itu. Nilai tetap diisi guru asli.', untuk: PENGISI }],
   },
   '/nilai': {
     ringkas: 'Nilai siswa per level, dengan rata-rata yang dihitung otomatis.',
@@ -149,7 +149,7 @@ export const PANDUAN: Record<string, Panduan> = {
       { judul: 'Mengisi nilai', untuk: PENGISI, langkah: ['Pilih program, lalu level. Bila Anda hanya mengajar satu level, keduanya langsung terpilih.', 'Isi nilai 0 sampai 100 di setiap kolom, lalu klik Simpan nilai.', 'Rata-rata muncul setelah semua komponen terisi.'] },
       { judul: 'Melihat nilai', untuk: ['Principal'], langkah: ['Pilih program, lalu level, untuk menampilkan nilai siswanya.'] },
     ],
-    catatan: [{ teks: 'Bila Anda pindah halaman, program, atau level sebelum menyimpan, portal bertanya dulu supaya nilainya tidak hilang.', untuk: PENGISI }, { teks: 'Admin hanya bisa mengubah nilai yang sudah pernah diisi.', untuk: ['Admin'] }],
+    catatan: [{ teks: 'Bila Anda pindah halaman, program, atau level sebelum menyimpan, portal bertanya dulu supaya nilainya tidak hilang.', untuk: PENGISI }],
   },
   '/ujian': {
     ringkas: 'Ujian dan try out, peserta, serta hasilnya.',
@@ -167,6 +167,7 @@ export const PANDUAN: Record<string, Panduan> = {
       { judul: '1. Membuat draft', untuk: PENYETUJU, langkah: ['Klik Buat raport, pilih program dan level, lalu isi periode.', 'Klik Buat draft. Draft dibuat untuk semua siswa aktif di level itu.'] },
       { judul: '2. Menulis catatan', untuk: ['SA', 'Admin', 'Guru'], langkah: ['Klik ikon mata (Lihat) pada raport siswa.', 'Isi Catatan guru, lalu klik Simpan catatan.'] },
       { judul: '3. Menerbitkan', untuk: PENYETUJU, langkah: ['Klik ikon mata (Lihat). Bila nilai baru berubah, klik Hitung ulang nilai & absensi.', 'Klik Terbitkan. Siswa langsung bisa melihat raportnya.'] },
+      { judul: 'Menghapus draft', untuk: PENYETUJU, langkah: ['Klik ikon mata (Lihat) pada draft yang salah, lalu klik Hapus draft dan konfirmasi. Raport yang sudah terbit tidak bisa dihapus.'] },
       { judul: 'Melihat raport', langkah: ['Cari nama siswa atau periode, lalu klik ikon mata (Lihat).'] },
     ],
     catatan: [{ teks: 'Raport tidak bisa diterbitkan bila ada nilai yang kosong, dan tidak bisa diubah setelah terbit.' }],
@@ -221,7 +222,7 @@ export const PANDUAN: Record<string, Panduan> = {
       { judul: 'Menyetujui pendaftaran', untuk: PENYETUJU, langkah: ['Klik baris pendaftar, lalu periksa data dan pembayarannya.', 'Bukti bayar tidak wajib. Bila tidak ada, pastikan uangnya sudah diterima, atau centang Bebaskan biaya registrasi.', 'Klik Lanjut: pilih jadwal, lalu pilih jadwalnya atau centang Tentukan nanti.', 'Klik Lanjut: periksa biaya, lalu periksa bukunya: beli, tidak beli, atau gratis. Buku gratis perlu alasan.', 'Isi jumlah uang yang diterima dan cara bayarnya, lalu klik Setujui dan buat tagihan. Akun siswa langsung aktif.'] },
       { judul: 'Meminta revisi atau menolak', untuk: PENYETUJU, langkah: ['Di langkah pertama, klik Minta revisi bila pembayarannya perlu diperbaiki, atau Tolak bila pendaftaran tidak diterima.', 'Isi alasannya. Pendaftar membacanya di halaman Cek status.'] },
     ],
-    catatan: [{ teks: 'Bila uang yang diterima kurang, sisanya menjadi tagihan. Bila lebih, pendaftaran tidak bisa disetujui sampai jumlahnya sesuai.', untuk: PENYETUJU }, { teks: 'Pendaftaran yang Anda buat sendiri harus disetujui orang lain.', untuk: ['Admin', 'Staff'] }],
+    catatan: [{ teks: 'Bila uang yang diterima kurang, sisanya menjadi tagihan. Bila lebih, pendaftaran tidak bisa disetujui sampai jumlahnya sesuai.', untuk: PENYETUJU }, { teks: 'Pendaftaran yang Anda buat sendiri harus disetujui Admin atau SA.', untuk: ['Staff'] }],
   },
   '/approval': {
     ringkas: 'Pengajuan data guru, level, buku, dan jadwal.',
@@ -230,7 +231,7 @@ export const PANDUAN: Record<string, Panduan> = {
       { judul: 'Menyetujui semua sekaligus', untuk: PENYETUJU, langkah: ['Di tab Menunggu, pilih jenis datanya: Guru, Level, Buku, atau Jadwal. Pilih Semua untuk seluruh jenis.', 'Klik Setujui semua, lalu periksa daftar di popup.', 'Klik tombol Setujui di popup. Yang tidak bisa disetujui, misalnya jadwal bentrok, tetap menunggu dan alasannya ditampilkan.'] },
       { judul: 'Memantau pengajuan sendiri', langkah: ['Buka tab Pengajuan saya untuk melihat statusnya.', 'Klik Batalkan bila pengajuan tidak jadi.'] },
     ],
-    catatan: [{ teks: 'Ubah data siswa, cuti, pesan, dan pengingat tagihan punya tombol Setujui semua di menunya masing-masing. Pendaftaran siswa dan pembayaran dari siswa disetujui satu per satu, karena uangnya harus dicocokkan dulu.', untuk: PENYETUJU }, { teks: 'SA boleh menyetujui pengajuannya sendiri.', untuk: ['SA'] }, { teks: 'Pengajuan yang Anda buat sendiri harus disetujui orang lain, dan dilewati saat Anda memakai Setujui semua.', untuk: ['Admin'] }],
+    catatan: [{ teks: 'Ubah data siswa, cuti, pesan, dan pengingat tagihan punya tombol Setujui semua di menunya masing-masing. Pendaftaran siswa dan pembayaran dari siswa disetujui satu per satu, karena uangnya harus dicocokkan dulu.', untuk: PENYETUJU }, { teks: 'Pengajuan yang Anda buat sendiri boleh Anda setujui, dan ikut disetujui saat Anda memakai Setujui semua.', untuk: PENYETUJU }],
   },
   '/perubahan-siswa': {
     ringkas: 'Permintaan siswa untuk mengubah data dirinya.',
@@ -243,12 +244,12 @@ export const PANDUAN: Record<string, Panduan> = {
   '/access': {
     ringkas: 'Akun yang bisa masuk ke portal dan web, beserta perannya.',
     bagian: [
-      { judul: 'Membuat akun', untuk: ['SA'], langkah: ['Klik Tambah akun, isi nama, email, dan password, lalu pilih peran dan klik Simpan akun.', 'Untuk guru, pakai menu Guru supaya data dan akunnya dibuat sekaligus.'] },
-      { judul: 'Mengubah peran', untuk: ['SA'], langkah: ['Klik ikon orang bergerigi (Ubah peran) di baris akunnya.', 'Centang peran yang sesuai, lalu klik Simpan peran.', 'Peran akun siswa tidak bisa diubah, jadi ikonnya tidak ada di baris siswa. Bila siswa juga bekerja sebagai guru atau staf, buat akun baru dengan email lain.'] },
+      { judul: 'Membuat akun', langkah: ['Klik Tambah akun, isi nama, email, dan password, lalu pilih peran dan klik Simpan akun.', 'Untuk guru, pakai menu Guru supaya data dan akunnya dibuat sekaligus.'] },
+      { judul: 'Mengubah peran', langkah: ['Klik ikon orang bergerigi (Ubah peran) di baris akunnya.', 'Centang peran yang sesuai, lalu klik Simpan peran.', 'Peran akun siswa tidak bisa diubah, jadi ikonnya tidak ada di baris siswa. Bila siswa juga bekerja sebagai guru atau staf, buat akun baru dengan email lain.'] },
       { judul: 'Membantu yang lupa password', langkah: ['Klik ikon kunci (Reset password) pada permintaan yang masuk atau di baris akunnya.', 'Pastikan yang meminta memang pemilik akun, lalu kirim tautannya lewat WhatsApp.', 'Setelah membuat password baru, pemilik akun masuk lagi dengan password itu.'] },
       { judul: 'Menonaktifkan akun', langkah: ['Cari akunnya, lalu klik ikon daya merah (Nonaktifkan) dan konfirmasi. Orang itu tidak bisa masuk sampai diaktifkan kembali.'] },
     ],
-    catatan: [{ teks: 'Menu ini hanya untuk SA. Admin yang menerima laporan lupa password meneruskannya ke SA.' }],
+    catatan: [{ teks: 'Akun SA hanya bisa diubah oleh SA, dan hanya SA yang bisa memberi peran SA.', untuk: ['Admin'] }],
   },
   '/pengaturan': {
     ringkas: 'Biaya pendaftaran, cara pembayaran, dan nomor WhatsApp.',
@@ -260,6 +261,5 @@ export const PANDUAN: Record<string, Panduan> = {
   '/audit': {
     ringkas: 'Catatan siapa melakukan apa dan kapan.',
     bagian: [{ judul: 'Menelusuri perubahan', langkah: ['Cari dengan nama orang, jenis tindakan, atau jenis data.', 'Catatan terbaru ada di paling atas dan tidak bisa diubah.'] }],
-    catatan: [{ teks: 'Anda hanya melihat catatan tindakan Anda sendiri.', untuk: ['Admin'] }],
   },
 };

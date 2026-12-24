@@ -1,12 +1,12 @@
-import type { Role } from '@ecc/shared';
+import { canManageAccount, type Role } from '@ecc/shared';
 import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
 import { AppError, conflict } from '../../core/errors';
 import { hashPassword, newRefreshToken, sha256 } from '../../core/security';
-import { getTarget, type Actor } from '../access/service';
+import { assertManageable, getTarget, type Actor } from '../access/service';
 import { clearReset } from './service';
 
-/** Tautan dikirim manual oleh SA (belum ada penyedia email), jadi masa berlakunya lebih longgar daripada tautan otomatis. */
+/** Tautan dikirim manual oleh Admin/SA (belum ada penyedia email), jadi masa berlakunya lebih longgar daripada tautan otomatis. */
 const LINK_TTL_HOURS = 24;
 const PORTAL_ROLES: readonly Role[] = ['SA', 'Admin', 'Guru', 'Staff', 'Principal'];
 
@@ -25,20 +25,22 @@ export async function requestReset(db: Db, email: string, ip?: string) {
 
 export interface ResetRequest { id: string; name: string; email: string; roles: Role[]; requested_at: Date }
 
-/** Permintaan yang menunggu. Hak akses diperiksa pemanggil: hanya SA yang mengelola akun. */
-export async function listResetRequests(db: Db): Promise<ResetRequest[]> {
-  return db.query<ResetRequest>(
+/** Permintaan yang boleh ditangani pelaku. Permintaan akun SA hanya terlihat oleh SA. */
+export async function listResetRequests(db: Db, actor: Actor): Promise<ResetRequest[]> {
+  const rows = await db.query<ResetRequest>(
     `SELECT u.id, u.name, u.email, p.requested_at, array_agg(r.code ORDER BY r.id)::text[] AS roles
        FROM password_reset p
        JOIN users u ON u.id = p.user_id AND u.status = 'active' AND u.deleted_at IS NULL
        JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
       WHERE p.requested_at IS NOT NULL
       GROUP BY u.id, p.requested_at ORDER BY p.requested_at`);
+  return rows.filter((r) => canManageAccount(actor.roles, r.roles));
 }
 
 /** Membuat token sekali pakai. Tautan sebelumnya untuk akun yang sama langsung tidak berlaku. Hanya hash token yang disimpan. */
 export async function createResetToken(db: Db, actor: Actor, id: string, ip?: string) {
   const target = await getTarget(db, id);
+  assertManageable(actor, target.roles);
   if (target.status !== 'active') throw conflict('Akun nonaktif. Aktifkan dulu sebelum membuat tautan reset.');
   const token = newRefreshToken();
   const expiresAt = await db.transaction(async (tx) => {
@@ -55,7 +57,7 @@ export async function createResetToken(db: Db, actor: Actor, id: string, ip?: st
 }
 
 export async function dismissResetRequest(db: Db, actor: Actor, id: string, ip?: string) {
-  await getTarget(db, id);
+  assertManageable(actor, (await getTarget(db, id)).roles);
   await db.query('UPDATE password_reset SET requested_at = NULL WHERE user_id = $1', [id]);
   await audit(db, { actorId: actor.userId, action: 'password_reset_dismiss', entity: 'user', entityId: id, ip });
 }

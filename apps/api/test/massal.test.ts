@@ -52,16 +52,15 @@ describe('setujui semua: ubah data siswa', () => {
 });
 
 describe('setujui semua: pesan dan pengingat', () => {
-  it('per jenis; buatan sendiri dilewati kecuali SA; terkirim satu kali', async () => {
+  it('per jenis; buatan sendiri Admin ikut; terkirim satu kali', async () => {
     const kirim = async (who: string, judul: string) => (await api('post', '/api/pesan', who, { jenis: 'umum', judul, isi: 'Halo {nama}', kanal: ['inapp'], target: { tipe: 'semua' } }).expect(201)).body.id;
     const a = await kirim('staff', 'Dari staf'), b = await kirim('admin', 'Dari admin');
     await db.query(`INSERT INTO pesan (jenis, judul, isi, kanal, target, created_by) VALUES ('tagihan','Ingat','x','{inapp}','{"tipe":"semua"}',$1)`, [uid.staff]);
     await api('get', '/api/pesan/bisa-disetujui', 'admin').expect(400); // jenis wajib
     const d = await daftar('/api/pesan', 'admin', '?jenis=umum');
-    expect(ids(d)).toEqual([a]); expect(d.dilewati).toBe(1);
+    expect(ids(d).sort()).toEqual([a, b].sort()); expect(d.dilewati).toBe(0);
     const h = await setujui('/api/pesan', 'admin', [a, b]);
-    expect(h).toEqual({ disetujui: 1, gagal: [{ id: b, alasan: expect.stringMatching(/buatan sendiri/) }] });
-    expect(await setujui('/api/pesan', 'sa', ids(await daftar('/api/pesan', 'sa', '?jenis=umum')))).toEqual({ disetujui: 1, gagal: [] });
+    expect(h).toEqual({ disetujui: 2, gagal: [] });
     expect((await setujui('/api/pesan', 'sa', [a])).disetujui).toBe(0);
     expect((await api('get', '/api/pesan/inbox', 's1')).body.total).toBe(2);
     expect((await daftar('/api/pesan', 'admin', '?jenis=tagihan')).items).toMatchObject([{ judul: 'Ingat' }]);
@@ -76,12 +75,12 @@ describe('setujui semua: cuti', () => {
     expect(await setujui('/api/cuti/siswa', 'admin', ids(d))).toEqual({ disetujui: 2, gagal: [] });
     expect((await daftar('/api/cuti/siswa', 'admin')).total).toBe(0);
   });
-  it('guru dan staf: cuti sendiri dilewati untuk Admin; yang tanggalnya lewat gagal', async () => {
+  it('guru dan staf: cuti sendiri ikut untuk Admin; yang tanggalnya lewat gagal', async () => {
     for (const k of ['staff', 'ga', 'guru']) await api('post', '/api/cuti/pegawai', k, { tanggal_mulai: besok, tanggal_selesai: besok, alasan: 'Keluarga' }).expect(201);
     await db.query(`UPDATE cuti_pegawai SET tanggal_mulai = '2026-01-01', tanggal_selesai = '2026-01-02' WHERE user_id = $1`, [uid.guru]);
     const d = await daftar('/api/cuti/pegawai', 'ga');
-    expect(d).toMatchObject({ total: 2, dilewati: 1 });
+    expect(d).toMatchObject({ total: 3, dilewati: 0 });
     const h = await setujui('/api/cuti/pegawai', 'ga', ids(await daftar('/api/cuti/pegawai', 'sa')));
-    expect(h.disetujui).toBe(1); expect(h.gagal.map((g: any) => g.alasan).sort()).toEqual(['Anda tidak boleh menyetujui cuti sendiri.', 'Tanggal cutinya sudah lewat.']);
+    expect(h.disetujui).toBe(2); expect(h.gagal.map((g: any) => g.alasan)).toEqual(['Tanggal cutinya sudah lewat.']);
   });
 });

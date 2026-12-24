@@ -292,12 +292,11 @@ describe('cuti guru dan staf', () => {
     const punyaX = (await api('get', '/api/cuti/pegawai/saya', 'x')).body.items[0].id; await api('post', `/api/cuti/pegawai/${punyaX}/batal`, 'y').expect(404);
     await api('post', `/api/cuti/pegawai/${punyaX}/batal`, 'x').expect(204);
   });
-  it('akun Guru dan Admin tidak bisa memutuskan cutinya sendiri; Admin lain bisa. SA dan Guru bisa', async () => {
+  it('akun Guru yang juga Admin atau SA bisa memutuskan cutinya sendiri; Guru saja tidak', async () => {
     for (const [w, r] of [['ga', 'Admin'], ['gs', 'SA']] as const) { uid[w] = await addUser(db, { email: `${w}@x.id`, roles: ['Guru', r] }); t[w] = (await loginAs(app, `${w}@x.id`)).token; }
     const a = (await minta('ga').expect(201)).body.id, s = (await minta('gs').expect(201)).body.id;
-    for (const b of [{ decision: 'approve' }, { decision: 'reject', reason: 'Tes' }]) expect((await api('post', `/api/cuti/pegawai/${a}/decide`, 'ga', b).expect(403)).body.error.message).toContain('sendiri');
-    expect((await db.query('SELECT status FROM cuti_pegawai WHERE id = $1', [a]))[0]).toEqual({ status: 'pending' });
-    await api('post', `/api/cuti/pegawai/${a}/decide`, 'admin', { decision: 'approve' }).expect(204);
+    await api('post', `/api/cuti/pegawai/${a}/decide`, 'x', { decision: 'approve' }).expect(403);
+    await api('post', `/api/cuti/pegawai/${a}/decide`, 'ga', { decision: 'approve' }).expect(204);
     await api('post', `/api/cuti/pegawai/${s}/decide`, 'gs', { decision: 'approve' }).expect(204);
   });
   it('kelas tanpa pengganti dihitung untuk Staff, Admin, dan SA sampai diisi; tidak untuk guru', async () => {

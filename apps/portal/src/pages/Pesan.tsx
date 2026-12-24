@@ -1,4 +1,5 @@
 import { Eye } from 'lucide-react';
+import { canApproveOwn } from '@ecc/shared';
 import Aksi from '../components/Aksi';
 import SetujuiSemua from '../components/SetujuiSemua';
 import { Drawer, ui } from '../components/Ui';
@@ -22,7 +23,7 @@ const KANAL: Record<string, string> = { inapp: 'Di aplikasi' };
 
 function Detail({ id, x, onChanged }: { id: string; x: Extra; onChanged: () => void }) {
   const [d, setD] = useState<Det | null>(null);
-  const { hasRole } = useAuth();
+  const { user } = useAuth();
   const [msg, setMsg] = useState('');
   const fm = useForm();
   const [busy, setBusy] = useState(false);
@@ -47,7 +48,7 @@ function Detail({ id, x, onChanged }: { id: string; x: Extra; onChanged: () => v
       {fm.error && <p className="error" role="alert">{fm.error}</p>}
       {d.status === 'pending' && (
         <div className="stack">
-          {x.canDecide && (hasRole('SA') || d.created_by !== x.me) && (
+          {x.canDecide && (canApproveOwn(user?.roles ?? []) || d.created_by !== x.me) && (
             <div className="actions">
               <button className="primary" disabled={busy} onClick={setujui}>Setujui &amp; kirim</button>
               <button className="danger" disabled={busy} onClick={tolak}>Tolak</button>
