@@ -158,9 +158,10 @@ export function dashboardRoutes(db: Db) {
     const ujian = bila('ujian', async (s, args) => {
       const b = dan(batasUjian(auth, s, args));
       return db.query(
-        `SELECT u.id, u.nama, u.jenis, p.name AS program, l.nama AS level, u.tanggal::text AS tanggal, (SELECT count(*)::int FROM ujian_peserta x WHERE x.ujian_id = u.id) AS peserta
+        `SELECT u.id, u.nama, u.jenis, p.name AS program, l.nama AS level, u.tanggal::text AS tanggal, left(u.jam_mulai::text, 5) || '-' || left(u.jam_selesai::text, 5) AS jam, (SELECT ru.kode FROM ruang ru WHERE ru.id = u.ruang_id) AS ruang,
+                (SELECT count(*)::int FROM ujian_peserta x WHERE x.ujian_id = u.id) AS peserta
            FROM ujian u JOIN programs p ON p.id = u.program_id LEFT JOIN levels l ON l.id = u.level_id
-          WHERE u.aktif AND u.tanggal BETWEEN ${WIB} AND ${WIB} + 30 ${b} ORDER BY u.tanggal, u.nama LIMIT 5`, args);
+          WHERE u.aktif AND u.tanggal BETWEEN ${WIB} AND ${WIB} + 30 ${b} ORDER BY u.tanggal, u.jam_mulai, u.nama LIMIT 5`, args);
     });
     const perLevel = bila('dashboard_siswa', async (s, args) => {
       const b = dan(batasEnrollment(auth, s, args));

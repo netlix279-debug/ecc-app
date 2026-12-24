@@ -13,7 +13,7 @@ import { ruteSetujuiSemua } from '../../core/massal';
 import { metodeBayar, tanggalBayar, tanggalId } from '../../core/validators';
 import { klaimRoutes } from './klaim';
 import { kartuBayaran } from './kartu';
-import { BULAN, bukuUntuk, jualBuku, KWITANSI_SQL, createCourseFee, defaultPeriode, findTarif, gantiLevel, isPlacement, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, TAGIHAN_SQL, tanggalDaftar, TIPE_LABEL, type TarifTipe } from './service';
+import { BULAN, bukuUntuk, jualBuku, KWITANSI_SQL, createCourseFee, defaultPeriode, findTarif, gantiLevel, isPlacement, aturDiskon, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, TAGIHAN_SQL, tanggalDaftar, TIPE_LABEL, type TarifTipe } from './service';
 import { assertLevelsValid } from '../siswa/service';
 
 const idSchema = z.string().uuid();
@@ -382,18 +382,10 @@ export function keuanganRoutes(db: Db) {
     keringananOnly(req);
     const id = idSchema.parse(req.params.id);
     const b = z.object({ diskon: rupiah, alasan: z.string().trim().max(300).default('') }).parse(req.body);
-    if (b.diskon > 0 && !b.alasan) throw invalid('Alasan diskon wajib diisi.', 'alasan');
     await db.transaction(async (tx) => {
       await kunciTagihan(tx, id);
       await cekTagihan(tx, req, id, 'keringanan');
-      const [t] = await tx.query<{ jumlah_kotor: number; dibayar: number; batal: boolean; periode_bulan: number | null }>(`SELECT t.jumlah_kotor, t.dibayar, t.batal, t.periode_bulan FROM (${TAGIHAN_SQL}) t WHERE t.id = $1`, [id]);
-      if (!t) throw new AppError(404, 'NOT_FOUND', 'Tagihan tidak ditemukan.');
-      if (t.batal) throw conflict('Tagihan sudah dibatalkan.');
-      if (b.diskon > 0 && (t.periode_bulan ?? 1) > 1) throw conflict('Tagihan paket tidak bisa diberi diskon manual; harga paket sudah termasuk diskon.', 'diskon');
-      if (b.diskon > t.jumlah_kotor) throw invalid('Diskon melebihi nilai tagihan.', 'diskon');
-      if (t.jumlah_kotor - b.diskon < t.dibayar) throw invalid(`Tagihan akan lebih kecil dari yang sudah dibayar (Rp ${t.dibayar.toLocaleString('id-ID')}).`, 'diskon');
-      await tx.query('UPDATE tagihan SET diskon = $2, diskon_alasan = $3, jumlah = jumlah_kotor - $2 WHERE id = $1', [id, b.diskon, b.diskon > 0 ? b.alasan : null]);
-      await audit(tx, { actorId: actorOf(req).userId, action: 'tagihan_diskon', entity: 'tagihan', entityId: id, meta: { diskon: b.diskon, alasan: b.alasan }, ip: req.ip });
+      await aturDiskon(tx, { id, diskon: b.diskon, alasan: b.alasan, actor: actorOf(req).userId, ip: req.ip });
     });
     res.status(204).end();
   }));

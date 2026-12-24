@@ -33,6 +33,8 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Masuk dengan akun contoh tiap peran (`docs/DEPLOY.md` 3b): menu, beranda, dan user manualnya sesuai perannya.
 - [ ] Koordinator Bahasa Inggris: siswa, buku, jadwal, tagihan, dan nilai Bimbel atau Coding tidak muncul di daftar maupun pencarian. Siswa yang ikut dua program muncul, tanpa tagihan program lain.
 - [ ] Menu ujian: bernama Ujian bagi pemegang Bahasa Inggris, Try Out bagi Bimbel, Ujian & Try Out bagi yang memegang semua, dan tidak ada bagi yang hanya Coding. Berlaku juga di akun siswa.
+- [ ] Ujian dengan jam dan ruang tampil di kalender guru kelasnya dan siswa levelnya. Ruang yang sudah dipakai pada jam itu ditolak.
+- [ ] Daftarkan peserta ujian berbiaya dengan diskon dan dengan gratis (alasan wajib): tagihan siswa menyesuaikan, alasannya tidak terlihat siswa.
 - [ ] Koordinator Program mengusulkan tarif; tarif lama tetap berlaku sampai Principal menyetujui.
 - [ ] Staff menambah buku tanpa harga; penyetuju tidak bisa menyetujui sebelum harganya diisi.
 - [ ] Laporan Principal: ganti bulan, cetak, dan ekspor CSV. Admin tidak melihat tabnya.

@@ -426,3 +426,53 @@ describe('ujian dan try out mengikuti program', () => {
     expect(await jenis('admin')).toEqual(['ujian', 'tryout']);
   });
 });
+
+describe('jadwal dan biaya ujian', () => {
+  const tgl = geser(12);
+  const isi = (x: object = {}) => ({ nama: 'Ujian Tengah', jenis: 'ujian', program_id: ing.program_id, level_id: ing.id, tanggal: tgl, jam_mulai: '20:00', jam_selesai: '21:00', biaya: 100000, ...x });
+  const biaya = async () => one(`SELECT t.jumlah::int AS jumlah, t.diskon::int AS diskon, t.diskon_alasan AS alasan FROM tagihan t WHERE t.ujian_id = $1 AND t.siswa_id = $2 AND NOT t.batal`, [uid2, s.ana]);
+  const kal = async (who: string) => (await items(`/api/kalender?dari=${tgl}&sampai=${tgl}`, who)).filter((x) => x.tipe === 'ujian' || x.tipe === 'tryout');
+  let uid2 = '', ruang = '';
+  it('jam harus lengkap dan ruang tidak bentrok', async () => {
+    ruang = (await one(`INSERT INTO ruang (kode) VALUES ('R-UJIAN') RETURNING id`)).id;
+    await api('post', '/api/akademik/ujian', 'kpi', isi({ jam_selesai: null })).expect(400);
+    await api('post', '/api/akademik/ujian', 'kpi', isi({ jam_selesai: '19:00' })).expect(400);
+    await api('post', '/api/akademik/ujian', 'kpi', isi({ jam_mulai: null, jam_selesai: null, ruang_id: ruang })).expect(400);
+    uid2 = (await api('post', '/api/akademik/ujian', 'kpi', isi({ ruang_id: ruang })).expect(201)).body.id;
+    await api('post', '/api/akademik/ujian', 'kpi', isi({ nama: 'Bentrok', ruang_id: ruang, jam_mulai: '20:30', jam_selesai: '21:30' })).expect(409);
+    await api('patch', `/api/akademik/ujian/${uid2}`, 'kpi', { nama: 'Ujian Tengah Semester' }).expect(204); // tidak bentrok dengan dirinya sendiri
+    const hari = new Date(tgl).getUTCDay() || 7;
+    const kelas = async (l: Lv, guru: string) => ctx.db.query(`INSERT INTO jadwal (program_id, level_id, guru_id, ruang_id, hari, jam_mulai, jam_selesai, tanggal_mulai, tanggal_selesai, status) VALUES ($1,$2,$6,$3,$4,'22:00','23:00',$5,$5,'approved')`, [l.program_id, l.id, ruang, hari, tgl, guru]);
+    await kelas(ing, g.gi!);
+    const x = (await api('post', '/api/akademik/ujian', 'kpi', isi({ nama: 'Ganti kelas', ruang_id: ruang, jam_mulai: '22:00', jam_selesai: '23:00' })).expect(201)).body.id; // kelas levelnya sendiri
+    await api('patch', `/api/akademik/ujian/${x}`, 'kpi', { aktif: false }).expect(204);
+    await kelas(cod, g.gc!);
+    await api('patch', `/api/akademik/ujian/${x}`, 'kpi', { aktif: true }).expect(409);
+  });
+  it('tampil di kalender sesuai kelas, level, dan programnya', async () => {
+    const [e] = await kal('ana');
+    expect(e).toMatchObject({ judul: 'Ujian Tengah Semester', jam: '20:00-21:00', ruang: 'R-UJIAN', terdaftar: false });
+    expect(await kal('budi')).toEqual([]);
+    expect(await kal('kpb')).toEqual([]);
+    expect(await kal('gc')).toEqual([]);
+    expect(await kal('hr')).toEqual([]);
+    for (const w of ['gi', 'kpi', 'klv', 'admin', 'staff']) expect((await kal(w)).map((x) => x.judul), w).toEqual(['Ujian Tengah Semester']);
+  });
+  it('gratis dan diskon per siswa, dengan alasan, hanya oleh yang berwenang', async () => {
+    const url = `/api/akademik/ujian/${uid2}/peserta`;
+    await api('post', url, 'kpb', { siswa_ids: [s.ana], keringanan: { gratis: true, alasan: 'x' } }).expect(404);
+    await api('post', url, 'kpi', { siswa_ids: [s.ana], keringanan: { gratis: true } }).expect(400);
+    expect((await one('SELECT count(*)::int AS n FROM ujian_peserta WHERE ujian_id = $1', [uid2])).n).toBe(0); // pendaftarannya ikut batal
+    await api('post', url, 'kpi', { siswa_ids: [s.ana], keringanan: { diskon: 40000, alasan: 'Kakak adik' } }).expect(204);
+    expect(await biaya()).toEqual({ jumlah: 60000, diskon: 40000, alasan: 'Kakak adik' });
+    await api('put', `${url}/${s.ana}/biaya`, 'kpi', { diskon: 150000, alasan: 'Salah ketik' }).expect(400);
+    for (const w of ['front', 'staff', 'gi', 'ana', 'klv']) await api('put', `${url}/${s.ana}/biaya`, w, { gratis: true, alasan: 'x' }).expect(403);
+    await api('put', `${url}/${s.ana}/biaya`, 'admin', { gratis: true, alasan: 'Beasiswa' }).expect(204);
+    expect(await biaya()).toMatchObject({ jumlah: 0, diskon: 100000 });
+    expect((await items(url, 'kpi'))[0].biaya).toMatchObject({ jumlah: 0, alasan: 'Beasiswa' });
+    expect((await items(url, 'ana'))[0].biaya?.alasan).toBeUndefined(); // alasan diskon tidak terlihat siswa
+    expect((await kal('ana'))[0].terdaftar).toBe(true);
+    await api('put', `${url}/${s.ana}/biaya`, 'kpi', { diskon: 0 }).expect(204);
+    expect(await biaya()).toMatchObject({ jumlah: 100000, diskon: 0, alasan: null });
+  });
+});

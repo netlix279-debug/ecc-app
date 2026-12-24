@@ -10,17 +10,17 @@ import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize, type AuthContext } from '../../core/rbac';
 import { batas, batasEnrollment, batasJadwal, batasSiswa, bolehProgram } from '../../core/scope';
 import { tanggalId } from '../../core/validators';
-import { cancelUjianTagihan, createUjianTagihan } from '../keuangan/service';
+import { aturDiskon, cancelUjianTagihan, createUjianTagihan } from '../keuangan/service';
 import { cekGuruPertemuan, hariIniWib, pertemuanAntara, pertemuanDi, pertemuanTerakhir, siswaTidakMasuk } from '../pertemuan/service';
 import { pesertaJadwal } from '../siswa/jadwal';
 
 const idSchema = z.string().uuid();
 const dateStr = tanggalId;
+const jam = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Format jam HH:MM');
 const actorOf = (req: Request) => req.auth!;
 const TODAY = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
 
-/** Batas ujian `u`. Ujian untuk semua level terlihat oleh koordinator dan guru dari salah satu level program itu. */
-/** Siswa hanya melihat ujian atau try out di program yang diikutinya. */
+/** Batas ujian `u`. Ujian untuk semua level terlihat oleh koordinator dan guru dari salah satu level program itu. Siswa hanya melihat milik program yang diikutinya. */
 export function batasUjian(auth: AuthContext, scopes: readonly Scope[], args: unknown[]) {
   if (auth.roles.every((r) => r === 'Siswa')) {
     args.push(auth.userId);
@@ -294,9 +294,10 @@ export function akademikRoutes(db: Db) {
   /* ===================== UJIAN / TRY OUT ===================== */
   const ujianSchema = z.object({
     nama: z.string().trim().min(3, 'Minimal 3 karakter').max(150), jenis: z.enum(['ujian', 'tryout']), program_id: z.number().int().positive(),
-    level_id: z.string().uuid().nullable().default(null), tanggal: dateStr, biaya: z.number().int().min(0).max(100_000_000).default(0), aktif: z.boolean().default(true),
+    level_id: z.string().uuid().nullable().default(null), tanggal: dateStr, jam_mulai: jam.nullable().default(null), jam_selesai: jam.nullable().default(null), ruang_id: idSchema.nullable().default(null), biaya: z.number().int().min(0).max(100_000_000).default(0), aktif: z.boolean().default(true),
   });
-  const UJIAN_COLS = `u.id, u.nama, u.jenis, u.program_id, p.name AS program, u.level_id, l.nama AS level, u.tanggal::text AS tanggal, u.biaya::float8 AS biaya, u.aktif,
+  const UJIAN_COLS = `u.id, u.nama, u.jenis, u.program_id, p.name AS program, u.level_id, l.nama AS level, u.tanggal::text AS tanggal, left(u.jam_mulai::text, 5) AS jam_mulai, left(u.jam_selesai::text, 5) AS jam_selesai, u.ruang_id,
+    (SELECT ru.kode FROM ruang ru WHERE ru.id = u.ruang_id) AS ruang, u.biaya::float8 AS biaya, u.aktif,
     (SELECT count(*)::int FROM ujian_peserta x WHERE x.ujian_id = u.id) AS peserta`;
   async function assertUjianLevel(d: z.infer<typeof ujianSchema>) {
     const [p] = await db.query('SELECT 1 FROM programs WHERE id = $1', [d.program_id]);
@@ -315,12 +316,39 @@ export function akademikRoutes(db: Db) {
     if (jenis !== d.jenis) throw invalid(`${p!.name} memakai ${jenis === 'tryout' ? 'try out' : 'ujian'}.`, 'jenis');
   }
 
+  /** Jam harus lengkap, dan ruangnya kosong pada jam itu. Kelas dari level yang diujikan boleh memakai ruang yang sama, karena ujian menggantikan kelasnya. */
+  async function assertWaktu(tx: Db, d: z.infer<typeof ujianSchema>, selfId: string | null) {
+    if (!d.jam_mulai !== !d.jam_selesai) throw invalid('Isi jam mulai dan jam selesai.', d.jam_mulai ? 'jam_selesai' : 'jam_mulai');
+    if (d.jam_mulai && d.jam_selesai! <= d.jam_mulai) throw invalid('Jam selesai harus setelah jam mulai.', 'jam_selesai');
+    if (!d.ruang_id) return;
+    if (!d.jam_mulai) throw invalid('Isi jamnya supaya ruangnya bisa dipesan.', 'jam_mulai');
+    // baris ruang dikunci supaya dua ujian yang disimpan bersamaan tidak sama-sama lolos cek bentrok
+    const [r] = await tx.query<{ aktif: boolean }>('SELECT aktif FROM ruang WHERE id = $1 FOR UPDATE', [d.ruang_id]);
+    if (!r?.aktif) throw invalid('Ruang tidak ditemukan atau tidak aktif.', 'ruang_id');
+    if (!d.aktif) return;
+    const [x] = await tx.query<{ nama: string }>(
+      `SELECT u.nama FROM ujian u WHERE u.aktif AND u.ruang_id = $1 AND u.tanggal = $2::date AND u.jam_mulai < $4::time AND u.jam_selesai > $3::time AND ($5::uuid IS NULL OR u.id <> $5)
+       UNION ALL
+       SELECT 'kelas ' || p.name || ' ' || l.nama FROM jadwal j JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id
+        WHERE j.status = 'approved' AND j.ruang_id = $1 AND j.hari = extract(isodow FROM $2::date) AND $2::date BETWEEN j.tanggal_mulai AND j.tanggal_selesai AND j.jam_mulai < $4::time AND j.jam_selesai > $3::time
+          AND NOT (j.program_id = $6 AND ($7::uuid IS NULL OR j.level_id = $7))
+          AND NOT EXISTS (SELECT 1 FROM kegiatan k WHERE k.jenis = 'libur' AND k.aktif AND $2::date BETWEEN k.tanggal_mulai AND k.tanggal_selesai)
+          AND NOT EXISTS (SELECT 1 FROM pertemuan pt WHERE pt.jadwal_id = j.id AND pt.tanggal = $2::date AND pt.guru_pengganti_id IS NULL)
+       LIMIT 1`, [d.ruang_id, d.tanggal, d.jam_mulai, d.jam_selesai, selfId, d.program_id, d.level_id]);
+    if (x) throw conflict(`Ruang ini sudah dipakai ${x.nama} pada jam itu.`, 'ruang_id');
+  }
+  const KOLOM_UJIAN = Object.keys(ujianSchema.shape) as (keyof z.infer<typeof ujianSchema>)[];
+
   const batasUjianReq = (req: Request, args: unknown[], scopes = req.scopes!) => batasUjian(actorOf(req), scopes, args);
   /** Program ujian yang dikelola; di luar programnya dianggap tidak ada. */
   async function ujianDikelola(req: Request, id: string, aksi: 'create' | 'update') {
     const [u] = await db.query<{ program_id: number; level_id: string | null; aktif: boolean; past: boolean }>(`SELECT program_id, level_id, aktif, tanggal < ${TODAY} AS past FROM ujian WHERE id = $1`, [id]);
     if (!u || (req.scope !== 'own' && !bolehProgram(actorOf(req), 'ujian', aksi, u.program_id))) throw new AppError(404, 'NOT_FOUND', 'Ujian tidak ditemukan.');
     return u;
+  }
+  const keringananUjian = z.object({ gratis: z.boolean().default(false), diskon: z.number().int().min(0).max(100_000_000).default(0), alasan: z.string().trim().max(300).default('') });
+  async function beriKeringanan(tx: Db, req: Request, tagihanId: string, k: z.infer<typeof keringananUjian>) {
+    await aturDiskon(tx, { id: tagihanId, diskon: k.gratis ? 'gratis' : k.diskon, alasan: k.alasan, actor: actorOf(req).userId, ip: req.ip });
   }
   const cekProgramUjian = (req: Request, programId: number) => {
     if (!bolehProgram(actorOf(req), 'ujian', 'create', programId)) throw invalid('Program ini di luar yang Anda pegang.', 'program_id');
@@ -351,16 +379,19 @@ export function akademikRoutes(db: Db) {
     cekProgramUjian(req, d.program_id);
     await assertUjianLevel(d);
     await assertJenis(d);
-    const [row] = await db.query<{ id: string }>(
-      'INSERT INTO ujian (nama, jenis, program_id, level_id, tanggal, biaya, aktif, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',
-      [d.nama, d.jenis, d.program_id, d.level_id, d.tanggal, d.biaya, d.aktif, actorOf(req).userId]);
+    const row = await db.transaction(async (tx) => {
+      await assertWaktu(tx, d, null);
+      return (await tx.query<{ id: string }>(
+        `INSERT INTO ujian (${KOLOM_UJIAN.join(', ')}, created_by) VALUES (${KOLOM_UJIAN.map((_, i) => `$${i + 1}`).join(',')}, $${KOLOM_UJIAN.length + 1}) RETURNING id`,
+        [...KOLOM_UJIAN.map((k) => d[k]), actorOf(req).userId]))[0];
+    });
     await audit(db, { actorId: actorOf(req).userId, action: 'ujian_create', entity: 'ujian', entityId: row!.id, ip: req.ip });
     res.status(201).json({ id: row!.id });
   }));
 
   r.patch('/ujian/:id', authorize('ujian', 'update'), h(async (req, res) => {
     const id = idSchema.parse(req.params.id);
-    const [cur] = await db.query<any>('SELECT nama, jenis, program_id, level_id, tanggal::text AS tanggal, biaya::float8 AS biaya, aktif FROM ujian WHERE id = $1', [id]);
+    const [cur] = await db.query<any>('SELECT nama, jenis, program_id, level_id, tanggal::text AS tanggal, left(jam_mulai::text, 5) AS jam_mulai, left(jam_selesai::text, 5) AS jam_selesai, ruang_id, biaya::float8 AS biaya, aktif FROM ujian WHERE id = $1', [id]);
     if (!cur || !bolehProgram(actorOf(req), 'ujian', 'update', cur.program_id)) throw new AppError(404, 'NOT_FOUND', 'Ujian tidak ditemukan.');
     const patch = z.record(z.unknown()).parse(req.body);
     const d = ujianSchema.parse({ ...cur, ...patch });
@@ -368,9 +399,12 @@ export function akademikRoutes(db: Db) {
     await assertUjianLevel(d);
     // data lama yang jenisnya belum sesuai tetap bisa diubah isian lainnya
     if (d.jenis !== cur.jenis || d.program_id !== cur.program_id) await assertJenis(d);
-    const cols = Object.keys(ujianSchema.shape).filter((c) => c in patch);
+    const cols = KOLOM_UJIAN.filter((c) => c in patch);
     if (!cols.length) throw new AppError(400, 'VALIDATION', 'Tidak ada perubahan.');
-    await db.query(`UPDATE ujian SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1`, [id, ...cols.map((c) => (d as any)[c])]);
+    await db.transaction(async (tx) => {
+      await assertWaktu(tx, d, id);
+      await tx.query(`UPDATE ujian SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1`, [id, ...cols.map((c) => d[c])]);
+    });
     await audit(db, { actorId: actorOf(req).userId, action: 'ujian_update', entity: 'ujian', entityId: id, meta: { fields: cols }, ip: req.ip });
     res.status(204).end();
   }));
@@ -378,7 +412,8 @@ export function akademikRoutes(db: Db) {
   /** Ujian yang diikuti siswa yang login beserta hasilnya. */
   r.get('/ujian/saya', authorize('ujian', 'read'), h(async (req, res) => {
     const items = await db.query(
-      `SELECT u.id AS ujian_id, u.nama, u.jenis, u.tanggal::text AS tanggal, x.nilai::float8 AS nilai FROM ujian_peserta x JOIN ujian u ON u.id = x.ujian_id
+      `SELECT u.id AS ujian_id, u.nama, u.jenis, u.tanggal::text AS tanggal, left(u.jam_mulai::text, 5) AS jam_mulai, left(u.jam_selesai::text, 5) AS jam_selesai,
+              (SELECT ru.kode FROM ruang ru WHERE ru.id = u.ruang_id) AS ruang, x.nilai::float8 AS nilai FROM ujian_peserta x JOIN ujian u ON u.id = x.ujian_id
          JOIN siswa s ON s.id = x.siswa_id WHERE s.user_id = $1 ORDER BY u.tanggal DESC`, [actorOf(req).userId]);
     res.json({ items });
   }));
@@ -404,23 +439,33 @@ export function akademikRoutes(db: Db) {
     if (pq.q) { args.push(likePattern(pq.q)); w.push(`(s.nama ILIKE $${args.length} OR s.no_induk ILIKE $${args.length})`); }
     const from = `FROM ujian_peserta x JOIN siswa s ON s.id = x.siswa_id WHERE ${w.join(' AND ')}`;
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
-    const items = await db.query(`SELECT s.id AS siswa_id, s.nama, s.no_induk, x.nilai::float8 AS nilai, x.catatan ${from} ORDER BY s.nama, s.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
-    res.json(paged(items, n!, pq));
+    // biaya hanya untuk yang boleh membaca tagihan program ini
+    const [uj] = await db.query<{ program_id: number }>('SELECT program_id FROM ujian WHERE id = $1', [id]);
+    const lihatBiaya = !!uj && bolehProgram(actorOf(req), 'tagihan', 'read', uj.program_id);
+    const biaya = lihatBiaya ? `, (SELECT json_build_object('kotor', t.jumlah_kotor, 'diskon', t.diskon, 'alasan', t.diskon_alasan, 'jumlah', t.jumlah, 'dibayar', (SELECT coalesce(sum(b.jumlah), 0) FROM pembayaran b WHERE b.tagihan_id = t.id))
+        FROM tagihan t WHERE t.siswa_id = s.id AND t.ujian_id = x.ujian_id AND NOT t.batal ORDER BY t.created_at DESC LIMIT 1) AS biaya` : '';
+    const items = await db.query(`SELECT s.id AS siswa_id, s.nama, s.no_induk, x.nilai::float8 AS nilai, x.catatan${biaya} ${from} ORDER BY s.nama, s.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+    res.json({ ...paged(items, n!, pq), lihatBiaya, canKeringanan: !!uj && bolehProgram(actorOf(req), 'keringanan', 'update', uj.program_id) });
   }));
 
-  /** Staff/Admin mendaftarkan siswa; siswa (scope own) mendaftarkan dirinya sendiri. */
+  /** Pengelola mendaftarkan siswa; siswa (scope own) mendaftarkan dirinya sendiri. */
   r.post('/ujian/:id/peserta', authorize('ujian', 'create'), h(async (req, res) => {
     const a = actorOf(req);
     const id = idSchema.parse(req.params.id);
     const u = await ujianDikelola(req, id, 'create');
     if (!u.aktif) throw conflict('Ujian ini tidak aktif.');
     let siswaIds: string[];
+    let ringan: z.infer<typeof keringananUjian> | undefined;
     if (req.scope === 'own') {
       if (u.past) throw conflict('Ujian ini sudah lewat.');
       const [me] = await db.query<{ id: string }>(`SELECT id FROM siswa WHERE user_id = $1 AND status = 'active'`, [a.userId]);
       if (!me) throw forbidden();
       siswaIds = [me.id];
-    } else siswaIds = z.object({ siswa_ids: z.array(idSchema).min(1).max(200) }).parse(req.body).siswa_ids;
+    } else {
+      const b = z.object({ siswa_ids: z.array(idSchema).min(1).max(200), keringanan: keringananUjian.optional() }).parse(req.body);
+      siswaIds = b.siswa_ids; ringan = b.keringanan;
+      if (ringan && !bolehProgram(a, 'keringanan', 'update', u.program_id)) throw forbidden('Hanya Koordinator Program, Admin, dan SA yang boleh memberi gratis atau diskon.');
+    }
     const eligible = await db.query<{ id: string }>(
       `SELECT DISTINCT s.id FROM siswa s JOIN enrollment e ON e.siswa_id = s.id AND e.status = 'active' AND e.program_id = $2 AND ($3::uuid IS NULL OR e.level_id = $3)
         WHERE s.id = ANY($1::uuid[]) AND s.status = 'active'`, [siswaIds, u.program_id, u.level_id]);
@@ -428,9 +473,28 @@ export function akademikRoutes(db: Db) {
     await db.transaction(async (tx) => {
       for (const sid of new Set(siswaIds)) {
         const ins = await tx.query('INSERT INTO ujian_peserta (ujian_id, siswa_id, didaftarkan_oleh) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING siswa_id', [id, sid, a.userId]);
-        if (ins.length) await createUjianTagihan(tx, sid, id, a.userId);
+        if (!ins.length) continue;
+        const tid = await createUjianTagihan(tx, sid, id, a.userId);
+        if (ringan && tid) await beriKeringanan(tx, req, tid, ringan);
       }
       await audit(tx, { actorId: a.userId, action: 'ujian_daftar', entity: 'ujian', entityId: id, meta: { n: siswaIds.length }, ip: req.ip });
+    });
+    res.status(204).end();
+  }));
+
+  /** Gratis atau diskon biaya ujian seorang peserta, juga untuk siswa yang mendaftar sendiri. Diskon 0 mengembalikan biaya penuh. */
+  r.put('/ujian/:id/peserta/:siswaId/biaya', authorize('ujian', 'update'), h(async (req, res) => {
+    const id = idSchema.parse(req.params.id), sid = idSchema.parse(req.params.siswaId);
+    const u = await ujianDikelola(req, id, 'update');
+    if (!bolehProgram(actorOf(req), 'keringanan', 'update', u.program_id)) throw forbidden('Hanya Koordinator Program, Admin, dan SA yang boleh memberi gratis atau diskon.');
+    const b = keringananUjian.parse(req.body);
+    await db.transaction(async (tx) => {
+      const [p] = await tx.query('SELECT 1 FROM ujian_peserta WHERE ujian_id = $1 AND siswa_id = $2 FOR UPDATE', [id, sid]);
+      if (!p) throw new AppError(404, 'NOT_FOUND', 'Peserta tidak ditemukan.');
+      const [t] = await tx.query<{ id: string }>('SELECT id FROM tagihan WHERE siswa_id = $1 AND ujian_id = $2 AND NOT batal ORDER BY created_at DESC LIMIT 1', [sid, id]);
+      const tid = t?.id ?? await createUjianTagihan(tx, sid, id, actorOf(req).userId);
+      if (!tid) throw conflict('Ini sudah gratis untuk semua peserta.');
+      await beriKeringanan(tx, req, tid, b);
     });
     res.status(204).end();
   }));

@@ -293,3 +293,6 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Ujian dipakai Bahasa Inggris, try out dipakai Bimbel, Coding belum memakai keduanya (`JENIS_UJIAN_PROGRAM`). Satu menu yang namanya mengikuti program pengguna. Hasil try out tidak menentukan naik level.
 - User manual membaca matriks akses untuk menentukan siapa yang melihat sebuah langkah.
 - Akun contoh per peran: `seedAkunPeran`, dijalankan dari workflow Database. Akun yang sudah ada tidak diubah.
+- Ujian dan try out punya jam dan ruang (migrasi 024) dan tampil di kalender: guru melihat milik kelasnya, siswa yang diikutinya dan yang terbuka untuk levelnya. Ruang yang dipakai ujian lain atau kelas lain pada jam itu ditolak, kecuali kelas dari level yang diujikan. Data lama tanpa jam tetap tampil tanpa jam.
+- Biaya ujian per siswa bisa didiskon atau digratiskan oleh yang punya hak `keringanan`, wajib dengan alasan. Tagihannya tetap ada dengan diskon, supaya nilai yang dibebaskan terhitung di laporan.
+- Favicon web siswa hijau dengan gambar buku, portal tetap biru dengan topi wisuda, supaya tab keduanya mudah dibedakan.

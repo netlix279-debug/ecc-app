@@ -252,7 +252,7 @@ export async function seedDummy(db: Db, opts: { password: string; masterOnly?: b
     ];
     for (let n = 1; n <= 6; n++) ujian.push([`Try Out Mingguan ${n}`, 'tryout', 'bimbel', 25000, `2027-04-${String(n * 4).padStart(2, '0')}`]);
     for (const [nama, jenis, prog, biaya, tgl] of ujian) {
-      const [u] = await tx.query<{ id: string }>('INSERT INTO ujian (nama, jenis, program_id, tanggal, biaya) VALUES ($1,$2,$3,$4,$5) RETURNING id', [nama, jenis, pid[prog], tgl, biaya]);
+      const [u] = await tx.query<{ id: string }>('INSERT INTO ujian (nama, jenis, program_id, tanggal, biaya, jam_mulai, jam_selesai, ruang_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [nama, jenis, pid[prog], tgl, biaya, '07:00', '08:30', ruangIds[0]]);
       const elig = await tx.query<{ siswa_id: string }>(
         `SELECT e.siswa_id FROM enrollment e JOIN siswa s ON s.id = e.siswa_id AND s.email LIKE '%${DUMMY_DOMAIN}' WHERE e.program_id = $1 AND e.status = 'active' LIMIT 12`, [pid[prog]]);
       for (const e of elig) await tx.query('INSERT INTO ujian_peserta (ujian_id, siswa_id, nilai) VALUES ($1,$2,$3)', [u!.id, e.siswa_id, tgl < '2026-12-21' ? 60 + Math.floor(rnd() * 40) : null]);

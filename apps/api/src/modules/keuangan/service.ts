@@ -1,5 +1,6 @@
 import type { MetodeBayar } from '@ecc/shared';
 import { z } from 'zod';
+import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
 import { AppError, conflict, invalid } from '../../core/errors';
 import { bulanCuti, hitungLewat } from '../cuti/tagihan';
@@ -109,6 +110,21 @@ export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TarifT
     [nomor, o.enrollment.siswa_id, o.enrollment.id, start, bulan, `Biaya kursus ${o.enrollment.program} ${o.enrollment.level}, ${label}${bulan > 1 ? ` (${TIPE_LABEL[o.tipe]})` : ''}${catatan}`,
       kotor, diskon, alasan, o.actor, jatuhTempoWajar(plusHari(start, 9)), lewat]);
   return row!.id;
+}
+
+/** Memasang diskon tagihan, mengganti diskon sebelumnya. 'gratis' = sebesar nilai tagihannya. Hak pengguna diperiksa pemanggilnya. */
+export async function aturDiskon(tx: Db, o: { id: string; diskon: number | 'gratis'; alasan: string; actor: string; ip?: string }) {
+  await kunciTagihan(tx, o.id);
+  const [t] = await tx.query<{ jumlah_kotor: number; dibayar: number; batal: boolean; periode_bulan: number | null }>(`SELECT t.jumlah_kotor, t.dibayar, t.batal, t.periode_bulan FROM (${TAGIHAN_SQL}) t WHERE t.id = $1`, [o.id]);
+  if (!t) throw new AppError(404, 'NOT_FOUND', 'Tagihan tidak ditemukan.');
+  if (t.batal) throw conflict('Tagihan sudah dibatalkan.');
+  const diskon = o.diskon === 'gratis' ? t.jumlah_kotor : o.diskon;
+  if (diskon > 0 && !o.alasan) throw invalid('Alasan diskon wajib diisi.', 'alasan');
+  if (diskon > 0 && (t.periode_bulan ?? 1) > 1) throw conflict('Tagihan paket tidak bisa diberi diskon manual; harga paket sudah termasuk diskon.', 'diskon');
+  if (diskon > t.jumlah_kotor) throw invalid('Diskon melebihi nilai tagihan.', 'diskon');
+  if (t.jumlah_kotor - diskon < t.dibayar) throw invalid(`Tagihan akan lebih kecil dari yang sudah dibayar (Rp ${t.dibayar.toLocaleString('id-ID')}).`, 'diskon');
+  await tx.query('UPDATE tagihan SET diskon = $2, diskon_alasan = $3, jumlah = jumlah_kotor - $2 WHERE id = $1', [o.id, diskon, diskon > 0 ? o.alasan : null]);
+  await audit(tx, { actorId: o.actor, action: 'tagihan_diskon', entity: 'tagihan', entityId: o.id, meta: { diskon, alasan: o.alasan }, ip: o.ip });
 }
 
 /** Tagihan ujian/tryout otomatis saat siswa terdaftar sebagai peserta (biaya > 0). Idempotent. */

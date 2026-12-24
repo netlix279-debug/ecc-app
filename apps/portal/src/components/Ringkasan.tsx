@@ -11,7 +11,7 @@ interface Isi {
   uang_hari_ini: { total: number; jumlah: number; per_metode: { nama: string; total: number }[] } | null;
   tunggakan: { total: number; siswa: number; teratas: { nama: string; no_induk: string; total: number; sejak: string }[] } | null;
   stok_menipis: { judul: string; program: string | null; stok: number }[] | null;
-  ujian_dekat: { id: string; nama: string; program: string; level: string | null; tanggal: string; peserta: number }[] | null;
+  ujian_dekat: { id: string; nama: string; program: string; level: string | null; tanggal: string; jam: string | null; ruang: string | null; peserta: number }[] | null;
   siswa_per_level: { program: string; level: string; siswa: number }[] | null;
   pendaftaran: { menunggu: number; revisi: number; disetujui_bulan_ini: number } | null;
   kelas_hari_ini: { jadwal_id: string; jam_mulai: string; jam_selesai: string; program: string; level: string; guru: string; ruang: string; siswa: number; terisi: boolean }[] | null;
@@ -59,7 +59,7 @@ export default function Ringkasan() {
         {!!ujian?.length && auth.user?.jenis_ujian?.length !== 0 && (
           <section className="panel stack">
             <h3 style={{ margin: 0 }}>{namaUjian(auth)} 30 hari ke depan</h3>
-            <ul className="baris">{ujian.map((u) => <li key={u.id}><span>{u.nama}<br /><small className="muted">{u.program}{u.level && ` ${u.level}`}, {u.peserta} peserta</small></span><b>{tgl(u.tanggal)}</b></li>)}</ul>
+            <ul className="baris">{ujian.map((u) => <li key={u.id}><span>{u.nama}<br /><small className="muted">{u.program}{u.level && ` ${u.level}`},{u.jam && ` ${u.jam.replace(/:/g, '.')},`}{u.ruang && ` ruang ${u.ruang},`} {u.peserta} peserta</small></span><b>{tgl(u.tanggal)}</b></li>)}</ul>
           </section>
         )}
         {!!stok?.length && (
