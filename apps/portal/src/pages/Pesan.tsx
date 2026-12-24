@@ -1,5 +1,4 @@
 import { Eye } from 'lucide-react';
-import { canApproveOwn } from '@ecc/shared';
 import Aksi from '../components/Aksi';
 import SetujuiSemua from '../components/SetujuiSemua';
 import { Drawer, ui } from '../components/Ui';
@@ -16,14 +15,13 @@ import { useLookups } from './Lookups';
 type Jenis = 'umum' | 'tagihan';
 interface Row { id: string; jenis: Jenis; judul: string; kanal: string[]; status: string; created_at: string; sent_at: string | null; jumlah_siswa: number | null; created_by: string; pembuat: string | null }
 interface Extra { me: string; canCreate: { umum: boolean; tagihan: boolean }; canDecide: boolean }
-interface Det extends Row { isi: string; reason: string | null; target: { tipe: string }; ringkasan: { terkirim: number; gagal: number } }
+interface Det extends Row { /** boleh diputuskan pengguna ini */ boleh: boolean; isi: string; reason: string | null; target: { tipe: string }; ringkasan: { terkirim: number; gagal: number } }
 interface Pn { id: string; nama: string; no_induk: string; kanal: string; untuk: string; status: string; error: string | null }
 const STATUS: Record<string, [string, string]> = { pending: ['Menunggu persetujuan', 'pending'], terkirim: ['Terkirim', 'approved'], rejected: ['Ditolak', 'rejected'], cancelled: ['Dibatalkan', 'cancelled'] };
 const KANAL: Record<string, string> = { inapp: 'Di aplikasi' };
 
 function Detail({ id, x, onChanged }: { id: string; x: Extra; onChanged: () => void }) {
   const [d, setD] = useState<Det | null>(null);
-  const { user } = useAuth();
   const [msg, setMsg] = useState('');
   const fm = useForm();
   const [busy, setBusy] = useState(false);
@@ -48,7 +46,7 @@ function Detail({ id, x, onChanged }: { id: string; x: Extra; onChanged: () => v
       {fm.error && <p className="error" role="alert">{fm.error}</p>}
       {d.status === 'pending' && (
         <div className="stack">
-          {x.canDecide && (canApproveOwn(user?.roles ?? []) || d.created_by !== x.me) && (
+          {d.boleh && (
             <div className="actions">
               <button className="primary" disabled={busy} onClick={setujui}>Setujui &amp; kirim</button>
               <button className="danger" disabled={busy} onClick={tolak}>Tolak</button>
@@ -76,6 +74,7 @@ function Detail({ id, x, onChanged }: { id: string; x: Extra; onChanged: () => v
 
 function Create({ jenis, onDone, onClose }: { jenis: Jenis; onDone: (m: string) => void; onClose: () => void }) {
   const lk = useLookups();
+  const semua = useAuth().cakupan('siswa', 'read') === 'all' ? 'Semua siswa aktif' : 'Semua siswa yang Anda pegang';
   const fm = useForm();
   const [f, setF] = useState({ judul: '', isi: '', tipe: 'semua', program_id: '', level_id: '', lewat: false });
   const kanal = ['inapp'];
@@ -98,7 +97,7 @@ function Create({ jenis, onDone, onClose }: { jenis: Jenis; onDone: (m: string) 
       <Field label="Isi pesan *" name="isi" hint={`Penanda otomatis: ${hint}`} error={fm.errors.isi}><textarea required rows={5} maxLength={2000} value={f.isi} onChange={set('isi')} /></Field>
       <p className="muted" style={{ margin: 0 }}>Pesan dikirim ke kotak masuk siswa di aplikasi (menu Pesan). Pengiriman WhatsApp/email belum tersedia.</p>
       <div className="grid2">
-        <Field label="Target *" name="tipe" error={fm.errors.target}><select value={f.tipe} onChange={set('tipe')}><option value="semua">Semua siswa aktif</option><option value="program">Per program</option><option value="level">Per level</option><option value="siswa">Siswa tertentu</option></select></Field>
+        <Field label="Target *" name="tipe" error={fm.errors.target}><select value={f.tipe} onChange={set('tipe')}><option value="semua">{semua}</option><option value="program">Per program</option><option value="level">Per level</option><option value="siswa">Siswa tertentu</option></select></Field>
         {(f.tipe === 'program' || f.tipe === 'level') && <Field label="Program *" name="program_id"><select required value={f.program_id} onChange={(e) => { setF({ ...f, program_id: e.target.value, level_id: '' }); setPv(null); }}><option value="">Pilih program</option>{lk.programs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select></Field>}
         {f.tipe === 'level' && <Field label="Level *" name="level_id"><select required value={f.level_id} onChange={set('level_id')}><option value="">Pilih level</option>{lk.levels.filter((l) => String(l.group) === f.program_id).map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select></Field>}
       </div>

@@ -141,7 +141,7 @@ describe('buku & ujian', () => {
     expect((await api('get', `/api/keuangan/tagihan/${id}`, 'front')).body.status).toBe('batal');
   });
   it('mendaftarkan peserta ujian berbiaya otomatis membuat tagihan; keluar sebelum bayar membatalkannya', async () => {
-    const uid = (await api('post', '/api/akademik/ujian', 'admin', { nama: 'Try Out A', jenis: 'tryout', program_id: progInggris, level_id: lvBeginner, tanggal: '2099-01-01', biaya: 75000 }).expect(201)).body.id;
+    const uid = (await api('post', '/api/akademik/ujian', 'admin', { nama: 'Try Out A', jenis: 'ujian', program_id: progInggris, level_id: lvBeginner, tanggal: '2099-01-01', biaya: 75000 }).expect(201)).body.id;
     await api('post', `/api/akademik/ujian/${uid}/peserta`, 'admin', { siswa_ids: [siswaA, siswaB] }).expect(204);
     const l = (await api('get', `/api/keuangan/tagihan?jenis=ujian`, 'front')).body;
     expect(l.total).toBe(2);

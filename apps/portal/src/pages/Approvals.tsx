@@ -1,9 +1,10 @@
-import { rupiah, tgl, tglJam as when } from '@ecc/ui';
+import { InputRupiah, rupiah, tgl, tglJam as when } from '@ecc/ui';
 import Kosong from '../components/Kosong';
 import { DaftarGagal, type Gagal } from '../components/SetujuiSemua';
 import { ui } from '../components/Ui';
 import { useState } from 'react';
-import { canApproveOwn } from '@ecc/shared';
+import Field from '../components/Field';
+import { isApprover as penyetuju } from '@ecc/shared';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
@@ -15,6 +16,7 @@ interface Req {
   id: string; entity_type: keyof typeof RESOURCES; action: string; summary: string; status: string;
   payload_before: Record<string, any> | null; payload_after: Record<string, any> | null;
   requested_by: string; requested_by_name: string | null; decided_by_name: string | null; reason: string | null; created_at: string; decided_at: string | null;
+  /** boleh diputuskan pengguna ini */ boleh: boolean;
 }
 type Jenis = Req['entity_type'];
 type View = 'pending' | 'mine' | 'history';
@@ -29,18 +31,22 @@ const fmt = (type: Req['entity_type'], key: string, v: unknown, rujukan: Rujukan
   if (f?.type === 'bool') return v ? 'Ya' : 'Tidak';
   if (f?.type === 'money') return rupiah(Number(v));
   if (f?.type === 'date') return tgl(String(v));
+  if (Array.isArray(v)) return v.map((x) => rujukan[key]?.[String(x)] ?? String(x)).join(', ') || '-';
   return rujukan[key]?.[String(v)] ?? String(v);
 };
 const selisih = (a: unknown, b: unknown) => { const d = Number(b) - Number(a); return ` (${d > 0 ? '+' : ''}${d})`; };
 
 const URUTAN: Jenis[] = ['guru', 'level', 'buku', 'jadwal'];
 /** Persetujuan yang punya halaman sendiri, masing-masing dengan Setujui semua kecuali pendaftaran. */
-const DI_TEMPAT_LAIN: [string, string][] = [['/registrasi', 'Pendaftaran siswa'], ['/perubahan-siswa', 'Ubah data siswa'], ['/pesan', 'Pesan'], ['/blast-tagihan', 'Pengingat tagihan'], ['/cuti', 'Cuti'], ['/tagihan', 'Pembayaran siswa']];
+const DI_TEMPAT_LAIN: [string, string][] = [['/registrasi', 'Pendaftaran siswa'], ['/perubahan-siswa', 'Ubah data siswa'], ['/pesan', 'Pesan'], ['/blast-tagihan', 'Pengingat tagihan'], ['/cuti', 'Cuti'], ['/tagihan', 'Pembayaran siswa'], ['/tarif', 'Usulan tarif']];
 
 export default function Approvals() {
-  const { user, hasRole } = useAuth();
-  const isApprover = hasRole('SA', 'Admin');
-  const bolehSendiri = canApproveOwn(user?.roles ?? []);
+  const { user, allowed } = useAuth();
+  const isApprover = penyetuju(user?.roles ?? [], 'buku');
+  // buku yang diajukan Staff belum berharga; penyetuju yang boleh mengatur harga mengisinya di sini
+  const isiHarga = allowed('harga_buku', 'update');
+  const [harga, setHarga] = useState<Record<string, { harga_jual?: string; harga_beli?: string }>>({});
+  const kurangHarga = (r: Req) => (['harga_jual', 'harga_beli'] as const).filter((k) => r.entity_type === 'buku' && r.action === 'create' && r.status === 'pending' && r.payload_after?.[k] == null);
   const [view, setView] = useState<View>(isApprover ? 'pending' : 'mine');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -56,13 +62,15 @@ export default function Approvals() {
 
   async function decide(r: Req, decision: 'approve' | 'reject' | 'revise') {
     let reason: string | undefined;
+    const kurang = decision === 'approve' && isiHarga ? kurangHarga(r) : [];
+    if (kurang.some((k) => !harga[r.id]?.[k])) return setError(`Isi harga jual dan harga beli ${r.summary} dulu.`);
     if (decision !== 'approve') {
       const t = await ui.ask({ title: decision === 'reject' ? 'Tolak pengajuan' : 'Minta revisi', label: decision === 'reject' ? 'Alasan penolakan' : 'Catatan revisi', message: `${r.summary}`, required: true, confirmLabel: decision === 'reject' ? 'Tolak' : 'Kirim catatan', danger: decision === 'reject' });
       if (!t) return;
       reason = t;
     } else if (!(await ui.confirm({ title: 'Setujui pengajuan ini?', message: <><p><strong>{r.summary}</strong></p><p>{ACTION_LABEL[r.action]}, diajukan oleh {r.requested_by_name ?? '-'}. Langsung berlaku setelah disetujui.</p></>, confirmLabel: 'Setujui' }))) return;
     setBusy(true); setError(''); setGagal([]);
-    try { await api(`/approvals/${r.id}/decide`, { method: 'POST', body: JSON.stringify({ decision, reason }) }); ui.toast(decision === 'approve' ? 'Pengajuan disetujui.' : decision === 'reject' ? 'Pengajuan ditolak.' : 'Revisi diminta.'); load(); }
+    try { await api(`/approvals/${r.id}/decide`, { method: 'POST', body: JSON.stringify({ decision, reason, ...Object.fromEntries(kurang.map((k) => [k, Number(harga[r.id]![k])])) }) }); ui.toast(decision === 'approve' ? 'Pengajuan disetujui.' : decision === 'reject' ? 'Pengajuan ditolak.' : 'Revisi diminta.'); load(); }
     catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
@@ -133,9 +141,12 @@ export default function Approvals() {
             </dl>
           )}
           {r.reason && <p className="muted">Catatan: {r.reason}{r.decided_by_name ? ` (${r.decided_by_name}, ${when(r.decided_at)})` : ''}</p>}
+          {r.boleh && kurangHarga(r).length > 0 && (isiHarga ? (
+            <div className="grid2">{kurangHarga(r).map((k) => <Field key={k} label={k === 'harga_jual' ? 'Harga jual (Rp) *' : 'Harga beli (Rp) *'} name={`${k}-${r.id}`} hint="Belum diisi pengaju"><InputRupiah value={harga[r.id]?.[k] ?? ''} onChange={(v) => setHarga({ ...harga, [r.id]: { ...harga[r.id], [k]: v } })} /></Field>)}</div>
+          ) : <p className="muted">Harganya belum diisi. Koordinator Program, Admin, atau SA yang mengisinya saat menyetujui.</p>)}
           {r.status === 'pending' && (
             <div className="actions">
-              {isApprover && (bolehSendiri || r.requested_by !== user?.id) && (
+              {r.boleh && (
                 <>
                   <button className="primary" disabled={busy} onClick={() => decide(r, 'approve')}>Setujui</button>
                   <button disabled={busy} onClick={() => decide(r, 'revise')}>Minta revisi</button>
@@ -143,7 +154,7 @@ export default function Approvals() {
                 </>
               )}
               {r.requested_by === user?.id && <button onClick={() => cancel(r)}>Batalkan</button>}
-              {isApprover && !bolehSendiri && r.requested_by === user?.id && <span className="muted">Menunggu disetujui orang lain. Pengajuan sendiri tidak bisa Anda setujui.</span>}
+              {isApprover && !r.boleh && r.requested_by === user?.id && <span className="muted">Menunggu disetujui orang lain. Pengajuan sendiri tidak bisa Anda setujui.</span>}
             </div>
           )}
         </article>

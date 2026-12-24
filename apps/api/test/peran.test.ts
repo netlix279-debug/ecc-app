@@ -119,6 +119,9 @@ describe('Koordinator Program: data di luar programnya tidak terlihat dan tidak 
     expect((await api('get', `/api/akademik/ujian/${uj.cod}/peserta`, 'kpi').expect(200)).body.total).toBe(0);
     await api('patch', `/api/akademik/ujian/${uj.cod}`, 'kpi', { nama: 'Curang' }).expect(404);
     await api('post', '/api/akademik/ujian', 'kpi', { nama: 'Curang', jenis: 'ujian', program_id: cod.program_id, level_id: cod.id, tanggal: geser(9) }).expect(400);
+    // jenis mengikuti program: Bahasa Inggris ujian, Bimbel try out, Coding belum memakai keduanya
+    await api('post', '/api/akademik/ujian', 'kpi', { nama: 'Salah jenis', jenis: 'tryout', program_id: ing.program_id, level_id: ing2.id, tanggal: geser(40) }).expect(400);
+    await api('post', '/api/akademik/ujian', 'admin', { nama: 'Ujian coding', jenis: 'ujian', program_id: cod.program_id, level_id: cod.id, tanggal: geser(40) }).expect(400);
     await api('post', '/api/akademik/ujian', 'kpi', { nama: 'Kuis', jenis: 'ujian', program_id: ing.program_id, level_id: ing2.id, tanggal: geser(40) }).expect(201);
     expect((await items('/api/raport', 'kpi')).map((x) => x.id).sort()).toEqual([rp['ana-ing'], rp['cici-ing']].sort());
     await api('get', `/api/raport/${rp['cici-cod']}`, 'kpi').expect(404);
@@ -408,5 +411,18 @@ describe('dashboard Principal dan keuangan', () => {
     const id = (await api('post', '/api/cuti/pegawai', 'front', { tanggal_mulai: geser(30), tanggal_selesai: geser(30), alasan: 'Keluarga' }).expect(201)).body.id, milik = (await api('post', '/api/cuti/pegawai', 'hr', { tanggal_mulai: geser(30), tanggal_selesai: geser(30), alasan: 'Keluarga' }).expect(201)).body.id;
     await api('post', `/api/cuti/pegawai/${id}/decide`, 'hr', { decision: 'approve' }).expect(204); await api('post', `/api/cuti/pegawai/${milik}/decide`, 'hr', { decision: 'approve' }).expect(403);
     expect((await api('get', '/api/dashboard/antrean', 'hr')).body.klaim_bayar).toBe(0);
+  });
+});
+
+describe('ujian dan try out mengikuti program', () => {
+  it('siswa hanya melihat milik programnya, dan jenis untuk nama menu ikut', async () => {
+    expect(await nama('/api/akademik/ujian?q=Ujian', 'budi')).toEqual(['Ujian cod']);
+    expect(await nama('/api/akademik/ujian?q=Ujian', 'ana')).toEqual(['Ujian ing', 'Ujian ing2']);
+    const jenis = async (who: string) => (await api('get', '/api/auth/me', who).expect(200)).body.user.jenis_ujian;
+    expect(await jenis('ana')).toEqual(['ujian']);
+    expect(await jenis('budi')).toEqual([]);
+    expect(await jenis('kpi')).toEqual(['ujian']);
+    expect(await jenis('kpb')).toEqual(['tryout']);
+    expect(await jenis('admin')).toEqual(['ujian', 'tryout']);
   });
 });

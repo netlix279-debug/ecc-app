@@ -36,7 +36,7 @@ export default function Raport() {
   return (
     <section>
       <h2>Raport</h2>
-      {rows.length === 0 && <Kosong judul="Belum ada raport" ke="/akun/ujian" tombol="Lihat hasil ujian">Raport muncul di sini setelah diterbitkan di akhir periode belajar.</Kosong>}
+      {rows.length === 0 && <Kosong judul="Belum ada raport" ke="/akun/kalender" tombol="Lihat kalender">Raport muncul di sini setelah diterbitkan di akhir periode belajar.</Kosong>}
       <ul className="bills">
         {rows.map((r) => (
           <li className="bill" key={r.id}>

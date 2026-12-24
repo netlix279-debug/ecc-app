@@ -8,7 +8,7 @@ interface U { id: string; nama: string; jenis: string; program: string; level: s
 interface Mine { ujian_id: string; nama: string; tanggal: string; nilai: number | null }
 const rp = (n: number) => (n ? 'Rp ' + n.toLocaleString('id-ID') : 'Gratis');
 
-export default function Ujian() {
+export default function Ujian({ nama }: { nama: string }) {
   const [list, setList] = useState<U[] | null>(null);
   const [mine, setMine] = useState<Mine[]>([]);
   const [msg, setMsg] = useState('');
@@ -28,13 +28,13 @@ export default function Ujian() {
   const buka = list.filter((u) => u.tanggal >= today);
   return (
     <section>
-      <h2>Ujian &amp; try out</h2>
+      <h2>{nama}</h2>
       {msg && <p className="ok" role="status">{msg}</p>}{err && <p className="error" role="alert">{err}</p>}
       <h3>Hasil saya</h3>
-      {mine.length === 0 && <p className="muted">Anda belum mengikuti ujian. Hasilnya muncul di sini setelah dinilai.</p>}
+      {mine.length === 0 && <p className="muted">Belum ada yang Anda ikuti. Hasilnya muncul di sini setelah dinilai.</p>}
       <ul className="bills">{mine.map((m) => <li className="bill" key={m.ujian_id}><div className="bill-head"><strong>{m.nama}</strong><span>{m.nilai ?? 'Belum ada hasil'}</span></div><div className="bill-meta"><span>{tgl(m.tanggal)}</span></div></li>)}</ul>
-      <h3>Daftar ujian</h3>
-      {buka.length === 0 && <Kosong judul="Belum ada ujian yang dibuka" ke="/akun/kalender" tombol="Lihat kalender">Ujian dan try out yang bisa Anda ikuti muncul di sini.</Kosong>}
+      <h3>Yang bisa diikuti</h3>
+      {buka.length === 0 && <Kosong judul={`Belum ada ${nama.toLowerCase()} yang dibuka`} ke="/akun/kalender" tombol="Lihat kalender">Jadwalnya muncul di sini setelah dibuka.</Kosong>}
       <ul className="bills">
         {buka.map((u) => (
           <li className="bill" key={u.id}>

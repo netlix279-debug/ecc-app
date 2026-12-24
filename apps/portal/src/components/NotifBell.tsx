@@ -1,13 +1,11 @@
 import { Bell, CheckCircle2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { useAuth } from '../auth';
 import { ANTREAN_ITEMS, totalAntrean, useAntrean } from './antrean';
 
 /** Lonceng di kanan atas, di samping profil: jumlah semua pekerjaan yang menunggu, dengan rincian dan tautan ke tiap halaman. */
 export default function NotifBell() {
   const a = useAntrean();
-  const { hasRole } = useAuth();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const { pathname, search } = useLocation();
@@ -19,7 +17,6 @@ export default function NotifBell() {
     document.addEventListener('mousedown', down); document.addEventListener('keydown', key);
     return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key); };
   }, [open]);
-  if (!hasRole('SA', 'Admin', 'Staff', 'Guru')) return null;
   const total = totalAntrean(a);
   const rows = a ? ANTREAN_ITEMS.filter(([k]) => a[k] > 0) : [];
   return (

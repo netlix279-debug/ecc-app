@@ -116,7 +116,7 @@ export default function Raport() {
           setMsg(`${r.dibuat} draft raport dibuat, ${r.dilewati} sudah ada.`); setGen(false); list.reload();
         })}>
           <h3 style={{ margin: 0 }}>Buat draft raport satu level</h3>
-          <p className="muted" style={{ margin: 0 }}>Draft dibuat untuk semua siswa aktif di level ini dengan nilai dan absensi saat ini. Guru melengkapi catatan, Admin/SA menerbitkan.</p>
+          <p className="muted" style={{ margin: 0 }}>Draft dibuat untuk semua siswa aktif di level ini dengan nilai dan absensi saat ini. Guru melengkapi catatan, lalu Koordinator Program, Admin, atau SA menerbitkan.</p>
           <div className="grid2">
             <Field label="Program *" name="program_id" error={fm.errors.program_id}><select required value={f.program_id} onChange={(e) => setF({ ...f, program_id: e.target.value, level_id: '' })}><option value="">Pilih program</option>{lk.programs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select></Field>
             <Field label="Level *" name="level_id" error={fm.errors.level_id}><select required value={f.level_id} onChange={(e) => setF({ ...f, level_id: e.target.value })}><option value="">Pilih level</option>{lk.levels.filter((l) => String(l.group) === f.program_id).map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select></Field>

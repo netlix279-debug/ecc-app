@@ -15,6 +15,12 @@ export const ROLE_LABEL: Record<Role, string> = {
 /** Peran yang bekerja di portal (bukan siswa). */
 export const PORTAL_ROLES: readonly Role[] = ROLES.filter((r) => r !== 'Siswa' && r !== 'Publik');
 
+/** Ujian dipakai Bahasa Inggris, try out dipakai Bimbel; Coding belum memakai keduanya (keputusan pemilik). Kunci = programs.code. */
+export type JenisUjian = 'ujian' | 'tryout';
+/** Nama menu sesuai program pengguna: satu jenis memakai namanya sendiri, selain itu keduanya. */
+export const namaJenisUjian = (j: readonly JenisUjian[] = []) => (j.length === 1 ? (j[0] === 'tryout' ? 'Try Out' : 'Ujian') : 'Ujian & Try Out');
+export const JENIS_UJIAN_PROGRAM: Readonly<Record<string, JenisUjian | undefined>> = { inggris: 'ujian', bimbel: 'tryout' };
+
 export const ACTIONS = ['read', 'create', 'update', 'delete', 'approve'] as const;
 export type Action = (typeof ACTIONS)[number];
 export type Scope = 'all' | 'program' | 'level' | 'kelas' | 'own';

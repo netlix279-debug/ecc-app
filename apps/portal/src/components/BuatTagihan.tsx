@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { bukaKwitansi, hariIniWib, InputRupiah, PilihMetode, rupiah as rp, tgl } from '@ecc/ui';
 import { api } from '../api';
+import { useAuth } from '../auth';
 import { useForm } from '../form';
 import Field from './Field';
 import Loading from './Loading';
@@ -64,8 +65,10 @@ export default function BuatTagihan({ awal, onDone, onChanged, onClose }: { awal
   const fm = useForm();
   const [siswa, setSiswa] = useState<SiswaHit | null>(null);
   const [jenis, setJenis] = useState<JenisTagihan>(awal);
-  const [f, setF] = useState({ enrollment_id: '', tipe: 'bulanan', periode: hariIniWib().slice(0, 7), ujian_id: '', keterangan: '', jumlah: '', jatuh_tempo: '' });
-  const [enr, setEnr] = useState<{ id: string; program: string; level: string; gratis: boolean }[]>([]);
+  const [f, setF] = useState({ enrollment_id: '', tipe: 'bulanan', periode: hariIniWib().slice(0, 7), ujian_id: '', keterangan: '', jumlah: '', jatuh_tempo: '', program_id: '' });
+  // koordinator hanya menagih programnya, jadi tagihannya selalu milik satu program
+  const satuProgram = useAuth().cakupan('tagihan', 'create') === 'program';
+  const [enr, setEnr] = useState<{ id: string; program_id: number; program: string; level: string; gratis: boolean }[]>([]);
   const [buku, setBuku] = useState<BukuSiswa | null>(null);
   const [pilih, setPilih] = useState<Record<string, string>>({});
   const [ujians, setUjians] = useState<{ id: string; nama: string; biaya: number }[]>([]);
@@ -81,7 +84,7 @@ export default function BuatTagihan({ awal, onDone, onChanged, onClose }: { awal
   const pilihSiswa = (s: SiswaHit) => {
     kini.current = s.id; setSiswa(s); setEnr([]); setBuku(null); setPilih({}); setGagal(''); fm.clear();
     Promise.all([
-      api<{ items: typeof enr; tanggal_daftar: string }>(`/keuangan/siswa/${s.id}/enrollment`).then((d) => { if (kini.current !== s.id) return; setEnr(d.items); setSiswa({ ...s, daftar: d.tanggal_daftar }); setF((x) => ({ ...x, enrollment_id: d.items[0]?.id ?? '' })); }),
+      api<{ items: typeof enr; tanggal_daftar: string }>(`/keuangan/siswa/${s.id}/enrollment`).then((d) => { if (kini.current !== s.id) return; setEnr(d.items); setSiswa({ ...s, daftar: d.tanggal_daftar }); setF((x) => ({ ...x, enrollment_id: d.items[0]?.id ?? '', program_id: '' })); }),
       muatBuku(s.id),
     ]).catch((e) => setGagal(e.message));
   };
@@ -110,7 +113,7 @@ export default function BuatTagihan({ awal, onDone, onChanged, onClose }: { awal
       const isi = jenis === 'course_fee' ? { enrollment_id: f.enrollment_id, tipe: f.tipe, periode: f.periode }
         : jenis === 'buku' ? { items: Object.entries(pilih).map(([buku_id, qty]) => ({ buku_id, qty: Number(qty) })) }
         : jenis === 'ujian' ? { ujian_id: f.ujian_id }
-        : { keterangan: f.keterangan, jumlah: Number(f.jumlah), jatuh_tempo: (!bayar && f.jatuh_tempo) || undefined };
+        : { keterangan: f.keterangan, jumlah: Number(f.jumlah), jatuh_tempo: (!bayar && f.jatuh_tempo) || undefined, program_id: f.program_id ? Number(f.program_id) : undefined };
       try {
         const r = await api<{ kwitansi: Kwitansi[] }>('/keuangan/tagihan', { method: 'POST', body: JSON.stringify({ jenis, siswa_id: siswa.id, ...isi, ...(bayar ? { bayar: { ...byr, total } } : {}) }) });
         if (bayar) { setSelesai(r.kwitansi); onChanged(); } else onDone('Tagihan dibuat.');
@@ -132,6 +135,7 @@ export default function BuatTagihan({ awal, onDone, onChanged, onClose }: { awal
         {jenis === 'lainnya' && <div className="grid2">
           <Field label="Keterangan *" name="keterangan" hint="Tampil di tagihan dan kwitansi siswa" error={fm.errors.keterangan}><input required minLength={3} maxLength={150} placeholder="mis. Seragam, sertifikat" value={f.keterangan} onChange={set('keterangan')} /></Field>
           <Field label="Nominal (Rp) *" name="jumlah" error={fm.errors.jumlah}><InputRupiah min={1} required value={f.jumlah} onChange={(jumlah) => setF({ ...f, jumlah })} /></Field>
+          {enr.length > 1 && <Field label={satuProgram ? 'Program *' : 'Program'} name="program_id" error={fm.errors.program_id}><select required={satuProgram} value={f.program_id} onChange={set('program_id')}><option value="">{satuProgram ? 'Pilih program' : 'Semua program siswa ini'}</option>{enr.map((e) => <option key={e.id} value={e.program_id}>{e.program}</option>)}</select></Field>}
           {!bayar && <Field label="Jatuh tempo" name="jatuh_tempo" hint="Kosongkan untuk 7 hari dari sekarang" error={fm.errors.jatuh_tempo}><input type="date" min={siswa.daftar} value={f.jatuh_tempo} onChange={set('jatuh_tempo')} /></Field>}
         </div>}
         {bisaLunas && <div className="card-lite">

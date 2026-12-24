@@ -261,10 +261,10 @@ describe('ujian / try out', () => {
   let ujianId: string, sid: string;
   beforeAll(async () => { sid = (await daftarDanSetujui(51)).id; });
   it('Admin membuat; Staff dan siswa tidak; level harus cocok program', async () => {
-    await api('post', '/api/akademik/ujian', 'admin', { nama: 'Try Out 1', jenis: 'tryout', program_id: progCoding, level_id: lvBeginner, tanggal: '2099-01-01' }).expect(400);
-    const r = await api('post', '/api/akademik/ujian', 'admin', { nama: 'Try Out 1', jenis: 'tryout', program_id: progInggris, level_id: lvBeginner, tanggal: '2099-01-01', biaya: 50000 }).expect(201);
+    await api('post', '/api/akademik/ujian', 'admin', { nama: 'Try Out 1', jenis: 'ujian', program_id: progCoding, level_id: lvBeginner, tanggal: '2099-01-01' }).expect(400);
+    const r = await api('post', '/api/akademik/ujian', 'admin', { nama: 'Try Out 1', jenis: 'ujian', program_id: progInggris, level_id: lvBeginner, tanggal: '2099-01-01', biaya: 50000 }).expect(201);
     ujianId = r.body.id;
-    await api('post', '/api/akademik/ujian', 'staff', { nama: 'Try Out 2', jenis: 'tryout', program_id: progInggris, level_id: lvBeginner, tanggal: '2099-01-01' }).expect(403);
+    await api('post', '/api/akademik/ujian', 'staff', { nama: 'Try Out 2', jenis: 'ujian', program_id: progInggris, level_id: lvBeginner, tanggal: '2099-01-01' }).expect(403);
     t.s51 = (await loginAs(app, 'siswa51@x.id')).token;
     expect((await api('get', '/api/akademik/ujian', 's51')).body.canWrite).toBe(false);
   });

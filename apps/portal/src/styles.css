@@ -187,7 +187,6 @@ label.inline { flex-direction: row; align-items: center; gap: 8px; margin: 0; }
 .chart-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; min-width: 0; }
 .bars { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 4px; }
 .bar { width: 40%; max-width: 28px; min-height: 2px; border-radius: 4px 4px 0 0; }
-.bar.akrual, .dot.akrual { background: var(--accent); } .bar.kas, .dot.kas { background: #7fb0ff; }
 .legend { display: flex; gap: 14px; align-items: center; margin: 8px 0 0; font-size: 13px; color: var(--muted); }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
 
@@ -383,3 +382,20 @@ tr.sorot td { background: #fff8e6; } tr.sorot td:first-child { box-shadow: inset
 .tur-kartu { position: absolute; width: min(320px, calc(100vw - 24px)); padding: 16px; border-radius: 12px; background: #fff; box-shadow: 0 20px 50px rgba(0,0,0,.3); }
 .tur-kartu h2 { margin: 0 0 4px; } .tur-kartu p { margin: 0 0 14px; }
 .tur-bawah { display: flex; align-items: center; gap: 8px; } .tur-bawah .muted { margin-right: auto; font-size: 13px; }
+
+/* dashboard: grafik, peringkat, daftar ringkas, dan cetak laporan */
+.chart-col { position: relative; border-radius: 8px; } .chart-col:hover, .chart-col:focus-visible { background: var(--bg); outline-offset: 0; }
+.chart-tip { position: absolute; top: 0; left: 60%; z-index: 4; display: grid; gap: 2px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; box-shadow: 0 8px 24px rgba(15, 37, 71, .15); font-size: 13px; white-space: nowrap; pointer-events: none; } .chart-tip.kiri { left: auto; right: 60%; }
+.chart-tabel { margin-top: 10px; } .chart-tabel summary { cursor: pointer; color: var(--muted); font-size: 13.5px; }
+.dua-kolom { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: start; } .dua-kolom:empty { display: none; } .dua-kolom > * { min-width: 0; }
+.peringkat, .baris, .perhatian { list-style: none; margin: 0; padding: 0; display: grid; } .peringkat { gap: 12px; }
+.peringkat div, .baris li { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; } .peringkat b, .baris b { flex: none; font-variant-numeric: tabular-nums; }
+.peringkat i { display: block; height: 8px; margin-top: 4px; border-radius: 4px; background: #e8eef9; } .peringkat i span { display: block; height: 100%; min-width: 2px; border-radius: 4px; background: var(--accent); }
+.baris li { padding: 9px 0; border-top: 1px solid var(--line); } .baris li:first-child { border-top: 0; padding-top: 0; }
+.perhatian { gap: 8px; } .perhatian li { padding: 10px 12px; border-radius: 8px; background: #fff8e6; border: 1px solid #f3d38a; }
+.pilihan { display: grid; gap: 8px; justify-items: start; } .pilihan > div { display: grid; gap: 6px; } .modal .pilihan input { width: auto; }
+@media print {
+  body:not(:has(> .kw-layar, > .kb-cetak)):has(.laporan) :is(.sidebar, .navbar, .tanpa-cetak, .chart-tabel, .toast) { display: none !important; }
+  .laporan .panel, .laporan .stat { break-inside: avoid; box-shadow: none; } .laporan .panel.scroll { break-inside: auto; overflow: visible; } .laporan thead th { position: static; }
+  .laporan .bar, .laporan .dot, .laporan .perhatian li { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

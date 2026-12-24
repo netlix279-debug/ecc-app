@@ -1,6 +1,7 @@
 import Loading from './components/Loading';
 import type { ReactElement } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { PORTAL_ROLES } from '@ecc/shared';
 import { AuthProvider, useAuth } from './auth';
 import Layout from './components/Layout';
 import { MENU } from './menu';
@@ -46,7 +47,7 @@ function Shell() {
   if (pathname === '/atur-password') return <AturPassword />;
   if (loading) return <div className="center"><Loading /></div>;
   if (!user) return pathname === '/lupa-password' ? <LupaPassword /> : <Login />;
-  if (!hasRole('SA', 'Admin', 'Guru', 'Staff', 'Principal'))
+  if (!hasRole(...PORTAL_ROLES))
     return (
       <div className="center">
         <div className="panel login">

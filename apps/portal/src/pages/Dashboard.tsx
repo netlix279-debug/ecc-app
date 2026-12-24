@@ -3,20 +3,19 @@ import { api } from '../api';
 import { useAuth } from '../auth';
 import Loading from '../components/Loading';
 import { Link } from 'react-router-dom';
-import { rupiah as rp } from '@ecc/ui';
+import { rupiah as rp, tgl } from '@ecc/ui';
 import { KelasGuru, Persiapan } from '../components/BerandaPeran';
+import Grafik, { bulanPendek, Peringkat, Stat } from '../components/Grafik';
+import LaporanPrincipal from '../components/LaporanPrincipal';
+import Ringkasan from '../components/Ringkasan';
+import { METODE_LABEL, type MetodeBayar } from '@ecc/shared';
 import { ANTREAN_ITEMS, useAntrean } from '../components/antrean';
 
 const KAT: [string, string][] = [['course_fee', 'Biaya kursus'], ['buku', 'Buku'], ['ujian', 'Ujian / try out'], ['registrasi', 'Registrasi'], ['lainnya', 'Lain-lain']];
 type Agg = Record<string, number>;
-interface Keu { bulan: string; bulan_ini: { akrual: Agg; kas: Agg }; seri: { bulan: string; akrual: number; kas: number }[]; piutang: { total: number; jumlah_tagihan: number; lewat_jatuh_tempo: { jumlah_tagihan: number; total: number } } }
+interface Keu { bulan: string; bulan_ini: { akrual: Agg; kas: Agg }; seri: { bulan: string; akrual: number; kas: number }[]; piutang: { total: number; jumlah_tagihan: number; lewat_jatuh_tempo: { jumlah_tagihan: number; total: number } };
+  per_metode: { metode: string; total: number; n: number }[]; per_program: { program: string | null; total: number }[]; umur_tunggakan: { label: string; total: number; tagihan: number }[]; tunggakan_teratas: { nama: string; no_induk: string; total: number; sejak: string }[] }
 interface Sis { siswa_aktif: number; siswa_cuti: number; per_program: { program: string; siswa: number }[]; registrasi_menunggu: number | null; absensi: { hadir: number; izin: number; sakit: number; alpa: number; total: number; persen_hadir: number | null }; nilai_per_level: { program: string; level: string; rata_rata: number; siswa: number }[]; sering_alpa: { nama: string; no_induk: string; alpa: number }[] }
-const bulanLabel = (m: string) => new Date(m + '-01T00:00:00Z').toLocaleDateString('id-ID', { month: 'short', year: '2-digit', timeZone: 'UTC' });
-
-const Stat = ({ label, value, hint }: { label: string; value: string | number; hint?: string }) => (
-  <div className="stat"><span className="muted">{label}</span><strong>{value}</strong>{hint && <small className="muted">{hint}</small>}</div>
-);
-
 function Keuangan() {
   const [bulan, setBulan] = useState(new Date().toISOString().slice(0, 7));
   const [d, setD] = useState<Keu | null>(null);
@@ -24,7 +23,6 @@ function Keuangan() {
   useEffect(() => { api<Keu>(`/dashboard/keuangan?bulan=${bulan}`).then(setD).catch((e) => setErr(e.message)); }, [bulan]);
   if (err) return <p className="error" role="alert">{err}</p>;
   if (!d) return <Loading />;
-  const max = Math.max(1, ...d.seri.flatMap((s) => [s.akrual, s.kas]));
   const { akrual, kas } = d.bulan_ini;
   return (
     <section className="stack">
@@ -37,18 +35,13 @@ function Keuangan() {
       </div>
       <div className="panel">
         <h3 style={{ marginTop: 0 }}>Enam bulan terakhir</h3>
-        <div className="chart" role="img" aria-label="Grafik pendapatan dan uang diterima enam bulan terakhir">
-          {d.seri.map((s) => (
-            <div className="chart-col" key={s.bulan}>
-              <div className="bars">
-                <span className="bar akrual" style={{ height: `${(s.akrual / max) * 100}%` }} title={`Pendapatan ${rp(s.akrual)}`} />
-                <span className="bar kas" style={{ height: `${(s.kas / max) * 100}%` }} title={`Uang diterima ${rp(s.kas)}`} />
-              </div>
-              <small>{bulanLabel(s.bulan)}</small>
-            </div>
-          ))}
-        </div>
-        <p className="legend"><span className="dot akrual" /> Pendapatan <span className="dot kas" /> Uang diterima</p>
+        <Grafik judul="Pendapatan dan uang diterima enam bulan terakhir" seri={[{ nama: 'Pendapatan', warna: '#2563eb' }, { nama: 'Uang diterima', warna: '#7fb0ff' }]} tulis={rp} data={d.seri.map((x) => ({ label: bulanPendek(x.bulan), nilai: [x.akrual, x.kas] }))} />
+      </div>
+      <div className="dua-kolom">
+        <div className="panel stack"><h3 style={{ margin: 0 }}>Uang diterima menurut cara bayar</h3><Peringkat tulis={rp} kosong="Belum ada pembayaran bulan ini." data={d.per_metode.map((m) => ({ label: METODE_LABEL[m.metode as MetodeBayar] ?? m.metode, nilai: m.total, ket: `${m.n} pembayaran` }))} /></div>
+        <div className="panel stack"><h3 style={{ margin: 0 }}>Uang diterima per program</h3><Peringkat tulis={rp} kosong="Belum ada pembayaran bulan ini." data={d.per_program.map((x) => ({ label: x.program ?? 'Registrasi dan umum', nilai: x.total }))} /></div>
+        <div className="panel stack"><h3 style={{ margin: 0 }}>Lama tunggakan</h3><Peringkat tulis={rp} kosong="Tidak ada tagihan yang terlambat." data={d.umur_tunggakan.map((x) => ({ label: x.label, nilai: x.total, ket: `${x.tagihan} tagihan` }))} /></div>
+        <div className="panel stack"><h3 style={{ margin: 0 }}>Tunggakan terbesar</h3>{d.tunggakan_teratas.length ? <ul className="baris">{d.tunggakan_teratas.map((t) => <li key={t.no_induk}><span>{t.nama}<br /><small className="muted">{t.no_induk}, sejak {tgl(t.sejak)}</small></span><b>{rp(t.total)}</b></li>)}</ul> : <p className="muted" style={{ margin: 0 }}>Tidak ada tagihan yang terlambat.</p>}</div>
       </div>
       <div className="panel">
         <h3 style={{ marginTop: 0 }}>Rincian bulan ini</h3>
@@ -101,8 +94,7 @@ function Siswa() {
 
 function Todo() {
   const a = useAntrean();
-  const { hasRole } = useAuth();
-  if (!a || !hasRole('SA', 'Admin', 'Staff')) return null;
+  if (!a) return null;
   const rows = ANTREAN_ITEMS.filter(([k]) => a[k] > 0);
   return (
     <section className="stack">
@@ -114,16 +106,25 @@ function Todo() {
   );
 }
 
+/** Isi beranda mengikuti hak akses. Principal dan SA punya tab laporan sendiri; Principal langsung membukanya. */
 export default function Dashboard() {
   const { user, allowed, hasRole } = useAuth();
+  const laporan = allowed('dashboard_principal', 'read');
+  const [tab, setTab] = useState<'laporan' | 'harian'>(laporan && !hasRole('SA') ? 'laporan' : 'harian');
   return (
     <div className="stack">
-      <h2 style={{ margin: 0 }}>Halo, {user?.name}</h2>
-      {hasRole('SA', 'Admin') && <Persiapan />}
-      {hasRole('Guru') && <KelasGuru />}
-      <Todo />
-      {allowed('dashboard_keuangan', 'read') && <Keuangan />}
-      {allowed('dashboard_siswa', 'read') && <Siswa />}
+      <h2 className="tanpa-cetak" style={{ margin: 0 }}>Halo, {user?.name}</h2>
+      {laporan && <div className="tabs tanpa-cetak" role="tablist" aria-label="Isi beranda">
+        {([['harian', 'Hari ini'], ['laporan', 'Laporan Principal']] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{l}</button>)}
+      </div>}
+      {tab === 'laporan' ? <LaporanPrincipal /> : <>
+        {hasRole('SA', 'Admin') && <Persiapan />}
+        {hasRole('Guru') && <KelasGuru />}
+        <Todo />
+        <Ringkasan />
+        {allowed('dashboard_keuangan', 'read') && <Keuangan />}
+        {allowed('dashboard_siswa', 'read') && <Siswa />}
+      </>}
     </div>
   );
 }

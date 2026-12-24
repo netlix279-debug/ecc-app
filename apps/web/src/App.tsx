@@ -2,6 +2,7 @@ import Loading from './Loading';
 import { useEffect, useState } from 'react';
 import { GraduationCap } from 'lucide-react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import type { JenisUjian } from '@ecc/shared';
 import { api, refreshSession } from './api';
 import Bantuan from './pages/Bantuan';
 import Daftar from './pages/Daftar';
@@ -13,7 +14,7 @@ import Akun from './pages/Akun';
 import './styles.css';
 import '@ecc/ui/ui.css';
 
-export interface Me { id: string; name: string; email: string; roles: string[] }
+export interface Me { id: string; name: string; email: string; roles: string[]; jenis_ujian?: JenisUjian[] }
 
 /** Pesan di halaman masuk setelah siswa dikeluarkan karena mengganti password. */
 export interface InfoMasuk { info: string; email: string }

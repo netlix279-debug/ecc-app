@@ -1,4 +1,4 @@
-import { can, scopesOf, type Scope } from '@ecc/shared';
+import { can, JENIS_UJIAN_PROGRAM, scopesOf, type Scope } from '@ecc/shared';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
@@ -20,11 +20,18 @@ const actorOf = (req: Request) => req.auth!;
 const TODAY = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
 
 /** Batas ujian `u`. Ujian untuk semua level terlihat oleh koordinator dan guru dari salah satu level program itu. */
-export const batasUjian = (auth: AuthContext, scopes: readonly Scope[], args: unknown[]) => batas(auth, scopes, args, {
-  program: 'u.program_id',
-  level: (p) => `(u.level_id = ANY(${p}) OR (u.level_id IS NULL AND EXISTS (SELECT 1 FROM levels lx WHERE lx.program_id = u.program_id AND lx.id = ANY(${p}))))`,
-  kelas: (p) => `EXISTS (SELECT 1 FROM jadwal jx JOIN guru gx ON gx.id = jx.guru_id WHERE gx.user_id = ${p} AND jx.status = 'approved' AND jx.program_id = u.program_id AND (u.level_id IS NULL OR jx.level_id = u.level_id))`,
-});
+/** Siswa hanya melihat ujian atau try out di program yang diikutinya. */
+export function batasUjian(auth: AuthContext, scopes: readonly Scope[], args: unknown[]) {
+  if (auth.roles.every((r) => r === 'Siswa')) {
+    args.push(auth.userId);
+    return `u.program_id IN (SELECT ex.program_id FROM enrollment ex JOIN siswa sx ON sx.id = ex.siswa_id WHERE sx.user_id = $${args.length} AND ex.status = 'active')`;
+  }
+  return batas(auth, scopes, args, {
+    program: 'u.program_id',
+    level: (p) => `(u.level_id = ANY(${p}) OR (u.level_id IS NULL AND EXISTS (SELECT 1 FROM levels lx WHERE lx.program_id = u.program_id AND lx.id = ANY(${p}))))`,
+    kelas: (p) => `EXISTS (SELECT 1 FROM jadwal jx JOIN guru gx ON gx.id = jx.guru_id WHERE gx.user_id = ${p} AND jx.status = 'approved' AND jx.program_id = u.program_id AND (u.level_id IS NULL OR jx.level_id = u.level_id))`,
+  });
+}
 
 /** Jadwal approved untuk absensi satu tanggal, sesuai cakupan `req.scopes`. Guru: hanya pertemuan yang ia ajar, termasuk sebagai guru pengganti. */
 async function loadJadwal(db: Db, req: Request, id: string, tanggal: string) {
@@ -300,6 +307,14 @@ export function akademikRoutes(db: Db) {
     }
   }
 
+  /** Jenisnya mengikuti program: ujian untuk Bahasa Inggris, try out untuk Bimbel. */
+  async function assertJenis(d: { program_id: number; jenis: string }) {
+    const [p] = await db.query<{ code: string; name: string }>('SELECT code, name FROM programs WHERE id = $1', [d.program_id]);
+    const jenis = JENIS_UJIAN_PROGRAM[p!.code];
+    if (!jenis) throw invalid(`${p!.name} belum memakai ujian atau try out.`, 'program_id');
+    if (jenis !== d.jenis) throw invalid(`${p!.name} memakai ${jenis === 'tryout' ? 'try out' : 'ujian'}.`, 'jenis');
+  }
+
   const batasUjianReq = (req: Request, args: unknown[], scopes = req.scopes!) => batasUjian(actorOf(req), scopes, args);
   /** Program ujian yang dikelola; di luar programnya dianggap tidak ada. */
   async function ujianDikelola(req: Request, id: string, aksi: 'create' | 'update') {
@@ -314,12 +329,14 @@ export function akademikRoutes(db: Db) {
   r.get('/ujian', authorize('ujian', 'read'), h(async (req, res) => {
     const pq = pageQuery.parse(req.query);
     const jenis = z.enum(['ujian', 'tryout', 'all']).default('all').parse(req.query.jenis);
+    const programId = z.coerce.number().int().positive().optional().parse(req.query.program_id || undefined);
     const args: unknown[] = [];
     const w: string[] = [];
     const manage = !!can(actorOf(req).roles, 'ujian', 'update');
     const bu = batasUjianReq(req, args);
     if (bu) w.push(bu);
     if (!manage) w.push('u.aktif');
+    if (programId) { args.push(programId); w.push(`u.program_id = $${args.length}`); }
     if (jenis !== 'all') { args.push(jenis); w.push(`u.jenis = $${args.length}`); }
     if (pq.q) { args.push(likePattern(pq.q)); w.push(`(u.nama ILIKE $${args.length} OR p.name ILIKE $${args.length})`); }
     const from = `FROM ujian u JOIN programs p ON p.id = u.program_id LEFT JOIN levels l ON l.id = u.level_id ${w.length ? 'WHERE ' + w.join(' AND ') : ''}`;
@@ -333,6 +350,7 @@ export function akademikRoutes(db: Db) {
     const d = ujianSchema.parse(req.body);
     cekProgramUjian(req, d.program_id);
     await assertUjianLevel(d);
+    await assertJenis(d);
     const [row] = await db.query<{ id: string }>(
       'INSERT INTO ujian (nama, jenis, program_id, level_id, tanggal, biaya, aktif, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',
       [d.nama, d.jenis, d.program_id, d.level_id, d.tanggal, d.biaya, d.aktif, actorOf(req).userId]);
@@ -348,6 +366,8 @@ export function akademikRoutes(db: Db) {
     const d = ujianSchema.parse({ ...cur, ...patch });
     cekProgramUjian(req, d.program_id);
     await assertUjianLevel(d);
+    // data lama yang jenisnya belum sesuai tetap bisa diubah isian lainnya
+    if (d.jenis !== cur.jenis || d.program_id !== cur.program_id) await assertJenis(d);
     const cols = Object.keys(ujianSchema.shape).filter((c) => c in patch);
     if (!cols.length) throw new AppError(400, 'VALIDATION', 'Tidak ada perubahan.');
     await db.query(`UPDATE ujian SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1`, [id, ...cols.map((c) => (d as any)[c])]);

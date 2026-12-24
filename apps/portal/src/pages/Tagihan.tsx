@@ -19,7 +19,7 @@ const today = hariIniWib;
 const metodeLabel = (m: string) => METODE_LABEL[m as MetodeBayar] ?? m;
 
 interface T { klaim_status?: string | null; klaim_alasan?: string | null; id: string; nomor: string; siswa_id: string; siswa_nama: string; no_induk: string; jenis: string; deskripsi: string; jumlah_kotor: number; diskon: number; diskon_alasan: string | null; jumlah: number; dibayar: number; sisa: number; status: string; jatuh_tempo: string; periode_bulan: number | null; batal_alasan: string | null }
-interface Extra { total_sisa: number; telat_n: number; telat_sisa: number; canWrite: boolean; isAdmin: boolean }
+interface Extra { total_sisa: number; telat_n: number; telat_sisa: number; canWrite: boolean; canPay: boolean; /** boleh memberi diskon, mengubah, dan membatalkan */ isAdmin: boolean }
 interface Bayar { id: string; nomor: string; jumlah: number; metode: string; tanggal: string; catatan: string | null; dicatat_oleh: string | null; sisa_setelah: number }
 interface Detail extends T { tanggal_daftar: string; pembayaran: Bayar[] }
 interface Kwitansi extends Bayar { siswa_nama: string; no_induk: string; deskripsi: string; total_tagihan: number }
@@ -114,7 +114,7 @@ function FormUbah({ d, onDone }: { d: Detail; onDone: (m: string) => void }) {
 
 /** Kartu bayaran setahun seorang siswa. Kotak yang dipilih membuka rincian tagihannya di bawah kartu. */
 export function KartuSiswa({ siswaId, onKembali, onChanged }: { siswaId: string; onKembali: () => void; onChanged?: () => void }) {
-  const [d, setD] = useState<(DataKartu & { canWrite: boolean; isAdmin: boolean }) | null>(null);
+  const [d, setD] = useState<(DataKartu & { canPay: boolean; isAdmin: boolean }) | null>(null);
   const [tahun, setTahun] = useState<number | null>(null);
   const [pilih, setPilih] = useState<string | null>(null);
   const [err, setErr] = useState('');
@@ -122,7 +122,7 @@ export function KartuSiswa({ siswaId, onKembali, onChanged }: { siswaId: string;
   const rinci = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let live = true;
-    api<DataKartu & { canWrite: boolean; isAdmin: boolean }>(`/keuangan/kartu/${siswaId}${tahun ? `?tahun=${tahun}` : ''}`).then((r) => { if (live) { setD(r); setErr(''); } }).catch((e) => { if (live) setErr(e.message); });
+    api<DataKartu & { canPay: boolean; isAdmin: boolean }>(`/keuangan/kartu/${siswaId}${tahun ? `?tahun=${tahun}` : ''}`).then((r) => { if (live) { setD(r); setErr(''); } }).catch((e) => { if (live) setErr(e.message); });
     return () => { live = false; };
   }, [siswaId, tahun, tick]);
   useRealtime(['keuangan', 'cuti'], () => setTick((x) => x + 1));
@@ -132,12 +132,12 @@ export function KartuSiswa({ siswaId, onKembali, onChanged }: { siswaId: string;
       <div><button type="button" onClick={onKembali}>Kembali ke rincian</button></div>
       {err ? <p className="error" role="alert">{err}</p> : !d ? <p className="muted">Memuat…</p> : <KartuBayaran d={d} dipilih={pilih} onPilih={setPilih} onTahun={(x) => { setPilih(null); setTahun(x); }} />}
       {d && !pilih && <p className="muted" style={{ margin: 0 }}>Klik bulan yang berwarna untuk membuka tagihan dan kwitansinya.</p>}
-      {d && pilih && <div ref={rinci}><DetailPanel key={pilih} id={pilih} canWrite={d.canWrite} isAdmin={d.isAdmin} onChanged={() => { setTick((x) => x + 1); onChanged?.(); }} /></div>}
+      {d && pilih && <div ref={rinci}><DetailPanel key={pilih} id={pilih} canPay={d.canPay} isAdmin={d.isAdmin} onChanged={() => { setTick((x) => x + 1); onChanged?.(); }} /></div>}
     </div>
   );
 }
 
-function DetailPanel({ id, canWrite, isAdmin, onChanged, onKartu }: { id: string; canWrite: boolean; isAdmin: boolean; onChanged: () => void; onKartu?: (siswaId: string) => void }) {
+function DetailPanel({ id, canPay, isAdmin, onChanged, onKartu }: { id: string; canPay: boolean; isAdmin: boolean; onChanged: () => void; onKartu?: (siswaId: string) => void }) {
   const [d, setD] = useState<Detail | null>(null);
   const [gagal, setGagal] = useState('');
   const [tick, setTick] = useState(0);
@@ -155,7 +155,7 @@ function DetailPanel({ id, canWrite, isAdmin, onChanged, onKartu }: { id: string
   const paket = (d.periode_bulan ?? 1) > 1;
   const aktif = d.status !== 'batal';
   const diperiksa = klaims.some((k) => k.status === 'pending');
-  const bolehBayar = canWrite && aktif && d.sisa > 0;
+  const bolehBayar = canPay && aktif && d.sisa > 0;
   const bolehUbah = isAdmin && aktif && d.dibayar === 0;
   const pilih = (b: Buka) => { [pay, disk, cancel].forEach((x) => x.clear()); setBuka(buka === b ? null : b); };
   const tombol = (b: Buka, label: string, kelas = '') => <button className={kelas} aria-expanded={buka === b} onClick={() => pilih(b)}>{label}</button>;
@@ -289,7 +289,7 @@ function DaftarTagihan() {
   const gen = useForm();
   const [periode, setPeriode] = useState(new Date().toISOString().slice(0, 7));
   const [showGen, setShowGen] = useState(false);
-  const canWrite = list.data?.canWrite ?? false;
+  const canWrite = list.data?.canWrite ?? false, canPay = list.data?.canPay ?? false;
   return (
     <>
       {msg && <p className="notice" role="status">{msg}</p>}
@@ -326,9 +326,9 @@ function DaftarTagihan() {
           <div className="actions"><button className="primary" disabled={gen.busy}>Buat tagihan</button><button type="button" onClick={() => setShowGen(false)}>Batal</button></div>
         </form></Drawer>
       )}
-      {canWrite && <KlaimQueue onChanged={list.reload} />}
+      {list.data?.canPay && <KlaimQueue onChanged={list.reload} />}
       {creating && <Drawer isian onClose={() => setCreating(null)}><BuatTagihan awal={creating} onClose={() => setCreating(null)} onChanged={list.reload} onDone={(m) => { setMsg(m); setCreating(null); list.reload(); }} /></Drawer>}
-      {sel && <Drawer isian={canWrite} onClose={() => { setSel(null); setKartu(null); }}>{kartu ? <KartuSiswa siswaId={kartu} onKembali={() => setKartu(null)} onChanged={list.reload} /> : <DetailPanel id={sel} canWrite={canWrite} isAdmin={list.data?.isAdmin ?? false} onChanged={list.reload} onKartu={setKartu} />}</Drawer>}
+      {sel && <Drawer isian={canPay} onClose={() => { setSel(null); setKartu(null); }}>{kartu ? <KartuSiswa siswaId={kartu} onKembali={() => setKartu(null)} onChanged={list.reload} /> : <DetailPanel id={sel} canPay={canPay} isAdmin={list.data?.isAdmin ?? false} onChanged={list.reload} onKartu={setKartu} />}</Drawer>}
       <div className="panel">
         <table data-kartu="Siswa,Sisa,Status">
           <thead><tr><th>Siswa</th><th>Tagihan</th><th>Total</th><th>Sisa</th><th>Status</th><th>Jatuh tempo</th><th className="kol-aksi">Aksi</th></tr></thead>

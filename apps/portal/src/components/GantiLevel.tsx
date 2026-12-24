@@ -11,9 +11,9 @@ interface Buku { id: string; judul: string; harga: number; stok: number; ditagih
 export interface TujuanLevel { enrollmentId: string; levelId: string; levelNama: string }
 const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
 
-/** Konfirmasi ganti level atau penetapan level Placement Test, sekaligus memilih buku level baru: beli, tidak beli, atau gratis (Admin/SA). */
+/** Konfirmasi ganti level atau penetapan level Placement Test, sekaligus memilih buku level baru: beli, tidak beli, atau gratis (bila boleh memberi keringanan). */
 export default function GantiLevel({ enrollmentId, levelId, levelNama, onClose, onDone }: TujuanLevel & { onClose: () => void; onDone: () => void }) {
-  const isAdmin = useAuth().hasRole('SA', 'Admin');
+  const bolehGratis = useAuth().allowed('keringanan', 'update');
   const [items, setItems] = useState<Buku[] | null>(null);
   const [buku, setBuku] = useState<Record<string, PilihanBuku>>({});
   const [alasan, setAlasan] = useState('');
@@ -48,7 +48,7 @@ export default function GantiLevel({ enrollmentId, levelId, levelNama, onClose, 
                 <span>{b.judul} <small className="muted">{rp(b.harga)}, {b.stok > 0 ? `stok ${b.stok}` : 'stok habis'}</small></span>
                 {b.ditagih ? <small className="muted">Sudah ditagihkan</small> : (
                   <select value={pilihanBuku(b, buku)} disabled={b.stok < 1} onChange={(e) => setBuku({ ...buku, [b.id]: e.target.value as PilihanBuku })}>
-                    <option value="tidak">Tidak beli</option><option value="beli">Beli</option>{isAdmin && <option value="gratis">Gratis</option>}
+                    <option value="tidak">Tidak beli</option><option value="beli">Beli</option>{bolehGratis && <option value="gratis">Gratis</option>}
                   </select>
                 )}
               </label>

@@ -19,13 +19,23 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 ## Portal per peran
 | Peran | Harus bisa | Tidak boleh |
 |---|---|---|
-| SA | Semua, termasuk Akun pengguna dan Riwayat perubahan | - |
-| Admin | Semua modul seperti SA, termasuk menyetujui buatannya sendiri dan Akun pengguna | Mengubah, mereset, atau menghapus akun SA; memberi peran SA |
-| Staff | Buat pendaftaran, buat tagihan, catat pembayaran | Dashboard keuangan, setujui apa pun, diskon |
+| SA | Semua, termasuk Laporan Principal, Akun pengguna dan Riwayat perubahan | - |
+| Admin | Semua modul seperti SA, termasuk menyetujui buatannya sendiri dan Akun pengguna | Laporan Principal; mengubah, mereset, atau menghapus akun SA; memberi peran SA |
+| Koordinator Program | Jadwal, guru pengganti, buku, ujian, raport, tagihan, dan persetujuan di programnya; mencatat pembayaran sebagai cadangan; mengusulkan tarif | Data program lain; menyetujui guru, level, buku baru, atau tarif buatannya sendiri |
+| Koordinator Level | Melihat siswa, nilai, absensi, dan raport levelnya; catatan raport; pesan ke siswanya | Data level lain, tagihan, mengisi absensi |
+| Front Office | Pendaftaran (setujui kecuali buatannya sendiri), tagihan, pembayaran, penjualan buku, pengingat tagihan | Diskon, pembatalan tagihan, nilai, raport |
+| HR & Keuangan | Dashboard keuangan, melihat tagihan dan pembayaran, memutuskan cuti pegawai | Mencatat pembayaran, data siswa, nilai |
+| Staff | Data master dan data siswa, absensi, buat pendaftaran, cadangan jadwal dan guru pengganti | Harga buku, tarif, tagihan, dashboard keuangan, menyetujui apa pun |
 | Guru | Absensi, nilai, catatan raport untuk kelasnya | Siswa, nilai, raport, dan hasil ujian kelas lain, termasuk kelas guru lain di level yang sama; blast tagihan |
-| Principal | Lihat semuanya (baca saja), dashboard | Mengubah data apa pun |
+| Principal | Laporan Principal, lihat semuanya, setujui tarif, data master, pesan, dan cuti pegawai | Mengubah data langsung |
 | Siswa | Melihat tagihan, raport, ujian, pesan sendiri; ajukan ubah data | Portal, data siswa lain, pendaftaran orang lain |
 
+- [ ] Masuk dengan akun contoh tiap peran (`docs/DEPLOY.md` 3b): menu, beranda, dan user manualnya sesuai perannya.
+- [ ] Koordinator Bahasa Inggris: siswa, buku, jadwal, tagihan, dan nilai Bimbel atau Coding tidak muncul di daftar maupun pencarian. Siswa yang ikut dua program muncul, tanpa tagihan program lain.
+- [ ] Menu ujian: bernama Ujian bagi pemegang Bahasa Inggris, Try Out bagi Bimbel, Ujian & Try Out bagi yang memegang semua, dan tidak ada bagi yang hanya Coding. Berlaku juga di akun siswa.
+- [ ] Koordinator Program mengusulkan tarif; tarif lama tetap berlaku sampai Principal menyetujui.
+- [ ] Staff menambah buku tanpa harga; penyetuju tidak bisa menyetujui sebelum harganya diisi.
+- [ ] Laporan Principal: ganti bulan, cetak, dan ekspor CSV. Admin tidak melihat tabnya.
 - [ ] SA mengubah level/buku/guru/jadwal lalu menyetujuinya sendiri: berhasil. Admin melakukan hal sama: berhasil. Berlaku juga untuk pendaftaran yang dibuat di portal.
 - [ ] Login sebagai Admin: Akun pengguna bisa membuat, mengubah peran, menonaktifkan, menghapus, dan mereset akun lain. Baris akun SA tidak punya tombol, dan pilihan peran SA tidak ada.
 - [ ] Setujui semua di Persetujuan, Ubah data siswa, Pesan, Pengingat tagihan, dan Cuti (dua tab): popup menampilkan daftarnya termasuk buatan sendiri, yang gagal tetap menunggu dengan alasannya. Di Registrasi dan pembayaran dari siswa (Tagihan) tombolnya tidak ada.
