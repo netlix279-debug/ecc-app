@@ -10,6 +10,9 @@ export const pageQuery = z.object({
 });
 export type PageQuery = z.infer<typeof pageQuery>;
 
+/** Baris paling banyak dalam satu unduhan. */
+export const MAKS_UNDUH = 5000;
+
 /** Pola ILIKE aman: karakter khusus % _ \ dianggap huruf biasa. */
 export const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, '\\$&')}%`;
 export const offsetOf = (p: PageQuery) => (p.page - 1) * p.pageSize;

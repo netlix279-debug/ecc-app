@@ -12,7 +12,7 @@ import { batas, batasEnrollment, batasJadwal, batasSiswa, bolehProgram } from '.
 import { tanggalId } from '../../core/validators';
 import { aturDiskon, cancelUjianTagihan, createUjianTagihan } from '../keuangan/service';
 import { cekGuruPertemuan, hariIniWib, pertemuanAntara, pertemuanDi, pertemuanTerakhir, siswaTidakMasuk } from '../pertemuan/service';
-import { pesertaJadwal } from '../siswa/jadwal';
+import { pesertaJadwal, terdaftarDiJadwal, termasukUjian } from '../siswa/jadwal';
 
 const idSchema = z.string().uuid();
 const dateStr = tanggalId;
@@ -20,16 +20,19 @@ const jam = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Format jam HH:MM');
 const actorOf = (req: Request) => req.auth!;
 const TODAY = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
 
-/** Batas ujian `u`. Ujian untuk semua level terlihat oleh koordinator dan guru dari salah satu level program itu. Siswa hanya melihat milik program yang diikutinya. */
+/** Batas ujian `u`. Ujian untuk semua level terlihat oleh koordinator dan guru dari salah satu level program itu. Siswa hanya melihat yang diikutinya dan yang terbuka untuk kelasnya. */
 export function batasUjian(auth: AuthContext, scopes: readonly Scope[], args: unknown[]) {
   if (auth.roles.every((r) => r === 'Siswa')) {
     args.push(auth.userId);
-    return `u.program_id IN (SELECT ex.program_id FROM enrollment ex JOIN siswa sx ON sx.id = ex.siswa_id WHERE sx.user_id = $${args.length} AND ex.status = 'active')`;
+    const p = `$${args.length}`;
+    return `(EXISTS (SELECT 1 FROM ujian_peserta xx JOIN siswa sx ON sx.id = xx.siswa_id WHERE xx.ujian_id = u.id AND sx.user_id = ${p})
+      OR EXISTS (SELECT 1 FROM enrollment e JOIN siswa sx ON sx.id = e.siswa_id WHERE sx.user_id = ${p} AND e.status = 'active' AND ${termasukUjian()}))`;
   }
   return batas(auth, scopes, args, {
     program: 'u.program_id',
     level: (p) => `(u.level_id = ANY(${p}) OR (u.level_id IS NULL AND EXISTS (SELECT 1 FROM levels lx WHERE lx.program_id = u.program_id AND lx.id = ANY(${p}))))`,
-    kelas: (p) => `EXISTS (SELECT 1 FROM jadwal jx JOIN guru gx ON gx.id = jx.guru_id WHERE gx.user_id = ${p} AND jx.status = 'approved' AND jx.program_id = u.program_id AND (u.level_id IS NULL OR jx.level_id = u.level_id))`,
+    kelas: (p) => `EXISTS (SELECT 1 FROM jadwal jx JOIN guru gx ON gx.id = jx.guru_id WHERE gx.user_id = ${p} AND jx.status = 'approved' AND jx.program_id = u.program_id AND (u.level_id IS NULL OR jx.level_id = u.level_id)
+      AND (NOT EXISTS (SELECT 1 FROM ujian_jadwal uk WHERE uk.ujian_id = u.id) OR EXISTS (SELECT 1 FROM ujian_jadwal uk WHERE uk.ujian_id = u.id AND uk.jadwal_id = jx.id)))`,
   });
 }
 
@@ -69,6 +72,12 @@ async function assertLevelAccess(db: Db, req: Request, levelId: string) {
 const kelasLain = (pJadwal: string, pTanggal: string) => `(SELECT left(jl.jam_mulai::text, 5) FROM absensi ax JOIN jadwal jl ON jl.id = ax.jadwal_id
   WHERE ax.siswa_id = s.id AND ax.tanggal = ${pTanggal}::date AND ax.jadwal_id <> ${pJadwal} AND jl.level_id = e.level_id
     AND NOT EXISTS (SELECT 1 FROM enrollment_jadwal ek WHERE ek.enrollment_id = e.id AND ek.jadwal_id = ${pJadwal}) LIMIT 1)`;
+
+/** Menyimpan nilai terakhir bulan ini, untuk perbandingan antarwaktu di Beranda koordinator. */
+export const catatNilaiBulanan = (tx: Db, siswa: string[], komponen: string[]) => tx.query(
+  `INSERT INTO nilai_bulanan (siswa_id, komponen_id, bulan, nilai)
+   SELECT n.siswa_id, n.komponen_id, date_trunc('month', ${TODAY})::date, n.nilai FROM nilai n JOIN unnest($1::uuid[], $2::uuid[]) AS x(s, k) ON x.s = n.siswa_id AND x.k = n.komponen_id
+   ON CONFLICT (siswa_id, komponen_id, bulan) DO UPDATE SET nilai = excluded.nilai`, [siswa, komponen]);
 
 export function akademikRoutes(db: Db) {
   const r = Router();
@@ -286,6 +295,7 @@ export function akademikRoutes(db: Db) {
          SELECT x.siswa_id, x.komponen_id, x.nilai, $1 FROM unnest($2::uuid[], $3::uuid[], $4::numeric[]) AS x(siswa_id, komponen_id, nilai)
          ON CONFLICT (siswa_id, komponen_id) DO UPDATE SET nilai = excluded.nilai, input_by = excluded.input_by, updated_at = now()`,
         [a.userId, rows.map((x) => x.siswa_id), rows.map((x) => x.komponen_id), rows.map((x) => x.nilai)]);
+      await catatNilaiBulanan(tx, rows.map((x) => x.siswa_id), rows.map((x) => x.komponen_id));
       await audit(tx, { actorId: a.userId, action: 'nilai_save', entity: 'levels', entityId: b.level_id, meta: { n: rows.length }, ip: req.ip });
     });
     res.status(204).end();
@@ -296,8 +306,12 @@ export function akademikRoutes(db: Db) {
     nama: z.string().trim().min(3, 'Minimal 3 karakter').max(150), jenis: z.enum(['ujian', 'tryout']), program_id: z.number().int().positive(),
     level_id: z.string().uuid().nullable().default(null), tanggal: dateStr, jam_mulai: jam.nullable().default(null), jam_selesai: jam.nullable().default(null), ruang_id: idSchema.nullable().default(null), biaya: z.number().int().min(0).max(100_000_000).default(0), aktif: z.boolean().default(true),
   });
+  /** Kosong = semua kelas di level itu. Kelas yang bertemu 2x seminggu terdiri dari dua baris jadwal. */
+  const kelasSchema = z.array(idSchema).max(60);
   const UJIAN_COLS = `u.id, u.nama, u.jenis, u.program_id, p.name AS program, u.level_id, l.nama AS level, u.tanggal::text AS tanggal, left(u.jam_mulai::text, 5) AS jam_mulai, left(u.jam_selesai::text, 5) AS jam_selesai, u.ruang_id,
     (SELECT ru.kode FROM ruang ru WHERE ru.id = u.ruang_id) AS ruang, u.biaya::float8 AS biaya, u.aktif,
+    coalesce((SELECT json_agg(uk.jadwal_id) FROM ujian_jadwal uk WHERE uk.ujian_id = u.id), '[]') AS jadwal_ids,
+    (SELECT string_agg(DISTINCT g.nama || ' ' || left(jk.jam_mulai::text, 5), ', ') FROM ujian_jadwal uk JOIN jadwal jk ON jk.id = uk.jadwal_id JOIN guru g ON g.id = jk.guru_id WHERE uk.ujian_id = u.id) AS kelas,
     (SELECT count(*)::int FROM ujian_peserta x WHERE x.ujian_id = u.id) AS peserta`;
   async function assertUjianLevel(d: z.infer<typeof ujianSchema>) {
     const [p] = await db.query('SELECT 1 FROM programs WHERE id = $1', [d.program_id]);
@@ -308,6 +322,18 @@ export function akademikRoutes(db: Db) {
     }
   }
 
+  /** Kelas yang diujikan harus dari level ujiannya. `lama` = kelas yang sudah terpilih, tetap sah walau jadwalnya sudah tidak aktif. */
+  async function assertKelas(d: { program_id: number; level_id: string | null }, ids: string[], lama: string[] = []) {
+    if (!ids.length) return;
+    if (!d.level_id) throw invalid('Pilih levelnya dulu sebelum memilih kelas.', 'jadwal_ids');
+    const [x] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM jadwal WHERE id = ANY($1::uuid[]) AND program_id = $2 AND level_id = $3 AND (status = 'approved' OR id = ANY($4::uuid[]))`, [ids, d.program_id, d.level_id, lama]);
+    if (x!.n !== ids.length) throw invalid('Ada kelas yang bukan dari level ini atau sudah tidak aktif.', 'jadwal_ids');
+  }
+  async function simpanKelas(tx: Db, id: string, ids: string[]) {
+    await tx.query('DELETE FROM ujian_jadwal WHERE ujian_id = $1', [id]);
+    if (ids.length) await tx.query('INSERT INTO ujian_jadwal (ujian_id, jadwal_id) SELECT $1, unnest($2::uuid[])', [id, ids]);
+  }
+
   /** Jenisnya mengikuti program: ujian untuk Bahasa Inggris, try out untuk Bimbel. */
   async function assertJenis(d: { program_id: number; jenis: string }) {
     const [p] = await db.query<{ code: string; name: string }>('SELECT code, name FROM programs WHERE id = $1', [d.program_id]);
@@ -316,8 +342,8 @@ export function akademikRoutes(db: Db) {
     if (jenis !== d.jenis) throw invalid(`${p!.name} memakai ${jenis === 'tryout' ? 'try out' : 'ujian'}.`, 'jenis');
   }
 
-  /** Jam harus lengkap, dan ruangnya kosong pada jam itu. Kelas dari level yang diujikan boleh memakai ruang yang sama, karena ujian menggantikan kelasnya. */
-  async function assertWaktu(tx: Db, d: z.infer<typeof ujianSchema>, selfId: string | null) {
+  /** Jam harus lengkap, dan ruangnya kosong pada jam itu. Kelas yang diujikan boleh memakai ruang yang sama, karena ujian menggantikan kelasnya. */
+  async function assertWaktu(tx: Db, d: z.infer<typeof ujianSchema>, selfId: string | null, kelas: string[]) {
     if (!d.jam_mulai !== !d.jam_selesai) throw invalid('Isi jam mulai dan jam selesai.', d.jam_mulai ? 'jam_selesai' : 'jam_mulai');
     if (d.jam_mulai && d.jam_selesai! <= d.jam_mulai) throw invalid('Jam selesai harus setelah jam mulai.', 'jam_selesai');
     if (!d.ruang_id) return;
@@ -331,10 +357,10 @@ export function akademikRoutes(db: Db) {
        UNION ALL
        SELECT 'kelas ' || p.name || ' ' || l.nama FROM jadwal j JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id
         WHERE j.status = 'approved' AND j.ruang_id = $1 AND j.hari = extract(isodow FROM $2::date) AND $2::date BETWEEN j.tanggal_mulai AND j.tanggal_selesai AND j.jam_mulai < $4::time AND j.jam_selesai > $3::time
-          AND NOT (j.program_id = $6 AND ($7::uuid IS NULL OR j.level_id = $7))
+          AND NOT (j.program_id = $6 AND ($7::uuid IS NULL OR j.level_id = $7) AND (cardinality($8::uuid[]) = 0 OR j.id = ANY($8::uuid[])))
           AND NOT EXISTS (SELECT 1 FROM kegiatan k WHERE k.jenis = 'libur' AND k.aktif AND $2::date BETWEEN k.tanggal_mulai AND k.tanggal_selesai)
           AND NOT EXISTS (SELECT 1 FROM pertemuan pt WHERE pt.jadwal_id = j.id AND pt.tanggal = $2::date AND pt.guru_pengganti_id IS NULL)
-       LIMIT 1`, [d.ruang_id, d.tanggal, d.jam_mulai, d.jam_selesai, selfId, d.program_id, d.level_id]);
+       LIMIT 1`, [d.ruang_id, d.tanggal, d.jam_mulai, d.jam_selesai, selfId, d.program_id, d.level_id, kelas]);
     if (x) throw conflict(`Ruang ini sudah dipakai ${x.nama} pada jam itu.`, 'ruang_id');
   }
   const KOLOM_UJIAN = Object.keys(ujianSchema.shape) as (keyof z.infer<typeof ujianSchema>)[];
@@ -376,14 +402,18 @@ export function akademikRoutes(db: Db) {
   r.post('/ujian', authorize('ujian', 'create'), h(async (req, res) => {
     if (req.scope === 'own') throw forbidden();
     const d = ujianSchema.parse(req.body);
+    const kelas = [...new Set(kelasSchema.parse(req.body?.jadwal_ids ?? []))];
     cekProgramUjian(req, d.program_id);
     await assertUjianLevel(d);
+    await assertKelas(d, kelas);
     await assertJenis(d);
     const row = await db.transaction(async (tx) => {
-      await assertWaktu(tx, d, null);
-      return (await tx.query<{ id: string }>(
+      await assertWaktu(tx, d, null, kelas);
+      const [baru] = await tx.query<{ id: string }>(
         `INSERT INTO ujian (${KOLOM_UJIAN.join(', ')}, created_by) VALUES (${KOLOM_UJIAN.map((_, i) => `$${i + 1}`).join(',')}, $${KOLOM_UJIAN.length + 1}) RETURNING id`,
-        [...KOLOM_UJIAN.map((k) => d[k]), actorOf(req).userId]))[0];
+        [...KOLOM_UJIAN.map((k) => d[k]), actorOf(req).userId]);
+      await simpanKelas(tx, baru!.id, kelas);
+      return baru;
     });
     await audit(db, { actorId: actorOf(req).userId, action: 'ujian_create', entity: 'ujian', entityId: row!.id, ip: req.ip });
     res.status(201).json({ id: row!.id });
@@ -399,11 +429,18 @@ export function akademikRoutes(db: Db) {
     await assertUjianLevel(d);
     // data lama yang jenisnya belum sesuai tetap bisa diubah isian lainnya
     if (d.jenis !== cur.jenis || d.program_id !== cur.program_id) await assertJenis(d);
+    const lama = (await db.query<{ jadwal_id: string }>('SELECT jadwal_id FROM ujian_jadwal WHERE ujian_id = $1', [id])).map((x) => x.jadwal_id);
+    const pindah = d.level_id !== cur.level_id || d.program_id !== cur.program_id;
+    // level diganti tanpa menyebut kelasnya: kembali ke semua kelas di level yang baru
+    const kelas = 'jadwal_ids' in patch ? [...new Set(kelasSchema.parse(patch.jadwal_ids))] : pindah ? [] : lama;
+    await assertKelas(d, kelas, lama);
+    const gantiKelas = kelas.length !== lama.length || kelas.some((x) => !lama.includes(x));
     const cols = KOLOM_UJIAN.filter((c) => c in patch);
-    if (!cols.length) throw new AppError(400, 'VALIDATION', 'Tidak ada perubahan.');
+    if (!cols.length && !gantiKelas) throw new AppError(400, 'VALIDATION', 'Tidak ada perubahan.');
     await db.transaction(async (tx) => {
-      await assertWaktu(tx, d, id);
-      await tx.query(`UPDATE ujian SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1`, [id, ...cols.map((c) => d[c])]);
+      await assertWaktu(tx, d, id, kelas);
+      if (gantiKelas) await simpanKelas(tx, id, kelas);
+      if (cols.length) await tx.query(`UPDATE ujian SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1`, [id, ...cols.map((c) => d[c])]);
     });
     await audit(db, { actorId: actorOf(req).userId, action: 'ujian_update', entity: 'ujian', entityId: id, meta: { fields: cols }, ip: req.ip });
     res.status(204).end();
@@ -448,6 +485,30 @@ export function akademikRoutes(db: Db) {
     res.json({ ...paged(items, n!, pq), lihatBiaya, canKeringanan: !!uj && bolehProgram(actorOf(req), 'keringanan', 'update', uj.program_id) });
   }));
 
+  /** Kelas di satu level untuk formulir ujian: jadwal guru dan jam yang sama digabung, mis. Senin dan Kamis. Kelas yang sudah terpilih di `ujian_id` tetap ikut walau jadwalnya sudah berakhir. */
+  r.get('/ujian-kelas', authorize('ujian', 'create'), h(async (req, res) => {
+    const q = z.object({ level_id: idSchema, ujian_id: idSchema.optional() }).parse(req.query);
+    const [lv] = await db.query<{ program_id: number }>('SELECT program_id FROM levels WHERE id = $1', [q.level_id]);
+    if (!lv || !bolehProgram(actorOf(req), 'ujian', 'create', lv.program_id)) throw new AppError(404, 'NOT_FOUND', 'Level tidak ditemukan.');
+    const items = await db.query(
+      `SELECT min(j.id::text) AS kunci, json_agg(j.id ORDER BY j.hari) AS jadwal_ids, json_agg(j.hari ORDER BY j.hari) AS hari, g.nama AS guru, left(j.jam_mulai::text, 5) AS jam_mulai, left(j.jam_selesai::text, 5) AS jam_selesai,
+              (SELECT count(DISTINCT e.siswa_id)::int FROM enrollment e JOIN siswa s ON s.id = e.siswa_id AND s.status = 'active' JOIN jadwal jj ON jj.id = ANY(array_agg(j.id)) WHERE e.status = 'active' AND e.level_id = $1 AND ${terdaftarDiJadwal('jj.id', TODAY)}) AS siswa
+         FROM jadwal j JOIN guru g ON g.id = j.guru_id
+        WHERE j.level_id = $1 AND ((j.status = 'approved' AND j.tanggal_selesai >= ${TODAY}) OR j.id IN (SELECT jadwal_id FROM ujian_jadwal WHERE ujian_id = $2::uuid))
+        GROUP BY j.guru_id, g.nama, j.jam_mulai, j.jam_selesai ORDER BY g.nama, j.jam_mulai`, [q.level_id, q.ujian_id ?? null]);
+    res.json({ items });
+  }));
+
+  /** Siswa di kelas yang diujikan yang belum menjadi peserta. */
+  r.get('/ujian/:id/calon', authorize('ujian', 'update'), h(async (req, res) => {
+    const id = idSchema.parse(req.params.id);
+    await ujianDikelola(req, id, 'update');
+    const items = await db.query(
+      `SELECT DISTINCT s.id, s.nama, s.no_induk, l.nama AS level FROM ujian u JOIN enrollment e ON e.status = 'active' AND ${termasukUjian()} JOIN siswa s ON s.id = e.siswa_id AND s.status = 'active' JOIN levels l ON l.id = e.level_id
+        WHERE u.id = $1 AND NOT EXISTS (SELECT 1 FROM ujian_peserta x WHERE x.ujian_id = u.id AND x.siswa_id = s.id) ORDER BY s.nama, s.id LIMIT 200`, [id]);
+    res.json({ items });
+  }));
+
   /** Pengelola mendaftarkan siswa; siswa (scope own) mendaftarkan dirinya sendiri. */
   r.post('/ujian/:id/peserta', authorize('ujian', 'create'), h(async (req, res) => {
     const a = actorOf(req);
@@ -467,9 +528,9 @@ export function akademikRoutes(db: Db) {
       if (ringan && !bolehProgram(a, 'keringanan', 'update', u.program_id)) throw forbidden('Hanya Koordinator Program, Admin, dan SA yang boleh memberi gratis atau diskon.');
     }
     const eligible = await db.query<{ id: string }>(
-      `SELECT DISTINCT s.id FROM siswa s JOIN enrollment e ON e.siswa_id = s.id AND e.status = 'active' AND e.program_id = $2 AND ($3::uuid IS NULL OR e.level_id = $3)
-        WHERE s.id = ANY($1::uuid[]) AND s.status = 'active'`, [siswaIds, u.program_id, u.level_id]);
-    if (eligible.length !== new Set(siswaIds).size) throw new AppError(400, 'VALIDATION', 'Siswa harus aktif di program (dan level) yang diujikan.');
+      `SELECT DISTINCT s.id FROM ujian u JOIN enrollment e ON e.status = 'active' AND ${termasukUjian()} JOIN siswa s ON s.id = e.siswa_id AND s.status = 'active'
+        WHERE u.id = $2 AND s.id = ANY($1::uuid[])`, [siswaIds, id]);
+    if (eligible.length !== new Set(siswaIds).size) throw new AppError(400, 'VALIDATION', 'Siswa harus aktif di program, level, dan kelas yang diujikan.');
     await db.transaction(async (tx) => {
       for (const sid of new Set(siswaIds)) {
         const ins = await tx.query('INSERT INTO ujian_peserta (ujian_id, siswa_id, didaftarkan_oleh) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING siswa_id', [id, sid, a.userId]);

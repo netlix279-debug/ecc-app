@@ -8,6 +8,8 @@ import { h } from '../../core/http';
 import { authorize } from '../../core/rbac';
 import { batas, batasEnrollment, batasJadwal, batasSiswa, batasTagihan, enrollmentGuru } from '../../core/scope';
 import { batasUjian } from '../akademik/routes';
+import { angkaDashboard } from '../alert/routes';
+import { audit } from '../../core/audit';
 import { listApprovable } from '../approval/engine';
 import { batasPutusPegawai } from '../cuti/routes';
 import { TAGIHAN_SQL } from '../keuangan/service';
@@ -16,6 +18,7 @@ import { jumlahTanpaPengganti } from '../cuti/service';
 import { getSetting } from '../siswa/service';
 import { absensiBelumDisimpan, hariIniWib, pertemuanAntara, pertemuanTerakhir } from '../pertemuan/service';
 import { AKRUAL_BARIS } from './akrual';
+import { dashboardKoordinator } from './koordinator';
 import { laporanPrincipal, rincianUang } from './laporan';
 import { listResetRequests } from '../auth/reset';
 
@@ -23,9 +26,6 @@ const KATEGORI = ['course_fee', 'buku', 'ujian', 'registrasi', 'lainnya'] as con
 type Kat = (typeof KATEGORI)[number];
 const zero = (): Record<Kat | 'total', number> => ({ course_fee: 0, buku: 0, ujian: 0, registrasi: 0, lainnya: 0, total: 0 });
 const WIB = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
-
-/** Buku dengan stok sebanyak ini atau kurang muncul di beranda. */
-const STOK_MENIPIS = 5;
 
 const AKRUAL_SQL = `SELECT bln::text AS bln, kat, sum(amt)::float8 AS amt FROM (${AKRUAL_BARIS}) x WHERE bln >= $1::date AND bln <= $2::date GROUP BY bln, kat`;
 const KAS_SQL = `
@@ -67,10 +67,21 @@ export function dashboardRoutes(db: Db) {
     });
   }));
 
-  /** Laporan dan bahan keputusan. Hanya Principal dan SA; Admin tidak termasuk (keputusan pemilik). */
+  /** Laporan dan bahan keputusan. Untuk Principal, SA, dan Admin (keputusan pemilik). */
   r.get('/principal', authorize('dashboard_principal', 'read'), h(async (req, res) => {
     const q = z.object({ bulan: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() }).parse(req.query);
     res.json(await laporanPrincipal(db, q.bulan ?? hariIniWib().slice(0, 7)));
+  }));
+  /** Berkasnya disusun di browser dari laporan yang sudah terbuka; di sini hanya dicatat siapa yang mengunduh atau mencetak. */
+  r.post('/principal/unduh', authorize('dashboard_principal', 'read'), h(async (req, res) => {
+    const b = z.object({ bulan: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), cara: z.enum(['csv', 'cetak']) }).parse(req.body);
+    await audit(db, { actorId: req.auth!.userId, action: 'unduh_laporan_principal', entity: 'laporan', meta: b, ip: req.ip });
+    res.status(204).end();
+  }));
+
+  /** Beranda Koordinator Program dan Koordinator Level: siapa yang perlu ditindaklanjuti, tanpa nominal uang. */
+  r.get('/koordinator', authorize('dashboard_koordinator', 'read'), h(async (req, res) => {
+    res.json(await dashboardKoordinator(db, req.auth!, req.scopes!, await angkaDashboard(db)));
   }));
 
   r.get('/siswa', authorize('dashboard_siswa', 'read'), h(async (req, res) => {
@@ -138,23 +149,16 @@ export function dashboardRoutes(db: Db) {
     const bila = async <T>(m: Module, f: (scopes: Scope[], args: unknown[]) => Promise<T>): Promise<T | null> => { const s = hak(m); return s.length ? f(s, []) : null; };
     const dan = (b: string | null) => (b ? `AND ${b}` : '');
 
-    const uang = bila('pembayaran', async (s, args) => {
+    // rekap uang: yang memegang dashboard keuangan. Kasir hanya uang yang ia terima hari ini; koordinator melihat jumlah siswa, bukan nominal (keputusan pemilik)
+    const rekapUang = hak('dashboard_keuangan').length > 0, kasir = auth.roles.includes('FrontOffice');
+
+    const uang = !rekapUang && !kasir ? null : bila('pembayaran', async (s, args) => {
       const b = dan(batasTagihan(auth, s, args));
       const rows = await db.query<{ metode: string; jenis: string; total: number; n: number }>(
         `SELECT p.metode, t.jenis, sum(p.jumlah)::float8 AS total, count(*)::int AS n FROM pembayaran p JOIN (${TAGIHAN_SQL}) t ON t.id = p.tagihan_id WHERE p.tanggal = ${WIB} ${b} GROUP BY p.metode, t.jenis`, args);
       const per = (k: 'metode' | 'jenis') => Object.entries(rows.reduce<Record<string, number>>((o, x) => ({ ...o, [x[k]]: (o[x[k]] ?? 0) + x.total }), {})).map(([nama, total]) => ({ nama, total })).sort((x, y) => y.total - x.total);
       return { total: rows.reduce((n, x) => n + x.total, 0), jumlah: rows.reduce((n, x) => n + x.n, 0), per_metode: per('metode'), per_jenis: per('jenis') };
     });
-    const tunggakan = bila('tagihan', async (s, args) => {
-      const b = dan(batasTagihan(auth, s, args));
-      const dari = `FROM (${TAGIHAN_SQL}) t WHERE NOT t.batal AND t.sisa > 0 AND t.jatuh_tempo::date < ${WIB} ${b}`;
-      const [t] = await db.query<{ total: number; siswa: number }>(`SELECT coalesce(sum(t.sisa), 0)::float8 AS total, count(DISTINCT t.siswa_id)::int AS siswa ${dari}`, args);
-      return { ...t!, teratas: await db.query(`SELECT t.siswa_nama AS nama, t.no_induk, sum(t.sisa)::float8 AS total, min(t.jatuh_tempo) AS sejak ${dari} GROUP BY t.siswa_id, t.siswa_nama, t.no_induk ORDER BY total DESC, nama LIMIT 5`, args) };
-    });
-    const stok = can(auth.roles, 'buku', 'update') || auth.roles.includes('Principal') ? bila('buku', async (s, args) => {
-      const b = dan(batas(auth, s, args, { program: 'b.program_id', level: 'b.level_id' }));
-      return db.query(`SELECT b.judul, p.name AS program, b.stok FROM buku b LEFT JOIN programs p ON p.id = b.program_id WHERE b.status = 'approved' AND b.stok <= ${STOK_MENIPIS} ${b} ORDER BY b.stok, b.judul LIMIT 8`, args);
-    }) : null;
     const ujian = bila('ujian', async (s, args) => {
       const b = dan(batasUjian(auth, s, args));
       return db.query(
@@ -175,7 +179,7 @@ export function dashboardRoutes(db: Db) {
         `SELECT count(*) FILTER (WHERE r.status = 'pending')::int AS menunggu, count(*) FILTER (WHERE r.status = 'needs_revision')::int AS revisi,
                 count(*) FILTER (WHERE r.status = 'approved' AND (r.decided_at AT TIME ZONE 'Asia/Jakarta')::date >= date_trunc('month', ${WIB})::date)::int AS disetujui_bulan_ini
            FROM registrasi r ${b ? `WHERE EXISTS (SELECT 1 FROM registrasi_program rp WHERE rp.registrasi_id = r.id AND ${b})` : ''}`, args);
-      return x;
+      return hak('dashboard_siswa').length ? x : { ...x, disetujui_bulan_ini: null }; // rekap bulanan bukan untuk Front Office dan Staff
     });
     // guru punya daftar kelasnya sendiri di /guru
     const kelas = bila('jadwal', async (s) => {
@@ -185,8 +189,8 @@ export function dashboardRoutes(db: Db) {
       return (await pertemuanAntara(db, batasJadwal(auth, luas), hari, hari)).filter((x) => !x.libur && !x.ditiadakan)
         .map((x) => ({ jadwal_id: x.jadwal_id, jam_mulai: x.jam_mulai, jam_selesai: x.jam_selesai, program: x.program, level: x.level, guru: x.guru, ruang: x.ruang, siswa: x.siswa, terisi: x.terisi }));
     });
-    const [uang_hari_ini, tung, stok_menipis, ujian_dekat, siswa_per_level, daftar, kelas_hari_ini] = await Promise.all([uang, tunggakan, stok, ujian, perLevel, pendaftaran, kelas]);
-    res.json({ uang_hari_ini, tunggakan: tung, stok_menipis, ujian_dekat, siswa_per_level, pendaftaran: daftar, kelas_hari_ini });
+    const [uang_hari_ini, ujian_dekat, siswa_per_level, daftar, kelas_hari_ini] = await Promise.all([uang, ujian, perLevel, pendaftaran, kelas]);
+    res.json({ uang_hari_ini, ujian_dekat, siswa_per_level, pendaftaran: daftar, kelas_hari_ini });
   }));
 
   /** Jumlah pekerjaan yang menunggu tindakan pengguna ini (untuk badge menu dan kartu "Perlu tindakan"). Hanya yang benar-benar boleh ia putuskan. */

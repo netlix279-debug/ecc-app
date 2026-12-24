@@ -57,3 +57,8 @@ export const terdaftarDiJadwal = (pJadwal: string, pTanggal: string) => `(
   EXISTS (SELECT 1 FROM enrollment_jadwal ej WHERE ej.enrollment_id = e.id AND ej.jadwal_id = ${pJadwal})
   OR NOT EXISTS (SELECT 1 FROM enrollment_jadwal ej JOIN jadwal jj ON jj.id = ej.jadwal_id
       WHERE ej.enrollment_id = e.id AND jj.status = 'approved' AND jj.level_id = e.level_id AND jj.tanggal_selesai >= ${pTanggal}::date))`;
+
+/** Potongan SQL: enrollment `e` termasuk kelas yang diujikan ujian `u`. Ujian tanpa pilihan kelas berlaku untuk semua kelas di levelnya. */
+export const termasukUjian = (u = 'u') => `(e.program_id = ${u}.program_id AND (${u}.level_id IS NULL OR ${u}.level_id = e.level_id)
+  AND (NOT EXISTS (SELECT 1 FROM ujian_jadwal uk WHERE uk.ujian_id = ${u}.id)
+    OR EXISTS (SELECT 1 FROM ujian_jadwal uk WHERE uk.ujian_id = ${u}.id AND ${terdaftarDiJadwal('uk.jadwal_id', TODAY)})))`;

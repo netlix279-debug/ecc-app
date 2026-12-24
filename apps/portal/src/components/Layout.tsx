@@ -10,6 +10,7 @@ import CariPortal from './CariPortal';
 import NotifBell from './NotifBell';
 import Tur, { turSelesai } from './Tur';
 import { GraduationCap } from 'lucide-react';
+import { AlertProvider } from './alert';
 import { AntreanProvider, jumlahMenu, totalAntrean, useAntrean } from './antrean';
 
 const KEY = 'ecc.sidebar.collapsed';
@@ -61,7 +62,7 @@ function useMobile() {
   return m;
 }
 
-export default function Layout() { return <AntreanProvider><LayoutInner /></AntreanProvider>; }
+export default function Layout() { return <AntreanProvider><AlertProvider><LayoutInner /></AlertProvider></AntreanProvider>; }
 
 function LayoutInner() {
   const auth = useAuth();

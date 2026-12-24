@@ -35,8 +35,8 @@ describe('matriks izin per sel', () => {
 });
 
 describe('invarian matriks', () => {
-  it('Admin punya izin yang sama dengan SA, kecuali dashboard Principal', () => {
-    expect(grantsOf('Admin')).toEqual(grantsOf('SA').filter((g) => g.module !== 'dashboard_principal'));
+  it('Admin punya izin yang sama dengan SA', () => {
+    expect(grantsOf('Admin')).toEqual(grantsOf('SA'));
   });
   it('hanya SA dan Admin yang boleh delete', () => {
     for (const role of ROLES.filter((r) => r !== 'SA' && r !== 'Admin'))
@@ -54,10 +54,14 @@ describe('invarian matriks', () => {
         expect(ok, `${role} ${g.module}:${g.action}`).toBe(true);
       }
   });
-  it('dashboard Principal hanya untuk Principal dan SA; HR & Keuangan hanya membaca', () => {
-    expect(ROLES.filter((r) => can([r], 'dashboard_principal', 'read'))).toEqual(['SA', 'Principal']);
+  it('dashboard Principal hanya untuk Principal, Admin, dan SA; HR & Keuangan hanya membaca', () => {
+    expect(ROLES.filter((r) => can([r], 'dashboard_principal', 'read'))).toEqual(['SA', 'Admin', 'Principal']);
     expect(ROLES.filter((r) => can([r], 'dashboard_keuangan', 'read'))).toEqual(['SA', 'Admin', 'Principal', 'HRKeuangan']);
     expect(grantsOf('HRKeuangan').filter((g) => g.action !== 'read')).toEqual([]);
+  });
+  it('unduh daftar siswa hanya SA dan Admin; unduh tagihan tidak untuk Front Office dan Staff', () => {
+    expect(ROLES.filter((r) => can([r], 'unduh_siswa', 'read'))).toEqual(['SA', 'Admin']);
+    expect(ROLES.filter((r) => can([r], 'unduh_tagihan', 'read')).sort()).toEqual(['Admin', 'HRKeuangan', 'KoorProgram', 'Principal', 'SA']);
   });
   it('koordinator tidak pernah mendapat data semua program, kecuali ruang dan kalender', () => {
     for (const r of ['KoorProgram', 'KoorLevel'] as const) expect(new Set(grantsOf(r).filter((g) => g.scope === 'all').map((g) => g.module))).toEqual(new Set(['ruang', 'kalender']));

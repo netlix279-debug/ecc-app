@@ -248,3 +248,5 @@ button.kb-kotak { cursor: pointer; } button.kb-kotak[aria-pressed=true] { outlin
   .kb-cetak { display: block; } .kb-cetak .kb-kertas { border: 0; padding: 0; } .kb-cetak .kb-grid { grid-template-columns: repeat(6, 1fr); } .kb-cetak .kb-grid.lain { grid-template-columns: repeat(3, 1fr); }
   .kb-cetak .kb-kotak { outline: 0 !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; } .kb-cetak section { break-inside: avoid; }
 }
+
+.rf-baca { margin: 0 0 12px; padding: 12px 14px; border-left: 3px solid #2563eb; background: #eef4ff; border-radius: 0 8px 8px 0; } .rf-baca small { display: block; margin-bottom: 4px; }

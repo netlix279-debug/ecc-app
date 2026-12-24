@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { bukaKwitansi, hariIniWib, InputRupiah, KartuBayaran, type DataKartu, ketTempo, PilihMetode, rupiah, selisihHari, tgl, useRealtime } from '@ecc/ui';
 import { BarisKosong } from '../components/Kosong';
 import { api, apiBlob } from '../api';
+import { useAuth } from '../auth';
 import ExportButton from '../components/ExportButton';
 import Field from '../components/Field';
 import { useForm } from '../form';
@@ -19,7 +20,7 @@ const today = hariIniWib;
 const metodeLabel = (m: string) => METODE_LABEL[m as MetodeBayar] ?? m;
 
 interface T { klaim_status?: string | null; klaim_alasan?: string | null; id: string; nomor: string; siswa_id: string; siswa_nama: string; no_induk: string; jenis: string; deskripsi: string; jumlah_kotor: number; diskon: number; diskon_alasan: string | null; jumlah: number; dibayar: number; sisa: number; status: string; jatuh_tempo: string; periode_bulan: number | null; batal_alasan: string | null }
-interface Extra { total_sisa: number; telat_n: number; telat_sisa: number; canWrite: boolean; canPay: boolean; /** boleh memberi diskon, mengubah, dan membatalkan */ isAdmin: boolean }
+interface Extra { /** null = rekap uang bukan untuk peran ini */ total_sisa: number | null; telat_n: number; telat_sisa: number | null; canWrite: boolean; canPay: boolean; /** boleh memberi diskon, mengubah, dan membatalkan */ isAdmin: boolean }
 interface Bayar { id: string; nomor: string; jumlah: number; metode: string; tanggal: string; catatan: string | null; dicatat_oleh: string | null; sisa_setelah: number }
 interface Detail extends T { tanggal_daftar: string; pembayaran: Bayar[] }
 interface Kwitansi extends Bayar { siswa_nama: string; no_induk: string; deskripsi: string; total_tagihan: number }
@@ -279,6 +280,7 @@ export default function Tagihan() {
 }
 
 function DaftarTagihan() {
+  const { allowed } = useAuth();
   const [status, setStatus] = useState(dariUrl('status'));
   const [jenis, setJenis] = useState('');
   const list = usePaged<T, Extra>('/keuangan/tagihan', { ...(status ? { status } : {}), ...(jenis ? { jenis } : {}) }, dariUrl('q'));
@@ -299,17 +301,16 @@ function DaftarTagihan() {
         <div className="actions">
           <select aria-label="Filter status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Semua status</option><option value="belum_lunas">Belum lunas</option><option value="terlambat">Terlambat</option><option value="belum_bayar">Belum bayar</option><option value="sebagian">Sebagian</option><option value="lunas">Lunas</option><option value="batal">Batal</option></select>
           <select aria-label="Filter jenis" value={jenis} onChange={(e) => setJenis(e.target.value)}><option value="">Semua jenis</option>{Object.entries(JENIS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-          <ExportButton<T> path="/keuangan/tagihan" params={{ ...(status ? { status } : {}), ...(jenis ? { jenis } : {}) }} q={list.q} filename="tagihan" columns={[
+          {allowed('unduh_tagihan', 'read') && <ExportButton<T> path="/keuangan/tagihan/unduh" params={{ ...(status ? { status } : {}), ...(jenis ? { jenis } : {}) }} q={list.q} filename="tagihan" columns={[
             ['No. tagihan', (r) => r.nomor], ['No. induk', (r) => r.no_induk], ['Siswa', (r) => r.siswa_nama], ['Jenis', (r) => JENIS_LABEL[r.jenis] ?? r.jenis], ['Keterangan', (r) => r.deskripsi],
-            ['Nilai', (r) => r.jumlah_kotor], ['Diskon', (r) => r.diskon], ['Total', (r) => r.jumlah], ['Dibayar', (r) => r.dibayar], ['Sisa', (r) => r.sisa],
-            ['Status', (r) => STATUS_LABEL[r.status] ?? r.status], ['Jatuh tempo', (r) => r.jatuh_tempo],
-          ]} />
+            ['Total', (r) => r.jumlah], ['Dibayar', (r) => r.dibayar], ['Sisa', (r) => r.sisa], ['Status', (r) => STATUS_LABEL[r.status] ?? r.status], ['Jatuh tempo', (r) => r.jatuh_tempo],
+          ]} />}
         </div>
       </div>
       <div className="toolbar">
         <div className="tg-angka">
-          <div><span>Belum dibayar (sesuai saringan)</span><b>{rp(list.data?.total_sisa ?? 0)}</b></div>
-          {(list.data?.telat_n ?? 0) > 0 && <div className="telat"><span>{list.data!.telat_n} tagihan terlambat</span><b>{rp(list.data!.telat_sisa)}</b></div>}
+          {list.data?.total_sisa != null && <div><span>Belum dibayar (sesuai saringan)</span><b>{rp(list.data.total_sisa)}</b></div>}
+          {(list.data?.telat_n ?? 0) > 0 && <div className="telat"><span>{list.data!.telat_n} tagihan terlambat</span>{list.data!.telat_sisa !== null && <b>{rp(list.data!.telat_sisa)}</b>}</div>}
         </div>
         {canWrite && <div className="actions"><button className="primary" onClick={() => { setMsg(''); setCreating('course_fee'); }}>Buat tagihan</button><button onClick={() => { setMsg(''); setCreating('buku'); }}>Jual buku</button><button onClick={() => { setMsg(''); setShowGen(true); }}>Buat tagihan bulanan</button></div>}
       </div>

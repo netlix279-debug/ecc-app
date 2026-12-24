@@ -135,3 +135,27 @@ export async function siswaTidakMasuk(db: Db, b: BatasJadwal | null, tanggal: st
     return { ...x, berturut: hadir < 0 ? r.length : hadir, tanggal_absen: r.filter((y) => y.status !== 'hadir' && y.tanggal >= batas).map((y) => y.tanggal) };
   });
 }
+
+export interface SeringAbsen { siswa_id: string; nama: string; no_induk: string; program: string; level: string; berturut: number; kali: number; terakhir: string }
+/**
+ * Siswa yang belum masuk lagi setelah `berturut` pertemuan atau lebih, atau yang tidak masuk `kali` tanggal atau lebih dalam 30 hari terakhir.
+ * Dihitung per program dari absensi yang tercatat; masa cuti dilewati, dan siswa yang sedang cuti tidak ikut. `syarat` membatasi enrollment `e`.
+ */
+export async function siswaSeringAbsen(db: Db, o: { berturut: number; kali: number | null }, syarat: (args: unknown[]) => string | null): Promise<SeringAbsen[]> {
+  const args: unknown[] = [o.berturut, o.kali];
+  const b = syarat(args);
+  return db.query<SeringAbsen>(
+    `WITH ab AS (
+       SELECT a.siswa_id, j.program_id, a.tanggal, a.status, row_number() OVER (PARTITION BY a.siswa_id, j.program_id ORDER BY a.tanggal DESC, j.jam_mulai DESC) AS urut
+         FROM absensi a JOIN jadwal j ON j.id = a.jadwal_id WHERE a.tanggal > ${WIB} - 180 AND NOT ${sedangCuti('a.siswa_id', 'a.tanggal')}
+     ), hit AS (
+       SELECT siswa_id, program_id, coalesce(min(urut) FILTER (WHERE status = 'hadir') - 1, count(*))::int AS berturut,
+              count(DISTINCT tanggal) FILTER (WHERE status <> 'hadir' AND tanggal > ${WIB} - 30)::int AS kali, max(tanggal) FILTER (WHERE status <> 'hadir')::text AS terakhir
+         FROM ab GROUP BY siswa_id, program_id
+     )
+     SELECT s.id AS siswa_id, s.nama, s.no_induk, p.name AS program, l.nama AS level, h.berturut, h.kali, h.terakhir
+       FROM hit h JOIN enrollment e ON e.siswa_id = h.siswa_id AND e.program_id = h.program_id AND e.status = 'active'
+       JOIN siswa s ON s.id = h.siswa_id AND s.status = 'active' JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
+      WHERE (h.berturut >= $1::int OR h.kali >= $2::int) AND NOT ${sedangCuti('s.id', WIB)} ${b ? `AND ${b}` : ''}
+      ORDER BY h.berturut DESC, h.kali DESC, s.nama LIMIT 200`, args);
+}

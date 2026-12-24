@@ -6,7 +6,7 @@ import { authenticate } from '../../core/authenticate';
 import type { Db } from '../../core/db';
 import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { h } from '../../core/http';
-import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
+import { likePattern, MAKS_UNDUH, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import { batas, batasSiswa, batasTagihan, bolehProgram } from '../../core/scope';
 import { ruteSetujuiSemua } from '../../core/massal';
@@ -167,24 +167,41 @@ export function keuanganRoutes(db: Db) {
 
   /* ===================== TAGIHAN ===================== */
   const TELAT = `t.jatuh_tempo < ((now() AT TIME ZONE 'Asia/Jakarta')::date)::text`;
-  r.get('/tagihan', authorize('tagihan', 'read'), h(async (req, res) => {
-    const pq = pageQuery.parse(req.query);
-    const f = z.object({ status: z.enum(['belum_bayar', 'sebagian', 'lunas', 'batal', 'belum_lunas', 'terlambat']).optional(), jenis: z.enum(['course_fee', 'buku', 'ujian', 'registrasi', 'lainnya']).optional(), siswa_id: idSchema.optional() }).parse(req.query);
+  const saringan = z.object({ status: z.enum(['belum_bayar', 'sebagian', 'lunas', 'batal', 'belum_lunas', 'terlambat']).optional(), jenis: z.enum(['course_fee', 'buku', 'ujian', 'registrasi', 'lainnya']).optional(), siswa_id: idSchema.optional() });
+  function saringTagihan(req: Request, q: string, f: z.infer<typeof saringan>) {
     const args: unknown[] = [];
     const w: string[] = [];
     const bt = batasTagihan(actorOf(req), req.scopes!, args);
     if (bt) w.push(bt);
-    if (pq.q) { args.push(likePattern(pq.q)); w.push(`(t.nomor ILIKE $${args.length} OR t.siswa_nama ILIKE $${args.length} OR t.no_induk ILIKE $${args.length} OR t.deskripsi ILIKE $${args.length})`); }
+    if (q) { args.push(likePattern(q)); w.push(`(t.nomor ILIKE $${args.length} OR t.siswa_nama ILIKE $${args.length} OR t.no_induk ILIKE $${args.length} OR t.deskripsi ILIKE $${args.length})`); }
     if (f.status === 'belum_lunas') w.push(`t.status IN ('belum_bayar','sebagian')`);
     else if (f.status === 'terlambat') w.push(`t.status IN ('belum_bayar','sebagian') AND ${TELAT}`);
     else if (f.status) { args.push(f.status); w.push(`t.status = $${args.length}`); }
     if (f.jenis) { args.push(f.jenis); w.push(`t.jenis = $${args.length}`); }
     if (f.siswa_id) { args.push(f.siswa_id); w.push(`t.siswa_id = $${args.length}`); }
-    const where = w.length ? `WHERE ${w.join(' AND ')}` : '';
+    return { where: w.length ? `WHERE ${w.join(' AND ')}` : '', args };
+  }
+  /** Unduhan tagihan sesuai saringan yang aktif, sebatas program yang dipegang. Tercatat di Riwayat perubahan. */
+  r.get('/tagihan/unduh', authorize('unduh_tagihan', 'read'), h(async (req, res) => {
+    const { q } = pageQuery.parse(req.query);
+    const f = saringan.parse(req.query);
+    const { where, args } = saringTagihan(req, q, f);
+    const items = await db.query(
+      `SELECT t.nomor, t.siswa_nama, t.no_induk, t.jenis, t.deskripsi, t.jumlah, t.dibayar, t.sisa, t.jatuh_tempo, t.status FROM (${TAGIHAN_SQL}) t ${where} ORDER BY t.created_at DESC, t.nomor DESC LIMIT ${MAKS_UNDUH}`, args);
+    await audit(db, { actorId: actorOf(req).userId, action: 'unduh_tagihan', entity: 'tagihan', meta: { baris: items.length, status: f.status ?? 'semua', jenis: f.jenis ?? 'semua' }, ip: req.ip });
+    res.json({ items, maks: MAKS_UNDUH });
+  }));
+
+  r.get('/tagihan', authorize('tagihan', 'read'), h(async (req, res) => {
+    const pq = pageQuery.parse(req.query);
+    const f = saringan.parse(req.query);
+    const { where, args } = saringTagihan(req, pq.q, f);
     const [{ n, total_sisa, telat_n, telat_sisa }] = await db.query<{ n: number; total_sisa: number; telat_n: number; telat_sisa: number }>(
       `SELECT count(*)::int AS n, COALESCE(sum(CASE WHEN t.status IN ('belum_bayar','sebagian') THEN t.sisa END), 0)::float8 AS total_sisa,
               count(*) FILTER (WHERE t.status IN ('belum_bayar','sebagian') AND ${TELAT})::int AS telat_n,
               COALESCE(sum(t.sisa) FILTER (WHERE t.status IN ('belum_bayar','sebagian') AND ${TELAT}), 0)::float8 AS telat_sisa FROM (${TAGIHAN_SQL}) t ${where}`, args) as any;
+    // total uang semua siswa bukan untuk Front Office; total satu siswa tetap perlu saat menerima pembayarannya
+    const rekap = req.scope === 'own' || !!f.siswa_id || !!can(actorOf(req).roles, 'unduh_tagihan', 'read');
     // siswa melihat yang perlu dibayar dulu, mulai dari jatuh tempo paling lama; staf melihat yang terbaru
     const urut = req.scope === 'own' ? `(t.status IN ('belum_bayar','sebagian')) DESC, CASE WHEN t.status IN ('belum_bayar','sebagian') THEN t.jatuh_tempo END ASC, ` : '';
     const items = await db.query(
@@ -193,7 +210,7 @@ export function keuanganRoutes(db: Db) {
     const kl = ids.length ? await db.query<{ tagihan_id: string; status: string; alasan_tolak: string | null }>(
       `SELECT DISTINCT ON (tagihan_id) tagihan_id, status, alasan_tolak FROM pembayaran_klaim WHERE tagihan_id = ANY($1::uuid[]) ORDER BY tagihan_id, created_at DESC`, [ids]) : [];
     const klMap = new Map(kl.map((k) => [k.tagihan_id, k]));
-    res.json({ ...paged(items.map((x: any) => ({ ...untukPembaca(x, req), klaim_status: klMap.get(x.id)?.status ?? null, klaim_alasan: klMap.get(x.id)?.alasan_tolak ?? null })), n, pq), total_sisa, telat_n, telat_sisa, ...hak(req) });
+    res.json({ ...paged(items.map((x: any) => ({ ...untukPembaca(x, req), klaim_status: klMap.get(x.id)?.status ?? null, klaim_alasan: klMap.get(x.id)?.alasan_tolak ?? null })), n, pq), ...(rekap ? { total_sisa, telat_n, telat_sisa } : { total_sisa: null, telat_n, telat_sisa: null }), ...hak(req) });
   }));
 
   /** canWrite = membuat tagihan, canPay = mencatat uang yang diterima, isAdmin = diskon, ubah, dan batal (nama lama, masih dibaca tab portal yang belum dimuat ulang). */

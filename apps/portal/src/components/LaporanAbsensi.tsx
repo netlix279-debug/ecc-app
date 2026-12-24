@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download } from 'lucide-react';
-import { downloadCsv, tanggalPanjang, tgl, toCsv } from '@ecc/ui';
+import { tanggalPanjang, tgl } from '@ecc/ui';
 import { api } from '../api';
 import type { Kelas } from './BerandaPeran';
 import { BarisKosong } from './Kosong';
@@ -34,9 +33,6 @@ export default function LaporanAbsensi() {
   const belum = kelas.filter((k) => !k.terisi && !k.ditiadakan && !k.libur && k.peserta > 0);
   const absen = [...(d?.tidak_masuk ?? [])].sort((a, b) => Number(perlu(b)) - Number(perlu(a)) || b.berturut - a.berturut || b.tanggal_absen.length - a.tanggal_absen.length);
   const disorot = absen.filter(perlu).length;
-  const ekspor = () => downloadCsv(`absensi-${tanggal}.csv`, toCsv(absen, [
-    ['Tanggal', () => tanggal], ['No. induk', (r) => r.no_induk], ['Siswa', (r) => r.nama], ['Program', (r) => r.program], ['Level', (r) => r.level], ['Guru', (r) => r.guru], ['Status', (r) => LABEL[r.status]],
-    ['Berturut-turut', (r) => r.berturut], ['Tidak masuk 30 hari', (r) => r.tanggal_absen.length], ['Perlu perhatian', (r) => (perlu(r) ? 'Ya' : '')]]));
   return (
     <section className="stack">
       <PilihTanggal value={tanggal} onChange={setTanggal} />
@@ -51,7 +47,7 @@ export default function LaporanAbsensi() {
             <div className="stat"><span className="muted">Kelas belum diisi</span><strong>{belum.length}</strong><small className="muted">dari {kelas.filter((k) => !k.ditiadakan && !k.libur).length} kelas</small></div>
           </div>
           <div className="panel stack">
-            <div className="toolbar"><h2 style={{ margin: 0 }}>Siswa tidak masuk</h2>{absen.length > 0 && <button onClick={ekspor}><Download size={16} aria-hidden /> Ekspor CSV</button>}</div>
+            <div className="toolbar"><h2 style={{ margin: 0 }}>Siswa tidak masuk</h2></div>
             {absen.length > 0 && <p className="muted" style={{ margin: 0 }}>Disorot bila tidak masuk 2 kali atau lebih berturut-turut, atau 3 kali atau lebih dalam 30 hari terakhir. Izin, sakit, dan alpa semuanya dihitung.</p>}
             <div className="scroll"><table data-kartu="Siswa,Kelas,Perhatian,Status">
               <thead><tr><th>Siswa</th><th>Kelas</th><th>Status</th><th>Perhatian</th><th>Tidak masuk 30 hari</th></tr></thead>

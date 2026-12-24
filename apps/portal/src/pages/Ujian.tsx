@@ -1,6 +1,6 @@
 import { HandCoins, Pencil, Trash2, UserPlus, Users } from 'lucide-react';
 import Aksi from '../components/Aksi';
-import { Drawer } from '../components/Ui';
+import { Drawer, ui } from '../components/Ui';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { InputRupiah, tgl } from '@ecc/ui';
@@ -13,9 +13,12 @@ import { JENIS_UJIAN_PROGRAM } from '@ecc/shared';
 import { useAuth } from '../auth';
 import { namaUjian } from '../menu';
 
-interface U { id: string; nama: string; jenis: 'ujian' | 'tryout'; program_id: number; program: string; level_id: string | null; level: string | null; tanggal: string; jam_mulai: string | null; jam_selesai: string | null; ruang_id: string | null; ruang: string | null; biaya: number; aktif: boolean; peserta: number }
+interface U { id: string; nama: string; jenis: 'ujian' | 'tryout'; program_id: number; program: string; level_id: string | null; level: string | null; tanggal: string; jam_mulai: string | null; jam_selesai: string | null; ruang_id: string | null; ruang: string | null; biaya: number; aktif: boolean; peserta: number; jadwal_ids: string[]; kelas: string | null }
+interface Kelas { kunci: string; jadwal_ids: string[]; hari: number[]; guru: string; jam_mulai: string; jam_selesai: string; siswa: number }
+interface Calon { id: string; nama: string; no_induk: string; level: string }
 interface P { siswa_id: string; nama: string; no_induk: string; nilai: number | null; catatan: string | null; biaya?: { kotor: number; diskon: number; alasan: string | null; jumlah: number; dibayar: number } | null }
 const rp = (n: number) => (n ? 'Rp ' + n.toLocaleString('id-ID') : 'Gratis');
+const HARI = ['', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 const pukul = (u: Pick<U, 'jam_mulai' | 'jam_selesai'>) => (u.jam_mulai ? `${u.jam_mulai.replace(':', '.')}-${u.jam_selesai!.replace(':', '.')}` : '');
 
 /** Biaya satu siswa: penuh, diskon, atau gratis. Diskon dan gratis perlu alasan, yang hanya terlihat oleh staf. */
@@ -44,11 +47,14 @@ function Peserta({ u, canManage, canGrade, onChanged }: { u: U; canManage: boole
   const list = usePaged<P, { lihatBiaya: boolean; canKeringanan: boolean }>(`/akademik/ujian/${u.id}/peserta`);
   const [pending, setPending] = useState<Record<string, number | null>>({});
   const [cari, setCari] = useState('');
-  const [hasil, setHasil] = useState<{ id: string; nama: string; no_induk: string; program_aktif: string | null }[]>([]);
+  const [calon, setCalon] = useState<Calon[]>([]);
+  const muatCalon = () => { if (canManage) api<{ items: Calon[] }>(`/akademik/ujian/${u.id}/calon`).then((d) => setCalon(d.items)).catch(() => {}); };
+  useEffect(muatCalon, [u.id, canManage]);
+  const kata = cari.trim().toLowerCase();
+  const cocok = kata ? calon.filter((s) => s.nama.toLowerCase().includes(kata) || s.no_induk.toLowerCase().includes(kata)).slice(0, 8) : [];
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
-  const run = async (fn: () => Promise<unknown>, ok = '') => { setError(''); setMsg(''); try { await fn(); setMsg(ok); list.reload(); onChanged(); } catch (e) { setError((e as Error).message); } };
-  const search = (q: string) => { setCari(q); if (q.trim().length < 2) return setHasil([]); api<{ items: typeof hasil }>(`/siswa?q=${encodeURIComponent(q)}&pageSize=6&status=active`).then((d) => setHasil(d.items)).catch(() => setHasil([])); };
+  const run = async (fn: () => Promise<unknown>, ok = '') => { setError(''); setMsg(''); try { await fn(); setMsg(ok); list.reload(); muatCalon(); onChanged(); } catch (e) { setError((e as Error).message); } };
   const n = Object.keys(pending).length;
   const lihatBiaya = !!list.data?.lihatBiaya && (u.biaya > 0 || list.items.some((p) => p.biaya));
   const bolehRingan = !!list.data?.canKeringanan && u.biaya > 0;
@@ -56,17 +62,27 @@ function Peserta({ u, canManage, canGrade, onChanged }: { u: U; canManage: boole
   const [atur, setAtur] = useState<P | null>(null);
   const kirimDaftar = async (s: { id: string; nama: string }, keringanan?: object) => {
     await api(`/akademik/ujian/${u.id}/peserta`, { method: 'POST', body: JSON.stringify({ siswa_ids: [s.id], keringanan }) });
-    setHasil([]); setCari(''); setDaftar(null); setError(''); setMsg(`${s.nama} didaftarkan.`); list.reload(); onChanged();
+    setCari(''); setDaftar(null); setError(''); setMsg(`${s.nama} didaftarkan.`); list.reload(); muatCalon(); onChanged();
+  };
+  const daftarkanSemua = async () => {
+    const isi = `${calon.length} siswa${u.kelas ? ` di kelas yang dipilih` : ''} menjadi peserta ${u.nama}.${u.biaya ? ` Masing-masing mendapat tagihan ${rp(u.biaya)}.` : ''}`;
+    if (await ui.confirm({ title: 'Daftarkan semua siswa?', message: isi, confirmLabel: `Daftarkan ${calon.length} siswa` }))
+      run(() => api(`/akademik/ujian/${u.id}/peserta`, { method: 'POST', body: JSON.stringify({ siswa_ids: calon.map((s) => s.id) }) }), `${calon.length} siswa didaftarkan.`);
   };
   return (
     <div className="panel stack">
       <div className="toolbar"><h3 style={{ margin: 0 }}>Peserta: {u.nama}</h3></div>
+      <p className="muted" style={{ margin: 0 }}>{u.program}, {u.level ?? 'semua level'}{u.level && `, ${u.kelas ? `kelas ${u.kelas.replace(/:/g, '.')}` : 'semua kelas'}`}.</p>
       {(error || list.error) && <p className="error" role="alert">{error || list.error}</p>}{msg && <p className="notice" role="status">{msg}</p>}
       {canManage && (
         <div className="stack">
-          <SearchBox value={cari} onChange={search} placeholder="Cari siswa untuk didaftarkan (min. 2 huruf)…" />
-          {hasil.map((s) => (
-            <div className="actions" key={s.id}><span>{s.nama} <span className="muted">{s.no_induk} · {s.program_aktif ?? 'tanpa program'}</span></span>
+          {calon.length === 0 ? <p className="muted" style={{ margin: 0 }}>Semua siswa di {u.kelas ? 'kelas yang dipilih' : u.level ? 'level ini' : 'program ini'} sudah terdaftar.</p> : <div className="toolbar">
+            <SearchBox value={cari} onChange={setCari} placeholder="Cari siswa yang belum terdaftar…" />
+            <button onClick={daftarkanSemua}><UserPlus size={16} aria-hidden /> Daftarkan semua ({calon.length})</button>
+          </div>}
+          {kata && calon.length > 0 && cocok.length === 0 && <p className="muted" style={{ margin: 0 }}>Tidak ada siswa yang cocok di {u.kelas ? 'kelas' : 'level'} yang diujikan.</p>}
+          {cocok.map((s) => (
+            <div className="actions" key={s.id}><span>{s.nama} <span className="muted">{s.no_induk}, {s.level}</span></span>
               {bolehRingan ? <Aksi ikon={UserPlus} label="Daftarkan" onClick={() => { setAtur(null); setDaftar(s); }} /> : <Aksi ikon={UserPlus} label="Daftarkan" tanya={{ judul: `Daftarkan ${s.nama}?`, isi: u.biaya ? `Tagihan ${rp(u.biaya)} dibuat otomatis untuk siswa ini.` : `Siswa menjadi peserta ${u.nama}.` }} onClick={() => run(() => kirimDaftar(s), `${s.nama} didaftarkan.`)} />}</div>
           ))}
           {daftar && <BiayaPeserta key={daftar.id} judul={`Daftarkan ${daftar.nama}`} biaya={u.biaya} tombol="Daftarkan" onBatal={() => setDaftar(null)} onSimpan={(k) => kirimDaftar(daftar, k ?? undefined)} />}
@@ -102,10 +118,20 @@ function Form({ u, nama, onDone }: { u: U | null; nama: string; onDone: () => vo
   const lk = useLookups();
   // jenisnya mengikuti program, jadi hanya program yang memakai ujian atau try out yang bisa dipilih
   const program = lk.programs.filter((p) => JENIS_UJIAN_PROGRAM[p.code!] || p.value === u?.program_id);
-  const pilihProgram = (id: number) => setF((x) => ({ ...x, program_id: id, level_id: null, jenis: JENIS_UJIAN_PROGRAM[lk.programs.find((p) => p.value === id)?.code ?? ''] ?? x.jenis }));
+  const pilihProgram = (id: number) => setF((x) => ({ ...x, program_id: id, level_id: null, jadwal_ids: [], jenis: JENIS_UJIAN_PROGRAM[lk.programs.find((p) => p.value === id)?.code ?? ''] ?? x.jenis }));
   const satu = program.length === 1 && !u ? Number(program[0]!.value) : 0;
   const fm = useForm();
-  const [f, setF] = useState<Record<string, any>>(u ? { nama: u.nama, jenis: u.jenis, program_id: u.program_id, level_id: u.level_id, tanggal: u.tanggal, jam_mulai: u.jam_mulai, jam_selesai: u.jam_selesai, ruang_id: u.ruang_id, biaya: u.biaya, aktif: u.aktif } : { jenis: 'ujian', biaya: 0, jam_mulai: null, jam_selesai: null, ruang_id: null, aktif: true, level_id: null });
+  const [f, setF] = useState<Record<string, any>>(u ? { nama: u.nama, jenis: u.jenis, program_id: u.program_id, level_id: u.level_id, tanggal: u.tanggal, jam_mulai: u.jam_mulai, jam_selesai: u.jam_selesai, ruang_id: u.ruang_id, biaya: u.biaya, aktif: u.aktif, jadwal_ids: u.jadwal_ids } : { jenis: 'ujian', biaya: 0, jam_mulai: null, jam_selesai: null, ruang_id: null, aktif: true, level_id: null, jadwal_ids: [] });
+  const [kelas, setKelas] = useState<Kelas[] | null>(null);
+  useEffect(() => {
+    setKelas(null);
+    if (!f.level_id) return;
+    let live = true;
+    api<{ items: Kelas[] }>(`/akademik/ujian-kelas?level_id=${f.level_id}${u ? `&ujian_id=${u.id}` : ''}`).then((d) => { if (live) setKelas(d.items); }).catch(fm.fail);
+    return () => { live = false; };
+  }, [f.level_id]);
+  const terpilih = (k: Kelas) => k.jadwal_ids.some((id) => f.jadwal_ids.includes(id));
+  const pilihKelas = (k: Kelas, ya: boolean) => setF((x) => ({ ...x, jadwal_ids: [...x.jadwal_ids.filter((id: string) => !k.jadwal_ids.includes(id)), ...(ya ? k.jadwal_ids : [])] }));
   useEffect(() => { if (satu) pilihProgram(satu); }, [satu]);
   const submit = fm.submit(async () => {
     await api(u ? `/akademik/ujian/${u.id}` : '/akademik/ujian', { method: u ? 'PATCH' : 'POST', body: JSON.stringify(f) });
@@ -116,7 +142,15 @@ function Form({ u, nama, onDone }: { u: U | null; nama: string; onDone: () => vo
       <h2>{u ? 'Ubah' : 'Tambah'} {nama.toLowerCase()}</h2>
       <Field label="Nama *" name="nama" error={fm.errors.nama}><input required minLength={3} maxLength={150} value={f.nama ?? ''} onChange={(e) => setF({ ...f, nama: e.target.value })} /></Field>
       <Field label="Program *" name="program_id" hint={nama.includes('&') ? 'Bahasa Inggris memakai ujian, Bimbel memakai try out' : undefined} error={fm.errors.program_id ?? fm.errors.jenis}><select required value={f.program_id ?? ''} onChange={(e) => pilihProgram(Number(e.target.value))}><option value="">Pilih program</option>{program.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select></Field>
-      <Field label="Level" name="level_id" hint="Kosong = semua level" error={fm.errors.level_id}><select value={f.level_id ?? ''} onChange={(e) => setF({ ...f, level_id: e.target.value || null })}><option value="">Semua level</option>{lk.levels.filter((l) => l.group === f.program_id).map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select></Field>
+      <Field label="Level" name="level_id" hint="Kosong = semua level" error={fm.errors.level_id}><select value={f.level_id ?? ''} onChange={(e) => setF({ ...f, level_id: e.target.value || null, jadwal_ids: [] })}><option value="">Semua level</option>{lk.levels.filter((l) => l.group === f.program_id).map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select></Field>
+      {f.level_id && <fieldset className="pilihan" style={{ marginBottom: 14 }}><legend>Kelas</legend>
+        {!kelas ? <span className="muted">Memuat kelas…</span> : kelas.length === 0 ? <span className="muted">Belum ada jadwal kelas di level ini, jadi berlaku untuk semua siswanya.</span> : <>
+          <label className="check"><input type="checkbox" checked={!f.jadwal_ids.length} disabled={!f.jadwal_ids.length} onChange={() => setF({ ...f, jadwal_ids: [] })} />Semua kelas di level ini</label>
+          {kelas.map((k) => <label key={k.kunci} className="check"><input type="checkbox" checked={terpilih(k)} onChange={(e) => pilihKelas(k, e.target.checked)} />{k.guru}, {k.hari.map((x) => HARI[x]).join(' dan ')} {k.jam_mulai.replace(':', '.')}-{k.jam_selesai.replace(':', '.')} ({k.siswa} siswa)</label>)}
+          <small className="muted">Pilih satu atau beberapa kelas. Hanya siswa dan guru kelas itu yang melihat ujiannya di kalender.</small>
+        </>}
+        {fm.errors.jadwal_ids && <small className="field-error" role="alert">{fm.errors.jadwal_ids}</small>}
+      </fieldset>}
       <Field label="Tanggal *" name="tanggal" error={fm.errors.tanggal}><input type="date" required value={f.tanggal ?? ''} onChange={(e) => setF({ ...f, tanggal: e.target.value })} /></Field>
       <div className="grid2">
         <Field label={`Jam mulai${u ? '' : ' *'}`} name="jam_mulai" error={fm.errors.jam_mulai}><input type="time" required={!u} value={f.jam_mulai ?? ''} onChange={(e) => setF({ ...f, jam_mulai: e.target.value || null })} /></Field>
@@ -160,7 +194,7 @@ export default function Ujian() {
           {list.data && list.items.length === 0 && <BarisKosong kolom={9} judul={list.q ? 'Tidak ada yang cocok' : `Belum ada ${kecil}`} {...(canWrite && !list.q ? { tombol: `Tambah ${kecil}`, onClick: () => setForm('new') } : {})}>{!list.q && 'Yang aktif bisa dilihat dan diikuti siswa dari akunnya.'}</BarisKosong>}
           {list.items.map((u) => (
             <tr key={u.id} className={u.aktif ? '' : 'dim'}>
-              <td>{u.nama}</td><td>{u.jenis === 'tryout' ? 'Try out' : 'Ujian'}</td><td>{u.program}{u.level ? ` - ${u.level}` : ''}</td><td>{tgl(u.tanggal)}</td><td>{pukul(u) || '-'}{u.ruang && <><br /><small className="muted">Ruang {u.ruang}</small></>}</td><td>{rp(u.biaya)}</td><td>{u.peserta}</td>
+              <td>{u.nama}</td><td>{u.jenis === 'tryout' ? 'Try out' : 'Ujian'}</td><td>{u.program}{u.level ? ` - ${u.level}` : ''}{u.kelas && <><br /><small className="muted">Kelas {u.kelas.replace(/:/g, '.')}</small></>}</td><td>{tgl(u.tanggal)}</td><td>{pukul(u) || '-'}{u.ruang && <><br /><small className="muted">Ruang {u.ruang}</small></>}</td><td>{rp(u.biaya)}</td><td>{u.peserta}</td>
               <td><span className={`status ${u.aktif ? 'approved' : 'inactive'}`}>{u.aktif ? 'Aktif' : 'Nonaktif'}</span></td>
               <td><div className="actions">{list.data?.canPeserta && <Aksi ikon={Users} label="Peserta & hasil" onClick={() => setOpen(u)} />}{canWrite && <Aksi ikon={Pencil} label="Ubah" tanya={{ judul: `Ubah ${u.jenis === 'tryout' ? 'try out' : 'ujian'}?`, isi: <strong>{u.nama}, {tgl(u.tanggal)}</strong>, tombol: 'Ya, ubah' }} onClick={() => setForm(u)} />}</div></td>
             </tr>

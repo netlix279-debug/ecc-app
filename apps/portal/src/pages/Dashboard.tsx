@@ -6,9 +6,11 @@ import { Link } from 'react-router-dom';
 import { rupiah as rp, tgl } from '@ecc/ui';
 import { KelasGuru, Persiapan } from '../components/BerandaPeran';
 import Grafik, { bulanPendek, Peringkat, persen, Stat } from '../components/Grafik';
+import DashboardKoordinator from '../components/DashboardKoordinator';
 import LaporanPrincipal from '../components/LaporanPrincipal';
 import Ringkasan from '../components/Ringkasan';
 import { METODE_LABEL, type MetodeBayar } from '@ecc/shared';
+import { DaftarAlert } from '../components/alert';
 import { ANTREAN_ITEMS, useAntrean } from '../components/antrean';
 
 const KAT: [string, string][] = [['course_fee', 'Biaya kursus'], ['buku', 'Buku'], ['ujian', 'Ujian / try out'], ['registrasi', 'Registrasi'], ['lainnya', 'Lain-lain']];
@@ -106,11 +108,11 @@ function Todo() {
   );
 }
 
-/** Isi beranda mengikuti hak akses. Principal dan SA punya tab laporan sendiri; Principal langsung membukanya. */
+/** Isi beranda mengikuti hak akses. Principal, SA, dan Admin punya tab laporan sendiri; Principal langsung membukanya. */
 export default function Dashboard() {
   const { user, allowed, hasRole } = useAuth();
   const laporan = allowed('dashboard_principal', 'read');
-  const [tab, setTab] = useState<'laporan' | 'harian'>(laporan && !hasRole('SA') ? 'laporan' : 'harian');
+  const [tab, setTab] = useState<'laporan' | 'harian'>(laporan && !hasRole('SA', 'Admin') ? 'laporan' : 'harian');
   return (
     <div className="stack">
       <h2 className="tanpa-cetak" style={{ margin: 0 }}>Halo, {user?.name}</h2>
@@ -121,7 +123,9 @@ export default function Dashboard() {
         {hasRole('SA', 'Admin') && <Persiapan />}
         {hasRole('Guru') && <KelasGuru />}
         <Todo />
+        <DaftarAlert />
         <Ringkasan />
+        {allowed('dashboard_koordinator', 'read') && <DashboardKoordinator />}
         {allowed('dashboard_keuangan', 'read') && <Keuangan />}
         {allowed('dashboard_siswa', 'read') && <Siswa />}
       </>}

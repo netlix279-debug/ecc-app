@@ -10,7 +10,7 @@ import { tgl } from '@ecc/ui';
 import { BarisKosong } from '../components/Kosong';
 import Loading from '../components/Loading';
 import { useEffect, useState } from 'react';
-import { CUTI_MAKS_BULAN, WALI_HUBUNGAN, batasLahir } from '@ecc/shared';
+import { ASAL_INFO, CUTI_MAKS_BULAN, TUJUAN_KURSUS, WALI_HUBUNGAN, batasLahir } from '@ecc/shared';
 import { api } from '../api';
 import Field from '../components/Field';
 import { useForm } from '../form';
@@ -22,15 +22,19 @@ import { useLookups } from './Lookups';
 
 interface Siswa {
   id: string; no_induk: string; nama: string; tgl_lahir: string; jenis_kelamin: 'L' | 'P' | null; alamat: string | null; hp: string | null; email: string;
-  sekolah: string | null; wali_nama: string | null; wali_hp: string | null; wali_hubungan: string | null; status: 'active' | 'inactive'; punya_akun: boolean; cuti: boolean; perlu_daftar_ulang: boolean; program_aktif?: string | null;
+  sekolah: string | null; wali_nama: string | null; wali_hp: string | null; wali_hubungan: string | null;
+  kelas_sekolah: string | null; kecamatan: string | null; asal_info: string | null; tujuan_kursus: string | null; setuju_promosi: boolean; status: 'active' | 'inactive'; punya_akun: boolean; cuti: boolean; perlu_daftar_ulang: boolean; program_aktif?: string | null;
 }
 interface Enr { id: string; program_id: number; program: string; level_id: string; level: string; status: string; gratis: boolean; mulai: string }
 
 const ENR_STATUS: Record<string, string> = { active: 'Aktif', berhenti: 'Berhenti', selesai: 'Selesai' };
 const FIELDS: [keyof Siswa, string, string][] = [
-  ['nama', 'Nama', 'text'], ['tgl_lahir', 'Tanggal lahir', 'date'], ['email', 'Email', 'email'], ['hp', 'No. HP', 'tel'], ['sekolah', 'Sekolah', 'text'], ['alamat', 'Alamat', 'text'],
-  ['wali_nama', 'Nama wali', 'text'], ['wali_hp', 'HP wali', 'tel'], ['wali_hubungan', 'Hubungan wali', 'wali'],
+  ['nama', 'Nama', 'text'], ['tgl_lahir', 'Tanggal lahir', 'date'], ['email', 'Email', 'email'], ['hp', 'No. HP', 'tel'], ['sekolah', 'Sekolah', 'text'], ['kelas_sekolah', 'Kelas di sekolah', 'text'], ['alamat', 'Alamat', 'text'], ['kecamatan', 'Kecamatan', 'text'],
+  ['asal_info', 'Tahu ECC dari', 'pilih'], ['tujuan_kursus', 'Tujuan kursus', 'pilih'],
+  ['wali_nama', 'Nama wali', 'text'], ['wali_hp', 'HP wali', 'tel'], ['wali_hubungan', 'Hubungan wali', 'pilih'],
 ];
+const PILIHAN: Partial<Record<keyof Siswa, readonly string[]>> = { wali_hubungan: WALI_HUBUNGAN, asal_info: ASAL_INFO, tujuan_kursus: TUJUAN_KURSUS };
+const PANJANG: Partial<Record<keyof Siswa, number>> = { alamat: 300, kelas_sekolah: 60, kecamatan: 80 };
 
 const labelStatus = (s: Siswa) => (s.status !== 'active' ? 'Nonaktif' : s.cuti ? 'Cuti' : 'Aktif');
 const StatusSiswa = ({ s }: { s: Siswa }) => <span className={`status ${s.status !== 'active' ? 'inactive' : s.cuti ? 'pending' : 'approved'}`}>{labelStatus(s)}</span>;
@@ -72,6 +76,11 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
     if (await ui.confirm({ title: aktif ? 'Nonaktifkan siswa?' : 'Aktifkan kembali siswa?', message: aktif ? 'Akun login siswa ikut dinonaktifkan.' : undefined, confirmLabel: aktif ? 'Nonaktifkan' : 'Aktifkan', danger: aktif }))
       run(() => api(`/siswa/${id}/status`, { method: 'POST', body: JSON.stringify({ status: aktif ? 'inactive' : 'active' }) }));
   };
+  const ubahPromosi = async () => {
+    const ya = !s.setuju_promosi;
+    if (await ui.confirm({ title: ya ? `${s.nama} bersedia menerima info promo?` : `Hentikan info promo untuk ${s.nama}?`, message: ya ? 'Pastikan siswa atau walinya sudah menyetujuinya.' : 'Siswa atau walinya boleh berubah pikiran kapan saja.', confirmLabel: ya ? 'Sudah setuju' : 'Hentikan' }))
+      run(() => api(`/siswa/${id}/promosi`, { method: 'PUT', body: JSON.stringify({ setuju: ya }) }));
+  };
   const levels = lk.levels.filter((l) => l.group === Number(add.program_id));
   return (
     <div className="panel stack">
@@ -81,18 +90,19 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
       {daftarUlang && <DaftarUlang id={id} nama={s.nama} onClose={() => setDaftarUlang(false)} onDone={() => run(async () => setDaftarUlang(false))} />}
       {form ? (
         <form onSubmit={save} className="stack" noValidate>
-          <div className="grid2">{FIELDS.map(([k, label, type]) => <Field key={k} label={label} name={k} error={fm.errors[k]}>{type === 'wali'
-            ? <select value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })}><option value="">—</option>{WALI_HUBUNGAN.map((h) => <option key={h} value={h}>{h}</option>)}</select>
-            : <input type={type} {...(k === 'tgl_lahir' ? batasLahir() : {})} required={k === 'tgl_lahir'} data-kind={k === 'tgl_lahir' && form[k] !== s.tgl_lahir ? 'lahir' : k === 'nama' || k === 'wali_nama' ? 'nama' : undefined} data-label={k === 'wali_nama' ? 'Nama wali' : undefined} maxLength={k === 'alamat' ? 300 : 120} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />}</Field>)}</div>
+          <div className="grid2">{FIELDS.map(([k, label, type]) => <Field key={k} label={label} name={k} error={fm.errors[k]}>{type === 'pilih'
+            ? <select value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })}><option value="">—</option>{PILIHAN[k]!.map((h) => <option key={h} value={h}>{h}</option>)}</select>
+            : <input type={type} {...(k === 'tgl_lahir' ? batasLahir() : {})} required={k === 'tgl_lahir'} data-kind={k === 'tgl_lahir' && form[k] !== s.tgl_lahir ? 'lahir' : k === 'nama' || k === 'wali_nama' ? 'nama' : undefined} data-label={k === 'wali_nama' ? 'Nama wali' : undefined} maxLength={PANJANG[k] ?? 120} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />}</Field>)}</div>
           {fm.error && <p className="error" role="alert">{fm.error}</p>}
           <div className="actions"><button className="primary" disabled={fm.busy}>Simpan</button><button type="button" onClick={() => { fm.clear(); setForm(null); }}>Batal</button></div>
         </form>
       ) : (
         <>
-          <dl className="kv">{FIELDS.map(([k, label]) => <div key={k}><dt>{label}</dt><dd>{k === 'tgl_lahir' ? tgl(s.tgl_lahir) : (s[k] as string) || '-'}</dd></div>)}<div><dt>Akun login</dt><dd>{s.punya_akun ? 'Ada' : 'Belum ada'}</dd></div></dl>
+          <dl className="kv">{FIELDS.map(([k, label]) => <div key={k}><dt>{label}</dt><dd>{k === 'tgl_lahir' ? tgl(s.tgl_lahir) : (s[k] as string) || '-'}</dd></div>)}<div><dt>Akun login</dt><dd>{s.punya_akun ? 'Ada' : 'Belum ada'}</dd></div><div><dt>Info promo ECC</dt><dd>{s.setuju_promosi ? 'Bersedia' : 'Tidak bersedia'}</dd></div></dl>
           <div className="actions">
             {allowed('tagihan', 'read') && <button onClick={() => setKartu(true)}>Kartu bayaran</button>}
             {canEdit && <button onClick={() => setForm(Object.fromEntries(FIELDS.map(([k]) => [k, s[k] ?? ''])))}>Ubah data</button>}
+            {canEdit && <button onClick={ubahPromosi}>{s.setuju_promosi ? 'Hentikan info promo' : 'Izinkan info promo'}</button>}
             {isAdmin && <button className={s.status === 'active' ? 'danger' : ''} onClick={ubahStatus}>{s.status === 'active' ? 'Nonaktifkan' : 'Aktifkan'}</button>}
           </div>
         </>
@@ -135,6 +145,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
 }
 
 export default function SiswaPage() {
+  const { allowed } = useAuth();
   const [status, setStatus] = useState('all');
   const list = usePaged<Siswa, { canWrite: boolean }>('/siswa', { status }, dariUrl('q'));
   const [open, setOpen] = useState<string | null>(null);
@@ -142,12 +153,12 @@ export default function SiswaPage() {
     <section className="stack">
       <div className="toolbar">
         <SearchBox value={list.q} onChange={list.setQ} placeholder="Cari nama, no. induk, email, HP…" />
-        <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="all">Semua status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option></select>
-        <ExportButton<Siswa> path="/siswa" params={status === 'all' ? {} : { status }} q={list.q} filename="siswa" columns={[
-          ['No. induk', (r) => r.no_induk], ['Nama', (r) => r.nama], ['Tanggal lahir', (r) => r.tgl_lahir], ['Jenis kelamin', (r) => r.jenis_kelamin], ['HP', (r) => r.hp], ['Email', (r) => r.email],
-          ['Sekolah', (r) => r.sekolah], ['Alamat', (r) => r.alamat], ['Wali', (r) => r.wali_nama], ['HP wali', (r) => r.wali_hp], ['Hubungan wali', (r) => r.wali_hubungan],
-          ['Program aktif', (r) => r.program_aktif], ['Status', (r) => labelStatus(r)],
-        ]} />
+        <div className="actions">
+          <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="all">Semua status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option></select>
+          {allowed('unduh_siswa', 'read') && <ExportButton<Pick<Siswa, 'no_induk' | 'nama' | 'status' | 'program_aktif'>> path="/siswa/unduh" params={{ status }} q={list.q} filename="siswa" columns={[
+            ['No. induk', (r) => r.no_induk], ['Nama', (r) => r.nama], ['Program aktif', (r) => r.program_aktif], ['Status', (r) => (r.status === 'active' ? 'Aktif' : 'Nonaktif')],
+          ]} />}
+        </div>
       </div>
       {list.error && <p className="error" role="alert">{list.error}</p>}
       {open && <Drawer onClose={() => setOpen(null)}><Detail id={open} onChanged={list.reload} /></Drawer>}
