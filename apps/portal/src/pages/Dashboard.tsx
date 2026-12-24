@@ -5,7 +5,7 @@ import Loading from '../components/Loading';
 import { Link } from 'react-router-dom';
 import { rupiah as rp, tgl } from '@ecc/ui';
 import { KelasGuru, Persiapan } from '../components/BerandaPeran';
-import Grafik, { bulanPendek, Peringkat, Stat } from '../components/Grafik';
+import Grafik, { bulanPendek, Peringkat, persen, Stat } from '../components/Grafik';
 import LaporanPrincipal from '../components/LaporanPrincipal';
 import Ringkasan from '../components/Ringkasan';
 import { METODE_LABEL, type MetodeBayar } from '@ecc/shared';
@@ -69,7 +69,7 @@ function Siswa() {
       <h2 style={{ margin: 0 }}>Siswa</h2>
       <div className="stats">
         <Stat label="Siswa aktif" value={d.siswa_aktif} hint={d.siswa_cuti > 0 ? `${d.siswa_cuti} sedang cuti` : undefined} />
-        <Stat label="Kehadiran 30 hari" value={d.absensi.persen_hadir === null ? '-' : d.absensi.persen_hadir + '%'} hint={`${d.absensi.total} catatan absensi`} />
+        <Stat label="Kehadiran 30 hari" value={persen(d.absensi.persen_hadir)} hint={`${d.absensi.total} catatan absensi`} />
         {d.registrasi_menunggu !== null && <Stat label="Registrasi menunggu" value={d.registrasi_menunggu} />}
         <Stat label="Alpa 30 hari" value={d.absensi.alpa} />
       </div>
@@ -81,7 +81,7 @@ function Siswa() {
       <div className="panel">
         <h3 style={{ marginTop: 0 }}>Rata-rata nilai per level</h3>
         <table><thead><tr><th>Program</th><th>Level</th><th>Rata-rata</th><th>Siswa dinilai</th></tr></thead>
-          <tbody>{d.nilai_per_level.length === 0 && <tr><td colSpan={4} className="muted">Belum ada nilai.</td></tr>}{d.nilai_per_level.map((n) => <tr key={n.program + n.level}><td>{n.program}</td><td>{n.level}</td><td>{n.rata_rata}</td><td>{n.siswa}</td></tr>)}</tbody></table>
+          <tbody>{d.nilai_per_level.length === 0 && <tr><td colSpan={4} className="muted">Belum ada nilai.</td></tr>}{d.nilai_per_level.map((n) => <tr key={n.program + n.level}><td>{n.program}</td><td>{n.level}</td><td>{String(n.rata_rata).replace('.', ',')}</td><td>{n.siswa}</td></tr>)}</tbody></table>
       </div>
       <div className="panel">
         <h3 style={{ marginTop: 0 }}>Paling sering alpa (30 hari)</h3>

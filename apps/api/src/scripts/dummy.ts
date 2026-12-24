@@ -31,15 +31,15 @@ function rng(seed = 7) { let s = seed; return () => (s = (s * 1664525 + 10139042
 
 /** Akun contoh, satu untuk tiap cara kerja. Guru dan siswa dibuat bersama datanya di seedDummy. */
 const AKUN: { email: string; nama: string; peran: Role; program?: string[]; level?: [program: string, jumlah: number] }[] = [
-  { email: 'koor.inggris', nama: 'Koordinator Bahasa Inggris (contoh)', peran: 'KoorProgram', program: ['inggris'] },
-  { email: 'koor.bimbel', nama: 'Koordinator Bimbel dan Coding (contoh)', peran: 'KoorProgram', program: ['bimbel', 'coding'] },
-  { email: 'level.inggris', nama: 'Koordinator Level Inggris (contoh)', peran: 'KoorLevel', level: ['inggris', 2] },
-  { email: 'level.bimbel', nama: 'Koordinator Level Bimbel (contoh)', peran: 'KoorLevel', level: ['bimbel', 3] },
-  { email: 'front', nama: 'Front Office (contoh)', peran: 'FrontOffice' },
-  { email: 'keuangan', nama: 'HR dan Keuangan (contoh)', peran: 'HRKeuangan' },
-  { email: 'staff', nama: 'Staff (contoh)', peran: 'Staff' },
-  { email: 'principal', nama: 'Principal (contoh)', peran: 'Principal' },
-  { email: 'admin', nama: 'Admin (contoh)', peran: 'Admin' },
+  { email: 'koor.inggris', nama: 'Koordinator Bahasa Inggris Contoh', peran: 'KoorProgram', program: ['inggris'] },
+  { email: 'koor.bimbel', nama: 'Koordinator Bimbel dan Coding Contoh', peran: 'KoorProgram', program: ['bimbel', 'coding'] },
+  { email: 'level.inggris', nama: 'Koordinator Level Inggris Contoh', peran: 'KoorLevel', level: ['inggris', 2] },
+  { email: 'level.bimbel', nama: 'Koordinator Level Bimbel Contoh', peran: 'KoorLevel', level: ['bimbel', 3] },
+  { email: 'front', nama: 'Front Office Contoh', peran: 'FrontOffice' },
+  { email: 'keuangan', nama: 'HR dan Keuangan Contoh', peran: 'HRKeuangan' },
+  { email: 'staff', nama: 'Staff Contoh', peran: 'Staff' },
+  { email: 'principal', nama: 'Principal Contoh', peran: 'Principal' },
+  { email: 'admin', nama: 'Admin Contoh', peran: 'Admin' },
 ];
 
 /** Akun contoh per peran. Yang emailnya sudah ada tidak diubah, jadi aman dijalankan berulang. Mengembalikan akun yang baru dibuat. */
