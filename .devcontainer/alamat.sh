@@ -23,12 +23,21 @@ Klik alamatnya sambil menahan Ctrl (Mac: Cmd).
 
 Password semua akun: $PREVIEW_PASSWORD
 
-  SA         sa@contoh.ecc.id
-  Admin      admin@contoh.ecc.id
-  Staff      staff@contoh.ecc.id
-  Principal  principal@contoh.ecc.id
-  Guru       guru1@dummy.ecc.id   (sampai guru12)
-  Siswa      siswa01@dummy.ecc.id (sampai siswa12)
+Buka di Portal:
+  SA                            sa@contoh.ecc.id
+  Admin                         admin@contoh.ecc.id
+  Principal                     principal@dummy.ecc.id
+  Koordinator Program Inggris   koor.inggris@dummy.ecc.id
+  Koordinator Bimbel dan Coding koor.bimbel@dummy.ecc.id
+  Koordinator Level Inggris     level.inggris@dummy.ecc.id
+  Koordinator Level Bimbel      level.bimbel@dummy.ecc.id
+  Front Office                  front@dummy.ecc.id
+  HR dan Keuangan               keuangan@dummy.ecc.id
+  Staff                         staff@dummy.ecc.id
+  Guru                          guru1@dummy.ecc.id (sampai guru12)
+
+Buka di Web:
+  Siswa                         siswa01@dummy.ecc.id (sampai siswa12)
 
 Semua data hanya contoh dan terpisah dari database asli.
 ======================================================

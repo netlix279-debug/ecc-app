@@ -7,6 +7,7 @@ git pull --ff-only
 npm ci
 bash .devcontainer/database.sh
 npm run -s db:migrate -w @ecc/api
+npm run -s db:seed-dummy -w @ecc/api -- --peran
 npm run -s build -w @ecc/portal
 npm run -s build -w @ecc/web
 pkill -f apps/api/src/server.ts || true
