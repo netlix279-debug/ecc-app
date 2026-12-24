@@ -29,10 +29,12 @@ type Cell = Partial<Record<Role, string>>;
 const PENUH = { SA: 'CRUD', Admin: 'CRUD' } as const;
 
 export const MATRIX = {
-  // laporan dan bahan keputusan, hanya Principal dan SA; Admin sengaja tidak termasuk (keputusan pemilik)
-  dashboard_principal: { SA: 'R', Principal: 'R' },
+  // laporan dan bahan keputusan: Principal, SA, dan Admin (keputusan pemilik)
+  dashboard_principal: { SA: 'R', Admin: 'R', Principal: 'R' },
   dashboard_keuangan: { SA: 'R', Admin: 'R', Principal: 'R', HRKeuangan: 'R' },
-  dashboard_siswa: { SA: 'R', Admin: 'R', Principal: 'R', KoorProgram: 'R@program', KoorLevel: 'R@level', Guru: 'R@kelas', Staff: 'R' },
+  dashboard_siswa: { SA: 'R', Admin: 'R', Principal: 'R', KoorProgram: 'R@program', KoorLevel: 'R@level', Guru: 'R@kelas' },
+  // jumlah siswa yang belum bayar tanpa nominal, siswa sering tidak masuk, dan nilai yang turun
+  dashboard_koordinator: { KoorProgram: 'R@program', KoorLevel: 'R@level' },
   siswa: { ...PENUH, Principal: 'R', KoorProgram: 'RU@program', KoorLevel: 'R@level', Guru: 'R@kelas', FrontOffice: 'CRU', Staff: 'CRU', Siswa: 'R@own U@own', Publik: 'C' },
   // memutuskan pendaftaran mengikuti APPROVAL_RULES.registrasi_siswa
   registrasi: { ...PENUH, Principal: 'R', KoorProgram: 'RU@program', FrontOffice: 'CRU', HRKeuangan: 'R', Staff: 'CRU' },
@@ -62,6 +64,11 @@ export const MATRIX = {
   blast_tagihan: { ...PENUH, Principal: 'R', KoorProgram: 'CR@program', FrontOffice: 'CR' },
   access: { ...PENUH }, // akun SA hanya dikelola SA, lihat canManageAccount
   audit: { SA: 'R', Admin: 'R', Principal: 'R' },
+  // mengunduh banyak baris sekaligus dibatasi lebih ketat daripada melihatnya di layar, supaya data siswa tidak mudah bocor
+  unduh_siswa: { SA: 'R', Admin: 'R' },
+  unduh_tagihan: { SA: 'R', Admin: 'R', Principal: 'R', KoorProgram: 'R@program', HRKeuangan: 'R' },
+  // mengatur alert; menerimanya mengikuti peran di tiap aturan
+  alert: { ...PENUH },
 } as const satisfies Record<string, Cell>;
 
 /** Akun SA, termasuk pemberian peran SA, hanya dikelola SA. Akun lain dikelola siapa pun yang boleh mengubah modul access. */

@@ -51,17 +51,18 @@ function unduh(d: Laporan) {
   downloadCsv(`laporan-principal-${d.bulan}.csv`, toCsv(b, [['Bagian', (r) => r[0]], ['Nama', (r) => r[1]], ['Ukuran', (r) => r[2]], ['Nilai', (r) => r[3] ?? '']]));
 }
 
-/** Laporan bulanan dan bahan keputusan, hanya untuk Principal dan SA. */
+/** Laporan bulanan dan bahan keputusan, untuk Principal, SA, dan Admin. */
 export default function LaporanPrincipal() {
   const kini = hariIniWib().slice(0, 7);
   const [bulan, setBulan] = useState(kini);
   const [d, setD] = useState<Laporan | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => { let live = true; setErr(''); api<Laporan>(`/dashboard/principal?bulan=${bulan}`).then((x) => { if (live) setD(x); }).catch((e) => { if (live) setErr(e.message); }); return () => { live = false; }; }, [bulan]);
+  const catat = (cara: 'csv' | 'cetak') => { api('/dashboard/principal/unduh', { method: 'POST', body: JSON.stringify({ bulan, cara }) }).catch(() => {}); };
   const atas = (
     <div className="toolbar"><h2 style={{ margin: 0 }}>Laporan {new Date(`${bulan}-01T00:00:00Z`).toLocaleDateString('id-ID', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</h2>
       <div className="actions tanpa-cetak"><label className="inline">Bulan <input type="month" max={kini} value={bulan} onChange={(e) => e.target.value && setBulan(e.target.value)} /></label>
-        <button disabled={!d} onClick={() => window.print()}><Printer size={16} aria-hidden /> Cetak / simpan PDF</button><button disabled={!d} onClick={() => d && unduh(d)}><Download size={16} aria-hidden /> Ekspor CSV</button></div></div>
+        <button disabled={!d} onClick={() => { catat('cetak'); window.print(); }}><Printer size={16} aria-hidden /> Cetak / simpan PDF</button><button disabled={!d} onClick={() => { if (d) { catat('csv'); unduh(d); } }}><Download size={16} aria-hidden /> Unduh CSV</button></div></div>
   );
   if (err) return <section className="stack">{atas}<p className="error" role="alert">{err}</p></section>;
   if (!d || d.bulan !== bulan) return <section className="stack">{atas}<Loading /></section>;

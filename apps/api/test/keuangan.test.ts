@@ -176,7 +176,10 @@ describe('akses & daftar', () => {
     expect(q.items.length).toBeGreaterThan(0); expect(q.items.every((x: any) => x.siswa_nama === 'Murid ck')).toBe(true);
     const bl = (await api('get', '/api/keuangan/tagihan?status=belum_lunas', 'front')).body;
     expect(bl.items.every((x: any) => x.status === 'belum_bayar' || x.status === 'sebagian')).toBe(true);
-    expect(bl.total_sisa).toBeGreaterThan(0);
+    // Front Office tidak melihat rekap uang semua siswa, kecuali saat membuka satu siswa
+    expect([bl.total_sisa, bl.telat_sisa]).toEqual([null, null]);
+    expect((await api('get', `/api/keuangan/tagihan?status=belum_lunas&siswa_id=${bl.items[0].siswa_id}`, 'front')).body.total_sisa).toBeGreaterThan(0);
+    expect((await api('get', '/api/keuangan/tagihan?status=belum_lunas', 'principal')).body.total_sisa).toBeGreaterThan(0);
     await api('get', '/api/keuangan/tagihan?q=%25', 'front').expect(200);
   });
 });

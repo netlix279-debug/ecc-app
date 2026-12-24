@@ -90,7 +90,7 @@ export function kalenderRoutes(db: Db) {
         WHERE j.status = 'approved' AND extract(isodow FROM d.tgl) = j.hari ${w} ORDER BY d.tgl, j.jam_mulai, g.nama`, args);
   }
 
-  /** Ujian dan try out yang aktif. Guru melihat milik kelasnya saja; siswa yang diikutinya dan yang terbuka untuk levelnya. */
+  /** Ujian dan try out yang aktif. Guru melihat milik kelasnya saja; siswa yang diikutinya dan yang terbuka untuk kelasnya. */
   async function ujian(req: Request, rg: { dari: string; sampai: string }): Promise<EntriKalender[]> {
     const auth = actorOf(req);
     const scopes = scopesOf(auth.roles, 'ujian', 'read');
@@ -98,9 +98,7 @@ export function kalenderRoutes(db: Db) {
     const args: unknown[] = [rg.dari, rg.sampai, auth.userId];
     const siswa = auth.roles.every((x) => x === 'Siswa');
     const ikut = 'EXISTS (SELECT 1 FROM ujian_peserta x JOIN siswa s ON s.id = x.siswa_id WHERE x.ujian_id = u.id AND s.user_id = $3::uuid)';
-    const b = siswa
-      ? `(${ikut} OR EXISTS (SELECT 1 FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE s.user_id = $3::uuid AND s.status = 'active' AND e.status = 'active' AND e.program_id = u.program_id AND (u.level_id IS NULL OR u.level_id = e.level_id)))`
-      : batasUjian(auth, auth.roles.every((x) => x === 'Guru') ? ['kelas'] : scopes, args);
+    const b = batasUjian(auth, auth.roles.every((x) => x === 'Guru') ? ['kelas'] : scopes, args);
     return db.query<EntriKalender>(
       `SELECT 'ujian:' || u.id AS id, u.jenis AS tipe, u.tanggal::text AS tanggal, u.tanggal::text AS selesai, u.nama AS judul,
               p.name || coalesce(' ' || l.nama, '') || coalesce(', ruang ' || ru.kode, '') AS keterangan, left(u.jam_mulai::text, 5) || '-' || left(u.jam_selesai::text, 5) AS jam,

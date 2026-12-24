@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { ROLE_LABEL } from '@ecc/shared';
 import { env } from '../config';
 import { createPool, pgDb } from '../core/db';
-import { rapikanDummy, resetDummy, seedAkunPeran, seedDummy, DUMMY_DOMAIN } from './dummy';
+import { lengkapiDummy, rapikanDummy, resetDummy, seedAkunPeran, seedDummy, DUMMY_DOMAIN } from './dummy';
 
 if (!env.DATABASE_URL) throw new Error('Isi DATABASE_URL di apps/api/.env');
 if (env.NODE_ENV === 'production') throw new Error('seed-dummy dilarang di production.');
@@ -23,7 +23,7 @@ else if (out) {
   console.log(`Login guru dummy: guru1${DUMMY_DOMAIN} sampai guru12${DUMMY_DOMAIN}`);
   if (!masterOnly) console.log(`Login siswa dummy: siswa01${DUMMY_DOMAIN} sampai siswa12${DUMMY_DOMAIN}`);
 }
-console.log('Data dummy lama disesuaikan:', await rapikanDummy(db));
+console.log('Data dummy lama disesuaikan:', await rapikanDummy(db), 'dan dilengkapi:', await lengkapiDummy(db));
 const akun = await seedAkunPeran(db, { password, denganAdmin: !masterOnly && !peranSaja });
 console.log(akun.length ? `Akun contoh dibuat:\n${akun.map((a) => `- ${a.email} (${ROLE_LABEL[a.peran]})`).join('\n')}` : 'Akun contoh per peran sudah ada.');
 console.log('Password semua akun contoh sama dengan nilai DUMMY_PASSWORD saat akunnya dibuat.');

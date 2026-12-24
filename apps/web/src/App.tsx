@@ -54,14 +54,15 @@ export default function App() {
       <header className="site-nav">
         <Link to={siswa ? '/akun' : '/'} className="brand"><span className="logo"><GraduationCap size={20} /></span><span>ECC<small>Pendaftaran dan portal siswa</small></span></Link>
         {siswa && <CariWeb />}
-        {/* siswa yang sudah masuk memakai menu di area akunnya */}
-        {!siswa && (
-          <nav className="tabs" aria-label="Menu utama">
+        <nav className="tabs" aria-label="Menu utama">
+          {/* siswa yang sudah masuk memakai menu di area akunnya, jadi di sini cukup jalan pulangnya */}
+          <NavLink to={siswa ? '/akun/beranda' : '/'} end>Home</NavLink>
+          {!siswa && <>
             <NavLink to="/daftar">Daftar</NavLink>
             <NavLink to="/status">Cek status</NavLink>
             {me ? <NavLink to="/akun">Akun saya</NavLink> : <NavLink to="/masuk">Masuk</NavLink>}
-          </nav>
-        )}
+          </>}
+        </nav>
       </header>
       <div className={'wrap' + (pathname === '/' || pathname.startsWith('/akun') ? ' wide' : '')}>
         <main>{routes}</main>

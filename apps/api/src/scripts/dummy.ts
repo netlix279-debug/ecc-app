@@ -1,6 +1,6 @@
 import { buildSnapshot } from '../modules/raport/routes';
 import { createCourseFee, createUjianTagihan, nextNomor } from '../modules/keuangan/service';
-import type { Role } from '@ecc/shared';
+import { ASAL_INFO, TUJUAN_KURSUS, type Role } from '@ecc/shared';
 import type { Db } from '../core/db';
 import { hashPassword } from '../core/security';
 
@@ -76,12 +76,30 @@ export async function rapikanDummy(db: Db) {
   };
 }
 
+/**
+ * Isian yang baru ada sejak migrasi 025 untuk siswa dummy: data pendaftaran tambahan, izin promosi, dan nilai tahun lalu
+ * yang sedikit lebih tinggi supaya perbandingannya terlihat. Hanya mengisi yang masih kosong, jadi aman dijalankan berulang.
+ */
+export async function lengkapiDummy(db: Db) {
+  const siswa = await db.query<{ id: string }>(`SELECT id FROM siswa WHERE email LIKE '%${DUMMY_DOMAIN}' AND kecamatan IS NULL AND asal_info IS NULL ORDER BY email`);
+  for (const [i, s] of siswa.entries())
+    await db.query('UPDATE siswa SET kelas_sekolah = $2, kecamatan = $3, asal_info = $4, tujuan_kursus = $5, setuju_promosi = $6, setuju_promosi_at = CASE WHEN $6 THEN now() END WHERE id = $1',
+      [s.id, `Kelas ${1 + (i % 12)}`, ['Tebet', 'Cilandak', 'Kebayoran Baru', 'Pancoran'][i % 4], ASAL_INFO[i % ASAL_INFO.length], TUJUAN_KURSUS[i % TUJUAN_KURSUS.length], i % 3 === 0]);
+  const nilai = await db.query(`INSERT INTO nilai_bulanan (siswa_id, komponen_id, bulan, nilai)
+    SELECT n.siswa_id, n.komponen_id, (date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta') - g.mundur)::date, CASE WHEN g.dulu THEN least(100, n.nilai + 6) ELSE n.nilai END
+      FROM nilai n JOIN siswa s ON s.id = n.siswa_id AND s.email LIKE '%${DUMMY_DOMAIN}' CROSS JOIN (VALUES (interval '0 months', false), (interval '1 year', true)) AS g(mundur, dulu)
+    ON CONFLICT DO NOTHING RETURNING siswa_id`);
+  return { siswa: siswa.length, nilai: nilai.length };
+}
+
 export async function resetDummy(db: Db) {
   await db.transaction(async (tx) => {
     const adminLike = `EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.code IN ('SA','Admin'))`;
     await tx.query(`DELETE FROM siswa WHERE email LIKE '%${DUMMY_DOMAIN}'`);
     await tx.query(`DELETE FROM registrasi WHERE email LIKE '%${DUMMY_DOMAIN}'`);
     await tx.query(`DELETE FROM ujian WHERE created_by IS NULL`);
+    // jadwal dummy yang dipakai ujian buatan pengguna dilepas dulu, karena akan dihapus di bawah
+    await tx.query(`DELETE FROM ujian_jadwal WHERE jadwal_id IN (SELECT id FROM jadwal WHERE created_by IS NULL)`);
     await tx.query(`DELETE FROM tarif WHERE created_by IS NULL`);
     await tx.query(`DELETE FROM pesan WHERE created_by IS NULL`);
     await tx.query(`DELETE FROM jadwal WHERE created_by IS NULL`);
@@ -147,7 +165,7 @@ export async function seedDummy(db: Db, opts: { password: string; masterOnly?: b
         for (const [judul, harga] of [[`Buku Utama ${lv.nama}`, jual], [`Latihan ${lv.nama}`, Math.round(jual * 0.6 / 1000) * 1000]] as const)
           await tx.query(
             `INSERT INTO buku (judul, penerbit, harga_jual, harga_beli, stok, program_id, level_id, status) VALUES ($1,$2,$3,$4,$5,$6,$7,'approved')`,
-            [judul, PENERBIT[prog] ?? 'Gramedia', harga, Math.round(harga * 0.72 / 1000) * 1000, 10 + Math.floor(rnd() * 30), pid[prog], lv.id]);
+            [judul, PENERBIT[prog] ?? 'Gramedia', harga, Math.round(harga * 0.72 / 1000) * 1000, judul === 'Latihan Elementary' ? 3 : 10 + Math.floor(rnd() * 30), pid[prog], lv.id]);
         nBukuLevel += 2;
       }
     }
@@ -243,6 +261,11 @@ export async function seedDummy(db: Db, opts: { password: string; masterOnly?: b
           abs++;
         }
     }
+    // satu siswa Bahasa Inggris tidak masuk 3 kali terakhir, supaya alert dan Beranda koordinator ada isinya
+    await tx.query(`UPDATE absensi a SET status = 'alpa' FROM (
+        SELECT id FROM absensi WHERE siswa_id = (SELECT a.siswa_id FROM absensi a JOIN jadwal j ON j.id = a.jadwal_id JOIN siswa s ON s.id = a.siswa_id JOIN levels l ON l.id = j.level_id
+          WHERE j.program_id = $1 AND l.nama <> 'Placement Test' GROUP BY a.siswa_id HAVING count(DISTINCT j.program_id) = 1 AND count(*) >= 4 ORDER BY min(l.urutan), min(s.email) LIMIT 1)
+        ORDER BY tanggal DESC LIMIT 3) x WHERE a.id = x.id`, [pid.inggris]);
     bump('absensi', abs);
 
     // --- ujian & try out ---
@@ -257,7 +280,12 @@ export async function seedDummy(db: Db, opts: { password: string; masterOnly?: b
         `SELECT e.siswa_id FROM enrollment e JOIN siswa s ON s.id = e.siswa_id AND s.email LIKE '%${DUMMY_DOMAIN}' WHERE e.program_id = $1 AND e.status = 'active' LIMIT 12`, [pid[prog]]);
       for (const e of elig) await tx.query('INSERT INTO ujian_peserta (ujian_id, siswa_id, nilai) VALUES ($1,$2,$3)', [u!.id, e.siswa_id, tgl < '2026-12-21' ? 60 + Math.floor(rnd() * 40) : null]);
     }
-    bump('ujian', ujian.length);
+    // ujian untuk satu kelas saja, 20 hari lagi; ruang dan pesertanya sengaja kosong
+    const kelasUjian = jadwal.find((j) => j.program === 'inggris' && levels.find((l) => l.id === j.level_id)?.nama !== 'Placement Test')!;
+    const [uk] = await tx.query<{ id: string }>(`INSERT INTO ujian (nama, jenis, program_id, level_id, tanggal, biaya, jam_mulai, jam_selesai) VALUES ('Ujian Kenaikan Level per Kelas','ujian',$1,$2,(now() AT TIME ZONE 'Asia/Jakarta')::date + 20,50000,'09:00','10:30') RETURNING id`, [pid.inggris, kelasUjian.level_id]);
+    await tx.query('INSERT INTO ujian_jadwal (ujian_id, jadwal_id) VALUES ($1,$2)', [uk!.id, kelasUjian.id]);
+    bump('ujian', ujian.length + 1);
+    await lengkapiDummy(tx);
 
     // --- registrasi masuk: 10 menunggu (beberapa sudah bukti), 2 ditolak ---
     for (let i = 1; i <= 12; i++) {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type InputHTMLAttributes } from 'react';
-import { WALI_HUBUNGAN, batasLahir, isMinor } from '@ecc/shared';
+import { ASAL_INFO, TEKS_SETUJU_DATA, TUJUAN_KURSUS, WALI_HUBUNGAN, batasLahir, isMinor } from '@ecc/shared';
 import { prepareBukti, type Upload } from './image';
 import Field from './Field';
 import { collectErrors } from './validate';
@@ -16,7 +16,7 @@ export interface RegInfo {
 export interface RegistrasiFormProps {
   /**
    * Isian di portal dan web publik harus selalu sama (keputusan pemilik). Mode hanya membedakan cara pakainya:
-   * publik = 3 langkah, password wajib, dan persetujuan data; staf = satu halaman, password boleh menyusul.
+   * publik = 3 langkah, password wajib, dan persetujuan dicentang sendiri; staf = satu halaman, password boleh menyusul, dan persetujuan dibacakan lalu dicatat sebagai lisan.
    */
   mode: 'publik' | 'staf';
   info: RegInfo;
@@ -76,6 +76,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
   const [bukti, setBukti] = useState<Upload | null>(null);
   const [metode, setMetode] = useState('');
   const [setuju, setSetuju] = useState(false);
+  const [promosi, setPromosi] = useState(false);
   const [buku, setBuku] = useState<Record<string, PilihanBuku>>(awal?.buku ?? {});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
@@ -142,7 +143,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
         ...(metode ? { metode } : {}),
         bukti: metode !== 'tunai' && bukti ? bukti : undefined,
         buku_beli: Object.keys(buku).filter((id) => buku[id] === 'beli'),
-        ...(staf ? {} : { setuju: true }),
+        setuju: true, setuju_promosi: promosi,
       });
       hapusDraf();
     } catch (err) {
@@ -196,7 +197,11 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
           <div className="rf-grid">
             <Field label="Jenis kelamin" name="jenis_kelamin" error={errors.jenis_kelamin}><select value={f.jenis_kelamin ?? ''} onChange={set('jenis_kelamin')}><option value="">Belum diisi</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></Field>
             <Field label={minor ? 'Sekolah' : 'Sekolah / instansi'} name="sekolah" error={errors.sekolah}><input maxLength={120} value={f.sekolah ?? ''} onChange={set('sekolah')} /></Field>
+            <Field label="Kelas di sekolah" name="kelas_sekolah" error={errors.kelas_sekolah}><input maxLength={60} value={f.kelas_sekolah ?? ''} onChange={set('kelas_sekolah')} placeholder="Contoh: 5 SD" /></Field>
             <Field label="Alamat" name="alamat" error={errors.alamat}><input maxLength={300} value={f.alamat ?? ''} onChange={set('alamat')} autoComplete="street-address" /></Field>
+            <Field label="Kecamatan" name="kecamatan" error={errors.kecamatan}><input maxLength={80} value={f.kecamatan ?? ''} onChange={set('kecamatan')} /></Field>
+            <Field label="Tahu ECC dari mana" name="asal_info" error={errors.asal_info}><select value={f.asal_info ?? ''} onChange={set('asal_info')}><option value="">Belum diisi</option>{ASAL_INFO.map((x) => <option key={x} value={x}>{x}</option>)}</select></Field>
+            <Field label="Tujuan kursus" name="tujuan_kursus" error={errors.tujuan_kursus}><select value={f.tujuan_kursus ?? ''} onChange={set('tujuan_kursus')}><option value="">Belum diisi</option>{TUJUAN_KURSUS.map((x) => <option key={x} value={x}>{x}</option>)}</select></Field>
           </div>
         </fieldset>
       </div>
@@ -256,21 +261,24 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
           </fieldset>
         )}
         {!staf && (
-          <>
-            <fieldset><legend>Ringkasan</legend>
-              <dl className="rf-sum">
-                <div><dt>Nama</dt><dd>{f.nama || '-'}</dd></div>
-                <div><dt>Program</dt><dd>{picks.map((p) => `${prog(p.program_id)} - ${lvl(p.level_id)}`).join(', ')}</dd></div>
-                {!loadBiaya && <div><dt>Biaya registrasi</dt><dd>{biaya > 0 ? rp(biaya) : 'Gratis'}</dd></div>}
-              </dl>
-            </fieldset>
-            <div className={'field' + (errors.setuju ? ' has-error' : '')}>
-              <label className="rf-check"><input type="checkbox" name="setuju" required checked={setuju} onChange={(e) => { setSetuju(e.target.checked); setErrors({ ...errors, setuju: '' }); }} aria-invalid={errors.setuju ? true : undefined} />
-                <span>Saya menyetujui data yang saya isi digunakan ECC untuk proses pendaftaran dan administrasi belajar{minor ? ', dan saya adalah wali atau mendapat izin wali' : ''}.</span></label>
-              {errors.setuju && <small className="field-error" role="alert">{errors.setuju}</small>}
-            </div>
-          </>
+          <fieldset><legend>Ringkasan</legend>
+            <dl className="rf-sum">
+              <div><dt>Nama</dt><dd>{f.nama || '-'}</dd></div>
+              <div><dt>Program</dt><dd>{picks.map((p) => `${prog(p.program_id)} - ${lvl(p.level_id)}`).join(', ')}</dd></div>
+              {!loadBiaya && <div><dt>Biaya registrasi</dt><dd>{biaya > 0 ? rp(biaya) : 'Gratis'}</dd></div>}
+            </dl>
+          </fieldset>
         )}
+        <fieldset><legend>Persetujuan data</legend>
+          {staf ? <p className="rf-baca"><small className="hint">Bacakan kepada {minor ? 'wali' : 'siswa'}:</small>{TEKS_SETUJU_DATA} Apakah {minor ? 'Bapak atau Ibu' : 'Anda'} setuju?</p> : <p>{TEKS_SETUJU_DATA}</p>}
+          <div className={'field' + (errors.setuju ? ' has-error' : '')}>
+            <label className="rf-check"><input type="checkbox" name="setuju" required checked={setuju} onChange={(e) => { setSetuju(e.target.checked); setErrors({ ...errors, setuju: '' }); }} aria-invalid={errors.setuju ? true : undefined} />
+              <span>{staf ? `Sudah disetujui secara lisan oleh ${minor ? 'wali' : 'siswa'}. *` : `Saya menyetujui penggunaan data ini${minor ? ', dan saya adalah wali atau mendapat izin wali' : ''}. *`}</span></label>
+            {errors.setuju && <small className="field-error" role="alert">{errors.setuju}</small>}
+          </div>
+          <label className="rf-check"><input type="checkbox" name="setuju_promosi" checked={promosi} onChange={(e) => setPromosi(e.target.checked)} />
+            <span>{staf ? 'Bersedia menerima info program dan promo ECC. Tanyakan terpisah; boleh ditolak dan bisa dihentikan kapan saja.' : 'Saya bersedia menerima info program dan promo ECC. Boleh dikosongkan dan bisa dihentikan kapan saja.'}</span></label>
+        </fieldset>
       </div>
 
       {error && <p className="error" role="alert">{error}</p>}

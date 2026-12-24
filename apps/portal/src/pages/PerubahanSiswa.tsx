@@ -7,7 +7,7 @@ import { ui } from '../components/Ui';
 import { Pager, SearchBox, usePaged } from '../paging';
 
 interface Row { id: string; status: string; payload: Record<string, string | null>; reason: string | null; created_at: string; nama: string; no_induk: string; sebelum: Record<string, string | null> }
-const LABEL: Record<string, string> = { nama: 'Nama', tgl_lahir: 'Tanggal lahir', jenis_kelamin: 'Jenis kelamin', alamat: 'Alamat', hp: 'No. HP', sekolah: 'Sekolah', wali_nama: 'Nama wali', wali_hp: 'HP wali', wali_hubungan: 'Hubungan wali' };
+const LABEL: Record<string, string> = { nama: 'Nama', tgl_lahir: 'Tanggal lahir', jenis_kelamin: 'Jenis kelamin', alamat: 'Alamat', hp: 'No. HP', sekolah: 'Sekolah', kelas_sekolah: 'Kelas di sekolah', kecamatan: 'Kecamatan', asal_info: 'Tahu ECC dari', tujuan_kursus: 'Tujuan kursus', wali_nama: 'Nama wali', wali_hp: 'HP wali', wali_hubungan: 'Hubungan wali' };
 const STATUS: Record<string, [string, string]> = { pending: ['Menunggu', 'pending'], approved: ['Disetujui', 'approved'], rejected: ['Ditolak', 'rejected'], cancelled: ['Dibatalkan', 'cancelled'] };
 
 const isi = (k: string, v?: string | null) => (k === 'tgl_lahir' ? tgl(v) : v ?? '-');

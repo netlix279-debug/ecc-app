@@ -17,8 +17,8 @@ const actorOf = (req: Request) => req.auth!;
 /** Email tidak boleh diubah sendiri oleh siswa (terikat akun login). */
 const { email: _email, ...editable } = biodataShape;
 const patchSchema = z.object(editable).partial().strict();
-const COLS = ['nama', 'tgl_lahir', 'jenis_kelamin', 'alamat', 'hp', 'sekolah', 'wali_nama', 'wali_hp', 'wali_hubungan'] as const;
-const LABEL: Record<string, string> = { nama: 'nama', tgl_lahir: 'tanggal lahir', jenis_kelamin: 'jenis kelamin', alamat: 'alamat', hp: 'no. HP', sekolah: 'sekolah', wali_nama: 'nama wali', wali_hp: 'HP wali', wali_hubungan: 'hubungan wali' };
+const COLS = ['nama', 'tgl_lahir', 'jenis_kelamin', 'alamat', 'hp', 'sekolah', 'kelas_sekolah', 'kecamatan', 'asal_info', 'tujuan_kursus', 'wali_nama', 'wali_hp', 'wali_hubungan'] as const;
+const LABEL: Record<string, string> = { nama: 'nama', tgl_lahir: 'tanggal lahir', jenis_kelamin: 'jenis kelamin', alamat: 'alamat', hp: 'no. HP', sekolah: 'sekolah', kelas_sekolah: 'kelas di sekolah', kecamatan: 'kecamatan', asal_info: 'tahu ECC dari', tujuan_kursus: 'tujuan kursus', wali_nama: 'nama wali', wali_hp: 'HP wali', wali_hubungan: 'hubungan wali' };
 
 export function perubahanRoutes(db: Db) {
   const r = Router();
@@ -29,7 +29,7 @@ export function perubahanRoutes(db: Db) {
   const batasnya = (req: Request, args: unknown[]) => batasSiswa(actorOf(req), scopesOf(actorOf(req).roles, 'siswa', 'update').filter((x) => x !== 'own'), 's', args) ?? 'true';
 
   async function mySiswa(req: Request) {
-    const [s] = await db.query<any>(`SELECT id, ${COLS.join(', ')}, tgl_lahir::text AS tgl_lahir, email FROM siswa WHERE user_id = $1 AND status = 'active'`, [actorOf(req).userId]);
+    const [s] = await db.query<any>(`SELECT id, ${COLS.join(', ')}, tgl_lahir::text AS tgl_lahir, email, setuju_promosi FROM siswa WHERE user_id = $1 AND status = 'active'`, [actorOf(req).userId]);
     if (!s) throw forbidden('Akun ini tidak terhubung ke data siswa.');
     return s;
   }
