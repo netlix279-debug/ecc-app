@@ -113,10 +113,11 @@ describe('pencarian mengikuti hak akses', () => {
     expect(b.siswa).toBeUndefined(); expect(b.jadwal).toBeUndefined();
     for (const x of [a, b]) for (const k of ['tagihan', 'registrasi', 'access']) expect(x[k]).toBeUndefined();
   });
-  it('Staff dan Principal tidak melihat akun; Principal tidak melihat pendaftaran', async () => {
+  it('Staff dan Principal tidak melihat akun; Principal melihat pendaftaran, Guru tidak', async () => {
     await db.query(`INSERT INTO registrasi (kode, nama, tgl_lahir, email) VALUES ('REG-UJI', 'Calon Melati', '2000-01-01', 'calon@x.id')`);
     expect((await cari('staff', 'melati')).registrasi).toHaveLength(1);
-    expect((await cari('principal', 'melati')).registrasi).toBeUndefined();
+    expect((await cari('principal', 'melati')).registrasi).toHaveLength(1);
+    expect((await cari('guru', 'melati')).registrasi).toBeUndefined();
     for (const w of ['staff', 'principal']) expect((await cari(w, 'akun')).access).toBeUndefined();
   });
   it('Siswa hanya menemukan tagihannya sendiri, tidak pernah data siswa atau guru', async () => {

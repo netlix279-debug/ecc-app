@@ -13,7 +13,7 @@ const ids = (d: any) => d.items.map((x: any) => x.id);
 
 beforeAll(async () => {
   ({ app, db } = await setup());
-  await masuk('sa', ['SA']); await masuk('admin', ['Admin']); await masuk('staff', ['Staff']); await masuk('ga', ['Guru', 'Admin']); await masuk('guru', ['Guru']);
+  await masuk('sa', ['SA']); await masuk('admin', ['Admin']); await masuk('staff', ['Staff']); await masuk('front', ['FrontOffice']); await masuk('ga', ['Guru', 'Admin']); await masuk('guru', ['Guru']);
   const nama: Record<string, string> = { s1: 'Murid Satu', s2: 'Murid Dua', s3: 'Murid Tiga' };
   for (const k of ['s1', 's2', 's3']) {
     await masuk(k, ['Siswa']);
@@ -54,8 +54,8 @@ describe('setujui semua: ubah data siswa', () => {
 describe('setujui semua: pesan dan pengingat', () => {
   it('per jenis; buatan sendiri Admin ikut; terkirim satu kali', async () => {
     const kirim = async (who: string, judul: string) => (await api('post', '/api/pesan', who, { jenis: 'umum', judul, isi: 'Halo {nama}', kanal: ['inapp'], target: { tipe: 'semua' } }).expect(201)).body.id;
-    const a = await kirim('staff', 'Dari staf'), b = await kirim('admin', 'Dari admin');
-    await db.query(`INSERT INTO pesan (jenis, judul, isi, kanal, target, created_by) VALUES ('tagihan','Ingat','x','{inapp}','{"tipe":"semua"}',$1)`, [uid.staff]);
+    const a = await kirim('front', 'Dari front office'), b = await kirim('admin', 'Dari admin');
+    await db.query(`INSERT INTO pesan (jenis, judul, isi, kanal, target, created_by) VALUES ('tagihan','Ingat','x','{inapp}','{"tipe":"semua"}',$1)`, [uid.front]);
     await api('get', '/api/pesan/bisa-disetujui', 'admin').expect(400); // jenis wajib
     const d = await daftar('/api/pesan', 'admin', '?jenis=umum');
     expect(ids(d).sort()).toEqual([a, b].sort()); expect(d.dilewati).toBe(0);

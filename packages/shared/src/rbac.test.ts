@@ -35,8 +35,8 @@ describe('matriks izin per sel', () => {
 });
 
 describe('invarian matriks', () => {
-  it('Admin punya izin yang sama dengan SA', () => {
-    expect(grantsOf('Admin')).toEqual(grantsOf('SA'));
+  it('Admin punya izin yang sama dengan SA, kecuali dashboard Principal', () => {
+    expect(grantsOf('Admin')).toEqual(grantsOf('SA').filter((g) => g.module !== 'dashboard_principal'));
   });
   it('hanya SA dan Admin yang boleh delete', () => {
     for (const role of ROLES.filter((r) => r !== 'SA' && r !== 'Admin'))
@@ -47,12 +47,26 @@ describe('invarian matriks', () => {
     expect(writes.every((g) => g.module === 'pesan' && g.action === 'create')).toBe(true);
   });
   it('Siswa dan Publik hanya punya scope luas untuk data katalog (baca) atau registrasi', () => {
-    const catalog = new Set(['level', 'buku', 'ujian', 'kalender']);
+    const catalog = new Set(['level', 'buku', 'harga_buku', 'ujian', 'kalender']);
     for (const role of ['Siswa', 'Publik'] as const)
       for (const g of grantsOf(role).filter((x) => x.scope === 'all')) {
         const ok = (catalog.has(g.module) && g.action === 'read') || (role === 'Publik' && g.module === 'siswa' && g.action === 'create');
         expect(ok, `${role} ${g.module}:${g.action}`).toBe(true);
       }
+  });
+  it('dashboard Principal hanya untuk Principal dan SA; HR & Keuangan hanya membaca', () => {
+    expect(ROLES.filter((r) => can([r], 'dashboard_principal', 'read'))).toEqual(['SA', 'Principal']);
+    expect(ROLES.filter((r) => can([r], 'dashboard_keuangan', 'read'))).toEqual(['SA', 'Admin', 'Principal', 'HRKeuangan']);
+    expect(grantsOf('HRKeuangan').filter((g) => g.action !== 'read')).toEqual([]);
+  });
+  it('koordinator tidak pernah mendapat data semua program, kecuali ruang dan kalender', () => {
+    for (const r of ['KoorProgram', 'KoorLevel'] as const) expect(new Set(grantsOf(r).filter((g) => g.scope === 'all').map((g) => g.module))).toEqual(new Set(['ruang', 'kalender']));
+  });
+  it('Koordinator Program menyetujui buatannya sendiri hanya untuk jadwal, stok buku, dan pengingat tagihan', () => {
+    const a = { id: '1', roles: ['KoorProgram'] as const };
+    expect(canDecide(a, 'jadwal', '1').allowed).toBe(true); expect(canDecide(a, 'blast_tagihan', '1').allowed).toBe(true); expect(canDecide(a, 'buku', '1', true).allowed).toBe(true);
+    for (const o of ['buku', 'level', 'guru', 'pesan', 'registrasi_siswa'] as const) expect(canDecide(a, o, '1').allowed).toBe(false);
+    expect(canDecide(a, 'tarif', '2').allowed).toBe(false);
   });
   it('Guru tidak pernah menulis dengan scope all', () => {
     expect(grantsOf('Guru').filter((g) => g.action !== 'read' && g.scope === 'all')).toEqual([]);

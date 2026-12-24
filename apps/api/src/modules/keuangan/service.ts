@@ -14,7 +14,9 @@ export const bulanLabel = (iso: string) => `${BULAN_ID[Number(iso.slice(5, 7)) -
 /** Tagihan lama tersimpan dengan awalan "Course fee"; dibaca sebagai "Biaya kursus" supaya istilahnya sama di semua halaman. */
 export const TAGIHAN_SQL = `SELECT t.id, t.nomor, t.siswa_id, t.jenis, t.enrollment_id, t.buku_id, t.ujian_id, t.qty, t.periode_mulai::text AS periode_mulai, t.periode_bulan,
     regexp_replace(t.deskripsi, '^Course fee', 'Biaya kursus') AS deskripsi, t.jumlah_kotor::float8 AS jumlah_kotor, t.diskon::float8 AS diskon, t.diskon_alasan, t.jumlah::float8 AS jumlah, t.jatuh_tempo::text AS jatuh_tempo,
-    t.batal, t.batal_alasan, t.created_at, COALESCE(p.total, 0)::float8 AS dibayar, (t.jumlah - COALESCE(p.total, 0))::float8 AS sisa,
+    t.batal, t.batal_alasan, t.created_at,
+    COALESCE(t.program_id, (SELECT et.program_id FROM enrollment et WHERE et.id = t.enrollment_id), (SELECT bt.program_id FROM buku bt WHERE bt.id = t.buku_id), (SELECT ut.program_id FROM ujian ut WHERE ut.id = t.ujian_id))::int AS program_id,
+    COALESCE(p.total, 0)::float8 AS dibayar, (t.jumlah - COALESCE(p.total, 0))::float8 AS sisa,
     CASE WHEN t.batal THEN 'batal' WHEN COALESCE(p.total, 0) >= t.jumlah THEN 'lunas' WHEN COALESCE(p.total, 0) > 0 THEN 'sebagian' ELSE 'belum_bayar' END AS status,
     s.nama AS siswa_nama, s.no_induk, s.user_id AS siswa_user_id
   FROM tagihan t JOIN siswa s ON s.id = t.siswa_id

@@ -4,11 +4,17 @@ import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
 import { hashPassword, newRefreshToken, sha256, signAccessToken, verifyPassword } from '../../core/security';
 
-export interface AuthUser { id: string; name: string; email: string; roles: Role[] }
+export interface AuthUser {
+  id: string; name: string; email: string; roles: Role[];
+  /** hanya berisi bila akun memegang peran koordinatornya */
+  program_ids: number[]; level_ids: string[];
+}
 
 export async function loadAuthUser(db: Db, id: string): Promise<AuthUser | null> {
   const rows = await db.query<AuthUser>(
-    `SELECT u.id, u.name, u.email, COALESCE(array_agg(r.code) FILTER (WHERE r.code IS NOT NULL), '{}')::text[] AS roles
+    `SELECT u.id, u.name, u.email, COALESCE(array_agg(r.code) FILTER (WHERE r.code IS NOT NULL), '{}')::text[] AS roles,
+            CASE WHEN bool_or(r.code = 'KoorProgram') THEN ARRAY(SELECT up.program_id::int FROM user_program up WHERE up.user_id = u.id ORDER BY 1) ELSE '{}'::int[] END AS program_ids,
+            CASE WHEN bool_or(r.code = 'KoorLevel') THEN ARRAY(SELECT ul.level_id::text FROM user_level ul WHERE ul.user_id = u.id ORDER BY 1) ELSE '{}'::text[] END AS level_ids
        FROM users u
        LEFT JOIN user_roles ur ON ur.user_id = u.id
        LEFT JOIN roles r ON r.id = ur.role_id

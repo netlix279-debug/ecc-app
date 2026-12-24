@@ -260,10 +260,11 @@ describe('nilai', () => {
 describe('ujian / try out', () => {
   let ujianId: string, sid: string;
   beforeAll(async () => { sid = (await daftarDanSetujui(51)).id; });
-  it('Staff membuat; siswa tidak; level harus cocok program', async () => {
-    await api('post', '/api/akademik/ujian', 'staff', { nama: 'Try Out 1', jenis: 'tryout', program_id: progCoding, level_id: lvBeginner, tanggal: '2099-01-01' }).expect(400);
-    const r = await api('post', '/api/akademik/ujian', 'staff', { nama: 'Try Out 1', jenis: 'tryout', program_id: progInggris, level_id: lvBeginner, tanggal: '2099-01-01', biaya: 50000 }).expect(201);
+  it('Admin membuat; Staff dan siswa tidak; level harus cocok program', async () => {
+    await api('post', '/api/akademik/ujian', 'admin', { nama: 'Try Out 1', jenis: 'tryout', program_id: progCoding, level_id: lvBeginner, tanggal: '2099-01-01' }).expect(400);
+    const r = await api('post', '/api/akademik/ujian', 'admin', { nama: 'Try Out 1', jenis: 'tryout', program_id: progInggris, level_id: lvBeginner, tanggal: '2099-01-01', biaya: 50000 }).expect(201);
     ujianId = r.body.id;
+    await api('post', '/api/akademik/ujian', 'staff', { nama: 'Try Out 2', jenis: 'tryout', program_id: progInggris, level_id: lvBeginner, tanggal: '2099-01-01' }).expect(403);
     t.s51 = (await loginAs(app, 'siswa51@x.id')).token;
     expect((await api('get', '/api/akademik/ujian', 's51')).body.canWrite).toBe(false);
   });
@@ -272,14 +273,14 @@ describe('ujian / try out', () => {
     const coding = await daftarDanSetujui(52, { programs: [{ program_id: progCoding, level_id: lvDasar }] });
     t.s52 = (await loginAs(app, 'siswa52@x.id')).token;
     await api('post', `/api/akademik/ujian/${ujianId}/peserta`, 's52').expect(400);
-    await api('post', `/api/akademik/ujian/${ujianId}/peserta`, 'staff', { siswa_ids: [coding.id] }).expect(400);
+    await api('post', `/api/akademik/ujian/${ujianId}/peserta`, 'admin', { siswa_ids: [coding.id] }).expect(400);
     expect((await api('get', `/api/akademik/ujian/${ujianId}/peserta`, 's51')).body.total).toBe(1);
   });
   it('hasil diisi guru kelasnya; guru lain ditolak; peserta ber-hasil tidak bisa dihapus', async () => {
     await api('put', `/api/akademik/ujian/${ujianId}/hasil`, 'guru2', { rows: [{ siswa_id: sid, nilai: 88 }] }).expect(400);
     await api('put', `/api/akademik/ujian/${ujianId}/hasil`, 'guru', { rows: [{ siswa_id: sid, nilai: 88 }] }).expect(204);
     expect((await api('get', `/api/akademik/ujian/${ujianId}/peserta`, 'principal')).body.items[0].nilai).toBe(88);
-    await api('delete', `/api/akademik/ujian/${ujianId}/peserta/${sid}`, 'staff').expect(409);
+    await api('delete', `/api/akademik/ujian/${ujianId}/peserta/${sid}`, 'admin').expect(409);
     await api('put', `/api/akademik/ujian/${ujianId}/hasil`, 'principal', { rows: [{ siswa_id: sid, nilai: 1 }] }).expect(403);
   });
 });

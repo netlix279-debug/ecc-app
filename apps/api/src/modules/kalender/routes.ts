@@ -1,4 +1,4 @@
-import { can, type Role } from '@ecc/shared';
+import { can, scopesOf, type Role } from '@ecc/shared';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
@@ -7,6 +7,7 @@ import type { Db } from '../../core/db';
 import { AppError, invalid } from '../../core/errors';
 import { h } from '../../core/http';
 import { authorize } from '../../core/rbac';
+import { batasJadwal } from '../../core/scope';
 import { tanggalId } from '../../core/validators';
 import { pesertaJadwal } from '../siswa/jadwal';
 
@@ -55,22 +56,24 @@ export function kalenderRoutes(db: Db) {
   const r = Router();
   r.use(authenticate(db));
 
-  /** Pertemuan kelas dari jadwal yang disetujui; pada tanggal libur ditandai `libur` (tidak masuk). Scope own: jadwal yang diajar guru, atau kelas yang diikuti siswa. */
+  /** Pertemuan kelas dari jadwal yang disetujui; pada tanggal libur ditandai `libur` (tidak masuk). Koordinator melihat kelas program atau levelnya; guru yang diajarnya; siswa yang diikutinya. */
   async function kelas(req: Request, rg: { dari: string; sampai: string }): Promise<EntriKalender[]> {
     const { roles, userId } = actorOf(req);
-    const scope = can(roles, 'jadwal', 'read');
-    if (!scope) return [];
+    const scopes = scopesOf(roles, 'jadwal', 'read');
+    if (!scopes.length) return [];
+    const b = batasJadwal(actorOf(req), scopes);
     // alasan guru berhalangan hanya untuk yang mengatur jadwal; siswa dan guru cukup tahu siapa yang mengajar
-    const kelola = can(roles, 'jadwal', 'update') === 'all';
-    const args: unknown[] = [rg.dari, rg.sampai, userId, kelola, scope === 'own' && !roles.includes('Guru')];
+    const kelola = scopesOf(roles, 'jadwal', 'update');
+    const args: unknown[] = [rg.dari, rg.sampai, userId, kelola.includes('all'), scopes[0] === 'own' && !roles.includes('Guru'), kelola.includes('program') ? actorOf(req).program_ids : []];
     let w = '';
-    if (scope !== 'all') {
-      w = `AND (g.user_id = $3 OR gp.user_id = $3 OR EXISTS (SELECT 1 FROM enrollment e JOIN siswa s ON s.id = e.siswa_id
-             WHERE s.user_id = $3 AND s.status = 'active' AND e.status = 'active' AND e.program_id = j.program_id AND e.level_id = j.level_id AND d.tgl::date >= e.mulai AND ${pesertaJadwal('j.id', 'd.tgl')}))`;
+    if (b) {
+      args.push(b.program_ids, b.level_ids, b.userId !== null);
+      w = `AND (j.program_id = ANY($7::int[]) OR j.level_id = ANY($8::uuid[]) OR $9::boolean AND (g.user_id = $3 OR gp.user_id = $3 OR EXISTS (SELECT 1 FROM enrollment e JOIN siswa s ON s.id = e.siswa_id
+             WHERE s.user_id = $3 AND s.status = 'active' AND e.status = 'active' AND e.program_id = j.program_id AND e.level_id = j.level_id AND d.tgl::date >= e.mulai AND ${pesertaJadwal('j.id', 'd.tgl')})))`;
     }
     return db.query<EntriKalender>(
       `SELECT j.id AS jadwal_id, CASE WHEN pt.id IS NULL THEN NULL WHEN gp.id IS NULL THEN 'ditiadakan' ELSE 'diganti' END AS pengecualian,
-              CASE WHEN pt.id IS NULL THEN NULL WHEN $4::boolean THEN coalesce('Digantikan ' || gp.nama || '. ', '') || 'Alasan: ' || pt.alasan
+              CASE WHEN pt.id IS NULL THEN NULL WHEN $4::boolean OR j.program_id = ANY($6::int[]) THEN coalesce('Digantikan ' || gp.nama || '. ', '') || 'Alasan: ' || pt.alasan
                    WHEN gp.id IS NULL THEN NULL WHEN $5::boolean THEN 'Guru pengganti: ' || gp.nama
                    WHEN gp.user_id = $3::uuid THEN 'Menggantikan ' || g.nama ELSE 'Digantikan ' || gp.nama END AS catatan,
               j.id || ':' || d.tgl::date::text AS id, 'kelas' AS tipe, d.tgl::date::text AS tanggal, d.tgl::date::text AS selesai, p.name || ' - ' || l.nama AS judul,

@@ -7,7 +7,9 @@ import { hashPassword } from '../../core/security';
 import { clearReset } from '../auth/service';
 
 export interface Actor { userId: string; roles: Role[] }
-export interface UserRow { id: string; name: string; email: string; status: string; roles: Role[]; last_login_at: Date | null; created_at: Date; siswa: boolean }
+export interface UserRow { id: string; name: string; email: string; status: string; roles: Role[]; program_ids: number[]; level_ids: string[]; last_login_at: Date | null; created_at: Date; siswa: boolean }
+/** Program dan level yang dipegang koordinator. */
+export interface Pegangan { program_ids?: number[]; level_ids?: string[] }
 
 /** Dipakai untuk peran akun yang dituju dan peran yang akan diberikan, supaya Admin tidak bisa menyentuh akun SA atau membuat SA baru. */
 export function assertManageable(actor: Actor, roles: readonly Role[]) {
@@ -17,6 +19,8 @@ export function assertManageable(actor: Actor, roles: readonly Role[]) {
 const USER_SELECT = `
   SELECT u.id, u.name, u.email, u.status, u.last_login_at, u.created_at,
          EXISTS (SELECT 1 FROM siswa s WHERE s.user_id = u.id) AS siswa,
+         ARRAY(SELECT up.program_id::int FROM user_program up WHERE up.user_id = u.id ORDER BY 1) AS program_ids,
+         ARRAY(SELECT ul.level_id::text FROM user_level ul WHERE ul.user_id = u.id ORDER BY 1) AS level_ids,
          COALESCE(array_agg(r.code ORDER BY r.id) FILTER (WHERE r.code IS NOT NULL), '{}')::text[] AS roles
     FROM users u
     LEFT JOIN user_roles ur ON ur.user_id = u.id
@@ -61,12 +65,33 @@ export async function insertUser(db: Db, u: { name: string; email: string; passw
   });
 }
 
-export async function createUser(db: Db, actor: Actor, input: { name: string; email: string; password: string; roles: Role[] }, ip?: string) {
+/** Koordinator wajib punya program atau level, supaya tidak masuk ke halaman kosong. Peran lain tidak menyimpannya. */
+async function periksaPegangan(db: Db, roles: readonly Role[], p: Pegangan) {
+  const program_ids = roles.includes('KoorProgram') ? [...new Set(p.program_ids ?? [])] : [];
+  const level_ids = roles.includes('KoorLevel') ? [...new Set(p.level_ids ?? [])] : [];
+  if (roles.includes('KoorProgram') && !program_ids.length) throw invalid('Pilih minimal satu program untuk Koordinator Program.', 'program_ids');
+  if (roles.includes('KoorLevel') && !level_ids.length) throw invalid('Pilih minimal satu level untuk Koordinator Level.', 'level_ids');
+  if ((await db.query('SELECT 1 FROM programs WHERE id = ANY($1::int[])', [program_ids])).length !== program_ids.length) throw invalid('Program tidak ditemukan.', 'program_ids');
+  if ((await db.query('SELECT 1 FROM levels WHERE id = ANY($1::uuid[])', [level_ids])).length !== level_ids.length) throw invalid('Level tidak ditemukan.', 'level_ids');
+  return { program_ids, level_ids };
+}
+async function simpanPegangan(tx: Db, id: string, p: Required<Pegangan>) {
+  await tx.query('DELETE FROM user_program WHERE user_id = $1', [id]);
+  await tx.query('DELETE FROM user_level WHERE user_id = $1', [id]);
+  for (const x of p.program_ids) await tx.query('INSERT INTO user_program (user_id, program_id) VALUES ($1, $2)', [id, x]);
+  for (const x of p.level_ids) await tx.query('INSERT INTO user_level (user_id, level_id) VALUES ($1, $2)', [id, x]);
+}
+
+export async function createUser(db: Db, actor: Actor, input: { name: string; email: string; password: string; roles: Role[] } & Pegangan, ip?: string) {
   assertManageable(actor, input.roles);
   if (input.roles.includes('Siswa') && input.roles.length > 1) throw invalid('Peran Siswa tidak bisa digabung dengan peran lain.', 'roles');
-  const id = await insertUser(db, input);
-  await audit(db, { actorId: actor.userId, action: 'user_create', entity: 'user', entityId: id, meta: { roles: input.roles }, ip });
-  return id;
+  const pegangan = await periksaPegangan(db, input.roles, input);
+  return db.transaction(async (tx) => {
+    const id = await insertUser(tx, input);
+    await simpanPegangan(tx, id, pegangan);
+    await audit(tx, { actorId: actor.userId, action: 'user_create', entity: 'user', entityId: id, meta: { roles: input.roles, ...pegangan }, ip });
+    return id;
+  });
 }
 
 export async function updateUser(
@@ -97,7 +122,7 @@ export async function updateUser(
   });
 }
 
-export async function setRoles(db: Db, actor: Actor, id: string, roles: Role[], ip?: string) {
+export async function setRoles(db: Db, actor: Actor, id: string, roles: Role[], pilihan: Pegangan, ip?: string) {
   const t = await getTarget(db, id);
   assertManageable(actor, [...t.roles, ...roles]);
   // Peran akun siswa tetap Siswa. Akun siswa yang terlanjur punya peran lain hanya bisa dikembalikan ke Siswa.
@@ -106,11 +131,13 @@ export async function setRoles(db: Db, actor: Actor, id: string, roles: Role[], 
   } else if (roles.includes('Siswa')) throw conflict('Peran Siswa hanya untuk akun siswa, yang dibuat lewat pendaftaran.');
   if (t.roles.includes('SA') && !roles.includes('SA') && (await otherActiveSA(db, id)) === 0)
     throw conflict('Tidak bisa mencabut role SA dari SA aktif terakhir.');
+  const pegangan = await periksaPegangan(db, roles, pilihan);
   await db.transaction(async (tx) => {
     await tx.query('DELETE FROM user_roles WHERE user_id = $1', [id]);
     await tx.query('INSERT INTO user_roles (user_id, role_id) SELECT $1::uuid, id FROM roles WHERE code = ANY($2::text[])', [id, roles]);
+    await simpanPegangan(tx, id, pegangan);
     await clearReset(tx, id); // tautan lama tidak boleh tetap berlaku bila akun naik menjadi Admin/SA
-    await audit(tx, { actorId: actor.userId, action: 'user_roles_set', entity: 'user', entityId: id, meta: { from: t.roles, to: roles }, ip });
+    await audit(tx, { actorId: actor.userId, action: 'user_roles_set', entity: 'user', entityId: id, meta: { from: t.roles, to: roles, ...pegangan }, ip });
   });
 }
 

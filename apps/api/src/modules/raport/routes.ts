@@ -8,7 +8,7 @@ import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { h } from '../../core/http';
 import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
-import { guruKelasSiswa, siswaScopeSql } from '../../core/scope';
+import { batas, batasSiswa, bolehProgram } from '../../core/scope';
 
 const idSchema = z.string().uuid();
 const actorOf = (req: Request) => req.auth!;
@@ -45,17 +45,13 @@ export function raportRoutes(db: Db) {
   const BASE = `FROM raport rp JOIN siswa s ON s.id = rp.siswa_id JOIN programs p ON p.id = rp.program_id JOIN levels l ON l.id = rp.level_id`;
   const COLS = `rp.id, rp.siswa_id, s.nama AS siswa_nama, s.no_induk, p.name AS program, l.nama AS level, rp.periode, rp.status, rp.rata_rata::float8 AS rata_rata, rp.created_at, rp.diterbitkan_at`;
 
-  /** Batasan baris menurut scope: own hanya raport terbit milik sendiri, kelas hanya raport program dan level yang diajar guru kepada siswa itu. */
+  /** Batasan baris menurut cakupan: siswa hanya raport terbit miliknya, guru hanya raport program dan level yang diajarnya kepada siswa itu, koordinator program atau levelnya. */
   function scopeWhere(req: Request, args: unknown[]) {
-    const w: string[] = [];
-    if (req.scope === 'kelas') {
-      args.push(actorOf(req).userId);
-      return [guruKelasSiswa('s', `$${args.length}`, 'e.program_id = rp.program_id AND e.level_id = rp.level_id')];
-    }
-    const sc = siswaScopeSql(req, 's', args);
-    if (sc) w.push(sc);
-    if (req.scope === 'own') w.push(`rp.status = 'terbit'`);
-    return w;
+    const scopes = req.scopes!;
+    if (scopes.includes('all')) return [];
+    const boleh = [batas(actorOf(req), scopes, args, { program: 'rp.program_id', level: 'rp.level_id', own: (p) => `(s.user_id = ${p} AND rp.status = 'terbit')` })!];
+    if (scopes.includes('kelas')) boleh.push(batasSiswa(actorOf(req), ['kelas'], 's', args, 'e.program_id = rp.program_id AND e.level_id = rp.level_id')!);
+    return [`(${boleh.join(' OR ')})`];
   }
 
   r.get('/', authorize('raport', 'read'), h(async (req, res) => {
@@ -90,6 +86,7 @@ export function raportRoutes(db: Db) {
     const b = z.object({ program_id: z.coerce.number().int().positive(), level_id: idSchema, periode: z.string().trim().min(1, 'Periode wajib diisi').max(80), siswa_id: idSchema.optional() }).parse(req.body);
     const [lv] = await db.query('SELECT 1 FROM levels WHERE id = $1 AND program_id = $2', [b.level_id, b.program_id]);
     if (!lv) throw invalid('Level bukan bagian dari program ini.', 'level_id');
+    if (!bolehProgram(a, 'raport', 'create', b.program_id)) throw invalid('Program ini di luar yang Anda pegang.', 'program_id');
     const out = await db.transaction(async (tx) => {
       const args: unknown[] = [b.program_id, b.level_id];
       let only = '';

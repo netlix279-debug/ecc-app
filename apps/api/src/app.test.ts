@@ -23,7 +23,7 @@ describe('app', () => {
 describe('middleware authorize', () => {
   const build = (roles?: Role[]) => {
     const app = express();
-    app.use((req, _res, next) => { if (roles) req.auth = { userId: '1', roles }; next(); });
+    app.use((req, _res, next) => { if (roles) req.auth = { userId: '1', roles, program_ids: [], level_ids: [] }; next(); });
     app.get('/siswa', authorize('siswa', 'read'), (req, res) => res.json({ scope: req.scope }));
     app.post('/siswa', authorize('siswa', 'create'), (_req, res) => res.sendStatus(201));
     app.use(errorHandler);

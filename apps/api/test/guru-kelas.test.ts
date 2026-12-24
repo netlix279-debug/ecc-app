@@ -80,7 +80,7 @@ describe('Guru hanya mengakses kelasnya sendiri', () => {
     expect(await nama(`/api/akademik/nilai/roster?level_id=${inggris.id}`, 'x')).toEqual(['Ana', 'Cici']);
     expect(await nama(`/api/akademik/nilai/roster?level_id=${inggris.id}&q=Budi`, 'x')).toEqual([]);
     expect(await nama(`/api/akademik/nilai/roster?level_id=${inggris.id}`, 'staff')).toEqual(['Ana', 'Budi', 'Cici']);
-    await simpan('x', 'Budi').expect(400); await simpan('x', 'Ana').expect(204); await simpan('y', 'Budi').expect(204); await simpan('staff', 'Budi').expect(204);
+    await simpan('x', 'Budi').expect(400); await simpan('x', 'Ana').expect(204); await simpan('y', 'Budi').expect(204); await simpan('staff', 'Budi').expect(403);
     await simpan('x', 'Ana', coding.id, komponenCoding).expect(403); await simpan('z', 'Ana', coding.id, komponenCoding).expect(204);
     await api('get', `/api/akademik/nilai/roster?level_id=${coding.id}`, 'x').expect(403);
     await api('get', `/api/akademik/komponen/${coding.id}`, 'x').expect(403);

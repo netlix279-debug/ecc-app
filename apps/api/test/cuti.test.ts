@@ -23,8 +23,8 @@ async function siswa() {
   return { k, email, id: s.id as string, eid: e.id as string };
 }
 type S = Awaited<ReturnType<typeof siswa>>;
-const tagih = async (s: S, periode: string, tipe = 'bulanan') => (await api('post', '/api/keuangan/tagihan', 'staff', { jenis: 'course_fee', siswa_id: s.id, enrollment_id: s.eid, tipe, periode: periode.slice(0, 7) })).body.id as string;
-const bayar = async (id: string) => { const [x] = await db.query('SELECT jumlah::float8 AS j FROM tagihan WHERE id = $1', [id]); await api('post', `/api/keuangan/tagihan/${id}/pembayaran`, 'staff', { jumlah: x.j, metode: 'tunai' }).expect(201); };
+const tagih = async (s: S, periode: string, tipe = 'bulanan') => (await api('post', '/api/keuangan/tagihan', 'front', { jenis: 'course_fee', siswa_id: s.id, enrollment_id: s.eid, tipe, periode: periode.slice(0, 7) })).body.id as string;
+const bayar = async (id: string) => { const [x] = await db.query('SELECT jumlah::float8 AS j FROM tagihan WHERE id = $1', [id]); await api('post', `/api/keuangan/tagihan/${id}/pembayaran`, 'front', { jumlah: x.j, metode: 'tunai' }).expect(201); };
 const ajukan = (s: S, bulan: string, lama = 1) => api('post', '/api/cuti/siswa', s.k, { tanggal_mulai: bulan, lama, alasan: 'Ke luar kota' });
 /** Bulan yang sudah berjalan = pengajuan yang dikirim sebelum bulan itu mulai dan baru disetujui sekarang. */
 const setujui = async (s: S, bulan: string, lama = 1) => { const id = (await ajukan(s, bulan < hariIni ? bl(1) : bulan, lama).expect(201)).body.id as string; if (bulan < hariIni) await mundur(id, 0); await api('post', `/api/cuti/siswa/${id}/decide`, 'admin', { decision: 'approve' }).expect(204); return id; };
@@ -34,7 +34,7 @@ const mundur = (id: string, b: number) => db.query(`UPDATE cuti_siswa SET bulan_
 
 beforeAll(async () => {
   ({ app, db } = await setup());
-  for (const [k, r] of Object.entries({ sa: 'SA', admin: 'Admin', staff: 'Staff', principal: 'Principal', x: 'Guru', y: 'Guru' } as const)) { uid[k] = await addUser(db, { email: `${k}@x.id`, roles: [r] }); t[k] = (await loginAs(app, `${k}@x.id`)).token; }
+  for (const [k, r] of Object.entries({ sa: 'SA', admin: 'Admin', staff: 'Staff', front: 'FrontOffice', principal: 'Principal', x: 'Guru', y: 'Guru' } as const)) { uid[k] = await addUser(db, { email: `${k}@x.id`, roles: [r] }); t[k] = (await loginAs(app, `${k}@x.id`)).token; }
   [lv] = await db.query(`SELECT l.id, l.program_id FROM levels l JOIN programs p ON p.id = l.program_id WHERE p.code = 'inggris' AND l.nama = 'Beginner'`) as any;
   for (const [tipe, harga] of [['bulanan', 300000], ['paket4', 1000000]]) await api('put', '/api/keuangan/tarif', 'admin', { program_id: lv.program_id, level_id: null, tipe, harga }).expect(204);
   await db.query(`UPDATE settings SET value = '150000' WHERE key = 'biaya_registrasi'`);
@@ -59,12 +59,12 @@ describe('cuti siswa: pengajuan', () => {
     await api('post', '/api/cuti/siswa', s.k, { tanggal_mulai: bl(1), lama: 1, alasan: ' ' }).expect(400);
     await ajukan(s, bl(1), 2).expect(201); await ajukan(s, bl(2)).expect(409);
   });
-  it('hanya siswa yang mengajukan; hanya Admin dan SA yang memutuskan; cuti siswa lain tidak terlihat', async () => {
+  it('hanya siswa yang mengajukan; Staff, Guru, dan Principal tidak memutuskan; cuti siswa lain tidak terlihat', async () => {
     const a = await siswa(), b = await siswa();
     for (const w of ['sa', 'admin', 'staff', 'x', 'principal']) await api('post', '/api/cuti/siswa', w, { tanggal_mulai: bl(1), lama: 1, alasan: 'Tes' }).expect(403);
     const id = (await ajukan(a, bl(1)).expect(201)).body.id;
     for (const w of ['staff', 'x', 'principal', a.k, b.k]) await api('post', `/api/cuti/siswa/${id}/decide`, w, { decision: 'approve' }).expect(403);
-    for (const w of ['x', 'principal', a.k]) await api('get', '/api/cuti/siswa', w).expect(403);
+    for (const w of ['x', a.k]) await api('get', '/api/cuti/siswa', w).expect(403);
     await api('post', `/api/cuti/siswa/${id}/batal`, b.k).expect(404); await api('post', `/api/cuti/siswa/${id}/kembali`, b.k, { tanggal: hariIni }).expect(404);
     await api('post', `/api/cuti/siswa/${id}/decide`, 'admin', { decision: 'reject' }).expect(400);
     await api('post', `/api/cuti/siswa/${id}/decide`, 'admin', { decision: 'reject', reason: 'Belum bisa' }).expect(204);
@@ -98,13 +98,15 @@ describe('cuti siswa: tagihan', () => {
     const s = await siswa();
     await tagih(s, bl(0)); await tagih(s, bl(1));
     const id = (await ajukan(s, bl(1), 2).expect(201)).body.id;
-    const d = (await api('get', '/api/cuti/siswa?pageSize=100', 'staff')).body.items.find((x: any) => x.id === id);
+    const lihat = async (w: string) => (await api('get', '/api/cuti/siswa?pageSize=100', w)).body.items.find((x: any) => x.id === id);
+    expect(await lihat('staff')).toMatchObject({ dampak: [], belum_dibayar: null }); // Staff tidak melihat data uang
+    const d = await lihat('front');
     expect(d.dampak.map((x: any) => x.aksi)).toEqual(['batal']); expect(d.belum_dibayar).toBe(600000);
     expect((await tagihan(s)).every((x) => !x.batal)).toBe(true); // melihat dampak tidak mengubah apa pun
     await api('post', `/api/cuti/siswa/${id}/decide`, 'admin', { decision: 'approve' }).expect(204);
     expect((await tagihan(s)).map((x) => [x.mulai, x.batal])).toEqual([[bl(0), false], [bl(1), true]]);
-    await api('post', '/api/keuangan/tagihan', 'staff', { jenis: 'course_fee', siswa_id: s.id, enrollment_id: s.eid, tipe: 'bulanan', periode: bl(2).slice(0, 7) }).expect(409);
-    await api('post', '/api/keuangan/tagihan/generate-bulanan', 'staff', { periode: bl(2).slice(0, 7) }).expect(200);
+    await api('post', '/api/keuangan/tagihan', 'front', { jenis: 'course_fee', siswa_id: s.id, enrollment_id: s.eid, tipe: 'bulanan', periode: bl(2).slice(0, 7) }).expect(409);
+    await api('post', '/api/keuangan/tagihan/generate-bulanan', 'front', { periode: bl(2).slice(0, 7) }).expect(200);
     expect((await tagihan(s)).length).toBe(2);
     expect(await tagih(s, bl(3))).toBeTruthy();
   });
@@ -155,7 +157,7 @@ describe('cuti siswa: tagihan', () => {
 
 describe('cuti siswa: kartu bayaran dan laporan harian', () => {
   const kotak = async (s: S, bulan: string) => {
-    const k = (await api('get', `/api/keuangan/kartu/${s.id}?tahun=${bulan.slice(0, 4)}`, 'staff').expect(200)).body;
+    const k = (await api('get', `/api/keuangan/kartu/${s.id}?tahun=${bulan.slice(0, 4)}`, 'front').expect(200)).body;
     return k.program[0]?.bulan.find((b: any) => b.bulan === bulan.slice(0, 7));
   };
   it('bulan cuti ditandai Cuti dan tagihannya hilang dari kartu; setelah masuk lagi kembali ditagih', async () => {
@@ -169,7 +171,7 @@ describe('cuti siswa: kartu bayaran dan laporan harian', () => {
   it('tahun yang hanya berisi bulan cuti tetap bisa dibuka di kartu', async () => {
     const s = await siswa(), depan = `${Number(hariIni.slice(0, 4)) + 1}-02-01`;
     await db.query(`INSERT INTO cuti_siswa (siswa_id, tanggal_mulai, bulan_mulai, lama, alasan, status) VALUES ($1,$2,$2,1,'Tes','approved')`, [s.id, depan]);
-    const k = (await api('get', `/api/keuangan/kartu/${s.id}?tahun=${depan.slice(0, 4)}`, 'staff').expect(200)).body;
+    const k = (await api('get', `/api/keuangan/kartu/${s.id}?tahun=${depan.slice(0, 4)}`, 'front').expect(200)).body;
     expect(k.tahun).toBe(Number(depan.slice(0, 4))); expect(k.program[0].bulan[1].status).toBe('cuti');
   });
   it('paket yang sudah dibayar mundur di kartu: bulan cuti Cuti, bulan pengganti lunas', async () => {

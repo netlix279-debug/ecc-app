@@ -1,4 +1,4 @@
-import { can } from '@ecc/shared';
+import { can, isApprover } from '@ecc/shared';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { authenticate } from '../../core/authenticate';
@@ -12,7 +12,7 @@ import { authorize } from '../../core/rbac';
 import { insertUser } from '../access/service';
 import { ENTITIES, type EntityKey } from '../approval/entities';
 import {
-  approveMany, cancelRequest, createEntity, decide, getEntity, listApprovable, listEntities, listRequests, mayWrite, sanitize, submitEntity, toggleActive, updateEntity,
+  approveMany, cancelRequest, createEntity, decide, getEntity, lihatEntity, listApprovable, listEntities, listRequests, mayWrite, sanitize, submitEntity, toggleActive, updateEntity,
 } from '../approval/engine';
 
 const idSchema = z.string().uuid();
@@ -22,18 +22,21 @@ export function masterRoutes(db: Db) {
   const r = Router();
   r.use(authenticate(db));
 
-  r.get('/programs', h(async (_req, res) => {
-    res.json({ programs: await db.query('SELECT id, code, name FROM programs ORDER BY id') });
+  /** Koordinator Program hanya memilih dari program yang dipegangnya. */
+  r.get('/programs', h(async (req, res) => {
+    const a = actorOf(req);
+    const punya = can(a.roles, 'level', 'read') === 'program' ? a.program_ids : null;
+    res.json({ programs: await db.query('SELECT id, code, name FROM programs WHERE $1::int[] IS NULL OR id = ANY($1) ORDER BY id', [punya]) });
   }));
 
-  /* ---------- ruang (CRUD sederhana, tanpa approval, hak = jadwal) ---------- */
+  /* ---------- ruang (CRUD sederhana, tanpa approval) ---------- */
   const ruangSchema = z.object({
     kode: z.string().trim().min(1).max(30),
     nama: z.string().trim().max(100).nullable().default(null),
     kapasitas: z.number().int().min(1).max(500).nullable().default(null),
     aktif: z.boolean().default(true),
   });
-  r.get('/ruang', authorize('jadwal', 'read'), h(async (req, res) => {
+  r.get('/ruang', authorize('ruang', 'read'), h(async (req, res) => {
     const pq = pageQuery.parse(req.query);
     const args: unknown[] = pq.q ? [likePattern(pq.q)] : [];
     const w = pq.q ? `WHERE kode ILIKE $1 OR coalesce(nama, '') ILIKE $1` : '';
@@ -41,13 +44,13 @@ export function masterRoutes(db: Db) {
     const items = await db.query(`SELECT id, kode, nama, kapasitas, aktif FROM ruang ${w} ORDER BY lower(kode) LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     res.json(paged(items, n!, pq));
   }));
-  r.post('/ruang', authorize('jadwal', 'create'), h(async (req, res) => {
+  r.post('/ruang', authorize('ruang', 'create'), h(async (req, res) => {
     const d = ruangSchema.parse(req.body);
     const [row] = await db.query<{ id: string }>('INSERT INTO ruang (kode, nama, kapasitas, aktif) VALUES ($1,$2,$3,$4) RETURNING id', [d.kode, d.nama, d.kapasitas, d.aktif]);
     await audit(db, { actorId: actorOf(req).userId, action: 'ruang_create', entity: 'ruang', entityId: row!.id, ip: req.ip });
     res.status(201).json({ id: row!.id });
   }));
-  r.patch('/ruang/:id', authorize('jadwal', 'update'), h(async (req, res) => {
+  r.patch('/ruang/:id', authorize('ruang', 'update'), h(async (req, res) => {
     const id = idSchema.parse(req.params.id);
     const d = ruangSchema.partial().parse(req.body);
     const cols = Object.keys(d);
@@ -71,13 +74,9 @@ export function masterRoutes(db: Db) {
       res.json({ ...out, canWrite: mayWrite(actorOf(req).roles, def) });
     }));
     r.get(`${base}/:id`, authorize(def.module, 'read'), h(async (req, res) => {
-      const row = await getEntity(db, def, idSchema.parse(req.params.id));
       const a = actorOf(req);
-      if (row.status !== 'approved' && !mayWrite(a.roles, def) && !a.roles.includes('Admin')) throw new AppError(404, 'NOT_FOUND', `${def.label} tidak ditemukan.`);
-      if (key === 'jadwal' && can(a.roles, 'jadwal', 'read') === 'own') {
-        const [milik] = await db.query('SELECT 1 FROM guru WHERE id = $1 AND user_id = $2', [row.guru_id, a.userId]);
-        if (!milik) throw new AppError(404, 'NOT_FOUND', `${def.label} tidak ditemukan.`);
-      }
+      const row = await lihatEntity(db, def, a, idSchema.parse(req.params.id));
+      if (row.status !== 'approved' && !mayWrite(a.roles, def) && !isApprover(a.roles, def.type)) throw new AppError(404, 'NOT_FOUND', `${def.label} tidak ditemukan.`);
       res.json({ item: sanitize(def, a.roles, row) });
     }));
     r.post(base, authorize(def.module, 'create'), h(async (req, res) => {
@@ -138,8 +137,9 @@ export function approvalRoutes(db: Db) {
     res.json(await approveMany(db, actorOf(req), ids, req.ip));
   }));
   r.post('/:id/decide', h(async (req, res) => {
-    const b = z.object({ decision: z.enum(['approve', 'reject', 'revise']), reason: z.string().trim().max(500).optional() }).parse(req.body);
-    await decide(db, actorOf(req), idSchema.parse(req.params.id), b.decision, b.reason, req.ip);
+    const b = z.object({ decision: z.enum(['approve', 'reject', 'revise']), reason: z.string().trim().max(500).optional(),
+      harga_jual: z.number().int().min(0).max(2_000_000_000).optional(), harga_beli: z.number().int().min(0).max(2_000_000_000).optional() }).parse(req.body);
+    await decide(db, actorOf(req), idSchema.parse(req.params.id), b.decision, b.reason, req.ip, b);
     res.status(204).end();
   }));
   r.post('/:id/cancel', h(async (req, res) => {

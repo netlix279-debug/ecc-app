@@ -1,38 +1,61 @@
 /**
- * Matriks izin (docs: Audit & Rencana Revamp, bagian 4.3 dan 4.4).
+ * Matriks izin (docs: Audit & Rencana Revamp, bagian 4.3 dan 4.4; pembagian peran di docs/decisions.md).
  * Sel = token dipisah spasi. Token = huruf aksi + opsional "@scope".
- * C create, R read, U update, D delete (soft), A approve. Scope: all (default), kelas, own.
+ * C create, R read, U update, D delete (soft), A approve. Scope: all (default), program, level, kelas, own.
  * Contoh: 'R U@own' = baca semua, ubah milik sendiri.
+ * Scope program dan level = yang dipegang akun itu (tabel user_program dan user_level).
  */
-export const ROLES = ['SA', 'Admin', 'Guru', 'Staff', 'Principal', 'Siswa', 'Publik'] as const;
+export const ROLES = ['SA', 'Admin', 'Principal', 'KoorProgram', 'KoorLevel', 'Guru', 'FrontOffice', 'HRKeuangan', 'Staff', 'Siswa', 'Publik'] as const;
 export type Role = (typeof ROLES)[number];
+/** Nama yang dibaca pengguna. */
+export const ROLE_LABEL: Record<Role, string> = {
+  SA: 'Super Admin', Admin: 'Admin', Principal: 'Principal', KoorProgram: 'Koordinator Program', KoorLevel: 'Koordinator Level',
+  Guru: 'Guru', FrontOffice: 'Front Office', HRKeuangan: 'HR & Keuangan', Staff: 'Staff', Siswa: 'Siswa', Publik: 'Publik',
+};
+/** Peran yang bekerja di portal (bukan siswa). */
+export const PORTAL_ROLES: readonly Role[] = ROLES.filter((r) => r !== 'Siswa' && r !== 'Publik');
 
 export const ACTIONS = ['read', 'create', 'update', 'delete', 'approve'] as const;
 export type Action = (typeof ACTIONS)[number];
-export type Scope = 'all' | 'kelas' | 'own';
+export type Scope = 'all' | 'program' | 'level' | 'kelas' | 'own';
 
 type Cell = Partial<Record<Role, string>>;
+const PENUH = { SA: 'CRUD', Admin: 'CRUD' } as const;
 
 export const MATRIX = {
-  dashboard_keuangan: { SA: 'R', Admin: 'R', Principal: 'R' },
-  dashboard_siswa: { SA: 'R', Admin: 'R', Guru: 'R@kelas', Staff: 'R', Principal: 'R' },
-  siswa: { SA: 'CRUD', Admin: 'CRUD', Guru: 'R@kelas', Staff: 'CRU', Principal: 'R', Siswa: 'R@own U@own', Publik: 'C' },
-  guru: { SA: 'CRUD', Admin: 'CRUD', Guru: 'R U@own', Staff: 'R', Principal: 'R' },
-  level: { SA: 'CRUD', Admin: 'CRUD', Guru: 'R', Staff: 'R', Principal: 'R', Siswa: 'R', Publik: 'R' },
-  buku: { SA: 'CRUD', Admin: 'CRUD', Guru: 'R', Staff: 'CRU', Principal: 'R', Siswa: 'R' },
-  jadwal: { SA: 'CRUD', Admin: 'CRUD', Guru: 'R@own', Staff: 'CRU', Principal: 'R', Siswa: 'R@own' },
-  // libur & kegiatan akademik; pertemuan kelas di kalender mengikuti hak modul jadwal
-  kalender: { SA: 'CRUD', Admin: 'CRUD', Guru: 'R', Staff: 'CRU', Principal: 'R', Siswa: 'R', Publik: 'R' },
-  absensi: { SA: 'CRUD', Admin: 'CRUD', Guru: 'CRU@kelas', Staff: 'CRU', Principal: 'R', Siswa: 'R@own' },
-  ujian: { SA: 'CRUD', Admin: 'CRUD', Guru: 'R', Staff: 'CRU', Principal: 'R', Siswa: 'R C@own' },
-  nilai: { SA: 'CRUD', Admin: 'CRUD', Guru: 'CRU@kelas', Staff: 'CRU', Principal: 'R', Siswa: 'R@own' },
+  // laporan dan bahan keputusan, hanya Principal dan SA; Admin sengaja tidak termasuk (keputusan pemilik)
+  dashboard_principal: { SA: 'R', Principal: 'R' },
+  dashboard_keuangan: { SA: 'R', Admin: 'R', Principal: 'R', HRKeuangan: 'R' },
+  dashboard_siswa: { SA: 'R', Admin: 'R', Principal: 'R', KoorProgram: 'R@program', KoorLevel: 'R@level', Guru: 'R@kelas', Staff: 'R' },
+  siswa: { ...PENUH, Principal: 'R', KoorProgram: 'RU@program', KoorLevel: 'R@level', Guru: 'R@kelas', FrontOffice: 'CRU', Staff: 'CRU', Siswa: 'R@own U@own', Publik: 'C' },
+  // memutuskan pendaftaran mengikuti APPROVAL_RULES.registrasi_siswa
+  registrasi: { ...PENUH, Principal: 'R', KoorProgram: 'RU@program', FrontOffice: 'CRU', HRKeuangan: 'R', Staff: 'CRU' },
+  guru: { ...PENUH, Principal: 'R', KoorProgram: 'CRU@program', KoorLevel: 'R@level', Guru: 'R U@own', FrontOffice: 'R', HRKeuangan: 'R', Staff: 'CRU' },
+  level: { ...PENUH, Principal: 'R', KoorProgram: 'CRU@program', KoorLevel: 'R@level', Guru: 'R', FrontOffice: 'R', Staff: 'CRU', Siswa: 'R', Publik: 'R' },
+  buku: { ...PENUH, Principal: 'R', KoorProgram: 'CRU@program', KoorLevel: 'R@level', Guru: 'R', FrontOffice: 'R', HRKeuangan: 'R', Staff: 'CRU', Siswa: 'R' },
+  // harga jual dan harga beli; yang hanya boleh membaca melihat harga jual saja, kecuali Principal
+  harga_buku: { ...PENUH, Principal: 'R', KoorProgram: 'CRU@program', FrontOffice: 'R', HRKeuangan: 'R', Siswa: 'R' },
+  jadwal: { ...PENUH, Principal: 'R', KoorProgram: 'CRU@program', KoorLevel: 'R@level', Guru: 'R@own', FrontOffice: 'R', Staff: 'CRU', Siswa: 'R@own' },
+  ruang: { ...PENUH, Principal: 'R', KoorProgram: 'R', KoorLevel: 'R', Guru: 'R', FrontOffice: 'R', Staff: 'CRU' },
+  // libur & kegiatan akademik, terbuka untuk semua; pertemuan kelas di kalender mengikuti hak modul jadwal
+  kalender: { ...PENUH, Principal: 'R', KoorProgram: 'CRU', KoorLevel: 'R', Guru: 'R', FrontOffice: 'R', HRKeuangan: 'R', Staff: 'CRU', Siswa: 'R', Publik: 'R' },
+  absensi: { ...PENUH, Principal: 'R', KoorProgram: 'R@program', KoorLevel: 'R@level', Guru: 'CRU@kelas', FrontOffice: 'R', Staff: 'CRU', Siswa: 'R@own' },
+  ujian: { ...PENUH, Principal: 'R', KoorProgram: 'CRU@program', KoorLevel: 'R@level', Guru: 'R', FrontOffice: 'R', Staff: 'R', Siswa: 'R C@own' },
+  nilai: { ...PENUH, Principal: 'R', KoorProgram: 'R@program', KoorLevel: 'R@level', Guru: 'CRU@kelas', Staff: 'R', Siswa: 'R@own' },
+  komponen_nilai: { ...PENUH, Principal: 'R', KoorProgram: 'RU@program', KoorLevel: 'R@level', Guru: 'R@kelas', Staff: 'RU' },
   // approve pada raport = menerbitkan raport
-  raport: { SA: 'CRUDA', Admin: 'CRUDA', Guru: 'RU@kelas', Staff: 'R', Principal: 'R', Siswa: 'R@own' },
-  tagihan: { SA: 'CRUD', Admin: 'CRUD', Staff: 'CRU', Principal: 'R', Siswa: 'R@own' },
-  pesan: { SA: 'CRUD', Admin: 'CRUD', Guru: 'CR@own', Staff: 'CR@own', Principal: 'CR@own', Siswa: 'R@own' },
-  blast_tagihan: { SA: 'CRUD', Admin: 'CRUD', Staff: 'CR', Principal: 'R' },
-  access: { SA: 'CRUD', Admin: 'CRUD' }, // akun SA hanya dikelola SA, lihat canManageAccount
-  audit: { SA: 'R', Admin: 'R' },
+  raport: { SA: 'CRUDA', Admin: 'CRUDA', Principal: 'R', KoorProgram: 'CRUA@program', KoorLevel: 'RU@level', Guru: 'RU@kelas', Staff: 'R', Siswa: 'R@own' },
+  tagihan: { ...PENUH, Principal: 'R', KoorProgram: 'CRU@program', FrontOffice: 'CRU', HRKeuangan: 'R', Siswa: 'R@own' },
+  // mencatat uang yang diterima dan memeriksa pembayaran kiriman siswa; Koordinator Program sebagai cadangan Front Office
+  pembayaran: { ...PENUH, Principal: 'R', KoorProgram: 'CRU@program', FrontOffice: 'CRU', HRKeuangan: 'R', Siswa: 'R@own' },
+  // diskon, pembebasan biaya, buku gratis, mengubah dan membatalkan tagihan
+  keringanan: { ...PENUH, KoorProgram: 'RU@program' },
+  // create = mengusulkan, update = langsung berlaku; menyetujui usulan mengikuti APPROVAL_RULES.tarif
+  tarif: { ...PENUH, Principal: 'R', KoorProgram: 'CR@program', FrontOffice: 'R', HRKeuangan: 'R' },
+  pesan: { ...PENUH, Principal: 'CR', KoorProgram: 'CR@program', KoorLevel: 'CR@own', Guru: 'CR@own', FrontOffice: 'CR@own', Siswa: 'R@own' },
+  blast_tagihan: { ...PENUH, Principal: 'R', KoorProgram: 'CR@program', FrontOffice: 'CR' },
+  access: { ...PENUH }, // akun SA hanya dikelola SA, lihat canManageAccount
+  audit: { SA: 'R', Admin: 'R', Principal: 'R' },
 } as const satisfies Record<string, Cell>;
 
 /** Akun SA, termasuk pemberian peran SA, hanya dikelola SA. Akun lain dikelola siapa pun yang boleh mengubah modul access. */
@@ -45,7 +68,7 @@ export type Module = keyof typeof MATRIX;
 export const MODULES = Object.keys(MATRIX) as Module[];
 
 const LETTER: Record<string, Action> = { C: 'create', R: 'read', U: 'update', D: 'delete', A: 'approve' };
-const RANK: Record<Scope, number> = { own: 1, kelas: 2, all: 3 };
+const RANK: Record<Scope, number> = { own: 1, kelas: 2, level: 3, program: 4, all: 5 };
 
 export interface Grant { module: Module; action: Action; scope: Scope }
 
@@ -63,27 +86,34 @@ export function grantsOf(role: Role): Grant[] {
   });
 }
 
-/** Scope terluas yang diberikan gabungan role untuk modul+aksi, atau null jika tidak ada izin. */
-export function can(roles: readonly Role[], module: Module, action: Action): Scope | null {
-  let best: Scope | null = null;
+/** Semua scope yang diberikan gabungan role. Data yang boleh diakses = gabungan semuanya, mis. Koordinator Level yang juga mengajar di level lain. */
+export function scopesOf(roles: readonly Role[], module: Module, action: Action): Scope[] {
+  const out = new Set<Scope>();
+  // Guru biasa membaca semua katalog (level, buku, guru, ujian). Bagi koordinator yang juga mengajar, itu hanya untuk kelasnya, supaya batas programnya tidak terbuka lewat peran Guru.
+  const koordinator = roles.includes('KoorProgram') || roles.includes('KoorLevel');
   for (const role of roles)
     for (const g of grantsOf(role))
-      if (g.module === module && g.action === action && (!best || RANK[g.scope] > RANK[best])) best = g.scope;
-  return best;
+      if (g.module === module && g.action === action) out.add(koordinator && role === 'Guru' && g.scope === 'all' ? 'kelas' : g.scope);
+  return [...out].sort((a, b) => RANK[b] - RANK[a]);
 }
+
+/** Scope terluas yang diberikan gabungan role untuk modul+aksi, atau null jika tidak ada izin. */
+export const can = (roles: readonly Role[], module: Module, action: Action): Scope | null => scopesOf(roles, module, action)[0] ?? null;
 
 /** Aturan approval (bagian 4.4). Selain peran di SELF_APPROVERS, pembuat tidak boleh menyetujui miliknya sendiri. */
 export const APPROVAL_RULES = {
-  registrasi_siswa: { creators: ['Publik', 'Staff', 'Admin'], approvers: ['Admin', 'SA'] },
-  guru: { creators: ['Admin', 'Staff'], approvers: ['Admin', 'SA'] },
-  level: { creators: ['Admin', 'Staff'], approvers: ['Admin', 'SA'] },
-  buku: { creators: ['Staff', 'Admin'], approvers: ['Admin', 'SA'] },
-  jadwal: { creators: ['Staff', 'Admin'], approvers: ['Admin', 'SA'] },
-  pesan: { creators: ['Guru', 'Staff', 'Principal', 'Admin'], approvers: ['Admin', 'SA'] },
-  blast_tagihan: { creators: ['Staff', 'Admin'], approvers: ['Admin', 'SA'] },
-  ubah_data_siswa: { creators: ['Siswa'], approvers: ['Admin', 'SA'] },
-  cuti_siswa: { creators: ['Siswa'], approvers: ['Admin', 'SA'] },
-  cuti_pegawai: { creators: ['Guru', 'Staff'], approvers: ['Admin', 'SA'] },
+  registrasi_siswa: { creators: ['Publik', 'Staff', 'FrontOffice', 'Admin'], approvers: ['FrontOffice', 'KoorProgram', 'Admin', 'SA'] },
+  guru: { creators: ['Staff', 'KoorProgram', 'Admin'], approvers: ['KoorProgram', 'Principal', 'Admin', 'SA'] },
+  level: { creators: ['Staff', 'KoorProgram', 'Admin'], approvers: ['KoorProgram', 'Principal', 'Admin', 'SA'] },
+  buku: { creators: ['Staff', 'KoorProgram', 'Admin'], approvers: ['KoorProgram', 'Principal', 'Admin', 'SA'] },
+  jadwal: { creators: ['Staff', 'KoorProgram', 'Admin'], approvers: ['KoorProgram', 'Principal', 'Admin', 'SA'] },
+  tarif: { creators: ['KoorProgram', 'Admin'], approvers: ['Principal', 'Admin', 'SA'] },
+  pesan: { creators: ['Guru', 'KoorLevel', 'KoorProgram', 'FrontOffice', 'Principal', 'Admin'], approvers: ['KoorProgram', 'Principal', 'Admin', 'SA'] },
+  blast_tagihan: { creators: ['FrontOffice', 'KoorProgram', 'Admin'], approvers: ['KoorProgram', 'Admin', 'SA'] },
+  ubah_data_siswa: { creators: ['Siswa'], approvers: ['KoorProgram', 'Admin', 'SA'] },
+  cuti_siswa: { creators: ['Siswa'], approvers: ['KoorProgram', 'Admin', 'SA'] },
+  // Koordinator Program hanya cuti guru di programnya
+  cuti_pegawai: { creators: ['Guru', 'KoorLevel', 'KoorProgram', 'FrontOffice', 'HRKeuangan', 'Staff'], approvers: ['KoorProgram', 'HRKeuangan', 'Principal', 'Admin', 'SA'] },
 } as const satisfies Record<string, { creators: readonly Role[]; approvers: readonly Role[] }>;
 
 export type ApprovalObject = keyof typeof APPROVAL_RULES;
@@ -93,16 +123,28 @@ export function canCreateRequest(roles: readonly Role[], objek: ApprovalObject):
   return roles.some((r) => creators.includes(r));
 }
 
+/** Peran ini termasuk penyetuju objek itu. Batas program Koordinator Program diperiksa terpisah di API. */
+export function isApprover(roles: readonly Role[], objek: ApprovalObject): boolean {
+  const approvers: readonly Role[] = APPROVAL_RULES[objek].approvers;
+  return roles.some((r) => approvers.includes(r));
+}
+/** Penyetuju yang hanya berwenang di programnya, tidak punya peran penyetuju lain yang mencakup semua program. */
+export const approverPerProgram = (roles: readonly Role[], objek: ApprovalObject): boolean =>
+  isApprover(roles, objek) && !isApprover(roles.filter((r) => r !== 'KoorProgram'), objek);
+
 const SELF_APPROVERS: readonly Role[] = ['SA', 'Admin'];
-export const canApproveOwn = (roles: readonly Role[]): boolean => roles.some((r) => SELF_APPROVERS.includes(r));
+/** Pekerjaan harian yang boleh disetujui Koordinator Program walau buatannya sendiri (keputusan pemilik). Untuk buku hanya perubahan stok, lihat `hanyaStok`. */
+const HARIAN: readonly ApprovalObject[] = ['jadwal', 'blast_tagihan', 'buku'];
+export const canApproveOwn = (roles: readonly Role[], objek?: ApprovalObject, hanyaStok = false): boolean =>
+  roles.some((r) => SELF_APPROVERS.includes(r)) || (roles.includes('KoorProgram') && !!objek && HARIAN.includes(objek) && (objek !== 'buku' || hanyaStok));
 
 export function canDecide(
   actor: { id: string; roles: readonly Role[] },
   objek: ApprovalObject,
   creatorId: string,
+  hanyaStok = false,
 ): { allowed: boolean; reason?: 'SELF_APPROVAL' | 'NOT_APPROVER' } {
   if (actor.roles.includes('SA')) return { allowed: true };
-  if (actor.id === creatorId && !canApproveOwn(actor.roles)) return { allowed: false, reason: 'SELF_APPROVAL' };
-  const approvers: readonly Role[] = APPROVAL_RULES[objek].approvers;
-  return actor.roles.some((r) => approvers.includes(r)) ? { allowed: true } : { allowed: false, reason: 'NOT_APPROVER' };
+  if (actor.id === creatorId && !canApproveOwn(actor.roles, objek, hanyaStok)) return { allowed: false, reason: 'SELF_APPROVAL' };
+  return isApprover(actor.roles, objek) ? { allowed: true } : { allowed: false, reason: 'NOT_APPROVER' };
 }

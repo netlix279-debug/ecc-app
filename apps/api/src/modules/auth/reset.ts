@@ -1,4 +1,4 @@
-import { canManageAccount, type Role } from '@ecc/shared';
+import { canManageAccount, PORTAL_ROLES, type Role } from '@ecc/shared';
 import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
 import { AppError, conflict } from '../../core/errors';
@@ -8,7 +8,6 @@ import { clearReset } from './service';
 
 /** Tautan dikirim manual oleh Admin/SA (belum ada penyedia email), jadi masa berlakunya lebih longgar daripada tautan otomatis. */
 const LINK_TTL_HOURS = 24;
-const PORTAL_ROLES: readonly Role[] = ['SA', 'Admin', 'Guru', 'Staff', 'Principal'];
 
 /** Mencatat permintaan reset. Hasilnya sengaja tidak dikembalikan: pemanggil selalu memberi jawaban yang sama agar email terdaftar tidak bisa ditebak. */
 export async function requestReset(db: Db, email: string, ip?: string) {
