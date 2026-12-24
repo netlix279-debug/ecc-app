@@ -10,8 +10,8 @@ export default function NotifBell() {
   const { hasRole } = useAuth();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const { pathname } = useLocation();
-  useEffect(() => setOpen(false), [pathname]);
+  const { pathname, search } = useLocation();
+  useEffect(() => setOpen(false), [pathname, search]);
   useEffect(() => {
     if (!open) return;
     const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
@@ -19,11 +19,11 @@ export default function NotifBell() {
     document.addEventListener('mousedown', down); document.addEventListener('keydown', key);
     return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key); };
   }, [open]);
-  if (!hasRole('SA', 'Admin', 'Staff')) return null;
+  if (!hasRole('SA', 'Admin', 'Staff', 'Guru')) return null;
   const total = totalAntrean(a);
   const rows = a ? ANTREAN_ITEMS.filter(([k]) => a[k] > 0) : [];
   return (
-    <div className="notif" ref={ref}>
+    <div className="notif" data-tur="notif" ref={ref}>
       <button className={'icon-btn bell' + (total > 0 ? ' has' : '')} onClick={() => setOpen(!open)} aria-haspopup="true" aria-expanded={open} aria-label={total > 0 ? `Notifikasi: ${total} pekerjaan menunggu` : 'Notifikasi: tidak ada yang menunggu'}>
         <Bell size={20} />
         {total > 0 && <span className="bell-badge">{total > 99 ? '99+' : total}</span>}

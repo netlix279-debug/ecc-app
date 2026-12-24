@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { hariIniWib, ketTempo, rupiah, selisihHari, tanggalPanjang, useRealtime, type EntriKalender } from '@ecc/ui';
 import { api } from '../api';
 import Loading from '../Loading';
+import { InfoCuti } from './Cuti';
 import type { T } from './Tagihan';
 
 interface Isi { kelas: EntriKalender | null; tagihan: T[]; nTagihan: number; sisa: number; pesan: number }
@@ -29,7 +30,7 @@ export default function Beranda() {
   const [d, setD] = useState<Isi | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => { muat().then(setD).catch((e) => setErr(e.message)); }, []);
-  useRealtime(['keuangan', 'pesan', 'kalender', 'pertemuan', 'siswa', 'ujian'], () => { muat().then(setD).catch(() => {}); });
+  useRealtime(['keuangan', 'cuti', 'pesan', 'kalender', 'pertemuan', 'siswa', 'ujian'], () => { muat().then(setD).catch(() => {}); });
   if (err) return <p className="error" role="alert">{err}</p>;
   if (!d) return <Loading />;
   const { kelas } = d;
@@ -37,6 +38,7 @@ export default function Beranda() {
   return (
     <section className="beranda">
       <h2>Beranda</h2>
+      <InfoCuti />
       <article>
         <h3><CalendarDays size={18} aria-hidden />Kelas berikutnya</h3>
         {kelas ? (

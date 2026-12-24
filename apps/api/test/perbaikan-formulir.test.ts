@@ -13,7 +13,7 @@ const geser = (iso: string, hari: number) => new Date(Date.parse(iso) + hari * 8
 const wali = { wali_nama: 'Ibu Wali', wali_hp: '081200000001', wali_hubungan: 'Orang tua' };
 let n = 0;
 const daftar = (tgl_lahir: string, extra: object = {}) => request(ctx.app).post('/api/public/registrasi').send({
-  nama: `Murid ${'abcdefghijklmnopqrst'[n]}`, tgl_lahir, email: `baru${n++}@x.id`, password: PASSWORD, setuju: true, hp: '081200000000', ...wali, programs: [{ program_id: bimbel, level_id: level }], ...extra });
+  nama: `Murid ${'abcdefghijklmnopqrst'[n]}`, tgl_lahir, email: `baru${n++}@x.id`, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', ...wali, programs: [{ program_id: bimbel, level_id: level }], ...extra });
 
 beforeAll(async () => {
   ctx = await setup();
@@ -104,7 +104,7 @@ describe('kabar langsung', () => {
     const a = (await kabar('admin', undefined, app)).body.kursor, s = (await kabar('siswa', undefined, app)).body.kursor;
     const admin = kabar('admin', a, app).then((r) => r.body), siswa = kabar('siswa', s, app).then((r) => r.body);
     await jeda(100);
-    await request(app).post('/api/public/registrasi').send({ nama: 'Murid Kabar', tgl_lahir: '2000-01-01', email: 'kabar@x.id', password: PASSWORD, setuju: true, hp: '081200000000', programs: [{ program_id: bimbel, level_id: level }] }).expect(201);
+    await request(app).post('/api/public/registrasi').send({ nama: 'Murid Kabar', tgl_lahir: '2000-01-01', email: 'kabar@x.id', password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', programs: [{ program_id: bimbel, level_id: level }] }).expect(201);
     expect(await admin).toMatchObject({ topik: ['registrasi'], lain: true });
     expect(await siswa).toMatchObject({ topik: [] });
   });
@@ -120,7 +120,8 @@ describe('kabar langsung', () => {
     for (const k of ['lama.3', 'x', '%00.1']) expect((await kabar('admin', k)).body.topik).toEqual(['semua']);
   });
   it('yang tidak perlu dikabarkan', () => {
-    for (const p of ['/api/auth/login', '/api/auth/refresh', '/api/public/registrasi/status', '/api/pesan/preview', '/api/pesan/inbox/1/baca', '/api/akademik/absensi', '/api/akademik/nilai', '/lain']) expect(topikDari(p)).toBeNull();
+    for (const p of ['/api/auth/login', '/api/auth/refresh', '/api/public/registrasi/status', '/api/pesan/preview', '/api/pesan/inbox/1/baca', '/api/akademik/nilai', '/lain']) expect(topikDari(p)).toBeNull();
+    expect(topikDari('/api/akademik/absensi')).toBe('absensi'); // memperbarui hitungan absensi belum disimpan
     expect(topikDari('/api/auth/forgot')).toBe('access');
     expect(topikDari('/api/akademik/ujian/1/peserta')).toBe('ujian');
   });

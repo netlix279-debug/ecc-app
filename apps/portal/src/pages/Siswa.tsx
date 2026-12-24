@@ -2,13 +2,15 @@ import { CircleStop, Gift } from 'lucide-react';
 import Aksi from '../components/Aksi';
 import BiayaSiswa from '../components/BiayaSiswa';
 import GantiLevel, { type TujuanLevel } from '../components/GantiLevel';
+import DaftarUlang from '../components/DaftarUlang';
 import JadwalSiswa from '../components/JadwalSiswa';
 import { Drawer, ui } from '../components/Ui';
+import { KartuSiswa } from './Tagihan';
 import { tgl } from '@ecc/ui';
 import { BarisKosong } from '../components/Kosong';
 import Loading from '../components/Loading';
 import { useEffect, useState } from 'react';
-import { WALI_HUBUNGAN, batasLahir } from '@ecc/shared';
+import { CUTI_MAKS_BULAN, WALI_HUBUNGAN, batasLahir } from '@ecc/shared';
 import { api } from '../api';
 import Field from '../components/Field';
 import { useForm } from '../form';
@@ -19,7 +21,7 @@ import { useLookups } from './Lookups';
 
 interface Siswa {
   id: string; no_induk: string; nama: string; tgl_lahir: string; jenis_kelamin: 'L' | 'P' | null; alamat: string | null; hp: string | null; email: string;
-  sekolah: string | null; wali_nama: string | null; wali_hp: string | null; wali_hubungan: string | null; status: 'active' | 'inactive'; punya_akun: boolean; program_aktif?: string | null;
+  sekolah: string | null; wali_nama: string | null; wali_hp: string | null; wali_hubungan: string | null; status: 'active' | 'inactive'; punya_akun: boolean; cuti: boolean; perlu_daftar_ulang: boolean; program_aktif?: string | null;
 }
 interface Enr { id: string; program_id: number; program: string; level_id: string; level: string; status: string; gratis: boolean; mulai: string }
 
@@ -28,6 +30,9 @@ const FIELDS: [keyof Siswa, string, string][] = [
   ['nama', 'Nama', 'text'], ['tgl_lahir', 'Tanggal lahir', 'date'], ['email', 'Email', 'email'], ['hp', 'No. HP', 'tel'], ['sekolah', 'Sekolah', 'text'], ['alamat', 'Alamat', 'text'],
   ['wali_nama', 'Nama wali', 'text'], ['wali_hp', 'HP wali', 'tel'], ['wali_hubungan', 'Hubungan wali', 'wali'],
 ];
+
+const labelStatus = (s: Siswa) => (s.status !== 'active' ? 'Nonaktif' : s.cuti ? 'Cuti' : 'Aktif');
+const StatusSiswa = ({ s }: { s: Siswa }) => <span className={`status ${s.status !== 'active' ? 'inactive' : s.cuti ? 'pending' : 'approved'}`}>{labelStatus(s)}</span>;
 
 function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
   const { hasRole } = useAuth();
@@ -38,6 +43,8 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
   const [add, setAdd] = useState({ program_id: '', level_id: '' });
   const [ver, setVer] = useState(0);
   const [ganti, setGanti] = useState<TujuanLevel | null>(null);
+  const [kartu, setKartu] = useState(false);
+  const [daftarUlang, setDaftarUlang] = useState(false);
   const lk = useLookups();
   const canEdit = hasRole('SA', 'Admin', 'Staff');
   const isAdmin = hasRole('SA', 'Admin');
@@ -53,12 +60,21 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
     setForm(null); await load(); onChanged();
   });
   if (!d) return <div className="panel">{error ? <p className="error">{error}</p> : <Loading />}</div>;
+  if (kartu) return <KartuSiswa siswaId={id} onKembali={() => setKartu(false)} />;
   const s = d.item;
+  const ubahStatus = async () => {
+    const aktif = s.status === 'active';
+    if (!aktif && s.perlu_daftar_ulang) return setDaftarUlang(true);
+    if (await ui.confirm({ title: aktif ? 'Nonaktifkan siswa?' : 'Aktifkan kembali siswa?', message: aktif ? 'Akun login siswa ikut dinonaktifkan.' : undefined, confirmLabel: aktif ? 'Nonaktifkan' : 'Aktifkan', danger: aktif }))
+      run(() => api(`/siswa/${id}/status`, { method: 'POST', body: JSON.stringify({ status: aktif ? 'inactive' : 'active' }) }));
+  };
   const levels = lk.levels.filter((l) => l.group === Number(add.program_id));
   return (
     <div className="panel stack">
-      <div className="toolbar"><h2 style={{ margin: 0 }}>{s.nama} <span className="badge">{s.no_induk}</span> <span className={`status ${s.status === 'active' ? 'approved' : 'inactive'}`}>{s.status === 'active' ? 'Aktif' : 'Nonaktif'}</span></h2></div>
+      <div className="toolbar"><h2 style={{ margin: 0 }}>{s.nama} <span className="badge">{s.no_induk}</span> <StatusSiswa s={s} /></h2></div>
       {error && <p className="error" role="alert">{error}</p>}
+      {s.perlu_daftar_ulang && <p className="muted" style={{ margin: 0 }}>Nonaktif karena cuti lebih dari {CUTI_MAKS_BULAN} bulan. Biaya registrasi harus dibayar lagi sebelum diaktifkan.</p>}
+      {daftarUlang && <DaftarUlang id={id} nama={s.nama} onClose={() => setDaftarUlang(false)} onDone={() => run(async () => setDaftarUlang(false))} />}
       {form ? (
         <form onSubmit={save} className="stack" noValidate>
           <div className="grid2">{FIELDS.map(([k, label, type]) => <Field key={k} label={label} name={k} error={fm.errors[k]}>{type === 'wali'
@@ -71,8 +87,9 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
         <>
           <dl className="kv">{FIELDS.map(([k, label]) => <div key={k}><dt>{label}</dt><dd>{k === 'tgl_lahir' ? tgl(s.tgl_lahir) : (s[k] as string) || '-'}</dd></div>)}<div><dt>Akun login</dt><dd>{s.punya_akun ? 'Ada' : 'Belum ada'}</dd></div></dl>
           <div className="actions">
+            {hasRole('SA', 'Admin', 'Staff', 'Principal') && <button onClick={() => setKartu(true)}>Kartu bayaran</button>}
             {canEdit && <button onClick={() => setForm(Object.fromEntries(FIELDS.map(([k]) => [k, s[k] ?? ''])))}>Ubah data</button>}
-            {isAdmin && <button className={s.status === 'active' ? 'danger' : ''} onClick={async () => (await ui.confirm({ title: s.status === 'active' ? 'Nonaktifkan siswa?' : 'Aktifkan kembali siswa?', message: s.status === 'active' ? 'Akun login siswa ikut dinonaktifkan.' : undefined, confirmLabel: s.status === 'active' ? 'Nonaktifkan' : 'Aktifkan', danger: s.status === 'active' })) && run(() => api(`/siswa/${id}/status`, { method: 'POST', body: JSON.stringify({ status: s.status === 'active' ? 'inactive' : 'active' }) }))}>{s.status === 'active' ? 'Nonaktifkan' : 'Aktifkan'}</button>}
+            {isAdmin && <button className={s.status === 'active' ? 'danger' : ''} onClick={ubahStatus}>{s.status === 'active' ? 'Nonaktifkan' : 'Aktifkan'}</button>}
           </div>
         </>
       )}
@@ -87,6 +104,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
               <td>{e.program}</td>
               <td>{canEdit && e.status === 'active'
                 ? <select aria-label={`Level ${e.program}`} value={e.level_id} onChange={(ev) => setGanti({ enrollmentId: e.id, levelId: ev.target.value, levelNama: ev.target.selectedOptions[0]!.text })}>
+                    {!lk.levels.some((l) => l.value === e.level_id) && <option value={e.level_id}>{e.level}</option>}
                     {lk.levels.filter((l) => l.group === e.program_id).map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
                   </select> : e.level}</td>
               <td>{tgl(e.mulai)}</td><td><span className={`status ${e.status === 'active' ? 'approved' : 'inactive'}`}>{ENR_STATUS[e.status] ?? e.status}</span></td><td>{e.gratis ? 'Ya' : '-'}</td>
@@ -124,7 +142,7 @@ export default function SiswaPage() {
         <ExportButton<Siswa> path="/siswa" params={status === 'all' ? {} : { status }} q={list.q} filename="siswa" columns={[
           ['No. induk', (r) => r.no_induk], ['Nama', (r) => r.nama], ['Tanggal lahir', (r) => r.tgl_lahir], ['Jenis kelamin', (r) => r.jenis_kelamin], ['HP', (r) => r.hp], ['Email', (r) => r.email],
           ['Sekolah', (r) => r.sekolah], ['Alamat', (r) => r.alamat], ['Wali', (r) => r.wali_nama], ['HP wali', (r) => r.wali_hp], ['Hubungan wali', (r) => r.wali_hubungan],
-          ['Program aktif', (r) => r.program_aktif], ['Status', (r) => (r.status === 'active' ? 'Aktif' : 'Nonaktif')],
+          ['Program aktif', (r) => r.program_aktif], ['Status', (r) => labelStatus(r)],
         ]} />
       </div>
       {list.error && <p className="error" role="alert">{list.error}</p>}
@@ -138,7 +156,7 @@ export default function SiswaPage() {
           {list.items.map((s) => (
             <tr key={s.id} className="row-click" tabIndex={0} onClick={() => setOpen(s.id)} onKeyDown={(e) => e.key === 'Enter' && setOpen(s.id)}>
               <td>{s.no_induk}</td><td>{s.nama}</td><td>{s.program_aktif ?? '-'}</td><td>{s.hp ?? '-'}</td><td>{s.email}</td>
-              <td><span className={`status ${s.status === 'active' ? 'approved' : 'inactive'}`}>{s.status === 'active' ? 'Aktif' : 'Nonaktif'}</span></td>
+              <td><StatusSiswa s={s} /></td>
             </tr>
           ))}
         </tbody>

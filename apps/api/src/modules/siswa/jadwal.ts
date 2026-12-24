@@ -41,11 +41,16 @@ export async function setJadwal(tx: Db, eid: string, ids: string[]) {
   }
 }
 
+/** Potongan SQL: siswa sedang cuti pada tanggal itu, jadi tidak masuk daftar absensi dan kalendernya. */
+export const sedangCuti = (siswaId: string, tanggal: string) =>
+  `EXISTS (SELECT 1 FROM cuti_siswa cs WHERE cs.siswa_id = ${siswaId} AND cs.status = 'approved' AND ${tanggal}::date >= cs.tanggal_mulai AND (cs.tanggal_kembali IS NULL OR ${tanggal}::date < cs.tanggal_kembali))`;
+
 /**
  * Potongan SQL: enrollment `e` adalah peserta jadwal `pJadwal` pada tanggal `pTanggal`.
  * Siswa yang belum punya jadwal berlaku pada tanggal itu tetap dianggap peserta semua jadwal levelnya (data sebelum ada pilihan jadwal).
  */
-export const pesertaJadwal = (pJadwal: string, pTanggal: string) => `(
+export const pesertaJadwal = (pJadwal: string, pTanggal: string) => `((
   EXISTS (SELECT 1 FROM enrollment_jadwal ej WHERE ej.enrollment_id = e.id AND ej.jadwal_id = ${pJadwal})
   OR NOT EXISTS (SELECT 1 FROM enrollment_jadwal ej JOIN jadwal jj ON jj.id = ej.jadwal_id
-      WHERE ej.enrollment_id = e.id AND jj.status = 'approved' AND jj.level_id = e.level_id AND jj.tanggal_selesai >= ${pTanggal}::date))`;
+      WHERE ej.enrollment_id = e.id AND jj.status = 'approved' AND jj.level_id = e.level_id AND jj.tanggal_selesai >= ${pTanggal}::date)))
+  AND NOT ${sedangCuti('e.siswa_id', pTanggal)}`;

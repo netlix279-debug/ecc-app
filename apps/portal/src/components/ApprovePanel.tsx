@@ -96,7 +96,7 @@ export default function ApprovePanel({ id, waive, adaBukti, tanpaBukti, metode: 
       <h3>Pastikan biayanya</h3>
       <RingkasanBiaya key={`${registrasi}-${periode}`} picks={picks} loadBiaya={async () => ({ ...d, biaya_registrasi: registrasi, periode: periode ? `${periode}-01` : d.periode })} buku={buku} onBuku={(id, p) => setBuku({ ...buku, [id]: p })} bolehGratis />
       {adaGratis && (
-        <Field label="Alasan buku digratiskan" name="buku_alasan"><input maxLength={200} required value={alasanBuku} onChange={(e) => setAlasanBuku(e.target.value)} /></Field>
+        <Field label="Alasan buku digratiskan" name="buku_alasan" hint="Hanya terlihat oleh staf, tidak oleh siswa."><input maxLength={200} required value={alasanBuku} onChange={(e) => setAlasanBuku(e.target.value)} /></Field>
       )}
       <Field label="Bulan biaya kursus pertama" name="periode" hint="Otomatis: lewat tanggal 25 berarti bulan depan. Ubah bila perlu.">
         <input type="month" required value={periode} onChange={(e) => setPeriode(e.target.value)} />
@@ -107,7 +107,7 @@ export default function ApprovePanel({ id, waive, adaBukti, tanpaBukti, metode: 
           <Field label={`Diskon biaya kursus ${i.program} (Rp per bulan)`} name={`diskon${i.program_id}`} hint="Berlaku untuk semua tagihan bulanan berikutnya, tidak untuk paket">
             <InputRupiah max={hargaCourseFee(i, i.tipe) ?? undefined} value={diskon[i.program_id]?.nominal ?? ''} onChange={(nominal) => setDiskon({ ...diskon, [i.program_id]: { nominal, alasan: diskon[i.program_id]?.alasan ?? '' } })} />
           </Field>
-          <Field label="Alasan diskon" name={`alasan${i.program_id}`}>
+          <Field label="Alasan diskon" name={`alasan${i.program_id}`} hint="Hanya terlihat oleh staf, tidak oleh siswa.">
             <input maxLength={200} required={Number(diskon[i.program_id]?.nominal) > 0} value={diskon[i.program_id]?.alasan ?? ''} onChange={(e) => setDiskon({ ...diskon, [i.program_id]: { nominal: diskon[i.program_id]?.nominal ?? '', alasan: e.target.value } })} />
           </Field>
         </div>

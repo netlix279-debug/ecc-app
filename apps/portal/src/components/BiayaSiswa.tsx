@@ -59,7 +59,7 @@ function Kartu({ it, reload }: { it: Item; reload: () => Promise<void> }) {
           <Field label="Diskon biaya kursus (Rp per bulan)" name="diskon" error={fm.errors.diskon} hint="0 untuk menghapus diskon. Hanya memotong tagihan bulanan, tidak untuk paket. Tidak mengubah tagihan yang sudah dibuat.">
             <InputRupiah max={it.tarif ?? undefined} value={f.diskon} onChange={(diskon) => setF({ ...f, diskon })} />
           </Field>
-          <Field label="Alasan diskon" name="alasan" error={fm.errors.alasan}>
+          <Field label="Alasan diskon" name="alasan" hint="Hanya terlihat oleh staf, tidak oleh siswa." error={fm.errors.alasan}>
             <input maxLength={200} required={Number(f.diskon) > 0} value={f.alasan} onChange={(e) => setF({ ...f, alasan: e.target.value })} />
           </Field>
           {fm.error && <p className="error" role="alert">{fm.error}</p>}

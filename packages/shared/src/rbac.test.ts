@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APPROVAL_RULES, MODULES, ROLES, canCreateRequest, canDecide, canManageAccount, can, grantsOf, type ApprovalObject } from './rbac';
+import { APPROVAL_RULES, MODULES, ROLES, canCreateRequest, canDecide, can, grantsOf, type ApprovalObject } from './rbac';
 
 describe('matriks izin per sel', () => {
   it('Guru hanya melihat siswa kelasnya', () => {
@@ -20,8 +20,8 @@ describe('matriks izin per sel', () => {
     expect(can(['Publik'], 'level', 'read')).toBe('all');
     expect(can(['Publik'], 'siswa', 'read')).toBeNull();
   });
-  it('Admin tidak punya hak access management penuh', () => {
-    expect(can(['Admin'], 'access', 'create')).toBeNull();
+  it('Akun pengguna hanya untuk SA', () => {
+    for (const r of ROLES.filter((x) => x !== 'SA')) for (const a of ['read', 'create', 'update', 'delete'] as const) expect(can([r], 'access', a)).toBeNull();
     expect(can(['SA'], 'access', 'create')).toBe('all');
   });
   it('gabungan role: scope terluas menang', () => {
@@ -55,16 +55,6 @@ describe('invarian matriks', () => {
   });
   it('setiap modul punya minimal satu role dengan akses baca', () => {
     for (const m of MODULES) expect(ROLES.some((r) => can([r], m, 'read'))).toBe(true);
-  });
-});
-
-describe('kelola akun', () => {
-  it('Admin hanya mengelola akun Guru, Staff, Siswa; SA semua', () => {
-    for (const r of ['Guru', 'Staff', 'Siswa'] as const) expect(canManageAccount(['Admin'], [r])).toBe(true);
-    for (const r of ['SA', 'Admin', 'Principal'] as const) expect(canManageAccount(['Admin'], [r])).toBe(false);
-    expect(canManageAccount(['Admin'], ['Guru', 'SA'])).toBe(false);
-    expect(canManageAccount(['SA'], ['SA'])).toBe(true);
-    expect(canManageAccount(['Staff'], ['Siswa'])).toBe(false);
   });
 });
 

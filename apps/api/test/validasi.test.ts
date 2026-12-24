@@ -8,7 +8,7 @@ let adminTok = '';
 let prog = 0, lv = '';
 
 const base = (extra: object = {}) => ({
-  nama: 'Budi Santoso', tgl_lahir: '2000-01-01', email: 'budi@x.id', hp: '081234567890', password: PASSWORD, setuju: true,
+  nama: 'Budi Santoso', tgl_lahir: '2000-01-01', email: 'budi@x.id', hp: '081234567890', password: PASSWORD, setuju: true, metode: 'transfer',
   programs: [{ program_id: prog, level_id: lv }], ...extra,
 });
 

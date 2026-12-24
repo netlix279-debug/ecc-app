@@ -20,6 +20,7 @@ import Ujian from './pages/Ujian';
 import Raport from './pages/Raport';
 import Pesan from './pages/Pesan';
 import PerubahanSiswa from './pages/PerubahanSiswa';
+import Cuti from './pages/Cuti';
 import Tagihan from './pages/Tagihan';
 import Tarif from './pages/Tarif';
 import Approvals from './pages/Approvals';
@@ -28,6 +29,7 @@ import Profile from './pages/Profile';
 import ResourcePage from './pages/Resource';
 import Ruang from './pages/Ruang';
 import { UiProvider } from './components/Ui';
+import VersiBaru from './components/VersiBaru';
 import './styles.css';
 import '@ecc/ui/ui.css';
 
@@ -64,7 +66,7 @@ function Shell() {
         {(['guru', 'level', 'buku', 'jadwal'] as const).map((k) => (
           <Route key={k} path={k} element={<Guarded visible={item('/' + k).visible(auth)}><ResourcePage resource={k} /></Guarded>} />
         ))}
-        {([['siswa', Siswa], ['registrasi', Registrasi], ['absensi', Absensi], ['nilai', Nilai], ['ujian', Ujian], ['raport', Raport], ['perubahan-siswa', PerubahanSiswa], ['tagihan', Tagihan], ['tarif', Tarif], ['pengaturan', Pengaturan]] as const).map(([k, Page]) => (
+        {([['siswa', Siswa], ['registrasi', Registrasi], ['absensi', Absensi], ['nilai', Nilai], ['ujian', Ujian], ['raport', Raport], ['perubahan-siswa', PerubahanSiswa], ['cuti', Cuti], ['tagihan', Tagihan], ['tarif', Tarif], ['pengaturan', Pengaturan]] as const).map(([k, Page]) => (
           <Route key={k} path={k} element={<Guarded visible={item('/' + k).visible(auth)}><Page /></Guarded>} />
         ))}
         <Route path="kalender" element={<Guarded visible={item('/kalender').visible(auth)}><Kalender /></Guarded>} />
@@ -84,5 +86,5 @@ function Shell() {
 }
 
 export default function App() {
-  return <AuthProvider><UiProvider><Shell /></UiProvider></AuthProvider>;
+  return <AuthProvider><UiProvider><VersiBaru /><Shell /></UiProvider></AuthProvider>;
 }

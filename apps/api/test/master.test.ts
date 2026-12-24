@@ -38,8 +38,15 @@ describe('seed', () => {
   it('3 program dan level awal tersedia', async () => {
     expect(Object.keys(programs).sort()).toEqual(['bimbel', 'coding', 'inggris']);
     const lv = (await api('get', '/api/master/level?pageSize=500', 'principal')).body.items as any[];
-    expect(lv.filter((l) => l.program_id === programs.bimbel).length).toBe(14); // 13 level + Placement Test
+    expect(lv.filter((l) => l.program_id === programs.bimbel).length).toBe(13); // tanpa Placement Test
+    expect(lv.filter((l) => l.nama === 'Placement Test').map((l) => l.program_id)).toEqual([programs.inggris]);
     expect(lv.every((l) => l.status === 'approved')).toBe(true);
+  });
+  it('Placement Test hanya untuk Bahasa Inggris: tidak bisa dibuat atau diaktifkan lagi di program lain', async () => {
+    const r = await api('post', '/api/master/level', 'admin', { program_id: programs.bimbel, nama: 'placement test', urutan: 0 }).expect(400);
+    expect(r.body.error.message).toMatch(/hanya untuk program Bahasa Inggris/);
+    const [lama] = await db.query<{ id: string }>(`SELECT id FROM levels WHERE nama = 'Placement Test' AND status = 'inactive' AND program_id = $1`, [programs.coding]);
+    await api('post', `/api/master/level/${lama!.id}/activate`, 'admin').expect(400);
   });
 });
 
@@ -177,7 +184,7 @@ describe('guru dan akun', () => {
     expect(u.status).toBe('pending');
     expect((await loginAs(app, 'guru11@x.id')).res.status).toBe(401);
     // approval tidak bisa dilewati lewat Access Management
-    for (const who of ['admin', 'sa']) for (const status of ['active', 'inactive']) await api('patch', `/api/access/users/${u.id}`, who, { status }).expect(409);
+    for (const status of ['active', 'inactive']) await api('patch', `/api/access/users/${u.id}`, 'sa', { status }).expect(409);
     const req = await requestOf(id);
     expect(JSON.stringify(req)).not.toContain('password');
     await api('post', `/api/approvals/${req.id}/decide`, 'admin2', { decision: 'approve' }).expect(204);

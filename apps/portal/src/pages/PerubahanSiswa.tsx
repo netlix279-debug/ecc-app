@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../api';
 import { tgl } from '@ecc/ui';
 import Kosong from '../components/Kosong';
+import SetujuiSemua from '../components/SetujuiSemua';
 import { ui } from '../components/Ui';
 import { Pager, SearchBox, usePaged } from '../paging';
 
@@ -34,6 +35,7 @@ export default function PerubahanSiswa() {
         <SearchBox value={list.q} onChange={list.setQ} placeholder="Cari siswa…" />
         <select aria-label="Filter status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="pending">Menunggu</option><option value="approved">Disetujui</option><option value="rejected">Ditolak</option><option value="all">Semua</option></select>
       </div>
+      {list.data?.canDecide && <SetujuiSemua dasar="/siswa-perubahan" benda="perubahan data" akibat="Data siswa berikut langsung berubah setelah disetujui:" topik={['siswa-perubahan']} versi={list.data} onSelesai={list.reload} />}
       {list.items.length === 0 && <div className="panel">{list.data ? <Kosong judul="Tidak ada pengajuan">Siswa yang mengubah data dirinya di web muncul di sini untuk disetujui.</Kosong> : 'Memuat…'}</div>}
       {list.items.map((c) => { const [l, cls] = STATUS[c.status] ?? [c.status, '']; return (
         <div className="panel stack" key={c.id}>

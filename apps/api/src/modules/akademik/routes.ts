@@ -11,7 +11,7 @@ import { authorize } from '../../core/rbac';
 import { guruKelasSiswa } from '../../core/scope';
 import { tanggalId } from '../../core/validators';
 import { cancelUjianTagihan, createUjianTagihan } from '../keuangan/service';
-import { cekGuruPertemuan, pertemuanDi, pertemuanTerakhir } from '../pertemuan/service';
+import { cekGuruPertemuan, hariIniWib, pertemuanAntara, pertemuanDi, pertemuanTerakhir, siswaTidakMasuk } from '../pertemuan/service';
 import { pesertaJadwal } from '../siswa/jadwal';
 
 const idSchema = z.string().uuid();
@@ -42,16 +42,39 @@ async function assertLevelAccess(db: Db, req: Request, levelId: string) {
   return lv.program_id;
 }
 
+/**
+ * Jam kelas lain di level yang sama tempat siswa `s` (enrollment `e`) sudah diabsen pada tanggal itu, atau NULL.
+ * Hanya untuk siswa yang tidak memilih jadwal ini: tanpa pilihan jadwal ia muncul di semua kelas levelnya dan bisa tercatat dua kali.
+ */
+const kelasLain = (pJadwal: string, pTanggal: string) => `(SELECT left(jl.jam_mulai::text, 5) FROM absensi ax JOIN jadwal jl ON jl.id = ax.jadwal_id
+  WHERE ax.siswa_id = s.id AND ax.tanggal = ${pTanggal}::date AND ax.jadwal_id <> ${pJadwal} AND jl.level_id = e.level_id
+    AND NOT EXISTS (SELECT 1 FROM enrollment_jadwal ek WHERE ek.enrollment_id = e.id AND ek.jadwal_id = ${pJadwal}) LIMIT 1)`;
+
 export function akademikRoutes(db: Db) {
   const r = Router();
   r.use(authenticate(db));
 
   /* ===================== ABSENSI ===================== */
-  /** Daftar kerja halaman Absensi: kelas hari ini dan pertemuan yang belum diisi. */
+  const namaLibur = async (tanggal: string) =>
+    (await db.query<{ judul: string }>(`SELECT judul FROM kegiatan WHERE jenis = 'libur' AND aktif AND $1::date BETWEEN tanggal_mulai AND tanggal_selesai ORDER BY tanggal_mulai LIMIT 1`, [tanggal]))[0]?.judul ?? null;
+
+  /** Daftar kerja halaman Absensi: kelas pada tanggal yang dipilih (bawaan hari ini) dan pertemuan yang belum diisi. */
   r.get('/absensi/pertemuan', authorize('absensi', 'read'), h(async (req, res) => {
     if (req.scope === 'own') throw forbidden();
-    const rows = await pertemuanTerakhir(db, req.scope === 'kelas' ? actorOf(req).userId : null);
-    res.json({ hari_ini: rows.filter((x) => x.hari_ini), belum: rows.filter((x) => !x.hari_ini && !x.terisi && x.siswa > 0) });
+    const { tanggal } = z.object({ tanggal: dateStr.default(hariIniWib()) }).parse(req.query);
+    const userId = req.scope === 'kelas' ? actorOf(req).userId : null;
+    const [kelas, rows, libur] = await Promise.all([pertemuanAntara(db, userId, tanggal, tanggal), pertemuanTerakhir(db, userId), namaLibur(tanggal)]);
+    // `hari_ini` = nama lama, masih dibaca tab portal yang belum dimuat ulang
+    res.json({ tanggal, kelas, hari_ini: kelas, libur, belum: rows.filter((x) => !x.hari_ini && !x.terisi && x.siswa > 0) });
+  }));
+
+  /** Laporan harian: rekap per kelas dan siswa yang tidak masuk pada satu tanggal. */
+  r.get('/absensi/laporan', authorize('absensi', 'read'), h(async (req, res) => {
+    if (req.scope === 'own') throw forbidden();
+    const { tanggal } = z.object({ tanggal: dateStr.default(hariIniWib()) }).parse(req.query);
+    const userId = req.scope === 'kelas' ? actorOf(req).userId : null;
+    const [kelas, tidak_masuk, libur] = await Promise.all([pertemuanAntara(db, userId, tanggal, tanggal), siswaTidakMasuk(db, userId, tanggal), namaLibur(tanggal)]);
+    res.json({ tanggal, libur, kelas, tidak_masuk });
   }));
 
   r.get('/absensi/roster', authorize('absensi', 'read'), h(async (req, res) => {
@@ -65,15 +88,17 @@ export function akademikRoutes(db: Db) {
     const from = `FROM enrollment e JOIN siswa s ON s.id = e.siswa_id LEFT JOIN absensi a ON a.siswa_id = s.id AND a.jadwal_id = $3 AND a.tanggal = $4::date
       WHERE e.program_id = $1 AND e.level_id = $2 AND e.status = 'active' AND s.status = 'active' AND ${pesertaJadwal('$3', '$4')} ${w}`;
     // `baru` = terdaftar setelah tanggal ini, jadi tidak otomatis dianggap hadir
-    const [m, [{ n }], items] = await Promise.all([
+    const [m, [{ n }], items, [diisi]] = await Promise.all([
       pertemuanDi(db, q.jadwal_id, q.tanggal),
       db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args) as Promise<[{ n: number }]>,
       db.query(
-        `SELECT s.id AS siswa_id, s.nama, s.no_induk, a.status, a.catatan, e.mulai > $4::date AS baru ${from}
+        `SELECT s.id AS siswa_id, s.nama, s.no_induk, a.status, a.catatan, e.mulai > $4::date AS baru, CASE WHEN a.id IS NULL THEN ${kelasLain('$3', '$4')} END AS kelas_lain ${from}
           ORDER BY s.nama, s.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args),
+      db.query<{ oleh: string; pada: string }>(`SELECT u.name AS oleh, a.updated_at AS pada FROM absensi a JOIN users u ON u.id = a.input_by WHERE a.jadwal_id = $1 AND a.tanggal = $2 ORDER BY a.updated_at DESC LIMIT 1`, [q.jadwal_id, q.tanggal]),
     ]);
     res.json({
       ...paged(items, n, pq),
+      diisi: diisi ?? null,
       kelas: { program: j.program, level: j.level, ruang: j.ruang, jam_mulai: j.jam_mulai, jam_selesai: j.jam_selesai },
       pertemuan: m ? { status: m.status, pengganti: m.pengganti, guru: m.guru, libur: m.libur } : null,
     });
@@ -100,6 +125,13 @@ export function akademikRoutes(db: Db) {
       `SELECT s.id FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE e.program_id = $1 AND e.level_id = $2 AND e.status = 'active' AND s.id = ANY($3::uuid[]) AND ${pesertaJadwal('$4', '$5')}`, [j.program_id, j.level_id, ids, b.jadwal_id, b.tanggal]);
     if (ok.length !== ids.length) throw new AppError(400, 'VALIDATION', 'Ada siswa yang bukan peserta jadwal ini.');
     await db.transaction(async (tx) => {
+      // satu level per tanggal diproses bergantian, supaya dua orang yang menyimpan bersamaan tidak saling menimpa atau mencatat siswa dua kali
+      await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`absensi:${j.level_id}:${b.tanggal}`]);
+      const ganda = await tx.query<{ nama: string; jam: string }>(
+        `SELECT * FROM (SELECT s.nama, ${kelasLain('$3', '$4')} AS jam FROM enrollment e JOIN siswa s ON s.id = e.siswa_id
+           WHERE e.level_id = $1 AND e.status = 'active' AND s.id = ANY($2::uuid[]) AND NOT EXISTS (SELECT 1 FROM absensi x WHERE x.siswa_id = s.id AND x.jadwal_id = $3 AND x.tanggal = $4::date)) y WHERE jam IS NOT NULL`,
+        [j.level_id, ids, b.jadwal_id, b.tanggal]);
+      if (ganda.length) throw conflict(`${ganda.map((x) => x.nama).join(', ')} sudah diabsen di kelas jam ${ganda[0]!.jam} pada tanggal ini. Muat ulang daftarnya.`);
       const existing = new Set((await tx.query<{ siswa_id: string }>('SELECT siswa_id FROM absensi WHERE jadwal_id = $1 AND tanggal = $2', [b.jadwal_id, b.tanggal])).map((x) => x.siswa_id));
       // `bawaan` = "hadir" yang terisi otomatis dan tidak disentuh pengisi: tidak menimpa isian orang lain yang lebih dulu tersimpan
       const rows = [...new Map(b.rows.map((x) => [x.siswa_id, x])).values()].filter((x) => !x.bawaan || !existing.has(x.siswa_id));

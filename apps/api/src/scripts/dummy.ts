@@ -156,7 +156,7 @@ export async function seedDummy(db: Db, opts: { password: string; masterOnly?: b
         const j = jadwal[k]!;
         if (used.has(j.program)) continue;
         used.add(j.program); myJ.push(k);
-        await tx.query('INSERT INTO enrollment (siswa_id, program_id, level_id, gratis) VALUES ($1,$2,$3,$4)', [s!.id, pid[j.program], j.level_id, myJ.length > 1 && i % 10 === 0]);
+        await tx.query('INSERT INTO enrollment (siswa_id, program_id, level_id, gratis, mulai) VALUES ($1,$2,$3,$4,\'2026-09-15\')', [s!.id, pid[j.program], j.level_id, myJ.length > 1 && i % 10 === 0]);
       }
       siswa.push({ id: s!.id, jadwalIdx: myJ });
     }

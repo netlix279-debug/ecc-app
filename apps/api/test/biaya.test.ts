@@ -13,7 +13,7 @@ let nomor = 0;
 async function daftar(level: string, extra: object = {}) {
   const n = ++nomor;
   const r = await request(app).post('/api/public/registrasi').send({
-    nama: `Murid ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', email: `b${n}@x.id`, password: PASSWORD, setuju: true, hp: '081200000000',
+    nama: `Murid ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', email: `b${n}@x.id`, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000',
     programs: [{ program_id: prog, level_id: level }], bukti: png, ...extra,
   });
   expect(r.status).toBe(201);

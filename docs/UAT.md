@@ -6,6 +6,8 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 ## Web publik (HP dan desktop)
 - [ ] Daftar dewasa: HP wajib; tanpa centang persetujuan ditolak; password minimal 8 karakter.
 - [ ] Daftar anak (< 18 tahun): data wali muncul dan wajib; sekolah muncul.
+- [ ] Isian formulir portal (Pendaftaran baru) sama dengan web publik; cara bayar wajib dipilih di keduanya.
+- [ ] Placement Test hanya muncul di Bahasa Inggris.
 - [ ] Pilih level "Placement Test"; tambah program kedua; program tidak bisa dipilih dua kali.
 - [ ] Daftar dengan cara bayar tunai, QRIS, dan transfer; tanpa bukti tetap terkirim dan bisa disetujui setelah jumlah diterima diisi.
 - [ ] Unggah foto bukti bayar besar (3-8 MB): otomatis dikecilkan dan terkirim.
@@ -18,14 +20,15 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 | Peran | Harus bisa | Tidak boleh |
 |---|---|---|
 | SA | Semua, termasuk Akun pengguna dan Riwayat perubahan | - |
-| Admin | Setujui/tolak pendaftaran dan approval, tarif, diskon, batalkan tagihan, terbitkan raport | Mengubah atau menonaktifkan akun SA, Admin lain, dan Principal; menyetujui perubahan buatannya sendiri |
+| Admin | Setujui/tolak pendaftaran dan approval, tarif, diskon, batalkan tagihan, terbitkan raport | Membuka Akun pengguna, reset password akun lain; menyetujui perubahan buatannya sendiri |
 | Staff | Buat pendaftaran, buat tagihan, catat pembayaran | Dashboard keuangan, setujui apa pun, diskon |
 | Guru | Absensi, nilai, catatan raport untuk kelasnya | Data siswa kelas lain, blast tagihan |
 | Principal | Lihat semuanya (baca saja), dashboard | Mengubah data apa pun |
 | Siswa | Melihat tagihan, raport, ujian, pesan sendiri; ajukan ubah data | Portal, data siswa lain, pendaftaran orang lain |
 
 - [ ] SA mengubah level/buku/guru/jadwal lalu menyetujuinya sendiri: berhasil. Admin melakukan hal sama: tombol Setujui tidak ada. Berlaku juga untuk pendaftaran yang dibuat di portal.
-- [ ] Akun pengguna sebagai Admin: baris SA tidak punya tombol Nonaktifkan.
+- [ ] Login sebagai Admin: menu Akun pengguna tidak ada, dan alamat /access ditolak. Menu Pengaturan tetap bisa disimpan.
+- [ ] Setujui semua di Persetujuan, Ubah data siswa, Pesan, Pengingat tagihan, dan Cuti (dua tab): popup menampilkan daftarnya, buatan sendiri dilewati untuk Admin, yang gagal tetap menunggu dengan alasannya. Di Registrasi dan pembayaran dari siswa (Tagihan) tombolnya tidak ada.
 - [ ] Tambah guru (dengan password awal): akun muncul di Akun pengguna sebagai "Menunggu data guru disetujui", belum bisa masuk; setelah disetujui bisa masuk.
 - [ ] Badge antrean di sidebar sesuai jumlah; kartu "Perlu tindakan" di Dashboard bisa diklik.
 - [ ] Tolak/minta revisi tanpa alasan menampilkan "Wajib diisi" (tidak diam-diam batal).
@@ -62,6 +65,10 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 
 ## Absensi dan nilai
 - [ ] Guru membuka Absensi: kelas hari ini dan yang belum diisi tampil; satu klik membuka daftar siswa dengan semua bertanda hadir. Ubah satu siswa, simpan, dan kelasnya berubah menjadi "Absensi terisi".
-- [ ] Tanggal yang bukan hari kelas, belum terjadi, atau ditiadakan: tidak ada isian. Admin tidak bisa mengisi absensi yang belum pernah diisi.
+- [ ] Memilih tanggal hanya menampilkan kelas pada hari itu; tanggal setelah hari ini tidak bisa dipilih; pertemuan yang ditiadakan tidak punya tombol isi.
+- [ ] Absensi yang sudah diisi dibuka lagi lalu disimpan: tetap satu catatan per siswa, dan nama pengisi terakhir tampil.
+- [ ] Kelas yang sudah selesai tetapi absensinya belum disimpan menambah angka di lonceng guru dan Staff; setelah disimpan angkanya berkurang tanpa memuat ulang.
+- [ ] Laporan harian: siswa yang tidak masuk 2x berturut-turut atau 3x dalam 30 hari disorot; kelas yang belum diisi terhitung.
+- [ ] Admin tidak bisa mengisi absensi yang belum pernah diisi.
 - [ ] Meninggalkan absensi yang sudah diubah tanpa menyimpan memunculkan pertanyaan.
 - [ ] Nilai: level baru bisa dipilih setelah program; mengganti program mengosongkan level. Nilai di atas 100 tidak bisa disimpan.

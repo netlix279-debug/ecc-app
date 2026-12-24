@@ -57,8 +57,8 @@ export function accessRoutes(db: Db) {
     await deleteUser(db, actor(req), idSchema.parse(req.params.id), req.ip);
     res.status(204).end();
   }));
-  r.get('/reset-requests', authorize('access', 'read'), h(async (req, res) => {
-    res.json({ items: await listResetRequests(db, actor(req)) });
+  r.get('/reset-requests', authorize('access', 'read'), h(async (_req, res) => {
+    res.json({ items: await listResetRequests(db) });
   }));
   r.post('/users/:id/reset-link', authorize('access', 'update'), h(async (req, res) => {
     res.status(201).json(await createResetToken(db, actor(req), idSchema.parse(req.params.id), req.ip));

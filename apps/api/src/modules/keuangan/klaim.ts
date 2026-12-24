@@ -85,11 +85,8 @@ export function klaimRoutes(db: Db, r: Router, loadOne: (req: Request, id: strin
     res.send(Buffer.from(row.bukti_data));
   }));
 
-  r.post('/klaim/:id/decide', authorize('tagihan', 'update'), h(async (req, res) => {
-    staffOnly(req);
+  async function putuskan(req: Request, id: string, b: { decision: 'approve' | 'reject'; alasan?: string }) {
     const a = req.auth!;
-    const id = idSchema.parse(req.params.id);
-    const b = z.object({ decision: z.enum(['approve', 'reject']), alasan: z.string().trim().max(300).optional() }).parse(req.body);
     if (b.decision === 'reject' && !b.alasan) throw invalid('Alasan penolakan wajib diisi.', 'alasan');
     await db.transaction(async (tx) => {
       const [k] = await tx.query<{ tagihan_id: string; jumlah: number; metode: string; tanggal: string; status: string; ada_bukti: boolean }>(
@@ -111,6 +108,11 @@ export function klaimRoutes(db: Db, r: Router, loadOne: (req: Request, id: strin
       await tx.query(`UPDATE pembayaran_klaim SET status = 'disetujui', diputuskan_oleh = $2, diputuskan_at = now(), pembayaran_id = $3 WHERE id = $1`, [id, a.userId, p!.id]);
       await audit(tx, { actorId: a.userId, action: 'klaim_bayar_setuju', entity: 'tagihan', entityId: k.tagihan_id, meta: { jumlah: k.jumlah }, ip: req.ip });
     });
+  }
+
+  r.post('/klaim/:id/decide', authorize('tagihan', 'update'), h(async (req, res) => {
+    staffOnly(req);
+    await putuskan(req, idSchema.parse(req.params.id), z.object({ decision: z.enum(['approve', 'reject']), alasan: z.string().trim().max(300).optional() }).parse(req.body));
     res.status(204).end();
   }));
 }

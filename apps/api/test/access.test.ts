@@ -35,22 +35,32 @@ describe('access management', () => {
     expect((await request(ctx.app).post('/api/access/users').set(bearer(sa)).send({ ...body, email: 'x@ecc.id', password: 'pendek' })).status).toBe(400);
   });
 
-  it('Admin boleh melihat dan menonaktifkan Guru, tetapi tidak boleh membuat akun', async () => {
-    expect((await request(ctx.app).get('/api/access/users').set(bearer(admin))).status).toBe(200);
-    expect((await request(ctx.app).post('/api/access/users').set(bearer(admin)).send({ name: 'x', email: 'y@ecc.id', password: PASSWORD, roles: ['Guru'] })).status).toBe(403);
-    expect((await request(ctx.app).patch(`/api/access/users/${guruId}`).set(bearer(admin)).send({ status: 'inactive' })).status).toBe(204);
-    // akun nonaktif: token lama tidak berlaku dan tidak bisa login
+  it('Admin tidak bisa membuka atau mengubah akun siapa pun', async () => {
+    const as = (m: 'get' | 'post' | 'patch' | 'put' | 'delete', url: string, b?: object) => request(ctx.app)[m](`/api/access${url}`).set(bearer(admin)).send(b);
+    expect((await as('get', '/users')).status).toBe(403);
+    expect((await as('get', '/matrix')).status).toBe(403);
+    expect((await as('post', '/users', { name: 'x', email: 'y@ecc.id', password: PASSWORD, roles: ['Guru'] })).status).toBe(403);
+    for (const id of [saId, adminId, guruId]) {
+      expect((await as('patch', `/users/${id}`, { status: 'inactive' })).status).toBe(403);
+      expect((await as('patch', `/users/${id}`, { password: 'Baru12345678' })).status).toBe(403);
+      expect((await as('put', `/users/${id}/roles`, { roles: ['SA'] })).status).toBe(403);
+      expect((await as('delete', `/users/${id}`)).status).toBe(403);
+    }
+    expect((await request(ctx.app).get('/api/auth/me').set(bearer(guru))).status).toBe(200);
+  });
+
+  it('akun yang dinonaktifkan SA langsung keluar dan tidak bisa login', async () => {
+    expect((await request(ctx.app).patch(`/api/access/users/${guruId}`).set(bearer(sa)).send({ status: 'inactive' })).status).toBe(204);
     expect((await request(ctx.app).get('/api/auth/me').set(bearer(guru))).status).toBe(401);
     expect((await loginAs(ctx.app, 'guru@ecc.id')).res.status).toBe(401);
   });
 
-  it('Admin tidak boleh menyentuh Admin/SA, mengganti nama, atau mengubah role', async () => {
-    const patch = (id: string, b: object) => request(ctx.app).patch(`/api/access/users/${id}`).set(bearer(admin)).send(b);
-    expect((await patch(saId, { status: 'inactive' })).status).toBe(403);
-    expect((await patch(adminId, { password: 'Baru12345678' })).status).toBe(403);
-    const siswa = (await ctx.db.query<{ id: string }>(`SELECT id FROM users WHERE email='siswa@ecc.id'`))[0]!.id;
-    expect((await patch(siswa, { name: 'Ganti Nama' })).status).toBe(403);
-    expect((await request(ctx.app).put(`/api/access/users/${siswa}/roles`).set(bearer(admin)).send({ roles: ['SA'] })).status).toBe(403);
+  it('Pengaturan tetap bisa disimpan Admin dan SA, bukan Staff', async () => {
+    const simpan = (t: string) => request(ctx.app).put('/api/registrasi/settings/all').set(bearer(t)).send({ biaya_registrasi: 100000, info_pembayaran: 'BCA 123' });
+    expect((await simpan(admin)).status).toBe(204);
+    expect((await simpan(sa)).status).toBe(204);
+    const staff = (await loginAs(ctx.app, 'staff@ecc.id', 'Passw0rd!xyz')).token;
+    expect((await simpan(staff)).status).toBe(403);
   });
 
   it('reset password mencabut sesi lama', async () => {

@@ -21,7 +21,7 @@ export default function Pesan() {
   const toggle = (m: M) => { setOpen(open === m.id ? null : m.id); if (!m.dibaca_at) api(`/pesan/inbox/${m.id}/baca`, { method: 'POST' }).then(load).catch(() => {}); };
   return (
     <section>
-      <h3>Pesan {d.belum_dibaca > 0 && <span className="pill">{d.belum_dibaca} baru</span>}</h3>
+      <h2>Pesan {d.belum_dibaca > 0 && <span className="pill">{d.belum_dibaca} baru</span>}</h2>
       {d.items.length === 0 && <Kosong judul="Belum ada pesan">Pengumuman dan pengingat dari ECC masuk ke sini.</Kosong>}
       <ul className="bills">
         {d.items.map((m) => (

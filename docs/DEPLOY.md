@@ -42,6 +42,10 @@ Untuk masing-masing (portal dan web): Add New → Project → pilih repo →
 - Jangan isi `VITE_API_URL` (kosong = pakai `/api` di domain yang sama).
 - Setelah dapat alamatnya (mis. `ecc-portal.vercel.app`, `ecc-web.vercel.app`), isi `CORS_ORIGINS` di Render.
 
+Hanya `main` yang di-deploy (`git.deploymentEnabled` di `apps/*/vercel.json`), supaya kuota harian Vercel tidak habis oleh push ke PR.
+PR tidak punya tautan preview dan cek Vercel; yang harus hijau sebelum merge adalah `check` dari GitHub Actions. `vercel.json` di akar repo
+mematikan deployment proyek Vercel lain yang memakai akar repo dan tidak dipakai. Setelah merge ke `main`, pastikan deployment portal dan web sukses.
+
 Alternatif tanpa rewrite: isi `VITE_API_URL=https://<api>` saat build, `CORS_ORIGINS` dengan kedua alamat, dan `COOKIE_SAMESITE=none` di API.
 
 ## 3b. Migrasi dan data dummy dari browser (GitHub Actions)

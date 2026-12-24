@@ -13,7 +13,7 @@ const bulan = (selisih: number) => { const [y, m] = todayJakarta().split('-').ma
 
 async function daftar(extra: object = {}) {
   const email = `aturan${++n}@x.id`;
-  const r = await request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghijklmnopqrstuvwxyz'[n]}`, tgl_lahir: '2000-01-01', email, password: PASSWORD, setuju: true, hp: '081200000000', programs: [{ program_id: prog, level_id: lv }], ...extra });
+  const r = await request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghijklmnopqrstuvwxyz'[n]}`, tgl_lahir: '2000-01-01', email, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', programs: [{ program_id: prog, level_id: lv }], ...extra });
   expect(r.status).toBe(201);
   const reg = (await api('get', `/api/registrasi?q=${email}`, 'staff')).body.items[0];
   return { email, kode: r.body.kode as string, id: reg.id as string, reg };
@@ -102,6 +102,24 @@ describe('konfirmasi pembayaran siswa', () => {
     expect(p.map((x: any) => [x.urut, x.jumlah, x.sisa_setelah])).toEqual([[1, 100000, 200000], [2, 50000, 150000]]);
     expect((await api('get', `/api/keuangan/kwitansi?q=${tg.nomor}-2`, 'principal')).body.items).toHaveLength(1);
     expect((await api('get', '/api/keuangan/kwitansi?metode=qris', 'staff')).body.items.every((x: any) => x.metode === 'qris')).toBe(true);
+  });
+});
+
+describe('catatan diskon', () => {
+  it('alasan diskon hanya terlihat staf; siswa tetap melihat potongannya', async () => {
+    const s = await siswaBaru();
+    const token = (await loginAs(app, s.email)).token;
+    const id = (await api('post', '/api/keuangan/tagihan', 'staff', cf(s, bulan(1))).expect(201)).body.id as string;
+    await api('post', `/api/keuangan/tagihan/${id}/diskon`, 'admin', { diskon: 50000, alasan: 'Keluarga karyawan' }).expect(204);
+    for (const url of ['/api/keuangan/tagihan?pageSize=50', `/api/keuangan/tagihan/${id}`, '/api/keuangan/kwitansi']) {
+      const r = await request(app).get(url).set(bearer(token)).expect(200);
+      expect(r.text).not.toContain('Keluarga karyawan');
+      expect(r.text).not.toContain('diskon_alasan');
+    }
+    const lihat = (await request(app).get(`/api/keuangan/tagihan/${id}`).set(bearer(token)).expect(200)).body;
+    expect(lihat).toMatchObject({ diskon: 50000, jumlah: 250000, jumlah_kotor: 300000 });
+    expect((await api('get', `/api/keuangan/tagihan/${id}`, 'staff')).body.diskon_alasan).toBe('Keluarga karyawan');
+    expect((await tagihanOf(s.siswa)).find((x) => x.id === id).diskon_alasan).toBe('Keluarga karyawan');
   });
 });
 

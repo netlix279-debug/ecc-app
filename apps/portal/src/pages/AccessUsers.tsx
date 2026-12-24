@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Power, PowerOff, Trash2, Undo2, UserCog } from 'lucide-react';
 import Aksi from '../components/Aksi';
-import { ROLES, canManageAccount, type Role } from '@ecc/shared';
+import { ROLES, type Role } from '@ecc/shared';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import Field from '../components/Field';
@@ -108,7 +108,7 @@ export default function AccessUsers() {
                     onClick={() => run(() => api(`/access/users/${r.id}/roles`, { method: 'PUT', body: JSON.stringify({ roles: ['Siswa'] }) }))} />
                 )}
                 {user && bolehReset(user, r) && <AksiReset r={r} onCreate={reset.create} />}
-                {r.id !== user?.id && canManageAccount(user?.roles ?? [], r.roles) && (
+                {r.id !== user?.id && (
                   <>
                     {r.status !== 'pending' && (
                       <Aksi ikon={r.status === 'active' ? PowerOff : Power} label={r.status === 'active' ? 'Nonaktifkan' : 'Aktifkan'} bahaya={r.status === 'active'}

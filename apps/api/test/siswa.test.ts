@@ -13,7 +13,7 @@ const api = (m: 'get' | 'post' | 'patch' | 'put' | 'delete', url: string, who: s
 };
 const png = { nama: 'bukti.png', tipe: 'image/png', data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString('base64') };
 const dewasa = (n: number, extra: object = {}) => ({
-  nama: `Siswa ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', jenis_kelamin: 'L', email: `siswa${n}@x.id`, hp: '08111111111', password: PASSWORD, setuju: true,
+  nama: `Siswa ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', jenis_kelamin: 'L', email: `siswa${n}@x.id`, hp: '08111111111', password: PASSWORD, setuju: true, metode: 'transfer',
   programs: [{ program_id: progInggris, level_id: lvBeginner }], ...extra,
 });
 

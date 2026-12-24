@@ -13,7 +13,7 @@ const api = (m: 'get' | 'post' | 'patch' | 'put', url: string, who: string, body
 };
 const png = { nama: 'b.png', tipe: 'image/png', data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString('base64') };
 async function daftar(n: number, extra: object = {}) {
-  await request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', email: `murid${n}@x.id`, password: PASSWORD, setuju: true, hp: '081200000000', programs: [{ program_id: progInggris, level_id: lvBeginner }], bukti: png, ...extra }).expect(201);
+  await request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', email: `murid${n}@x.id`, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', programs: [{ program_id: progInggris, level_id: lvBeginner }], bukti: png, ...extra }).expect(201);
   const list = (await api('get', `/api/registrasi?q=murid${n}@x.id`, 'staff')).body.items;
   await api('post', `/api/registrasi/${list[0].id}/decide`, 'admin', { decision: 'approve' }).expect(204);
   return (await api('get', `/api/siswa?q=murid${n}@x.id`, 'admin')).body.items[0].id as string;
@@ -149,7 +149,7 @@ describe('antrean tindakan', () => {
     const a = (await api('get', '/api/dashboard/antrean', 'admin').expect(200)).body;
     expect(a.pesan).toBeGreaterThanOrEqual(1); expect(a).toHaveProperty('registrasi');
     const g = (await api('get', '/api/dashboard/antrean', 'guru').expect(200)).body;
-    expect(g).toEqual({ registrasi: 0, approval: 0, perubahan_siswa: 0, pesan: 0, blast_tagihan: 0, klaim_bayar: 0, reset_password: 0 });
+    expect(g).toEqual({ registrasi: 0, approval: 0, cuti: 0, pengganti: 0, perubahan_siswa: 0, pesan: 0, blast_tagihan: 0, klaim_bayar: 0, reset_password: 0, absensi: 0 });
     await api('post', `/api/pesan/${id}/decide`, 'admin', { decision: 'reject', reason: 'tes' }).expect(204);
     expect((await api('get', '/api/dashboard/antrean', 'admin')).body.pesan).toBe(a.pesan - 1);
   });

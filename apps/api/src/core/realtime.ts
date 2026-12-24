@@ -12,15 +12,15 @@ const TAHAN_MS = 25_000;
 const SIMPAN = 200;
 const MAKS_PER_AKUN = 10;
 /** Topik yang berguna bagi siswa. Kegiatan staf lain (pendaftaran, akun, pengajuan) tidak diberitahukan ke siswa. */
-const TOPIK_SISWA = new Set(['keuangan', 'pesan', 'siswa', 'siswa-perubahan', 'raport', 'ujian', 'kalender', 'pertemuan']);
-const LANGSUNG = new Set(['master', 'approvals', 'registrasi', 'siswa', 'siswa-perubahan', 'keuangan', 'pesan', 'raport', 'kalender', 'pertemuan', 'access']);
+const TOPIK_SISWA = new Set(['keuangan', 'pesan', 'siswa', 'siswa-perubahan', 'raport', 'ujian', 'kalender', 'pertemuan', 'cuti']);
+const LANGSUNG = new Set(['master', 'approvals', 'registrasi', 'siswa', 'siswa-perubahan', 'keuangan', 'pesan', 'raport', 'kalender', 'pertemuan', 'cuti', 'access']);
 
-/** Topik dari alamat yang baru saja mengubah data, atau null bila tidak perlu dikabarkan (mis. login, simpan absensi). */
+/** Topik dari alamat yang baru saja mengubah data, atau null bila tidak perlu dikabarkan (mis. login, simpan nilai). */
 export function topikDari(path: string): string | null {
   const [a, b, c] = path.replace(/^\/api\//, '').split('/');
   if (a === 'public') return b === 'registrasi' && c !== 'status' ? 'registrasi' : null;
   if (a === 'auth') return b === 'forgot' ? 'access' : null;
-  if (a === 'akademik') return b === 'ujian' ? 'ujian' : null;
+  if (a === 'akademik') return b === 'ujian' || b === 'absensi' ? b : null;
   if (a === 'pesan' && (b === 'preview' || b === 'inbox')) return null;
   return a && LANGSUNG.has(a) ? a : null;
 }
