@@ -6,6 +6,7 @@ import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { h } from '../../core/http';
 import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
+import { batasTagihan } from '../../core/scope';
 import { metodeBayar, tanggalBayar } from '../../core/validators';
 import { kunciTagihan, TAGIHAN_SQL } from './service';
 
@@ -21,11 +22,9 @@ function decodeBukti(b: z.infer<typeof buktiSchema>) {
   return buf;
 }
 
-const isStaff = (req: Request) => req.auth!.roles.some((r) => r === 'SA' || r === 'Admin' || r === 'Staff');
-const staffOnly = (req: Request) => { if (!isStaff(req)) throw forbidden('Hanya staf yang dapat melakukan ini.'); };
-
-/** Konfirmasi pembayaran dari siswa (tunai, QRIS, atau transfer; bukti opsional) -> diverifikasi staf -> baru tercatat sebagai pembayaran. Dipasang di router keuangan (sudah terautentikasi). */
-export function klaimRoutes(db: Db, r: Router, loadOne: (req: Request, id: string) => Promise<any>) {
+/** Konfirmasi pembayaran dari siswa (tunai, QRIS, atau transfer; bukti opsional) -> diperiksa Front Office, atau Koordinator Program di programnya -> baru tercatat sebagai pembayaran. Dipasang di router keuangan (sudah terautentikasi). */
+export function klaimRoutes(db: Db, r: Router, loadOne: (req: Request, id: string) => Promise<any>,
+  cekTagihan: (d: Db, req: Request, id: string, modul: 'pembayaran') => Promise<void>) {
   // siswa mengabarkan pembayaran untuk tagihannya sendiri
   r.post('/tagihan/:id/klaim', authorize('tagihan', 'read'), h(async (req, res) => {
     if (req.scope !== 'own') throw forbidden('Hanya siswa yang dapat mengirim konfirmasi pembayaran. Staf mencatat pembayaran langsung.');
@@ -61,13 +60,14 @@ export function klaimRoutes(db: Db, r: Router, loadOne: (req: Request, id: strin
   }));
 
   // antrean verifikasi untuk staf
-  r.get('/klaim', authorize('tagihan', 'update'), h(async (req, res) => {
-    staffOnly(req);
+  r.get('/klaim', authorize('pembayaran', 'update'), h(async (req, res) => {
     const pq = pageQuery.parse(req.query);
     const f = z.object({ status: z.enum(['pending', 'disetujui', 'ditolak']).default('pending') }).parse(req.query);
     const args: unknown[] = [f.status];
     let q = '';
-    if (pq.q) { args.push(likePattern(pq.q)); q = `AND (t.nomor ILIKE $2 OR t.siswa_nama ILIKE $2 OR t.no_induk ILIKE $2)`; }
+    const bt = batasTagihan(req.auth!, req.scopes!, args);
+    if (bt) q = `AND ${bt}`;
+    if (pq.q) { args.push(likePattern(pq.q)); q += ` AND (t.nomor ILIKE $${args.length} OR t.siswa_nama ILIKE $${args.length} OR t.no_induk ILIKE $${args.length})`; }
     const from = `FROM pembayaran_klaim k JOIN (${TAGIHAN_SQL}) t ON t.id = k.tagihan_id WHERE k.status = $1 ${q}`;
     const [c] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
     const items = await db.query(
@@ -92,6 +92,7 @@ export function klaimRoutes(db: Db, r: Router, loadOne: (req: Request, id: strin
       const [k] = await tx.query<{ tagihan_id: string; jumlah: number; metode: string; tanggal: string; status: string; ada_bukti: boolean }>(
         `SELECT tagihan_id, jumlah::float8 AS jumlah, metode, tanggal::text AS tanggal, status, bukti_data IS NOT NULL AS ada_bukti FROM pembayaran_klaim WHERE id = $1 FOR UPDATE`, [id]);
       if (!k) throw new AppError(404, 'NOT_FOUND', 'Konfirmasi pembayaran tidak ditemukan.');
+      await cekTagihan(tx, req, k.tagihan_id, 'pembayaran');
       if (k.status !== 'pending') throw conflict('Pembayaran ini sudah diputuskan.');
       if (b.decision === 'reject') {
         await tx.query(`UPDATE pembayaran_klaim SET status = 'ditolak', alasan_tolak = $2, diputuskan_oleh = $3, diputuskan_at = now() WHERE id = $1`, [id, b.alasan, a.userId]);
@@ -110,8 +111,7 @@ export function klaimRoutes(db: Db, r: Router, loadOne: (req: Request, id: strin
     });
   }
 
-  r.post('/klaim/:id/decide', authorize('tagihan', 'update'), h(async (req, res) => {
-    staffOnly(req);
+  r.post('/klaim/:id/decide', authorize('pembayaran', 'update'), h(async (req, res) => {
     await putuskan(req, idSchema.parse(req.params.id), z.object({ decision: z.enum(['approve', 'reject']), alasan: z.string().trim().max(300).optional() }).parse(req.body));
     res.status(204).end();
   }));

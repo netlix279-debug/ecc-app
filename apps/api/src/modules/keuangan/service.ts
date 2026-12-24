@@ -1,5 +1,6 @@
 import type { MetodeBayar } from '@ecc/shared';
 import { z } from 'zod';
+import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
 import { AppError, conflict, invalid } from '../../core/errors';
 import { bulanCuti, hitungLewat } from '../cuti/tagihan';
@@ -14,7 +15,9 @@ export const bulanLabel = (iso: string) => `${BULAN_ID[Number(iso.slice(5, 7)) -
 /** Tagihan lama tersimpan dengan awalan "Course fee"; dibaca sebagai "Biaya kursus" supaya istilahnya sama di semua halaman. */
 export const TAGIHAN_SQL = `SELECT t.id, t.nomor, t.siswa_id, t.jenis, t.enrollment_id, t.buku_id, t.ujian_id, t.qty, t.periode_mulai::text AS periode_mulai, t.periode_bulan,
     regexp_replace(t.deskripsi, '^Course fee', 'Biaya kursus') AS deskripsi, t.jumlah_kotor::float8 AS jumlah_kotor, t.diskon::float8 AS diskon, t.diskon_alasan, t.jumlah::float8 AS jumlah, t.jatuh_tempo::text AS jatuh_tempo,
-    t.batal, t.batal_alasan, t.created_at, COALESCE(p.total, 0)::float8 AS dibayar, (t.jumlah - COALESCE(p.total, 0))::float8 AS sisa,
+    t.batal, t.batal_alasan, t.created_at,
+    COALESCE(t.program_id, (SELECT et.program_id FROM enrollment et WHERE et.id = t.enrollment_id), (SELECT bt.program_id FROM buku bt WHERE bt.id = t.buku_id), (SELECT ut.program_id FROM ujian ut WHERE ut.id = t.ujian_id))::int AS program_id,
+    COALESCE(p.total, 0)::float8 AS dibayar, (t.jumlah - COALESCE(p.total, 0))::float8 AS sisa,
     CASE WHEN t.batal THEN 'batal' WHEN COALESCE(p.total, 0) >= t.jumlah THEN 'lunas' WHEN COALESCE(p.total, 0) > 0 THEN 'sebagian' ELSE 'belum_bayar' END AS status,
     s.nama AS siswa_nama, s.no_induk, s.user_id AS siswa_user_id
   FROM tagihan t JOIN siswa s ON s.id = t.siswa_id
@@ -107,6 +110,21 @@ export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TarifT
     [nomor, o.enrollment.siswa_id, o.enrollment.id, start, bulan, `Biaya kursus ${o.enrollment.program} ${o.enrollment.level}, ${label}${bulan > 1 ? ` (${TIPE_LABEL[o.tipe]})` : ''}${catatan}`,
       kotor, diskon, alasan, o.actor, jatuhTempoWajar(plusHari(start, 9)), lewat]);
   return row!.id;
+}
+
+/** Memasang diskon tagihan, mengganti diskon sebelumnya. 'gratis' = sebesar nilai tagihannya. Hak pengguna diperiksa pemanggilnya. */
+export async function aturDiskon(tx: Db, o: { id: string; diskon: number | 'gratis'; alasan: string; actor: string; ip?: string }) {
+  await kunciTagihan(tx, o.id);
+  const [t] = await tx.query<{ jumlah_kotor: number; dibayar: number; batal: boolean; periode_bulan: number | null }>(`SELECT t.jumlah_kotor, t.dibayar, t.batal, t.periode_bulan FROM (${TAGIHAN_SQL}) t WHERE t.id = $1`, [o.id]);
+  if (!t) throw new AppError(404, 'NOT_FOUND', 'Tagihan tidak ditemukan.');
+  if (t.batal) throw conflict('Tagihan sudah dibatalkan.');
+  const diskon = o.diskon === 'gratis' ? t.jumlah_kotor : o.diskon;
+  if (diskon > 0 && !o.alasan) throw invalid('Alasan diskon wajib diisi.', 'alasan');
+  if (diskon > 0 && (t.periode_bulan ?? 1) > 1) throw conflict('Tagihan paket tidak bisa diberi diskon manual; harga paket sudah termasuk diskon.', 'diskon');
+  if (diskon > t.jumlah_kotor) throw invalid('Diskon melebihi nilai tagihan.', 'diskon');
+  if (t.jumlah_kotor - diskon < t.dibayar) throw invalid(`Tagihan akan lebih kecil dari yang sudah dibayar (Rp ${t.dibayar.toLocaleString('id-ID')}).`, 'diskon');
+  await tx.query('UPDATE tagihan SET diskon = $2, diskon_alasan = $3, jumlah = jumlah_kotor - $2 WHERE id = $1', [o.id, diskon, diskon > 0 ? o.alasan : null]);
+  await audit(tx, { actorId: o.actor, action: 'tagihan_diskon', entity: 'tagihan', entityId: o.id, meta: { diskon, alasan: o.alasan }, ip: o.ip });
 }
 
 /** Tagihan ujian/tryout otomatis saat siswa terdaftar sebagai peserta (biaya > 0). Idempotent. */

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { InputRupiah } from '@ecc/ui';
 import { api } from '../api';
-import { useAuth } from '../auth';
 import { useForm } from '../form';
 import Field from './Field';
 import GantiLevel from './GantiLevel';
@@ -18,8 +17,9 @@ const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
 /** Biaya per siswa: diskon course fee (melekat ke program siswa, berlaku seterusnya) dan penetapan / kenaikan level beserta pilihan bukunya. */
 export default function BiayaSiswa({ siswaId, version, onChanged }: { siswaId: string; version: number; onChanged: () => void }) {
   const [items, setItems] = useState<Item[] | null>(null);
+  const [canDiskon, setCanDiskon] = useState(false);
   const [error, setError] = useState('');
-  const load = () => api<{ items: Item[] }>(`/keuangan/siswa/${siswaId}/biaya`).then((r) => setItems(r.items)).catch((e) => setError(e.message));
+  const load = () => api<{ items: Item[]; canDiskon: boolean }>(`/keuangan/siswa/${siswaId}/biaya`).then((r) => { setItems(r.items); setCanDiskon(r.canDiskon); }).catch((e) => setError(e.message));
   useEffect(() => { load(); }, [siswaId, version]);
   if (!items) return error ? <p className="error" role="alert">{error}</p> : <Loading />;
   if (!items.length) return null;
@@ -27,13 +27,12 @@ export default function BiayaSiswa({ siswaId, version, onChanged }: { siswaId: s
     <div className="stack">
       <h3>Biaya siswa</h3>
       {error && <p className="error" role="alert">{error}</p>}
-      {items.map((it) => <Kartu key={it.id} it={it} reload={async () => { await load(); onChanged(); }} />)}
+      {items.map((it) => <Kartu key={it.id} it={it} canDiskon={canDiskon} reload={async () => { await load(); onChanged(); }} />)}
     </div>
   );
 }
 
-function Kartu({ it, reload }: { it: Item; reload: () => Promise<void> }) {
-  const { hasRole } = useAuth();
+function Kartu({ it, canDiskon, reload }: { it: Item; canDiskon: boolean; reload: () => Promise<void> }) {
   const [edit, setEdit] = useState(false);
   const [f, setF] = useState({ diskon: String(it.diskon), alasan: it.alasan ?? '' });
   const [level, setLevel] = useState(it.level_id);
@@ -54,7 +53,7 @@ function Kartu({ it, reload }: { it: Item; reload: () => Promise<void> }) {
           <div><dt>Buku level ini</dt><dd>{it.buku.length ? it.buku.map((b) => `${b.judul}${b.ditagih ? ' (sudah ditagihkan)' : ''}`).join(', ') : '-'}</dd></div>
         </dl>
       )}
-      {!it.placement && !it.gratis && hasRole('SA', 'Admin') && (edit ? (
+      {!it.placement && !it.gratis && canDiskon && (edit ? (
         <form className="stack" onSubmit={simpan} noValidate>
           <Field label="Diskon biaya kursus (Rp per bulan)" name="diskon" error={fm.errors.diskon} hint="0 untuk menghapus diskon. Hanya memotong tagihan bulanan, tidak untuk paket. Tidak mengubah tagihan yang sudah dibuat.">
             <InputRupiah max={it.tarif ?? undefined} value={f.diskon} onChange={(diskon) => setF({ ...f, diskon })} />

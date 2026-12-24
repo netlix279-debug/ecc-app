@@ -1,4 +1,4 @@
-import { bulanBebasCuti, canCreateRequest, canDecide, CUTI_MAKS_BULAN } from '@ecc/shared';
+import { approverPerProgram, bulanBebasCuti, canCreateRequest, canDecide, CUTI_MAKS_BULAN, isApprover, scopesOf } from '@ecc/shared';
 import { Router, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
@@ -8,8 +8,10 @@ import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { h } from '../../core/http';
 import { ruteSetujuiSemua } from '../../core/massal';
 import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
+import type { AuthContext } from '../../core/rbac';
+import { batasSiswa, batasTagihan } from '../../core/scope';
 import { tanggalId } from '../../core/validators';
-import { todayJakarta } from '../keuangan/service';
+import { TAGIHAN_SQL, todayJakarta } from '../keuangan/service';
 import { batalkanCuti, batasCuti, CUTI_SQL, dampakCuti, kelasTerdampak, kunciSiswa, masukLagi, periksaMulai, pilihanKembali, setujuiCuti, type CutiSiswa } from './service';
 import { tambahBulan } from './tagihan';
 
@@ -22,13 +24,30 @@ const MAKS_DEPAN = 3;
 const MAKS_HARI_PEGAWAI = 366;
 const tidakAda = () => new AppError(404, 'NOT_FOUND', 'Pengajuan cuti tidak ditemukan.');
 
+/** Koordinator Program: hanya cuti guru yang mengajar di programnya. Orang yang juga memegang peran lain diputuskan HR & Keuangan, Principal, Admin, atau SA. `u` = pemohon. */
+const GURU_SAJA = `NOT EXISTS (SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id = ur.role_id WHERE ur.user_id = c.user_id AND ro.code NOT IN ('Guru','KoorLevel'))`;
+const guruDi = (kolom: 'program' | 'level', p: string) => (kolom === 'program'
+  ? `EXISTS (SELECT 1 FROM guru g WHERE g.user_id = c.user_id AND (g.program_ids::int[] && ${p}::int[] OR EXISTS (SELECT 1 FROM jadwal j WHERE j.guru_id = g.id AND j.program_id = ANY(${p}::int[]))))`
+  : `EXISTS (SELECT 1 FROM guru g JOIN jadwal j ON j.guru_id = g.id WHERE g.user_id = c.user_id AND j.level_id = ANY(${p}::uuid[]))`);
+/** Cuti pegawai `c` yang boleh diputuskan. */
+export function batasPutusPegawai(auth: AuthContext, args: unknown[]) {
+  if (!approverPerProgram(auth.roles, 'cuti_pegawai')) return isApprover(auth.roles, 'cuti_pegawai') ? 'true' : 'false';
+  args.push(auth.program_ids);
+  return `(${guruDi('program', `$${args.length}`)} AND ${GURU_SAJA})`;
+}
+
 export function cutiRoutes(db: Db) {
   const r = Router();
   r.use(authenticate(db));
   const punya = (req: Request, ...x: string[]) => req.auth!.roles.some((p) => x.includes(p));
   const isAdmin = (req: Request) => punya(req, 'SA', 'Admin');
-  const staf: RequestHandler = (req, _res, next) => next(punya(req, 'SA', 'Admin', 'Staff') ? undefined : forbidden());
-  const penyetuju: RequestHandler = (req, _res, next) => next(isAdmin(req) ? undefined : forbidden());
+  const izin = (boleh: (req: Request) => boolean): RequestHandler => (req, _res, next) => next(boleh(req) ? undefined : forbidden());
+  const lihatSiswa = izin((req) => punya(req, 'SA', 'Admin', 'Principal', 'KoorProgram', 'KoorLevel', 'FrontOffice', 'Staff'));
+  const lihatPegawai = izin((req) => punya(req, 'SA', 'Admin', 'Principal', 'HRKeuangan', 'KoorProgram', 'KoorLevel', 'Staff'));
+  const penyetuju = (objek: 'cuti_siswa' | 'cuti_pegawai') => izin((req) => isApprover(req.auth!.roles, objek));
+
+  /** Siswa `s` yang boleh dilihat (read) atau diurus cutinya (update). Siswa di dua program cukup diputuskan salah satu Koordinator Program (keputusan pemilik). */
+  const batasS = (req: Request, aksi: 'read' | 'update', args: unknown[]) => batasSiswa(req.auth!, scopesOf(req.auth!.roles, 'siswa', aksi).filter((x) => x !== 'own'), 's', args) ?? 'true';
 
   /* ================= siswa ================= */
   async function siswaSaya(req: Request) {
@@ -68,28 +87,37 @@ export function cutiRoutes(db: Db) {
     res.status(201).json({ id });
   }));
 
-  r.get('/siswa', staf, h(async (req, res) => {
+  r.get('/siswa', lihatSiswa, h(async (req, res) => {
     const pq = pageQuery.parse(req.query);
     const status = z.enum(['pending', 'berjalan', 'lewat', 'rejected', 'all']).default('pending').parse(req.query.status);
     const args: unknown[] = [];
     let w = { pending: `c.status = 'pending'`, berjalan: `c.status = 'approved' AND c.tanggal_kembali IS NULL AND c.nonaktif_at IS NULL`, lewat: 'c.nonaktif_at IS NOT NULL AND c.daftar_ulang_at IS NULL', rejected: `c.status = 'rejected'`, all: 'true' }[status];
     if (pq.q) { args.push(likePattern(pq.q)); w += ` AND (s.nama ILIKE $1 OR s.no_induk ILIKE $1)`; }
+    w = `(${w}) AND ${batasS(req, 'read', args)}`;
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM cuti_siswa c JOIN siswa s ON s.id = c.siswa_id WHERE ${w}`, args) as [{ n: number }];
+    // tunggakan hanya untuk yang boleh melihat tagihan; koordinator hanya tagihan programnya
+    const uang = scopesOf(req.auth!.roles, 'tagihan', 'read');
+    const bt = uang.length ? batasTagihan(req.auth!, uang, args) : null;
+    const tunggakan = uang.length ? `(SELECT coalesce(sum(t.sisa), 0)::float8 FROM (${TAGIHAN_SQL}) t WHERE t.siswa_id = s.id AND NOT t.batal ${bt ? `AND ${bt}` : ''})` : 'NULL::float8';
     const items = await db.query<CutiSiswa>(
       `${DETAIL_SQL.replace(' FROM cuti_siswa c', `, s.nama, s.no_induk, s.hp, s.wali_hp, u.name AS diputuskan_oleh,
           (SELECT string_agg(p.name || ' - ' || l.nama, ', ' ORDER BY p.id) FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id WHERE e.siswa_id = s.id AND e.status = 'active') AS program,
-          (SELECT coalesce(sum(t.jumlah - coalesce((SELECT sum(b.jumlah) FROM pembayaran b WHERE b.tagihan_id = t.id), 0)), 0)::float8 FROM tagihan t WHERE t.siswa_id = s.id AND NOT t.batal) AS belum_dibayar
+          ${tunggakan} AS belum_dibayar
         FROM cuti_siswa c`)} JOIN siswa s ON s.id = c.siswa_id LEFT JOIN users u ON u.id = c.decided_by WHERE ${w}
         ORDER BY (c.status = 'pending') DESC, c.tanggal_mulai DESC, c.created_at DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     const lengkapi = [];
-    for (const c of items) lengkapi.push({ ...lengkap(c), dampak: c.status === 'pending' ? await dampakCuti(db, c) : [] });
-    res.json({ ...paged(lengkapi, n, pq), canDecide: isAdmin(req) });
+    for (const c of items) lengkapi.push({ ...lengkap(c), dampak: c.status === 'pending' && uang.length ? await dampakCuti(db, c) : [] });
+    res.json({ ...paged(lengkapi, n, pq), canDecide: isApprover(req.auth!.roles, 'cuti_siswa'), canManage: mengurus(req) });
   }));
 
-  /** Membaca satu cuti sambil mengunci siswanya. Siswa hanya cutinya sendiri; staf semua. */
+  /** Membatalkan dan mencatat masuk lagi atas nama siswa: yang mengurus data siswa. */
+  const mengurus = (req: Request) => scopesOf(req.auth!.roles, 'siswa', 'update').some((x) => x === 'all' || x === 'program');
+  /** Membaca satu cuti sambil mengunci siswanya. Siswa hanya cutinya sendiri; yang mengurus data siswa sesuai cakupannya. */
   async function ambil(tx: Db, req: Request, id: string) {
-    const [x] = await tx.query<{ siswa_id: string; user_id: string | null }>('SELECT c.siswa_id, s.user_id FROM cuti_siswa c JOIN siswa s ON s.id = c.siswa_id WHERE c.id = $1', [id]);
-    if (!x || (!punya(req, 'SA', 'Admin', 'Staff') && x.user_id !== req.auth!.userId)) throw tidakAda();
+    const args: unknown[] = [id, req.auth!.userId];
+    const boleh = mengurus(req) ? batasS(req, 'update', args) : 'false';
+    const [x] = await tx.query<{ siswa_id: string }>(`SELECT c.siswa_id FROM cuti_siswa c JOIN siswa s ON s.id = c.siswa_id WHERE c.id = $1 AND (s.user_id = $2::uuid OR ${boleh})`, args);
+    if (!x) throw tidakAda();
     await kunciSiswa(tx, x.siswa_id);
     return (await tx.query<CutiSiswa & { requested_by: string | null }>(`${CUTI_SQL.replace(' FROM cuti_siswa c', ', c.requested_by FROM cuti_siswa c')} WHERE c.id = $1`, [id]))[0]!;
   }
@@ -99,7 +127,7 @@ export function cutiRoutes(db: Db) {
     await db.transaction(async (tx) => {
       const c = await ambil(tx, req, id);
       if (c.status !== 'pending') throw conflict('Pengajuan ini sudah diproses.');
-      if (!canDecide({ id: a.userId, roles: a.roles }, 'cuti_siswa', c.requested_by ?? '').allowed) throw forbidden('Hanya Admin atau SA yang dapat memutuskan cuti.');
+      if (!canDecide({ id: a.userId, roles: a.roles }, 'cuti_siswa', c.requested_by ?? '').allowed) throw forbidden('Cuti siswa diputuskan Koordinator Program, Admin, atau SA.');
       if (b.decision === 'reject') {
         if (!b.reason) throw invalid('Alasan penolakan wajib diisi.', 'reason');
         await tx.query(`UPDATE cuti_siswa SET status = 'rejected', reason = $2, decided_by = $3, decided_at = now() WHERE id = $1`, [id, b.reason, a.userId]);
@@ -112,17 +140,18 @@ export function cutiRoutes(db: Db) {
     });
   }
 
-  r.post('/siswa/:id/decide', staf, h(async (req, res) => {
+  r.post('/siswa/:id/decide', penyetuju('cuti_siswa'), h(async (req, res) => {
     await putuskanSiswa(req, idSchema.parse(req.params.id), keputusan.parse(req.body));
     res.status(204).end();
   }));
 
   ruteSetujuiSemua(r, '/siswa', {
-    izin: [penyetuju],
+    izin: [penyetuju('cuti_siswa')],
     daftar: async (req) => {
       const a = req.auth!;
+      const args: unknown[] = [];
       const rows = await db.query<{ id: string; nama: string; no_induk: string; mulai: string; lama: number; requested_by: string | null }>(
-        `SELECT c.id, s.nama, s.no_induk, c.tanggal_mulai::text AS mulai, c.lama, c.requested_by FROM cuti_siswa c JOIN siswa s ON s.id = c.siswa_id WHERE c.status = 'pending' ORDER BY c.created_at, c.id`);
+        `SELECT c.id, s.nama, s.no_induk, c.tanggal_mulai::text AS mulai, c.lama, c.requested_by FROM cuti_siswa c JOIN siswa s ON s.id = c.siswa_id WHERE c.status = 'pending' AND ${batasS(req, 'update', args)} ORDER BY c.created_at, c.id`, args);
       return rows.map((c) => ({ id: c.id, judul: `${c.nama} (${c.no_induk})`, ket: `mulai ${c.mulai}, bebas biaya ${c.lama} bulan`, boleh: canDecide({ id: a.userId, roles: a.roles }, 'cuti_siswa', c.requested_by ?? '').allowed }));
     },
     setujui: (req, id) => putuskanSiswa(req, id, { decision: 'approve' }),
@@ -187,14 +216,22 @@ export function cutiRoutes(db: Db) {
     res.status(201).json({ id });
   }));
 
-  /** Admin/SA melihat semua. Staff hanya cuti guru yang disetujui, tanpa alasannya, karena Staff ikut mengatur guru pengganti. */
-  r.get('/pegawai', staf, h(async (req, res) => {
+  /**
+   * Admin, SA, Principal, dan HR & Keuangan melihat semua. Koordinator Program: cuti guru di programnya. Staff dan Koordinator Level hanya cuti guru yang disetujui,
+   * tanpa alasannya, supaya tahu kelas mana yang perlu guru pengganti.
+   */
+  r.get('/pegawai', lihatPegawai, h(async (req, res) => {
     const pq = pageQuery.parse(req.query);
     const status = z.enum(['pending', 'approved', 'rejected', 'all']).default('pending').parse(req.query.status);
-    const admin = isAdmin(req);
+    const a = req.auth!;
     const args: unknown[] = [];
     const w: string[] = [];
-    if (!admin) w.push(`c.status = 'approved' AND EXISTS (SELECT 1 FROM guru g WHERE g.user_id = c.user_id)`);
+    const putus = isApprover(a.roles, 'cuti_pegawai');
+    if (putus) w.push(batasPutusPegawai(req.auth!, args));
+    else {
+      w.push(`c.status = 'approved' AND EXISTS (SELECT 1 FROM guru g WHERE g.user_id = c.user_id)`);
+      if (!punya(req, 'Staff')) { args.push(a.level_ids); w.push(guruDi('level', `$${args.length}`)); }
+    }
     // "disetujui" = yang masih perlu diketahui, bukan arsip
     if (status === 'approved') w.push(`c.status = 'approved' AND c.tanggal_selesai >= (now() AT TIME ZONE 'Asia/Jakarta')::date`);
     else if (status !== 'all') { args.push(status); w.push(`c.status = $${args.length}`); }
@@ -202,16 +239,17 @@ export function cutiRoutes(db: Db) {
     const where = w.length ? `WHERE ${w.join(' AND ')}` : '';
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM cuti_pegawai c JOIN users u ON u.id = c.user_id ${where}`, args) as [{ n: number }];
     const items = await db.query<Pegawai>(`${PEGAWAI} ${where} ORDER BY (c.status = 'pending') DESC, c.tanggal_mulai DESC, c.created_at DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
-    res.json({ ...paged(await denganKelas(admin ? items : items.map((x) => ({ ...x, alasan: null }))), n, pq), canDecide: admin });
+    res.json({ ...paged(await denganKelas(putus ? items : items.map((x) => ({ ...x, alasan: null }))), n, pq), canDecide: putus, canCancel: isAdmin(req) });
   }));
 
   async function putuskanPegawai(req: Request, id: string, b: Keputusan) {
     const a = req.auth!;
     await db.transaction(async (tx) => {
-      const [c] = await tx.query<{ user_id: string; status: string; lewat: boolean }>(`SELECT user_id, status, tanggal_selesai < (now() AT TIME ZONE 'Asia/Jakarta')::date AS lewat FROM cuti_pegawai WHERE id = $1 FOR UPDATE`, [id]);
+      const args: unknown[] = [id];
+      const [c] = await tx.query<{ user_id: string; status: string; lewat: boolean }>(`SELECT c.user_id, c.status, c.tanggal_selesai < (now() AT TIME ZONE 'Asia/Jakarta')::date AS lewat FROM cuti_pegawai c WHERE c.id = $1 AND ${batasPutusPegawai(req.auth!, args)} FOR UPDATE`, args);
       if (!c) throw tidakAda();
       const chk = canDecide({ id: a.userId, roles: a.roles }, 'cuti_pegawai', c.user_id);
-      if (!chk.allowed) throw forbidden(chk.reason === 'SELF_APPROVAL' ? 'Anda tidak boleh menyetujui cuti sendiri.' : 'Hanya Admin atau SA yang dapat memutuskan cuti.');
+      if (!chk.allowed) throw forbidden(chk.reason === 'SELF_APPROVAL' ? 'Anda tidak boleh menyetujui cuti sendiri.' : 'Cuti ini diputuskan Koordinator Program, HR & Keuangan, Principal, Admin, atau SA.');
       if (c.status !== 'pending') throw conflict('Pengajuan ini sudah diproses.');
       if (b.decision === 'reject' && !b.reason) throw invalid('Alasan penolakan wajib diisi.', 'reason');
       if (b.decision === 'approve' && c.lewat) throw conflict('Tanggal cutinya sudah lewat.');
@@ -220,17 +258,18 @@ export function cutiRoutes(db: Db) {
     });
   }
 
-  r.post('/pegawai/:id/decide', staf, h(async (req, res) => {
+  r.post('/pegawai/:id/decide', penyetuju('cuti_pegawai'), h(async (req, res) => {
     await putuskanPegawai(req, idSchema.parse(req.params.id), keputusan.parse(req.body));
     res.status(204).end();
   }));
 
   ruteSetujuiSemua(r, '/pegawai', {
-    izin: [penyetuju],
+    izin: [penyetuju('cuti_pegawai')],
     daftar: async (req) => {
       const a = req.auth!;
+      const args: unknown[] = [];
       const rows = await db.query<{ id: string; nama: string; dari: string; sampai: string; user_id: string }>(
-        `SELECT c.id, u.name AS nama, c.tanggal_mulai::text AS dari, c.tanggal_selesai::text AS sampai, c.user_id FROM cuti_pegawai c JOIN users u ON u.id = c.user_id WHERE c.status = 'pending' ORDER BY c.created_at, c.id`);
+        `SELECT c.id, u.name AS nama, c.tanggal_mulai::text AS dari, c.tanggal_selesai::text AS sampai, c.user_id FROM cuti_pegawai c JOIN users u ON u.id = c.user_id WHERE c.status = 'pending' AND ${batasPutusPegawai(req.auth!, args)} ORDER BY c.created_at, c.id`, args);
       return rows.map((c) => ({ id: c.id, judul: c.nama, ket: c.dari === c.sampai ? c.dari : `${c.dari} s.d. ${c.sampai}`, boleh: canDecide({ id: a.userId, roles: a.roles }, 'cuti_pegawai', c.user_id).allowed }));
     },
     setujui: (req, id) => putuskanPegawai(req, id, { decision: 'approve' }),

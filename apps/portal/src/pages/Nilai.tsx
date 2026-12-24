@@ -42,12 +42,12 @@ function KomponenEditor({ levelId, onSaved }: { levelId: string; onSaved: () => 
 }
 
 function Roster({ levelId, version }: { levelId: string; version: number }) {
-  const list = usePaged<Item, { komponen: K[] }>('/akademik/nilai/roster', { level_id: levelId, v: String(version) });
+  const list = usePaged<Item, { komponen: K[]; canWrite: boolean; canKomponen: boolean }>('/akademik/nilai/roster', { level_id: levelId, v: String(version) });
   const [pending, setPending] = useState<Record<string, string>>({}); // teks apa adanya, supaya angka lama bisa dihapus lalu diketik ulang
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   useEffect(() => { setPending({}); }, [levelId, version]);
-  const komponen = list.data?.komponen ?? [];
+  const komponen = list.data?.komponen ?? [], canWrite = list.data?.canWrite ?? false;
   const teks = (it: Item, k: string) => pending[`${it.siswa_id}:${k}`] ?? String(it.nilai[k] ?? '');
   const salah = (v: string) => v !== '' && !(Number(v) >= 0 && Number(v) <= 100);
   const get = (it: Item, k: string) => { const v = teks(it, k); return v === '' || salah(v) ? undefined : Number(v); };
@@ -63,7 +63,7 @@ function Roster({ levelId, version }: { levelId: string; version: number }) {
       setPending({}); setMsg('Nilai tersimpan.'); list.reload();
     } catch (e) { setError((e as Error).message); }
   }
-  if (list.data && komponen.length === 0) return <div className="panel"><Kosong judul="Komponen nilai belum diatur">Klik Atur komponen &amp; bobot di atas, atau minta Admin atau Staff mengaturnya. Nilai baru bisa diisi setelah itu.</Kosong></div>;
+  if (list.data && komponen.length === 0) return <div className="panel"><Kosong judul="Komponen nilai belum diatur">{list.data.canKomponen ? 'Klik Atur komponen & bobot di atas.' : 'Minta Koordinator Program atau Admin mengaturnya.'} Nilai baru bisa diisi setelah itu.</Kosong></div>;
   return (
     <div className="panel">
       <div className="toolbar"><SearchBox value={list.q} onChange={list.setQ} placeholder="Cari siswa…" /></div>
@@ -76,9 +76,9 @@ function Roster({ levelId, version }: { levelId: string; version: number }) {
             <tr key={it.siswa_id}>
               <td>{it.nama}<div className="muted">{it.no_induk}</div></td>
               {komponen.map((k) => (
-                <td key={k.id}><input className="num" type="number" min={0} max={100} step="0.01" aria-label={`${k.nama} ${it.nama}`} value={teks(it, k.id)} aria-invalid={salah(teks(it, k.id))}
+                <td key={k.id}>{!canWrite ? (it.nilai[k.id] ?? '-') : <input className="num" type="number" min={0} max={100} step="0.01" aria-label={`${k.nama} ${it.nama}`} value={teks(it, k.id)} aria-invalid={salah(teks(it, k.id))}
                   onChange={(e) => { const v = e.target.value; setPending((p) => ({ ...p, [`${it.siswa_id}:${k.id}`]: v })); }}
-                  onBlur={() => setPending((p) => { const c = { ...p }, key = `${it.siswa_id}:${k.id}`; if (c[key] === '' || c[key] === String(it.nilai[k.id])) delete c[key]; return c; })} /></td>
+                  onBlur={() => setPending((p) => { const c = { ...p }, key = `${it.siswa_id}:${k.id}`; if (c[key] === '' || c[key] === String(it.nilai[k.id])) delete c[key]; return c; })} />}</td>
               ))}
               <td><strong>{rata(it) ?? '-'}</strong></td>
             </tr>
@@ -86,21 +86,21 @@ function Roster({ levelId, version }: { levelId: string; version: number }) {
         </tbody>
       </table></div>
       <Pager data={list.data} onPage={list.setPage} />
-      <div className="sticky-save"><button className="primary" disabled={!n || adaSalah} onClick={save}>Simpan nilai{n ? ` (${n} sel)` : ''}</button>{adaSalah && <span className="error" role="alert" style={{ margin: 0 }}>Nilai harus 0 sampai 100.</span>}</div>
+      {canWrite && <div className="sticky-save"><button className="primary" disabled={!n || adaSalah} onClick={save}>Simpan nilai{n ? ` (${n} sel)` : ''}</button>{adaSalah && <span className="error" role="alert" style={{ margin: 0 }}>Nilai harus 0 sampai 100.</span>}</div>}
     </div>
   );
 }
 
 export default function Nilai() {
-  const { hasRole } = useAuth();
+  const { allowed, cakupan } = useAuth();
   const lk = useLookups();
   const [guruLevels, setGuruLevels] = useState<Set<string> | null>(null);
   const [program, setProgram] = useState('');
   const [level, setLevel] = useState('');
   const [config, setConfig] = useState(false);
   const [version, setVersion] = useState(0);
-  const limited = hasRole('Guru') && !hasRole('SA', 'Admin', 'Staff');
-  const canConfig = hasRole('SA', 'Admin', 'Staff');
+  const limited = cakupan('nilai', 'read') === 'kelas';
+  const canConfig = allowed('komponen_nilai', 'update');
   useEffect(() => { if (limited) api<{ items: { level_id: string }[] }>('/master/jadwal?pageSize=500').then((d) => setGuruLevels(new Set(d.items.map((j) => j.level_id)))); }, [limited]);
   const levels = useMemo(() => lk.levels.filter((l) => !limited || guruLevels?.has(String(l.value))), [lk.levels, limited, guruLevels]);
   const programs = lk.programs.filter((p) => levels.some((l) => l.group === p.value));

@@ -4,7 +4,7 @@ import { conflict } from '../../core/errors';
 import { insertUser } from '../access/service';
 import { clearReset } from '../auth/service';
 
-const EMAIL_DIPAKAI = 'Email sudah dipakai akun lain. Gunakan email lain, atau minta SA menambahkan peran Guru pada akun itu di menu Akun pengguna.';
+const EMAIL_DIPAKAI = 'Email sudah dipakai akun lain. Gunakan email lain, atau minta Admin/SA menambahkan peran Guru pada akun itu di menu Akun pengguna.';
 
 const findUser = async (db: Db, email: string) => (await db.query<{ id: string; roles: Role[] }>(
   `SELECT u.id, COALESCE((SELECT array_agg(r.code) FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id), '{}')::text[] AS roles

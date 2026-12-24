@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ROLE_LABEL } from '@ecc/shared';
 import { api } from '../api';
 import { useAuth, type User } from '../auth';
 import Field from '../components/Field';
@@ -22,7 +23,7 @@ export default function Profile() {
       })}>
         <h2>Data akun</h2>
         <div className="field"><label htmlFor="p-email">Email</label><input id="p-email" value={user.email} disabled /></div>
-        <div className="field"><label htmlFor="p-role">Peran</label><input id="p-role" value={user.roles.join(', ')} disabled /></div>
+        <div className="field"><label htmlFor="p-role">Peran</label><input id="p-role" value={user.roles.map((r) => ROLE_LABEL[r]).join(', ')} disabled /></div>
         <Field label="Nama" name="name" error={f1.errors.name}><input required data-kind="nama" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></Field>
         {f1.error && <p className="error" role="alert">{f1.error}</p>}{ok1 && <p className="ok" role="status">{ok1}</p>}
         <button className="primary" disabled={f1.busy}>Simpan</button>

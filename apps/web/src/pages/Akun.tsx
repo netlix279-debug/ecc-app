@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { usePublicInfo, waLink } from '../contact';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { MessageCircle, Bell, CalendarOff, CalendarRange, FileText, Receipt, UserRound, ClipboardList, LogOut, House, CircleHelp, Ellipsis } from 'lucide-react';
+import { namaJenisUjian } from '@ecc/shared';
 import { mulaiRealtime, useRealtime } from '@ecc/ui';
 import { api, setToken } from '../api';
 import type { InfoMasuk, Me } from '../App';
@@ -45,10 +46,11 @@ export default function Akun({ me, siswa, onKeluar }: { me: Me; siswa: boolean; 
       <button onClick={() => logout()}>Keluar</button>
     </div>
   );
+  // menu ujian mengikuti program siswa, dan tidak ada bila programnya belum memakainya
   // di HP empat menu pertama tampil di bawah, sisanya di halaman Lainnya
   const items: [string, string, typeof Receipt, number][] = [
     ['beranda', 'Beranda', House, 0], ['tagihan', 'Tagihan', Receipt, badge.tagihan], ['kalender', 'Kalender', CalendarRange, 0], ['pesan', 'Pesan', Bell, badge.pesan],
-    ['raport', 'Raport', FileText, 0], ['ujian', 'Ujian', ClipboardList, 0], ['cuti', 'Cuti', CalendarOff, 0], ['profil', 'Data saya', UserRound, 0], ['bantuan', 'Bantuan', CircleHelp, 0],
+    ['raport', 'Raport', FileText, 0], ...(me.jenis_ujian?.length ? [['ujian', namaJenisUjian(me.jenis_ujian), ClipboardList, 0] as [string, string, typeof Receipt, number]] : []), ['cuti', 'Cuti', CalendarOff, 0], ['profil', 'Data saya', UserRound, 0], ['bantuan', 'Bantuan', CircleHelp, 0],
   ];
   const lain = items.slice(4);
   const diLain = lain.some(([to]) => pathname.startsWith(`/akun/${to}`));
@@ -76,7 +78,7 @@ export default function Akun({ me, siswa, onKeluar }: { me: Me; siswa: boolean; 
           <Route path="tagihan" element={<Tagihan />} />
           <Route path="kalender" element={<><h2>Kalender saya</h2><Kalender /></>} />
           <Route path="raport" element={<Raport />} />
-          <Route path="ujian" element={<Ujian />} />
+          <Route path="ujian" element={<Ujian nama={namaJenisUjian(me.jenis_ujian)} />} />
           <Route path="cuti" element={<Cuti />} />
           <Route path="pesan" element={<Pesan />} />
           <Route path="profil" element={<Profil onPasswordDiganti={() => logout({ info: 'Password sudah diganti. Masuk lagi dengan password baru.', email: me.email })} />} />

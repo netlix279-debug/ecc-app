@@ -264,7 +264,35 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Branch yang belum memuat pengaturan ini masih ikut di-deploy.
 
 ## Tur pertama login dan perapian tata letak (2026-12-23, tanpa migrasi)
-- Tur portal (`Tur.tsx`) punya empat langkah: menu, notifikasi, user manual, profil. Bagian yang ditunjuk diberi atribut `data-tur`; langkah untuk bagian yang tidak ada pada peran itu dilewati (Principal tidak punya lonceng).
+- Tur portal (`Tur.tsx`) punya empat langkah: menu, notifikasi, user manual, profil. Bagian yang ditunjuk diberi atribut `data-tur`; langkah untuk bagian yang tidak ada pada peran itu dilewati.
 - Tur tampil sekali per pengguna di tiap perangkat, dicatat di localStorage (`ecc.tur.<id pengguna>`), jadi tidak perlu kolom baru. Bisa diulang dari menu profil. Skrip uji browser perlu menutupnya dulu atau mengisi kunci itu.
 - `.toolbar`: isi pertama di kiri, sisanya berkumpul di kanan, berapa pun jumlahnya. Di HP, pencarian selebar layar dan sisanya berbagi baris berikutnya. Halaman baru cukup memakai `.toolbar` tanpa pengaturan sendiri.
 - Web: judul halaman akun memakai `h2`. Tombol yang berdampingan dengan isian berlabel mengikuti pola `.cek-form`.
+
+## Admin memakai semua modul (2026-12-25, tanpa migrasi)
+- Keputusan pemilik: peran Admin dipertahankan, dengan CRUD di semua modul dan boleh menyetujui buatannya sendiri. Ini menggantikan aturan "hanya SA yang boleh menyetujui buatannya sendiri" dan "Akun pengguna hanya untuk SA" di bagian-bagian sebelumnya.
+- Isi matriks Admin sama dengan SA. Satu-satunya batas: akun SA. Admin tidak bisa mengubah, menonaktifkan, menghapus, atau mereset akun SA, dan tidak bisa memberi peran SA kepada siapa pun (`canManageAccount` di `packages/shared`, dipakai API dan portal).
+- Riwayat perubahan menampilkan tindakan semua orang bagi Admin.
+- Persetujuan sendiri diatur `canApproveOwn`. Peran penyetuju lain yang ditambahkan nanti tetap tidak boleh menyetujui buatannya sendiri.
+
+## Cakupan data Guru per kelas (2026-12-25, tanpa migrasi)
+- Aturan pemilik: guru tidak bisa mengakses kelas lain. Kelas = jadwal guru itu, bukan levelnya. Berlaku untuk siswa, nilai, raport, peserta dan hasil ujian, ringkasan beranda, pencarian, dan penerima pesan (`enrollmentGuru` dan `guruKelasSiswa` di `core/scope.ts`).
+- Siswa yang belum memilih jadwal terlihat oleh semua guru di levelnya, sama seperti di absensi. Pilihkan jadwalnya supaya hanya gurunya yang melihat.
+- Guru pengganti membuka absensi pertemuan yang digantikannya saja. Nilai dan raport tetap pada guru aslinya.
+- Yang tetap terlihat oleh semua guru karena bukan data kelas: daftar level, buku, guru, dan jadwal ujian.
+
+## Peran baru dan batas program atau level (2026-12-25, migrasi 023)
+- Peran baru: Koordinator Program (`KoorProgram`), Koordinator Level (`KoorLevel`), Front Office (`FrontOffice`), HR & Keuangan (`HRKeuangan`). Program dan level yang dipegang disimpan di `user_program` dan `user_level`. Peran guru dan koordinator bisa digabung; aksesnya gabungan keduanya.
+- Aturan pemilik: Koordinator Program tidak bisa mengakses di luar programnya dan Koordinator Level tidak di luar levelnya. Ditegakkan di API lewat `scopesOf` dan `core/scope.ts`; data di luar batas dijawab 404 atau tidak ikut di daftar.
+- Buku menempel pada level dan level pada program, jadi buku baru wajib punya level. Kalender libur dan kegiatan terbuka untuk semua. Siswa di dua program terlihat oleh kedua koordinatornya, tetapi tagihan, absensi, dan nilai hanya dari program masing-masing; cuti dan ubah datanya cukup diputuskan salah satu.
+- Uang dicatat Front Office. Koordinator Program boleh mencatat dan memeriksa pembayaran di programnya sebagai cadangan, selalu terbuka; nama penerima tercatat di setiap pembayaran.
+- Koordinator Program boleh menyetujui buatannya sendiri untuk jadwal, stok buku, dan pengingat tagihan (`canApproveOwn`). Selain itu tetap orang lain.
+- Tarif dari Koordinator Program berupa usulan (`tarif_usulan`), berlaku setelah disetujui Principal, Admin, atau SA.
+- Staff menginput data master tanpa data uang: buku diajukan tanpa harga, dan harga diisi penyetuju. Staff tidak mengganti level siswa karena itu membuat tagihan.
+- Laporan Principal hanya untuk Principal dan SA (keputusan pemilik), jadi Admin tidak termasuk. Dashboard keuangan untuk HR & Keuangan, Admin, Principal, dan SA. Batas di "Perlu diputuskan" (80%, 50%, 90%) dan stok 5 adalah pilihan Claude.
+- Ujian dipakai Bahasa Inggris, try out dipakai Bimbel, Coding belum memakai keduanya (`JENIS_UJIAN_PROGRAM`). Satu menu yang namanya mengikuti program pengguna. Hasil try out tidak menentukan naik level.
+- User manual membaca matriks akses untuk menentukan siapa yang melihat sebuah langkah.
+- Akun contoh per peran: `seedAkunPeran`, dijalankan dari workflow Database. Akun yang sudah ada tidak diubah.
+- Ujian dan try out punya jam dan ruang (migrasi 024) dan tampil di kalender: guru melihat milik kelasnya, siswa yang diikutinya dan yang terbuka untuk levelnya. Ruang yang dipakai ujian lain atau kelas lain pada jam itu ditolak, kecuali kelas dari level yang diujikan. Data lama tanpa jam tetap tampil tanpa jam.
+- Biaya ujian per siswa bisa didiskon atau digratiskan oleh yang punya hak `keringanan`, wajib dengan alasan. Tagihannya tetap ada dengan diskon, supaya nilai yang dibebaskan terhitung di laporan.
+- Favicon web siswa hijau dengan gambar buku, portal tetap biru dengan topi wisuda, supaya tab keduanya mudah dibedakan.

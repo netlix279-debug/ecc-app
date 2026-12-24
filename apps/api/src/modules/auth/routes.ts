@@ -10,7 +10,7 @@ import { batasi } from '../../core/limit';
 import { verifyPassword } from '../../core/security';
 import { emailId } from '../../core/validators';
 import { completeReset, requestReset } from './reset';
-import { changePassword, loadAuthUser, login, logout, refresh, startSession, updateProfile } from './service';
+import { changePassword, loadProfil, login, logout, refresh, startSession, updateProfile } from './service';
 
 const COOKIE = 'ecc_rt';
 const cookieOptions = () => ({
@@ -90,13 +90,13 @@ export function authRoutes(db: Db) {
   }));
 
   r.get('/me', authenticate(db), h(async (req, res) => {
-    res.json({ user: await loadAuthUser(db, req.auth!.userId) });
+    res.json({ user: await loadProfil(db, req.auth!.userId) });
   }));
 
   r.patch('/me', authenticate(db), h(async (req, res) => {
     const { name } = z.object({ name: z.string().trim().min(1).max(120) }).strict().parse(req.body);
     await updateProfile(db, req.auth!.userId, name, req.ip);
-    res.json({ user: await loadAuthUser(db, req.auth!.userId) });
+    res.json({ user: await loadProfil(db, req.auth!.userId) });
   }));
 
   r.post('/password', authenticate(db), passwordLimiter, h(async (req, res) => {

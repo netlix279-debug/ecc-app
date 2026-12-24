@@ -1,11 +1,12 @@
-import { can, type Module } from '@ecc/shared';
-import { Router, type Request } from 'express';
+import { can, scopesOf, type Module } from '@ecc/shared';
+import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate } from '../../core/authenticate';
 import type { Db } from '../../core/db';
 import { h } from '../../core/http';
 import { likePattern } from '../../core/paging';
-import { siswaScopeSql } from '../../core/scope';
+import { batas, batasSiswa, batasTagihan } from '../../core/scope';
+import { batasUjian } from '../akademik/routes';
 import { listUsers } from '../access/service';
 import { listEntities } from '../approval/engine';
 import { ENTITIES } from '../approval/entities';
@@ -40,37 +41,48 @@ export function cariRoutes(db: Db) {
     const pq = { q, page: 1, pageSize: MAKS };
 
     const siswa = async (): Promise<Hasil[]> => {
-      const scope = boleh('siswa');
-      if (!staf || !scope) return [];
+      const scopes = scopesOf(roles, 'siswa', 'read');
+      if (!staf || !scopes.length) return [];
       const args: unknown[] = [pola];
-      const sc = siswaScopeSql({ scope, auth: actor } as Request, 's', args);
+      const sc = batasSiswa(actor, scopes, 's', args);
+      const program = scopes.includes('kelas') ? null : batas(actor, scopes, args, { program: 'e.program_id', level: 'e.level_id' });
       return db.query<Hasil>(
         `SELECT s.id, s.nama AS judul, s.no_induk || coalesce(', ' || (SELECT string_agg(p.name || ' - ' || l.nama, ', ' ORDER BY p.id) FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
-                  WHERE e.siswa_id = s.id AND e.status = 'active'), '') AS sub, s.no_induk AS kunci
+                  WHERE e.siswa_id = s.id AND e.status = 'active' ${program ? `AND ${program}` : ''}), '') AS sub, s.no_induk AS kunci
            FROM siswa s WHERE (s.nama ILIKE $1 OR s.no_induk ILIKE $1 OR s.email ILIKE $1 OR coalesce(s.hp, '') ILIKE $1) ${sc ? 'AND ' + sc : ''} ORDER BY s.nama, s.id LIMIT ${MAKS}`, args);
     };
-    const registrasi = async (): Promise<Hasil[]> => (roles.some((x) => x === 'SA' || x === 'Admin' || x === 'Staff')
-      ? db.query<Hasil>(
-        `SELECT id, nama AS judul, kode || ', ' || CASE status WHEN 'pending' THEN 'menunggu' WHEN 'approved' THEN 'disetujui' WHEN 'rejected' THEN 'ditolak' WHEN 'needs_revision' THEN 'perlu revisi' ELSE 'dibatalkan' END AS sub, kode AS kunci
-           FROM registrasi WHERE nama ILIKE $1 OR kode ILIKE $1 OR email ILIKE $1 OR coalesce(hp, '') ILIKE $1 ORDER BY (status = 'pending') DESC, created_at DESC LIMIT ${MAKS}`, [pola])
-      : []);
-    const tagihan = async (): Promise<Hasil[]> => {
-      const scope = boleh('tagihan');
-      if (!scope) return [];
+    const registrasi = async (): Promise<Hasil[]> => {
+      const scopes = scopesOf(roles, 'registrasi', 'read');
+      if (!scopes.length) return [];
       const args: unknown[] = [pola];
-      if (scope !== 'all') args.push(userId);
+      const b = batas(actor, scopes, args, { program: 'rp.program_id' });
       return db.query<Hasil>(
-        `SELECT t.id, CASE WHEN ${scope === 'all'} THEN t.siswa_nama || ': ' ELSE '' END || t.deskripsi AS judul,
+        `SELECT id, nama AS judul, kode || ', ' || CASE status WHEN 'pending' THEN 'menunggu' WHEN 'approved' THEN 'disetujui' WHEN 'rejected' THEN 'ditolak' WHEN 'needs_revision' THEN 'perlu revisi' ELSE 'dibatalkan' END AS sub, kode AS kunci
+           FROM registrasi r WHERE (nama ILIKE $1 OR kode ILIKE $1 OR email ILIKE $1 OR coalesce(hp, '') ILIKE $1) ${b ? `AND EXISTS (SELECT 1 FROM registrasi_program rp WHERE rp.registrasi_id = r.id AND ${b})` : ''}
+          ORDER BY (status = 'pending') DESC, created_at DESC LIMIT ${MAKS}`, args);
+    };
+    const tagihan = async (): Promise<Hasil[]> => {
+      const scopes = scopesOf(roles, 'tagihan', 'read');
+      if (!scopes.length) return [];
+      const args: unknown[] = [pola];
+      const b = batasTagihan(actor, scopes, args);
+      const lain = scopes[0] !== 'own'; // siswa tidak perlu melihat namanya sendiri di tiap hasil
+      return db.query<Hasil>(
+        `SELECT t.id, ${lain ? `t.siswa_nama || ': ' || ` : ''}t.deskripsi AS judul,
                 t.nomor || ', ' || CASE t.status WHEN 'lunas' THEN 'lunas' WHEN 'sebagian' THEN 'dibayar sebagian' WHEN 'batal' THEN 'batal' ELSE 'belum bayar' END AS sub, t.nomor AS kunci
-           FROM (${TAGIHAN_SQL}) t WHERE (t.nomor ILIKE $1 OR t.deskripsi ILIKE $1 ${scope === 'all' ? 'OR t.siswa_nama ILIKE $1 OR t.no_induk ILIKE $1' : ''}) ${scope === 'all' ? '' : 'AND t.siswa_user_id = $2'}
+           FROM (${TAGIHAN_SQL}) t WHERE (t.nomor ILIKE $1 OR t.deskripsi ILIKE $1 ${lain ? 'OR t.siswa_nama ILIKE $1 OR t.no_induk ILIKE $1' : ''}) ${b ? `AND ${b}` : ''}
           ORDER BY t.created_at DESC, t.nomor DESC LIMIT ${MAKS}`, args);
     };
-    const ujian = async (): Promise<Hasil[]> => (boleh('ujian')
-      ? db.query<Hasil>(
+    const ujian = async (): Promise<Hasil[]> => {
+      const scopes = scopesOf(roles, 'ujian', 'read');
+      if (!scopes.length) return [];
+      const args: unknown[] = [pola];
+      const b = batasUjian(actor, scopes, args);
+      return db.query<Hasil>(
         `SELECT u.id, u.nama AS judul, p.name || coalesce(' - ' || l.nama, '') || ', ' || to_char(u.tanggal, 'DD-MM-YYYY') AS sub, u.nama AS kunci
            FROM ujian u JOIN programs p ON p.id = u.program_id LEFT JOIN levels l ON l.id = u.level_id
-          WHERE (u.nama ILIKE $1 OR p.name ILIKE $1) ${can(roles, 'ujian', 'update') === 'all' ? '' : 'AND u.aktif'} ORDER BY u.tanggal DESC, u.nama LIMIT ${MAKS}`, [pola])
-      : []);
+          WHERE (u.nama ILIKE $1 OR p.name ILIKE $1) ${can(roles, 'ujian', 'update') ? '' : 'AND u.aktif'} ${b ? `AND ${b}` : ''} ORDER BY u.tanggal DESC, u.nama LIMIT ${MAKS}`, args);
+    };
     const inbox = async (): Promise<Hasil[]> => (roles.includes('Siswa') && !staf
       ? db.query<Hasil>(
         `SELECT x.id, p.judul, to_char(x.sent_at AT TIME ZONE 'Asia/Jakarta', 'DD-MM-YYYY') AS sub, p.judul AS kunci FROM pesan_penerima x JOIN pesan p ON p.id = x.pesan_id JOIN siswa s ON s.id = x.siswa_id

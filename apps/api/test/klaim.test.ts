@@ -11,19 +11,19 @@ const klaim = { jumlah: 100000, metode: 'transfer', bukti: png };
 
 async function siswaBaru(n: number, prog: number, lv: string) {
   await request(app).post('/api/public/registrasi').send({ nama: `Klaim ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', email: `klaim${n}@x.id`, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', programs: [{ program_id: prog, level_id: lv }], bukti: png }).expect(201);
-  const reg = (await api('get', `/api/registrasi?q=klaim${n}@x.id`, 'staff')).body.items[0];
+  const reg = (await api('get', `/api/registrasi?q=klaim${n}@x.id`, 'front')).body.items[0];
   await api('post', `/api/registrasi/${reg.id}/decide`, 'admin', { decision: 'approve' }).expect(204);
   const sid = (await api('get', `/api/siswa?q=klaim${n}@x.id`, 'admin')).body.items[0].id as string;
   await db.query(`UPDATE registrasi SET created_at = '2025-12-01'`); // siswa lama, supaya bulan lampau boleh ditagih
-  const enr = (await api('get', `/api/keuangan/siswa/${sid}/enrollment`, 'staff')).body.items[0].id as string;
-  const tg = await api('post', '/api/keuangan/tagihan', 'staff', { jenis: 'course_fee', siswa_id: sid, enrollment_id: enr, tipe: 'bulanan', periode: '2026-01' }).expect(201);
+  const enr = (await api('get', `/api/keuangan/siswa/${sid}/enrollment`, 'front')).body.items[0].id as string;
+  const tg = await api('post', '/api/keuangan/tagihan', 'front', { jenis: 'course_fee', siswa_id: sid, enrollment_id: enr, tipe: 'bulanan', periode: '2026-01' }).expect(201);
   return (tg.body.id ?? tg.body.items?.[0]?.id) as string;
 }
 
 beforeAll(async () => {
   ({ app, db } = await setup());
-  for (const [k, roles] of Object.entries({ admin: ['Admin'], staff: ['Staff'], principal: ['Principal'] })) await addUser(db, { email: `${k}@x.id`, roles: roles as any });
-  for (const k of ['admin', 'staff', 'principal']) t[k] = (await loginAs(app, `${k}@x.id`)).token;
+  for (const [k, roles] of Object.entries({ admin: ['Admin'], front: ['FrontOffice'], principal: ['Principal'] })) await addUser(db, { email: `${k}@x.id`, roles: roles as any });
+  for (const k of ['admin', 'front', 'principal']) t[k] = (await loginAs(app, `${k}@x.id`)).token;
   const pr = (await request(app).get('/api/public/info')).body;
   const prog = pr.programs.find((p: any) => p.code === 'inggris').id;
   const lv = pr.levels.find((l: any) => l.nama === 'Beginner').id;
@@ -45,7 +45,7 @@ describe('bukti bayar tagihan oleh siswa', () => {
   it('siswa lain tidak bisa mengajukan atau melihat; staf tidak lewat jalur siswa; principal tidak melihat antrean', async () => {
     await api('post', `/api/keuangan/tagihan/${tagA}/klaim`, 's2', klaim).expect(404);
     await api('get', `/api/keuangan/tagihan/${tagA}/klaim`, 's2').expect(404);
-    await api('post', `/api/keuangan/tagihan/${tagB}/klaim`, 'staff', klaim).expect(403);
+    await api('post', `/api/keuangan/tagihan/${tagB}/klaim`, 'front', klaim).expect(403);
     await api('get', '/api/keuangan/klaim', 'principal').expect(403);
     await api('get', '/api/keuangan/klaim', 's1').expect(403);
     const id = (await api('get', `/api/keuangan/tagihan/${tagA}/klaim`, 's1')).body[0].id;
@@ -53,33 +53,33 @@ describe('bukti bayar tagihan oleh siswa', () => {
     await api('post', `/api/keuangan/klaim/${id}/decide`, 's1', { decision: 'approve' }).expect(403);
   });
   it('staf menolak (alasan wajib), lalu siswa mengajukan ulang dan staf menyetujui jadi pembayaran', async () => {
-    const q = (await api('get', '/api/keuangan/klaim', 'staff')).body;
+    const q = (await api('get', '/api/keuangan/klaim', 'front')).body;
     expect(q.total).toBe(1);
-    expect((await api('get', '/api/dashboard/antrean', 'staff')).body.klaim_bayar).toBe(1);
+    expect((await api('get', '/api/dashboard/antrean', 'front')).body.klaim_bayar).toBe(1);
     const id = q.items[0].id;
-    await api('post', `/api/keuangan/klaim/${id}/decide`, 'staff', { decision: 'reject' }).expect(400);
-    await api('post', `/api/keuangan/klaim/${id}/decide`, 'staff', { decision: 'reject', alasan: 'Foto buram' }).expect(204);
-    await api('post', `/api/keuangan/klaim/${id}/decide`, 'staff', { decision: 'approve' }).expect(409); // sudah diputuskan
+    await api('post', `/api/keuangan/klaim/${id}/decide`, 'front', { decision: 'reject' }).expect(400);
+    await api('post', `/api/keuangan/klaim/${id}/decide`, 'front', { decision: 'reject', alasan: 'Foto buram' }).expect(204);
+    await api('post', `/api/keuangan/klaim/${id}/decide`, 'front', { decision: 'approve' }).expect(409); // sudah diputuskan
     const riw = (await api('get', `/api/keuangan/tagihan/${tagA}/klaim`, 's1')).body;
     expect(riw[0]).toMatchObject({ status: 'ditolak', alasan_tolak: 'Foto buram' });
     await api('post', `/api/keuangan/tagihan/${tagA}/klaim`, 's1', klaim).expect(201);
-    const id2 = (await api('get', '/api/keuangan/klaim', 'staff')).body.items[0].id;
-    const bukti = await api('get', `/api/keuangan/klaim/${id2}/bukti`, 'staff').expect(200);
+    const id2 = (await api('get', '/api/keuangan/klaim', 'front')).body.items[0].id;
+    const bukti = await api('get', `/api/keuangan/klaim/${id2}/bukti`, 'front').expect(200);
     expect(bukti.headers['content-type']).toContain('image/png');
-    await api('post', `/api/keuangan/klaim/${id2}/decide`, 'staff', { decision: 'approve' }).expect(204);
+    await api('post', `/api/keuangan/klaim/${id2}/decide`, 'front', { decision: 'approve' }).expect(204);
     const d = (await api('get', `/api/keuangan/tagihan/${tagA}`, 's1')).body;
     expect(d.pembayaran).toHaveLength(1);
     expect(d.pembayaran[0].jumlah).toBe(100000);
     expect(d.sisa).toBe(200000);
-    expect((await api('get', '/api/dashboard/antrean', 'staff')).body.klaim_bayar).toBe(0);
+    expect((await api('get', '/api/dashboard/antrean', 'front')).body.klaim_bayar).toBe(0);
   });
   it('jumlah melebihi sisa saat disetujui ditolak; tagihan lunas tidak bisa diklaim', async () => {
     await api('post', `/api/keuangan/tagihan/${tagB}/klaim`, 's2', { ...klaim, jumlah: 300000 }).expect(201);
-    const id = (await api('get', '/api/keuangan/klaim', 'staff')).body.items[0].id;
-    await api('post', `/api/keuangan/tagihan/${tagB}/pembayaran`, 'staff', { jumlah: 100000, metode: 'tunai' }).expect(201); // sisa kini 200000
-    await api('post', `/api/keuangan/klaim/${id}/decide`, 'staff', { decision: 'approve' }).expect(409);
-    await api('post', `/api/keuangan/klaim/${id}/decide`, 'staff', { decision: 'reject', alasan: 'Sudah dibayar tunai' }).expect(204);
-    await api('post', `/api/keuangan/tagihan/${tagB}/pembayaran`, 'staff', { jumlah: 200000, metode: 'tunai' }).expect(201);
+    const id = (await api('get', '/api/keuangan/klaim', 'front')).body.items[0].id;
+    await api('post', `/api/keuangan/tagihan/${tagB}/pembayaran`, 'front', { jumlah: 100000, metode: 'tunai' }).expect(201); // sisa kini 200000
+    await api('post', `/api/keuangan/klaim/${id}/decide`, 'front', { decision: 'approve' }).expect(409);
+    await api('post', `/api/keuangan/klaim/${id}/decide`, 'front', { decision: 'reject', alasan: 'Sudah dibayar tunai' }).expect(204);
+    await api('post', `/api/keuangan/tagihan/${tagB}/pembayaran`, 'front', { jumlah: 200000, metode: 'tunai' }).expect(201);
     await api('post', `/api/keuangan/tagihan/${tagB}/klaim`, 's2', klaim).expect(409);
   });
   it('kontak WhatsApp admin: tersimpan di Pengaturan dan tampil di info publik', async () => {

@@ -2,7 +2,7 @@ export type Source = 'programs' | 'levels' | 'guru' | 'ruang' | 'hari';
 export interface Field {
   key: string;
   label: string;
-  type: 'text' | 'number' | 'money' | 'select' | 'time' | 'date' | 'tel' | 'email' | 'bool' | 'password';
+  type: 'text' | 'number' | 'money' | 'select' | 'time' | 'date' | 'tel' | 'email' | 'bool' | 'password' | 'programs';
   source?: Source;
   required?: boolean;
   /** aturan khusus: nama orang (hanya huruf) */
@@ -12,6 +12,8 @@ export interface Field {
   /** hanya diisi saat membuat data baru */
   createOnly?: boolean;
   hint?: string;
+  /** hanya diisi peran yang boleh mengubah harga buku */
+  harga?: boolean;
   /** di tabel, kolom ini digabung dengan kolom akhir rentangnya (mis. jam mulai + jam selesai) memakai judul singkat */
   rentang?: { sampai: string; label: string };
 }
@@ -43,10 +45,10 @@ export const RESOURCES: Record<Resource['key'], Resource> = {
     fields: [
       { key: 'judul', label: 'Judul', type: 'text', required: true },
       { key: 'penerbit', label: 'Penerbit', type: 'text', required: true },
-      { key: 'program_id', label: 'Program', type: 'select', source: 'programs' },
-      { key: 'level_id', label: 'Level', type: 'select', source: 'levels' },
-      { key: 'harga_jual', label: 'Harga jual', type: 'money', required: true },
-      { key: 'harga_beli', label: 'Harga beli', type: 'money', required: true },
+      { key: 'program_id', label: 'Program', type: 'select', source: 'programs', required: true },
+      { key: 'level_id', label: 'Level', type: 'select', source: 'levels', required: true },
+      { key: 'harga_jual', label: 'Harga jual', type: 'money', required: true, harga: true },
+      { key: 'harga_beli', label: 'Harga beli', type: 'money', required: true, harga: true },
       { key: 'stok', label: 'Stok', type: 'number', required: true },
       { key: 'hp_sales', label: 'HP sales penerbit', type: 'tel' },
     ],
@@ -57,6 +59,7 @@ export const RESOURCES: Record<Resource['key'], Resource> = {
       { key: 'nama', label: 'Nama', type: 'text', required: true, kind: 'nama' },
       { key: 'email', label: 'Email', type: 'email', required: true },
       { key: 'password', label: 'Password awal akun', type: 'password', required: true, hideInTable: true, createOnly: true, hint: 'Minimal 8 karakter. Akun login guru dibuat otomatis dengan email di atas dan aktif setelah data disetujui.' },
+      { key: 'program_ids', label: 'Program yang diajar', type: 'programs', hint: 'Menentukan Koordinator Program yang mengurus guru ini.' },
       { key: 'hp', label: 'No. HP', type: 'tel' },
       { key: 'alamat', label: 'Alamat', type: 'text', hideInTable: true },
     ],

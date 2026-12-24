@@ -10,12 +10,12 @@ let siswa = '', nonaktif = '';
 const api = (m: 'get' | 'post', url: string, who: string, body?: object) => { const r = (request(app) as any)[m](`/api/keuangan${url}`).set(bearer(t[who]!)); return body ? r.send(body) : r; };
 const stok = async (k: string) => (await db.query<{ stok: number }>('SELECT stok FROM buku WHERE id = $1', [buku[k]]))[0]!.stok;
 const jumlahTagihan = async () => (await db.query<{ n: number }>('SELECT count(*)::int AS n FROM tagihan'))[0]!.n;
-const jual = (items: object[], bayar?: object, who = 'staff') => api('post', '/tagihan', who, { jenis: 'buku', siswa_id: siswa, items, bayar });
-const lain = (x: object = {}, who = 'staff') => api('post', '/tagihan', who, { jenis: 'lainnya', siswa_id: siswa, keterangan: 'Seragam', jumlah: 150000, ...x });
+const jual = (items: object[], bayar?: object, who = 'front') => api('post', '/tagihan', who, { jenis: 'buku', siswa_id: siswa, items, bayar });
+const lain = (x: object = {}, who = 'front') => api('post', '/tagihan', who, { jenis: 'lainnya', siswa_id: siswa, keterangan: 'Seragam', jumlah: 150000, ...x });
 
 beforeAll(async () => {
   ({ app, db } = await setup());
-  for (const [k, r] of Object.entries({ admin: 'Admin', staff: 'Staff', principal: 'Principal', guru: 'Guru', murid: 'Siswa' })) { await addUser(db, { email: `${k}@x.id`, roles: [r] as any }); t[k] = (await loginAs(app, `${k}@x.id`)).token; }
+  for (const [k, r] of Object.entries({ admin: 'Admin', front: 'FrontOffice', principal: 'Principal', guru: 'Guru', murid: 'Siswa' })) { await addUser(db, { email: `${k}@x.id`, roles: [r] as any }); t[k] = (await loginAs(app, `${k}@x.id`)).token; }
   const s = async (induk: string, email: string, status: string) => (await db.query<{ id: string }>(
     `INSERT INTO siswa (no_induk, nama, tgl_lahir, email, status, user_id) VALUES ($1,'Murid Buku','2010-01-01',$2,$3,(SELECT id FROM users WHERE email = $2)) RETURNING id`, [induk, email, status]))[0]!.id;
   siswa = await s('B-1', 'murid@x.id', 'active'); nonaktif = await s('B-2', 'off@x.id', 'inactive');
@@ -27,7 +27,7 @@ beforeAll(async () => {
 
 describe('jual buku', () => {
   it('buku level siswa tampil per program, buku lain terpisah, yang belum disetujui tidak tampil', async () => {
-    const d = (await api('get', `/siswa/${siswa}/buku`, 'staff').expect(200)).body;
+    const d = (await api('get', `/siswa/${siswa}/buku`, 'front').expect(200)).body;
     expect(d.program).toHaveLength(1);
     expect(d.program[0]).toMatchObject({ level: 'Beginner', buku: [{ judul: 'Buku a', harga: 80000, stok: 5, dibeli: false }, { judul: 'Buku b' }] });
     expect(d.lain.map((b: any) => b.judul)).toEqual(['Buku c']);
@@ -38,14 +38,14 @@ describe('jual buku', () => {
     expect(r.body.ids).toHaveLength(2);
     expect(r.body.kwitansi.map((k: any) => [k.jumlah, k.metode, k.sisa_setelah, k.tanggal]).sort()).toEqual([[160000, 'qris', 0, todayJakarta()], [30000, 'qris', 0, todayJakarta()]]);
     expect([await stok('a'), await stok('c')]).toEqual([3, 8]);
-    expect((await api('get', `/tagihan/${r.body.id}`, 'staff')).body.status).toBe('lunas');
-    expect((await api('get', `/siswa/${siswa}/buku`, 'staff')).body.program[0].buku[0].dibeli).toBe(true);
+    expect((await api('get', `/tagihan/${r.body.id}`, 'front')).body.status).toBe('lunas');
+    expect((await api('get', `/siswa/${siswa}/buku`, 'front')).body.program[0].buku[0].dibeli).toBe(true);
   });
   it('tanpa bayar menjadi tagihan biasa; bentuk lama satu buku tetap diterima', async () => {
     const r = await jual([{ buku_id: buku.c, qty: 1 }]).expect(201);
     expect(r.body.kwitansi).toEqual([]);
-    expect((await api('get', `/tagihan/${r.body.id}`, 'staff')).body.status).toBe('belum_bayar');
-    await api('post', '/tagihan', 'staff', { jenis: 'buku', siswa_id: siswa, buku_id: buku.c, qty: 1 }).expect(201);
+    expect((await api('get', `/tagihan/${r.body.id}`, 'front')).body.status).toBe('belum_bayar');
+    await api('post', '/tagihan', 'front', { jenis: 'buku', siswa_id: siswa, buku_id: buku.c, qty: 1 }).expect(201);
   });
   it('gagal sebagian berarti tidak ada yang tersimpan: stok kurang, total berbeda, metode kosong, tanggal besok', async () => {
     const n = await jumlahTagihan(), a = await stok('a');
@@ -68,8 +68,8 @@ describe('tagihan lain-lain', () => {
     const r = await lain({ bayar: { metode: 'tunai', total: 150000 } }).expect(201);
     expect(r.body.kwitansi[0]).toMatchObject({ deskripsi: 'Seragam', jumlah: 150000 });
     const b = await lain({ keterangan: 'Sertifikat', jumlah: 25000, jatuh_tempo: '2099-01-05' }).expect(201);
-    expect((await api('get', `/tagihan/${b.body.id}`, 'staff')).body).toMatchObject({ jatuh_tempo: '2099-01-05', sisa: 25000 });
-    expect((await api('get', '/tagihan?jenis=lainnya', 'staff')).body.total).toBe(2);
+    expect((await api('get', `/tagihan/${b.body.id}`, 'front')).body).toMatchObject({ jatuh_tempo: '2099-01-05', sisa: 25000 });
+    expect((await api('get', '/tagihan?jenis=lainnya', 'front')).body.total).toBe(2);
     expect((await api('get', '/kartu', 'murid')).body.lainnya.map((x: any) => x.deskripsi)).toContain('Seragam');
     const d = (await request(app).get('/api/dashboard/keuangan').set(bearer(t.admin!)).expect(200)).body;
     expect(JSON.stringify(d)).toContain('"lainnya":175000');

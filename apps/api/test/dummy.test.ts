@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { resetDummy, seedDummy } from '../src/scripts/dummy';
+import { rapikanDummy, resetDummy, seedAkunPeran, seedDummy } from '../src/scripts/dummy';
 import request from 'supertest';
 import { addUser, bearer, loginAs, setup } from './helpers';
 
@@ -47,5 +47,33 @@ describe('seed dummy', () => {
     expect((await seedDummy(ctx.db, { password: 'x', masterOnly: true })).skipped).toBe(true);
     await resetDummy(ctx.db);
     expect((await ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM guru`))[0]!.n).toBe(0);
+  });
+  it('akun contoh per peran: lengkap, tidak dobel, dan hanya memegang programnya', async () => {
+    await seedDummy(ctx.db, { password: 'Dummy#12345', masterOnly: true });
+    const tanpaAdmin = await seedAkunPeran(ctx.db, { password: 'Dummy#12345' });
+    expect(new Set(tanpaAdmin.map((a) => a.peran))).toEqual(new Set(['KoorProgram', 'KoorLevel', 'FrontOffice', 'HRKeuangan', 'Staff', 'Principal']));
+    expect((await seedAkunPeran(ctx.db, { password: 'lain#12345', denganAdmin: true })).map((a) => a.peran)).toEqual(['Admin']);
+    expect(await seedAkunPeran(ctx.db, { password: 'x', denganAdmin: true })).toEqual([]);
+    const kode = async (email: string) => {
+      const { res } = await loginAs(ctx.app, `${email}@dummy.ecc.id`, 'Dummy#12345');
+      expect(res.status, email).toBe(200);
+      return res.body.user;
+    };
+    expect((await kode('koor.inggris')).program_ids).toHaveLength(1);
+    expect((await kode('koor.inggris')).jenis_ujian).toEqual(['ujian']);
+    expect((await kode('koor.bimbel')).program_ids).toHaveLength(2);
+    expect((await kode('koor.bimbel')).jenis_ujian).toEqual(['tryout']);
+    expect((await kode('level.bimbel')).level_ids).toHaveLength(3);
+    for (const e of ['front', 'keuangan', 'staff', 'principal']) await kode(e);
+  });
+  it('data dummy lama disesuaikan sekali, data pengguna tidak disentuh', async () => {
+    await ctx.db.query(`UPDATE guru SET program_ids = '{}'`);
+    await ctx.db.query(`UPDATE buku SET level_id = NULL WHERE id IN (SELECT id FROM buku WHERE created_by IS NULL LIMIT 1)`);
+    await ctx.db.query(`INSERT INTO ujian (nama, jenis, program_id, tanggal, biaya, created_by) SELECT 'Punya pengguna', 'ujian', id, '2027-01-10', 0, $1 FROM programs WHERE code = 'bimbel'`, [adminId]);
+    const a = await rapikanDummy(ctx.db);
+    expect(a.guru).toBeGreaterThan(0);
+    expect(a.buku).toBeGreaterThan(0);
+    expect(await rapikanDummy(ctx.db)).toEqual({ buku: 0, guru: 0, ujian: 0 });
+    expect((await ctx.db.query<{ jenis: string }>(`SELECT jenis FROM ujian WHERE nama = 'Punya pengguna'`))[0]!.jenis).toBe('ujian');
   });
 });

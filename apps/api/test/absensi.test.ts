@@ -82,11 +82,10 @@ describe('mengisi absensi', () => {
     await isi('x', LALU, [{ siswa_id: s.Ana, status: 'izin' }, { siswa_id: s.Ana, status: 'hadir' }]).expect(204);
     expect((await tersimpan(LALU)).Ana).toBe('hadir');
   });
-  it('Admin hanya mengubah; satu baris baru membatalkan semuanya', async () => {
-    await isi('admin', LALU, [{ siswa_id: s.Ana, status: 'izin' }, { siswa_id: s.Baru, status: 'hadir' }]).expect(403);
-    await isi('admin', DUA, [{ siswa_id: s.Ana, status: 'hadir', bawaan: true }]).expect(403);
-    expect((await tersimpan(LALU)).Ana).toBe('hadir');
-    await isi('admin', LALU, [{ siswa_id: s.Ana, status: 'izin' }]).expect(204);
+  it('Admin mengubah dan mengisi absensi baru', async () => {
+    await isi('admin', LALU, [{ siswa_id: s.Ana, status: 'izin' }, { siswa_id: s.Baru, status: 'hadir' }]).expect(204);
+    expect(await tersimpan(LALU)).toMatchObject({ Ana: 'izin', Baru: 'hadir' });
+    await db.query('DELETE FROM absensi WHERE siswa_id = $1', [s.Baru]);
   });
   it('menolak isian yang tidak sah', async () => {
     const ok = [{ siswa_id: s.Ana, status: 'hadir' }];
@@ -149,7 +148,7 @@ describe('tidak tercatat dua kali', () => {
 
 describe('notifikasi absensi belum disimpan', () => {
   const jumlah = async (who: string) => (await api('get', '/api/dashboard/antrean', who).expect(200)).body.absensi;
-  it('menghitung pertemuan yang sudah selesai; Admin dan Principal tidak; berkurang setelah disimpan', async () => {
+  it('menghitung pertemuan yang sudah selesai; Principal tidak; berkurang setelah disimpan', async () => {
     // jam kelas dibuat pasti sudah selesai, lalu pasti belum selesai, supaya tes tidak bergantung jam dijalankan
     const jam = (a: string, b: string) => db.query('UPDATE jadwal SET jam_mulai = $1, jam_selesai = $2 WHERE id = $3', [a, b, j.x]);
     await db.query('DELETE FROM absensi');
@@ -159,7 +158,7 @@ describe('notifikasi absensi belum disimpan', () => {
     await db.query('UPDATE jadwal SET tanggal_selesai = $1 WHERE id = $2', [INI, j.x]);
     await db.query(`UPDATE jadwal SET jam_mulai = '00:00', jam_selesai = '00:00:01' WHERE id = $1`, [j.x]);
     expect(await jumlah('x')).toBe(3);
-    expect([await jumlah('sa'), await jumlah('staff'), await jumlah('admin'), await jumlah('principal'), await jumlah('y')]).toEqual([3, 3, 0, 0, 0]);
+    expect([await jumlah('sa'), await jumlah('staff'), await jumlah('admin'), await jumlah('principal'), await jumlah('y')]).toEqual([3, 3, 3, 0, 0]);
     await isi('x', LALU, [{ siswa_id: s.Ana, status: 'hadir' }]).expect(204);
     expect(await jumlah('x')).toBe(2);
     await db.query(`INSERT INTO pertemuan (jadwal_id, tanggal, guru_pengganti_id, alasan) VALUES ($1,$2,$3,'Sakit')`, [j.x, DUA, g.y]);
@@ -197,15 +196,14 @@ describe('laporan harian', () => {
 });
 
 describe('menyimpan nilai', () => {
-  it('banyak sel sekaligus; ganda memakai yang terakhir; Admin hanya mengubah; di luar 0-100 ditolak', async () => {
+  it('banyak sel sekaligus; ganda memakai yang terakhir; Admin juga mengisi; di luar 0-100 ditolak', async () => {
     const k = (await api('put', `/api/akademik/komponen/${level}`, 'staff', { items: [{ nama: 'Tugas', bobot: 40 }, { nama: 'UAS', bobot: 60 }] }).expect(200)).body.items.map((x: any) => x.id);
     const kirim = (who: string, rows: [string, number, number][]) => api('put', '/api/akademik/nilai', who, { level_id: level, rows: rows.map(([n, i, nilai]) => ({ siswa_id: s[n], komponen_id: k[i], nilai })) });
     await kirim('x', [['Ana', 0, 80], ['Ana', 1, 90.5], ['Budi', 0, 0], ['Budi', 0, 70]]).expect(204);
     const r = (await api('get', `/api/akademik/nilai/roster?level_id=${level}`, 'x').expect(200)).body.items;
     expect(r.find((x: any) => x.nama === 'Ana')).toMatchObject({ nilai: { [k[0]]: 80, [k[1]]: 90.5 }, rata: 86.3 });
     expect(r.find((x: any) => x.nama === 'Budi').nilai).toEqual({ [k[0]]: 70 });
-    await kirim('admin', [['Ana', 0, 10], ['Budi', 1, 50]]).expect(403);
-    await kirim('admin', [['Ana', 0, 85]]).expect(204);
+    await kirim('admin', [['Ana', 0, 85], ['Budi', 1, 50]]).expect(204);
     await kirim('x', [['Ana', 0, 100.5]]).expect(400);
     await kirim('x', [['Ana', 0, -1]]).expect(400);
     await kirim('principal', [['Ana', 0, 85]]).expect(403);

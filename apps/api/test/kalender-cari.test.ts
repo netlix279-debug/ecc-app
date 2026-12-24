@@ -77,15 +77,15 @@ describe('kalender: waktu libur', () => {
     expect(judul(await kal('siswaa'))).toEqual(['Libur semester', 'Open house']);
     expect(judul(await kal('guru'))).toEqual(['Libur semester', 'Open house', 'Rapat guru']);
   });
-  it('disembunyikan: kelas kembali masuk; hanya SA yang menghapus', async () => {
+  it('disembunyikan: kelas kembali masuk; hanya SA dan Admin yang menghapus', async () => {
     await api('patch', `/api/kalender/kegiatan/${libur}`, 'guru', { aktif: false }).expect(403);
     await api('patch', `/api/kalender/kegiatan/${libur}`, 'admin', { aktif: false }).expect(204);
     const s = await kal('siswaa');
     expect(s.some((x) => x.id === libur)).toBe(false);
     expect(s.filter((x) => x.libur)).toEqual([]);
     expect((await kal('admin')).find((x) => x.id === libur).aktif).toBe(false);
-    await api('delete', `/api/kalender/kegiatan/${libur}`, 'admin').expect(403);
-    await api('delete', `/api/kalender/kegiatan/${libur}`, 'sa').expect(204);
+    await api('delete', `/api/kalender/kegiatan/${libur}`, 'staff').expect(403);
+    await api('delete', `/api/kalender/kegiatan/${libur}`, 'admin').expect(204);
     await api('delete', `/api/kalender/kegiatan/${libur}`, 'sa').expect(404);
   });
   it('rentang dibatasi', async () => {
@@ -99,11 +99,11 @@ describe('pencarian mengikuti hak akses', () => {
     await request(app).get('/api/cari?q=melati').expect(401);
     await api('get', '/api/cari?q=a', 'sa').expect(400);
   });
-  it('Admin/SA menemukan siswa, guru, jadwal, dan tagihan; akun hanya untuk SA', async () => {
+  it('Admin/SA menemukan siswa, guru, jadwal, dan tagihan; akun juga', async () => {
     const r = await cari('admin', 'melati');
     expect(r.siswa[0].judul).toBe('Murid Melati'); expect(r.guru).toHaveLength(1); expect(r.jadwal).toHaveLength(1); expect(r.tagihan[0].kunci).toBe('INV-Melati');
     expect((await cari('sa', 'siswab@x')).access).toHaveLength(1);
-    expect((await cari('admin', 'siswab@x')).access).toBeUndefined();
+    expect((await cari('admin', 'siswab@x')).access).toHaveLength(1);
     const j = await api('get', `/api/master/jadwal?q=${encodeURIComponent(r.jadwal[0].kunci)}`, 'admin').expect(200);
     expect(j.body.items.map((x: any) => x.id)).toEqual([r.jadwal[0].id]); // kunci membuka baris yang sama di halamannya
   });
@@ -113,10 +113,11 @@ describe('pencarian mengikuti hak akses', () => {
     expect(b.siswa).toBeUndefined(); expect(b.jadwal).toBeUndefined();
     for (const x of [a, b]) for (const k of ['tagihan', 'registrasi', 'access']) expect(x[k]).toBeUndefined();
   });
-  it('Staff dan Principal tidak melihat akun; Principal tidak melihat pendaftaran', async () => {
+  it('Staff dan Principal tidak melihat akun; Principal melihat pendaftaran, Guru tidak', async () => {
     await db.query(`INSERT INTO registrasi (kode, nama, tgl_lahir, email) VALUES ('REG-UJI', 'Calon Melati', '2000-01-01', 'calon@x.id')`);
     expect((await cari('staff', 'melati')).registrasi).toHaveLength(1);
-    expect((await cari('principal', 'melati')).registrasi).toBeUndefined();
+    expect((await cari('principal', 'melati')).registrasi).toHaveLength(1);
+    expect((await cari('guru', 'melati')).registrasi).toBeUndefined();
     for (const w of ['staff', 'principal']) expect((await cari(w, 'akun')).access).toBeUndefined();
   });
   it('Siswa hanya menemukan tagihannya sendiri, tidak pernah data siswa atau guru', async () => {

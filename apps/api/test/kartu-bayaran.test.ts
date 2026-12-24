@@ -23,7 +23,7 @@ const bulan = (b: any, m: number) => b.program[0].bulan[m - 1];
 
 beforeAll(async () => {
   ({ app, db } = await setup());
-  for (const [k, r] of Object.entries({ staff: 'Staff', principal: 'Principal', guru: 'Guru', murid: 'Siswa', murid2: 'Siswa' })) { await addUser(db, { email: `${k}@x.id`, roles: [r] as any }); t[k] = (await loginAs(app, `${k}@x.id`)).token; }
+  for (const [k, r] of Object.entries({ front: 'FrontOffice', principal: 'Principal', guru: 'Guru', murid: 'Siswa', murid2: 'Siswa' })) { await addUser(db, { email: `${k}@x.id`, roles: [r] as any }); t[k] = (await loginAs(app, `${k}@x.id`)).token; }
   const buat = async (nama: string, email: string, induk: string) => (await db.query<{ id: string }>(
     `INSERT INTO siswa (no_induk, nama, tgl_lahir, email, user_id, created_at) VALUES ($1,$2,'2010-01-01',$3,(SELECT id FROM users WHERE email = $3),$4::timestamptz) RETURNING id`, [induk, nama, email, `${Y - 1}-03-05T03:00:00Z`]))[0]!.id;
   siswa = await buat('Murid Satu', 'murid@x.id', 'K-1'); lain = await buat('Murid Dua', 'murid2@x.id', 'K-2');
@@ -72,12 +72,12 @@ describe('kartu bayaran', () => {
     await get(`/api/keuangan/kartu/${siswa}`, 'murid2').expect(404);
     await get(`/api/keuangan/kartu/${siswa}`, 'guru').expect(403);
     await request(app).get('/api/keuangan/kartu').expect(401);
-    await get('/api/keuangan/kartu', 'staff').expect(400);
-    await get('/api/keuangan/kartu/00000000-0000-4000-8000-000000000000', 'staff').expect(404);
+    await get('/api/keuangan/kartu', 'front').expect(400);
+    await get('/api/keuangan/kartu/00000000-0000-4000-8000-000000000000', 'front').expect(404);
     expect((await get(`/api/keuangan/kartu/${siswa}`, 'principal').expect(200)).body.canWrite).toBe(false);
     await db.query(`UPDATE tagihan SET diskon_alasan = 'Rahasia' WHERE siswa_id = $1`, [siswa]);
     expect((await get('/api/keuangan/kartu', 'murid')).text).not.toContain('Rahasia');
-    expect((await get(`/api/keuangan/kartu/${siswa}`, 'staff')).text).toContain('Rahasia');
+    expect((await get(`/api/keuangan/kartu/${siswa}`, 'front')).text).toContain('Rahasia');
     expect((await get('/api/keuangan/kartu', 'murid2')).body).toMatchObject({ program: [], lainnya: [], total_sisa: 0 });
   });
 });

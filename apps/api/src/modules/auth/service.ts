@@ -1,14 +1,20 @@
-import type { Role } from '@ecc/shared';
+import { JENIS_UJIAN_PROGRAM, scopesOf, type JenisUjian, type Role } from '@ecc/shared';
 import { env } from '../../config';
 import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
 import { hashPassword, newRefreshToken, sha256, signAccessToken, verifyPassword } from '../../core/security';
 
-export interface AuthUser { id: string; name: string; email: string; roles: Role[] }
+export interface AuthUser {
+  id: string; name: string; email: string; roles: Role[];
+  /** hanya berisi bila akun memegang peran koordinatornya */
+  program_ids: number[]; level_ids: string[];
+}
 
 export async function loadAuthUser(db: Db, id: string): Promise<AuthUser | null> {
   const rows = await db.query<AuthUser>(
-    `SELECT u.id, u.name, u.email, COALESCE(array_agg(r.code) FILTER (WHERE r.code IS NOT NULL), '{}')::text[] AS roles
+    `SELECT u.id, u.name, u.email, COALESCE(array_agg(r.code) FILTER (WHERE r.code IS NOT NULL), '{}')::text[] AS roles,
+            CASE WHEN bool_or(r.code = 'KoorProgram') THEN ARRAY(SELECT up.program_id::int FROM user_program up WHERE up.user_id = u.id ORDER BY 1) ELSE '{}'::int[] END AS program_ids,
+            CASE WHEN bool_or(r.code = 'KoorLevel') THEN ARRAY(SELECT ul.level_id::text FROM user_level ul WHERE ul.user_id = u.id ORDER BY 1) ELSE '{}'::text[] END AS level_ids
        FROM users u
        LEFT JOIN user_roles ur ON ur.user_id = u.id
        LEFT JOIN roles r ON r.id = ur.role_id
@@ -18,6 +24,19 @@ export async function loadAuthUser(db: Db, id: string): Promise<AuthUser | null>
   );
   return rows[0] ?? null;
 }
+
+/** Data akun untuk layar: ditambah jenis ujian di program yang dipegang, diajar, atau diikuti (siswa), dipakai untuk nama menu Ujian / Try Out. */
+async function profil<T extends AuthUser | null>(db: Db, u: T): Promise<T & { jenis_ujian?: JenisUjian[] }> {
+  if (!u) return u as T & { jenis_ujian?: JenisUjian[] };
+  // guru membaca semua daftar ujian, tetapi nama menunya mengikuti kelasnya
+  const semua = scopesOf(u.roles.filter((r) => r !== 'Guru' && r !== 'Siswa'), 'ujian', 'read').includes('all');
+  const program = await db.query<{ code: string }>(
+    `SELECT p.code FROM programs p WHERE $1 OR p.id = ANY($2::int[]) OR p.id IN (SELECT program_id FROM levels WHERE id = ANY($3::uuid[]))
+        OR p.id IN (SELECT j.program_id FROM jadwal j JOIN guru g ON g.id = j.guru_id WHERE g.user_id = $4 AND j.status = 'approved')
+        OR p.id IN (SELECT e.program_id FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE s.user_id = $4 AND e.status = 'active') ORDER BY p.id`, [semua, u.program_ids, u.level_ids, u.id]);
+  return { ...u, jenis_ujian: [...new Set(program.flatMap((p) => JENIS_UJIAN_PROGRAM[p.code] ?? []))] };
+}
+export const loadProfil = async (db: Db, id: string) => profil(db, await loadAuthUser(db, id));
 
 async function issueRefreshToken(db: Db, userId: string): Promise<string> {
   const token = newRefreshToken();
@@ -42,7 +61,7 @@ export async function login(db: Db, email: string, password: string, ip?: string
     await audit(db, { action: 'login_failed', entity: 'user', entityId: u?.id, meta: { email }, ip });
     return null;
   }
-  const user = await loadAuthUser(db, u.id);
+  const user = await loadProfil(db, u.id);
   if (!user) return null;
   const refreshToken = await issueRefreshToken(db, u.id);
   await db.query('UPDATE users SET last_login_at = now() WHERE id = $1', [u.id]);
@@ -63,7 +82,7 @@ export async function refresh(db: Db, token: string, ip?: string) {
     return null;
   }
   if (new Date(row.expires_at) < new Date()) return null;
-  const user = await loadAuthUser(db, row.user_id);
+  const user = await loadProfil(db, row.user_id);
   if (!user) return null;
   const refreshToken = await db.transaction(async (tx) => {
     await tx.query('UPDATE refresh_tokens SET revoked_at = now() WHERE id = $1', [row.id]);
@@ -103,7 +122,7 @@ export async function changePassword(db: Db, userId: string, current: string, ne
 }
 
 export async function startSession(db: Db, userId: string) {
-  const user = await loadAuthUser(db, userId);
+  const user = await loadProfil(db, userId);
   if (!user) return null;
   return { user, accessToken: signAccessToken(userId), refreshToken: await issueRefreshToken(db, userId) };
 }

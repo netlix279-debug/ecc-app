@@ -166,15 +166,15 @@ export async function kelasTerdampak(db: Db, userId: string, dari: string, sampa
       ORDER BY d.tgl, j.jam_mulai`, [userId, dari, sampai]);
 }
 
-/** Kelas yang belum lewat dan masih atas nama guru yang cutinya sudah disetujui. Sama dengan status 'belum' di `kelasTerdampak`. */
-export async function jumlahTanpaPengganti(db: Db): Promise<number> {
+/** Kelas yang belum lewat dan masih atas nama guru yang cutinya sudah disetujui. Sama dengan status 'belum' di `kelasTerdampak`. `programIds` = hanya kelas program itu. */
+export async function jumlahTanpaPengganti(db: Db, programIds: number[] | null = null): Promise<number> {
   const [x] = await db.query<{ n: number }>(
     `SELECT count(*)::int AS n
        FROM cuti_pegawai c JOIN jadwal j ON j.status = 'approved' JOIN guru g ON g.id = j.guru_id
        CROSS JOIN LATERAL generate_series(greatest(j.tanggal_mulai, c.tanggal_mulai, $1::date)::timestamp, least(j.tanggal_selesai, c.tanggal_selesai)::timestamp, interval '1 day') AS d(tgl)
        LEFT JOIN pertemuan pt ON pt.jadwal_id = j.id AND pt.tanggal = d.tgl::date LEFT JOIN guru gp ON gp.id = pt.guru_pengganti_id
-      WHERE c.status = 'approved' AND c.tanggal_selesai >= $1::date AND extract(isodow FROM d.tgl) = j.hari
+      WHERE ($2::int[] IS NULL OR j.program_id = ANY($2)) AND c.status = 'approved' AND c.tanggal_selesai >= $1::date AND extract(isodow FROM d.tgl) = j.hari
         AND ((pt.id IS NULL AND g.user_id = c.user_id) OR gp.user_id = c.user_id)
-        AND NOT EXISTS (SELECT 1 FROM kegiatan k WHERE k.jenis = 'libur' AND k.aktif AND d.tgl::date BETWEEN k.tanggal_mulai AND k.tanggal_selesai)`, [todayJakarta()]);
+        AND NOT EXISTS (SELECT 1 FROM kegiatan k WHERE k.jenis = 'libur' AND k.aktif AND d.tgl::date BETWEEN k.tanggal_mulai AND k.tanggal_selesai)`, [todayJakarta(), programIds]);
   return x!.n;
 }

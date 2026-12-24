@@ -4,7 +4,7 @@ import Loading from './Loading';
 import PilihJadwal, { jadwalLabel, type OpsiJadwal } from './PilihJadwal';
 import { ui } from './Ui';
 
-/** Jadwal yang diikuti siswa pada satu program aktif; bisa diisi belakangan atau dipindah oleh Staff, Admin, dan SA. */
+/** Jadwal yang diikuti siswa pada satu program aktif; bisa diisi belakangan atau dipindah oleh yang mengurus data siswa. */
 export default function JadwalSiswa({ enrollmentId, judul, version }: { enrollmentId: string; judul: string; version: number }) {
   const [d, setD] = useState<{ opsi: OpsiJadwal[]; dipilih: string[] } | null>(null);
   const [edit, setEdit] = useState<string[] | null>(null);
