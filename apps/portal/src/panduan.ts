@@ -70,7 +70,7 @@ export const PANDUAN: Record<string, Panduan> = {
       { judul: 'Memberi diskon biaya kursus', untuk: PENYETUJU, langkah: ['Di bagian Biaya siswa, klik Atur diskon.', 'Isi nominal dan alasan. Diskon memotong tagihan bulanan berikutnya, bukan tagihan yang sudah dibuat.', 'Alasannya hanya terlihat oleh staf. Siswa hanya melihat besar potongannya.', 'Paket tidak mendapat diskon ini, karena harga paket sudah termasuk diskon.'] },
       { judul: 'Menonaktifkan siswa', untuk: PENYETUJU, langkah: ['Buka rincian siswa, lalu klik Nonaktifkan. Siswa tidak bisa masuk lagi sampai diaktifkan kembali.', 'Siswa yang nonaktif karena cuti lebih dari 2 bulan harus membayar biaya registrasi lagi saat diaktifkan.'] },
     ],
-    catatan: [{ teks: 'Siswa baru ditambahkan lewat menu Registrasi, bukan dari halaman ini.', untuk: SEMUA_STAF }, { teks: 'Anda hanya melihat siswa di kelas yang Anda ajar.', untuk: ['Guru'] }],
+    catatan: [{ teks: 'Siswa baru ditambahkan lewat menu Registrasi, bukan dari halaman ini.', untuk: SEMUA_STAF }, { teks: 'Anda hanya melihat siswa di jadwal yang Anda ajar. Siswa yang belum dipilihkan jadwal terlihat oleh semua guru di levelnya.', untuk: ['Guru'] }],
   },
   '/guru': {
     ringkas: 'Data guru. Akun untuk masuk dibuat sekaligus saat guru ditambahkan.',

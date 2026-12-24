@@ -27,7 +27,7 @@ export const MATRIX = {
   ujian: { SA: 'CRUD', Admin: 'CRUD', Guru: 'R', Staff: 'CRU', Principal: 'R', Siswa: 'R C@own' },
   nilai: { SA: 'CRUD', Admin: 'CRUD', Guru: 'CRU@kelas', Staff: 'CRU', Principal: 'R', Siswa: 'R@own' },
   // approve pada raport = menerbitkan raport
-  raport: { SA: 'CRUDA', Admin: 'CRUDA', Guru: 'R U@kelas', Staff: 'R', Principal: 'R', Siswa: 'R@own' },
+  raport: { SA: 'CRUDA', Admin: 'CRUDA', Guru: 'RU@kelas', Staff: 'R', Principal: 'R', Siswa: 'R@own' },
   tagihan: { SA: 'CRUD', Admin: 'CRUD', Staff: 'CRU', Principal: 'R', Siswa: 'R@own' },
   pesan: { SA: 'CRUD', Admin: 'CRUD', Guru: 'CR@own', Staff: 'CR@own', Principal: 'CR@own', Siswa: 'R@own' },
   blast_tagihan: { SA: 'CRUD', Admin: 'CRUD', Staff: 'CR', Principal: 'R' },

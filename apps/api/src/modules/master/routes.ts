@@ -1,3 +1,4 @@
+import { can } from '@ecc/shared';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { authenticate } from '../../core/authenticate';
@@ -73,6 +74,10 @@ export function masterRoutes(db: Db) {
       const row = await getEntity(db, def, idSchema.parse(req.params.id));
       const a = actorOf(req);
       if (row.status !== 'approved' && !mayWrite(a.roles, def) && !a.roles.includes('Admin')) throw new AppError(404, 'NOT_FOUND', `${def.label} tidak ditemukan.`);
+      if (key === 'jadwal' && can(a.roles, 'jadwal', 'read') === 'own') {
+        const [milik] = await db.query('SELECT 1 FROM guru WHERE id = $1 AND user_id = $2', [row.guru_id, a.userId]);
+        if (!milik) throw new AppError(404, 'NOT_FOUND', `${def.label} tidak ditemukan.`);
+      }
       res.json({ item: sanitize(def, a.roles, row) });
     }));
     r.post(base, authorize(def.module, 'create'), h(async (req, res) => {

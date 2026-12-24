@@ -274,3 +274,9 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Isi matriks Admin sama dengan SA. Satu-satunya batas: akun SA. Admin tidak bisa mengubah, menonaktifkan, menghapus, atau mereset akun SA, dan tidak bisa memberi peran SA kepada siapa pun (`canManageAccount` di `packages/shared`, dipakai API dan portal).
 - Riwayat perubahan menampilkan tindakan semua orang bagi Admin.
 - Persetujuan sendiri diatur `canApproveOwn`. Peran penyetuju lain yang ditambahkan nanti tetap tidak boleh menyetujui buatannya sendiri.
+
+## Cakupan data Guru per kelas (2026-12-25, tanpa migrasi)
+- Aturan pemilik: guru tidak bisa mengakses kelas lain. Kelas = jadwal guru itu, bukan levelnya. Berlaku untuk siswa, nilai, raport, peserta dan hasil ujian, ringkasan beranda, pencarian, dan penerima pesan (`enrollmentGuru` dan `guruKelasSiswa` di `core/scope.ts`).
+- Siswa yang belum memilih jadwal terlihat oleh semua guru di levelnya, sama seperti di absensi. Pilihkan jadwalnya supaya hanya gurunya yang melihat.
+- Guru pengganti membuka absensi pertemuan yang digantikannya saja. Nilai dan raport tetap pada guru aslinya.
+- Yang tetap terlihat oleh semua guru karena bukan data kelas: daftar level, buku, guru, dan jadwal ujian.

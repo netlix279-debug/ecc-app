@@ -8,7 +8,7 @@ import { AppError, conflict, forbidden } from '../../core/errors';
 import { h } from '../../core/http';
 import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
-import { guruKelasSiswa } from '../../core/scope';
+import { enrollmentGuru, guruKelasSiswa } from '../../core/scope';
 import { tanggalId } from '../../core/validators';
 import { cancelUjianTagihan, createUjianTagihan } from '../keuangan/service';
 import { cekGuruPertemuan, hariIniWib, pertemuanAntara, pertemuanDi, pertemuanTerakhir, siswaTidakMasuk } from '../pertemuan/service';
@@ -171,7 +171,9 @@ export function akademikRoutes(db: Db) {
     db.query<{ id: string; nama: string; bobot: number; urutan: number }>('SELECT id, nama, bobot::float8 AS bobot, urutan FROM komponen_nilai WHERE level_id = $1 ORDER BY urutan, nama', [levelId]);
 
   r.get('/komponen/:levelId', authorize('nilai', 'read'), h(async (req, res) => {
-    res.json({ items: await komponenOf(idSchema.parse(req.params.levelId)) });
+    const levelId = idSchema.parse(req.params.levelId);
+    await assertLevelAccess(db, req, levelId);
+    res.json({ items: await komponenOf(levelId) });
   }));
 
   r.put('/komponen/:levelId', authorize('nilai', 'read'), h(async (req, res) => {
@@ -216,6 +218,7 @@ export function akademikRoutes(db: Db) {
     const args: unknown[] = [programId, level_id];
     let w = '';
     if (pq.q) { args.push(likePattern(pq.q)); w = `AND (s.nama ILIKE $3 OR s.no_induk ILIKE $3)`; }
+    if (req.scope === 'kelas') { args.push(actorOf(req).userId); w += ` AND ${enrollmentGuru(`$${args.length}`)}`; }
     const from = `FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE e.program_id = $1 AND e.level_id = $2 AND e.status = 'active' AND s.status = 'active' ${w}`;
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
     const rows = await db.query<{ siswa_id: string; nama: string; no_induk: string }>(
@@ -246,8 +249,10 @@ export function akademikRoutes(db: Db) {
     const komponen = new Set((await komponenOf(b.level_id)).map((k) => k.id));
     if (b.rows.some((x) => !komponen.has(x.komponen_id))) throw new AppError(400, 'VALIDATION', 'Komponen tidak termasuk level ini.');
     const ids = [...new Set(b.rows.map((x) => x.siswa_id))];
-    const ok = await db.query('SELECT 1 FROM enrollment WHERE program_id = $1 AND level_id = $2 AND status = \'active\' AND siswa_id = ANY($3::uuid[])', [programId, b.level_id, ids]);
-    if (ok.length !== ids.length) throw new AppError(400, 'VALIDATION', 'Ada siswa yang bukan peserta level ini.');
+    const kelas = req.scope === 'kelas';
+    const ok = await db.query(`SELECT 1 FROM enrollment e WHERE e.program_id = $1 AND e.level_id = $2 AND e.status = 'active' AND e.siswa_id = ANY($3::uuid[]) ${kelas ? `AND ${enrollmentGuru('$4')}` : ''}`,
+      [programId, b.level_id, ids, ...(kelas ? [a.userId] : [])]);
+    if (ok.length !== ids.length) throw new AppError(400, 'VALIDATION', kelas ? 'Ada siswa yang bukan peserta kelas Anda.' : 'Ada siswa yang bukan peserta level ini.');
     await db.transaction(async (tx) => {
       const rows = [...new Map(b.rows.map((x) => [`${x.siswa_id}:${x.komponen_id}`, x])).values()];
       if (!cs) {
@@ -329,12 +334,18 @@ export function akademikRoutes(db: Db) {
     res.json({ items });
   }));
 
+  /** Peserta ujian (id = $1) yang mengikuti program dan level ujian itu di kelas guru. */
+  const pesertaUjianGuru = (p: string) => guruKelasSiswa('s', p, `EXISTS (SELECT 1 FROM ujian uj WHERE uj.id = $1 AND uj.program_id = e.program_id AND (uj.level_id IS NULL OR uj.level_id = e.level_id))`);
+
   r.get('/ujian/:id/peserta', authorize('ujian', 'read'), h(async (req, res) => {
     const pq = pageQuery.parse(req.query);
     const id = idSchema.parse(req.params.id);
     const args: unknown[] = [id];
     const w: string[] = ['x.ujian_id = $1'];
-    if (req.scope === 'own') { args.push(actorOf(req).userId); w.push(`s.user_id = $${args.length}`); }
+    // daftar ujian terbuka untuk semua guru, tetapi peserta dan hasilnya mengikuti hak baca nilai
+    const scope = can(actorOf(req).roles, 'nilai', 'read');
+    if (!scope) throw forbidden();
+    if (scope !== 'all') { args.push(actorOf(req).userId); w.push(scope === 'own' ? `s.user_id = $${args.length}` : pesertaUjianGuru(`$${args.length}`)); }
     if (pq.q) { args.push(likePattern(pq.q)); w.push(`(s.nama ILIKE $${args.length} OR s.no_induk ILIKE $${args.length})`); }
     const from = `FROM ujian_peserta x JOIN siswa s ON s.id = x.siswa_id WHERE ${w.join(' AND ')}`;
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
@@ -393,7 +404,7 @@ export function akademikRoutes(db: Db) {
       for (const row of b.rows) {
         const args: unknown[] = [id, row.siswa_id];
         let guard = '';
-        if (scope === 'kelas') { args.push(a.userId); guard = `AND ${guruKelasSiswa('s', '$3')}`; }
+        if (scope === 'kelas') { args.push(a.userId); guard = `AND ${pesertaUjianGuru('$3')}`; }
         const [p] = await tx.query<{ nilai: number | null }>(`SELECT x.nilai FROM ujian_peserta x JOIN siswa s ON s.id = x.siswa_id WHERE x.ujian_id = $1 AND x.siswa_id = $2 ${guard}`, args);
         if (!p) throw new AppError(400, 'VALIDATION', 'Siswa bukan peserta ujian ini atau bukan siswa kelas Anda.');
         if (!cs && p.nilai === null) throw forbidden('Peran Anda hanya boleh mengubah hasil yang sudah ada.');

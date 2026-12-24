@@ -6,7 +6,7 @@ import type { Db } from '../../core/db';
 import { forbidden } from '../../core/errors';
 import { h } from '../../core/http';
 import { authorize } from '../../core/rbac';
-import { siswaScopeSql } from '../../core/scope';
+import { enrollmentGuru, guruKelasSiswa, siswaScopeSql } from '../../core/scope';
 import { sedangCuti } from '../siswa/jadwal';
 import { jumlahTanpaPengganti } from '../cuti/service';
 import { getSetting } from '../siswa/service';
@@ -74,21 +74,24 @@ export function dashboardRoutes(db: Db) {
     const args: unknown[] = [];
     const sc = siswaScopeSql(req, 's', args);
     const scW = sc ? `AND ${sc}` : '';
+    // guru: angka per program, absensi, dan nilai hanya dari kelasnya, bukan dari program lain yang diikuti siswanya ($1 = guru)
+    const kelas = req.scope === 'kelas';
+    const absW = kelas ? `AND EXISTS (SELECT 1 FROM jadwal ja JOIN guru ga ON ga.id = ja.guru_id WHERE ja.id = a.jadwal_id AND ga.user_id = $1)` : '';
     const [tot] = await db.query<{ aktif: number; cuti: number }>(`SELECT count(*)::int AS aktif, count(*) FILTER (WHERE ${sedangCuti('s.id', WIB)})::int AS cuti FROM siswa s WHERE s.status = 'active' ${scW}`, args);
     const perProgram = await db.query(
       `SELECT p.name AS program, count(DISTINCT s.id)::int AS siswa FROM enrollment e JOIN siswa s ON s.id = e.siswa_id AND s.status = 'active' ${scW} JOIN programs p ON p.id = e.program_id
-        WHERE e.status = 'active' GROUP BY p.id, p.name ORDER BY p.id`, args);
+        WHERE e.status = 'active' ${kelas ? `AND ${enrollmentGuru('$1')}` : ''} GROUP BY p.id, p.name ORDER BY p.id`, args);
     const abs = await db.query<{ status: string; n: number }>(
-      `SELECT a.status, count(*)::int AS n FROM absensi a JOIN siswa s ON s.id = a.siswa_id WHERE a.tanggal >= ${WIB} - 30 ${scW} GROUP BY a.status`, args);
+      `SELECT a.status, count(*)::int AS n FROM absensi a JOIN siswa s ON s.id = a.siswa_id WHERE a.tanggal >= ${WIB} - 30 ${scW} ${absW} GROUP BY a.status`, args);
     const absensi = { hadir: 0, izin: 0, sakit: 0, alpa: 0 } as Record<string, number>;
     for (const a of abs) absensi[a.status] = a.n;
     const total = Object.values(absensi).reduce((x, y) => x + y, 0);
     const nilai = await db.query(
       `SELECT p.name AS program, l.nama AS level, round(avg(n.nilai), 1)::float8 AS rata_rata, count(DISTINCT n.siswa_id)::int AS siswa
-         FROM nilai n JOIN siswa s ON s.id = n.siswa_id ${scW} JOIN komponen_nilai k ON k.id = n.komponen_id JOIN levels l ON l.id = k.level_id JOIN programs p ON p.id = l.program_id
+         FROM nilai n JOIN siswa s ON s.id = n.siswa_id JOIN komponen_nilai k ON k.id = n.komponen_id ${kelas ? `AND ${guruKelasSiswa('s', '$1', 'e.level_id = k.level_id')}` : scW} JOIN levels l ON l.id = k.level_id JOIN programs p ON p.id = l.program_id
         GROUP BY p.id, p.name, l.id, l.nama, l.urutan ORDER BY p.id, l.urutan LIMIT 30`, args);
     const alpa = await db.query(
-      `SELECT s.nama, s.no_induk, count(*)::int AS alpa FROM absensi a JOIN siswa s ON s.id = a.siswa_id WHERE a.status = 'alpa' AND a.tanggal >= ${WIB} - 30 ${scW}
+      `SELECT s.nama, s.no_induk, count(*)::int AS alpa FROM absensi a JOIN siswa s ON s.id = a.siswa_id WHERE a.status = 'alpa' AND a.tanggal >= ${WIB} - 30 ${scW} ${absW}
         GROUP BY s.id, s.nama, s.no_induk ORDER BY alpa DESC, s.nama LIMIT 5`, args);
     const showPending = req.scope === 'all';
     const [pending] = showPending ? await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM registrasi WHERE status IN ('pending','needs_revision')`) : [undefined];

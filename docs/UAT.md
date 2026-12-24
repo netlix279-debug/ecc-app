@@ -22,7 +22,7 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 | SA | Semua, termasuk Akun pengguna dan Riwayat perubahan | - |
 | Admin | Semua modul seperti SA, termasuk menyetujui buatannya sendiri dan Akun pengguna | Mengubah, mereset, atau menghapus akun SA; memberi peran SA |
 | Staff | Buat pendaftaran, buat tagihan, catat pembayaran | Dashboard keuangan, setujui apa pun, diskon |
-| Guru | Absensi, nilai, catatan raport untuk kelasnya | Data siswa kelas lain, blast tagihan |
+| Guru | Absensi, nilai, catatan raport untuk kelasnya | Siswa, nilai, raport, dan hasil ujian kelas lain, termasuk kelas guru lain di level yang sama; blast tagihan |
 | Principal | Lihat semuanya (baca saja), dashboard | Mengubah data apa pun |
 | Siswa | Melihat tagihan, raport, ujian, pesan sendiri; ajukan ubah data | Portal, data siswa lain, pendaftaran orang lain |
 

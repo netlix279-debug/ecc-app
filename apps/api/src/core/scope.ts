@@ -1,9 +1,18 @@
 import type { Request } from 'express';
+import { terdaftarDiJadwal } from '../modules/siswa/jadwal';
 
-/** Potongan SQL: siswa `alias` termasuk kelas milik guru (user = $n), yaitu punya enrollment aktif di program+level jadwal approved guru itu. */
-export const guruKelasSiswa = (alias: string, p: string) => `EXISTS (
-  SELECT 1 FROM enrollment e JOIN jadwal j ON j.program_id = e.program_id AND j.level_id = e.level_id AND j.status = 'approved'
-    JOIN guru g ON g.id = j.guru_id WHERE e.siswa_id = ${alias}.id AND e.status = 'active' AND g.user_id = ${p})`;
+/**
+ * Potongan SQL: enrollment `e` ada di kelas milik guru (user = $n), yaitu jadwal approved guru itu yang diikuti siswanya.
+ * Dua guru di level yang sama hanya melihat siswa jadwalnya masing-masing. Siswa yang belum memilih jadwal terlihat oleh semua guru levelnya, seperti di absensi.
+ */
+export const enrollmentGuru = (p: string) => `EXISTS (
+  SELECT 1 FROM jadwal jg JOIN guru gg ON gg.id = jg.guru_id
+   WHERE jg.program_id = e.program_id AND jg.level_id = e.level_id AND jg.status = 'approved' AND gg.user_id = ${p}
+     AND ${terdaftarDiJadwal('jg.id', `(now() AT TIME ZONE 'Asia/Jakarta')`)})`;
+
+/** Potongan SQL: siswa `alias` punya program aktif di kelas guru. `syarat` mempersempit ke program/level tertentu lewat enrollment `e`. */
+export const guruKelasSiswa = (alias: string, p: string, syarat = 'true') => `EXISTS (
+  SELECT 1 FROM enrollment e WHERE e.siswa_id = ${alias}.id AND e.status = 'active' AND ${syarat} AND ${enrollmentGuru(p)})`;
 
 export const siswaOwn = (alias: string, p: string) => `${alias}.user_id = ${p}`;
 
