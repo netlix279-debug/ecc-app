@@ -5,16 +5,22 @@ import Loading from '../components/Loading';
 import { useAntrean } from '../components/antrean';
 import { tabSetuju, type JenisSetuju } from '../persetujuan';
 import Approvals from './Approvals';
+import { DaftarKoreksi } from '../components/Koreksi';
 import { CutiMenunggu } from './Cuti';
+import { PengeluaranMenunggu } from './Pengeluaran';
 import PerubahanSiswa from './PerubahanSiswa';
 import Pesan from './Pesan';
 import Registrasi from './Registrasi';
 import { KlaimQueue } from './Tagihan';
 import { UsulanMenunggu } from './Tarif';
+import { SelisihMenunggu } from './TutupBuku';
 
 const ISI: Record<JenisSetuju, () => ReactNode> = {
   registrasi: () => <Registrasi menunggu />,
   bayar: () => <KlaimQueue />,
+  pengeluaran: () => <PengeluaranMenunggu />,
+  koreksi: () => <DaftarKoreksi menunggu />,
+  selisih: () => <SelisihMenunggu />,
   siswa: () => <PerubahanSiswa />,
   cuti: () => <CutiMenunggu />,
   master: () => <Approvals />,

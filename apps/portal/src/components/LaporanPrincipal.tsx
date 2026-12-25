@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Module } from '@ecc/shared';
 import { api } from '../api';
+import { labelKategori } from '../pages/Pengeluaran';
 import { useAuth } from '../auth';
 import { HARI } from '../resources';
-import Grafik, { bulanPendek, persen, Stat } from './Grafik';
+import Grafik, { bulanPendek, Peringkat, persen, Stat } from './Grafik';
 import Loading from './Loading';
 
 interface KelasIsi { jadwal_id: string; program: string; level: string; guru: string; hari: number; jam: string; kapasitas: number; siswa: number; persen: number }
@@ -19,6 +20,7 @@ export interface Laporan {
   pendaftaran: { masuk: number; disetujui: number; ditolak: number; menunggu: number; masuk_lalu: number };
   kelas: { jumlah: number; tempat: number; terisi: number; persen: number | null; sepi: KelasIsi[]; penuh: KelasIsi[] };
   keringanan: { total: number; tagihan: number };
+  pengeluaran: { total: number; total_lalu: number; per_kategori: { kategori: string; total: number }[] };
   pertemuan: { terjadwal: number; ditiadakan: number; diganti: number };
   guru: { guru: string; kelas: number; jam: number; siswa: number; pertemuan: number; digantikan: number; belum_absen: number }[];
 }
@@ -49,6 +51,7 @@ function unduh(d: Laporan) {
     ['Siswa', 'Semua', 'Siswa aktif sekarang', d.siswa.aktif], ['Siswa', 'Semua', 'Sedang cuti', d.siswa.cuti], ['Siswa', 'Semua', 'Siswa baru', d.siswa.baru], ['Siswa', 'Semua', 'Siswa berhenti', d.siswa.berhenti],
     ['Pendaftaran', 'Semua', 'Masuk', d.pendaftaran.masuk], ['Pendaftaran', 'Semua', 'Disetujui', d.pendaftaran.disetujui], ['Pendaftaran', 'Semua', 'Ditolak atau batal', d.pendaftaran.ditolak],
     ['Penagihan', 'Semua', 'Tagihan jatuh tempo', d.penagihan.ditagih], ['Penagihan', 'Semua', 'Sudah dibayar', d.penagihan.dibayar], ['Penagihan', 'Semua', 'Diskon diberikan', d.keringanan.total],
+    ['Pengeluaran', 'Semua', 'Uang keluar', d.pengeluaran.total], ['Pengeluaran', 'Semua', 'Uang keluar bulan sebelumnya', d.pengeluaran.total_lalu], ...d.pengeluaran.per_kategori.map((x): [string, string, string, unknown] => ['Pengeluaran', labelKategori(x.kategori), 'Uang keluar', x.total]),
     ['Kelas', 'Semua', 'Kelas aktif', d.kelas.jumlah], ['Kelas', 'Semua', 'Tempat', d.kelas.tempat], ['Kelas', 'Semua', 'Terisi', d.kelas.terisi],
     ...d.program.flatMap((p): [string, string, string, unknown][] => { const n = p.program ?? 'Registrasi dan umum'; return [['Program', n, 'Siswa aktif', p.siswa], ['Program', n, 'Siswa baru', p.baru], ['Program', n, 'Pendapatan', p.pendapatan], ['Program', n, 'Pendapatan bulan sebelumnya', p.pendapatan_lalu], ['Program', n, 'Uang diterima', p.kas], ['Program', n, 'Terlambat dibayar', p.tunggakan], ['Program', n, 'Kehadiran (%)', p.persen_hadir], ['Program', n, 'Rata-rata nilai', p.rata_nilai]]; }),
     ...d.guru.flatMap((g): [string, string, string, unknown][] => [['Guru', g.guru, 'Kelas', g.kelas], ['Guru', g.guru, 'Jam per minggu', g.jam], ['Guru', g.guru, 'Siswa', g.siswa], ['Guru', g.guru, 'Pertemuan bulan ini', g.pertemuan], ['Guru', g.guru, 'Digantikan', g.digantikan], ['Guru', g.guru, 'Absensi belum diisi', g.belum_absen]]),
@@ -74,7 +77,7 @@ export default function LaporanPrincipal() {
   if (!d || d.bulan !== bulan) return <section className="stack">{atas}<Loading /></section>;
   const berjalan = bulan === kini, perlu = menonjol(d, berjalan);
   const jumlah = (f: (p: Laporan['program'][number]) => number) => d.program.reduce((n, p) => n + f(p), 0);
-  const pendapatan = jumlah((p) => p.pendapatan), lalu = jumlah((p) => p.pendapatan_lalu);
+  const pendapatan = jumlah((p) => p.pendapatan), lalu = jumlah((p) => p.pendapatan_lalu), kas = jumlah((p) => p.kas);
   return (
     <section className="stack laporan">
       {atas}
@@ -116,6 +119,16 @@ export default function LaporanPrincipal() {
             <li><span>Diskon diberikan<br /><small className="muted">{d.keringanan.tagihan} tagihan</small></span><b>{rp(d.keringanan.total)}</b></li>
           </ul>
         </section>
+        <section className="panel stack">
+          <h3 style={{ margin: 0 }}>Uang masuk dan keluar</h3>
+          <ul className="baris">
+            <li><span>Uang diterima</span><b>{rp(kas)}</b></li>
+            <li><span>Uang keluar<br /><small className="muted">{beda(d.pengeluaran.total, d.pengeluaran.total_lalu, rp)}</small></span><b>{rp(d.pengeluaran.total)}</b></li>
+            <li><span><strong>Selisih</strong></span><b>{rp(kas - d.pengeluaran.total)}</b></li>
+          </ul>
+          <small className="muted">Hanya pengeluaran yang dicatat di menu Pengeluaran. Gaji ikut terhitung setelah dicatat di sana.</small>
+        </section>
+        <section className="panel stack"><h3 style={{ margin: 0 }}>Uang keluar per jenis</h3><Peringkat tulis={rp} kosong="Belum ada pengeluaran bulan ini." data={d.pengeluaran.per_kategori.map((x) => ({ label: labelKategori(x.kategori), nilai: x.total }))} /></section>
         {([['Kelas paling sepi', `Terisi kurang dari ${d.batas.kelas_sepi}%`, d.kelas.sepi, `Tidak ada kelas yang terisi kurang dari ${d.batas.kelas_sepi}%.`], ['Kelas hampir penuh', `Terisi ${d.batas.kelas_penuh}% atau lebih`, d.kelas.penuh, `Tidak ada kelas yang terisi ${d.batas.kelas_penuh}% atau lebih.`]] as const).map(([judul, ket, isi, kosong]) => (
           <section className="panel stack" key={judul}><div><h3 style={{ margin: 0 }}>{judul}</h3><small className="muted">{ket}, keadaan sekarang</small></div>
             {isi.length ? <ul className="baris">{isi.map((k) => <li key={k.jadwal_id}><span>{namaKelas(k)}<br /><small className="muted">{k.guru}</small></span><b>{k.siswa} dari {k.kapasitas}</b></li>)}</ul> : <p className="muted" style={{ margin: 0 }}>{kosong}</p>}</section>
@@ -128,7 +141,6 @@ export default function LaporanPrincipal() {
           <tbody>{d.guru.length === 0 && <tr><td colSpan={7} className="muted">Belum ada kelas aktif.</td></tr>}{d.guru.map((g) => <tr key={g.guru}><td>{g.guru}</td><td>{g.kelas}</td><td>{String(g.jam).replace('.', ',')}</td><td>{g.siswa}</td><td>{g.pertemuan}</td><td>{g.digantikan}</td><td>{g.belum_absen}</td></tr>)}</tbody>
         </table>
       </section>
-      <p className="muted" style={{ margin: 0 }}>Belum bisa ditampilkan: pengeluaran, gaji, dan laba. Ketiganya muncul setelah pencatatan pengeluaran dan penggajian tersedia.</p>
     </section>
   );
 }

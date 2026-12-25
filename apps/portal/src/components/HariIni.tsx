@@ -1,6 +1,6 @@
 import { METODE_LABEL, type MetodeBayar } from '@ecc/shared';
 import { hariIniWib, rupiah as rp, tgl, useRealtime } from '@ecc/ui';
-import { BookOpen, Search, UserPlus, Wallet } from 'lucide-react';
+import { BookOpen, LockKeyhole, Search, UserPlus, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
@@ -19,7 +19,7 @@ interface Isi {
 const BANYAK = 6;
 /** Pekerjaan Front Office yang paling sering, langsung membuka formulirnya. */
 const PINTASAN = [
-  ['/registrasi?baru=1', 'Pendaftaran baru', UserPlus], ['/tagihan', 'Terima pembayaran', Wallet], ['/tagihan?buka=buku', 'Jual buku', BookOpen], ['/siswa', 'Cari siswa', Search],
+  ['/registrasi?baru=1', 'Pendaftaran baru', UserPlus], ['/tagihan', 'Terima pembayaran', Wallet], ['/tagihan?buka=buku', 'Jual buku', BookOpen], ['/siswa', 'Cari siswa', Search], ['/tutup-buku', 'Tutup buku', LockKeyhole],
 ] as const;
 
 /**
@@ -33,7 +33,7 @@ export default function HariIni() {
   const [semua, setSemua] = useState(false);
   const muat = useCallback(() => { api<Isi>('/dashboard/ringkasan').then(setD).catch(() => {}); }, []);
   useEffect(muat, [muat]);
-  useRealtime(['keuangan', 'registrasi', 'absensi', 'pertemuan', 'master', 'ujian'], muat);
+  useRealtime(['keuangan', 'tutup-buku', 'registrasi', 'absensi', 'pertemuan', 'master', 'ujian'], muat);
   const uang = d?.uang_hari_ini, daftar = d?.pendaftaran, kelas = d?.kelas_hari_ini, ujian = d?.ujian_dekat;
   const absensi = allowed('absensi', 'read'), mengisi = allowed('absensi', 'update');
   const guru = hasRole('Guru');

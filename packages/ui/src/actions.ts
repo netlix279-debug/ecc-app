@@ -7,9 +7,9 @@ const RULES: [RegExp, string][] = [
   [/^buat akun/, 'akun'], [/^catat pembayaran/, 'bayar'], [/^(beri )?diskon/, 'diskon'], [/^minta revisi/, 'revisi'],
   [/^(setujui|approve)/, 'setuju'], [/^terbitkan/, 'terbit'], [/^tolak/, 'tolak'], [/^batalkan/, 'batal'], [/^batal$/, 'tutup'],
   [/^nonaktifkan/, 'nonaktif'], [/^aktifkan/, 'aktif'], [/^hapus/, 'hapus'], [/^(ubah|edit)/, 'ubah'], [/^ganti password/, 'kunci'],
-  [/^tutup/, 'tutup'], [/^(simpan|terapkan)/, 'simpan'], [/^(ajukan|kirim)/, 'kirim'], [/^unggah/, 'unggah'], [/^(unduh|ekspor)/, 'unduh'],
+  [/^tutup(?! buku)/, 'tutup'], [/^(simpan|terapkan)/, 'simpan'], [/^(ajukan|kirim)/, 'kirim'], [/^unggah/, 'unggah'], [/^(unduh|ekspor)/, 'unduh'],
   [/^salin/, 'salin'], [/^keluar/, 'keluar'], [/^masuk$/, 'masuk'], [/^(kembali|sebelumnya)/, 'kembali'], [/^(lanjut|berikutnya)/, 'lanjut'],
-  [/^tampilkan/, 'tampil'], [/^sembunyikan/, 'sembunyi'], [/^(hitung ulang|muat ulang)/, 'muat'], [/^(lihat|detail|buka)/, 'lihat'],
+  [/^tampilkan/, 'tampil'], [/^sembunyikan/, 'sembunyi'], [/^(hitung ulang|muat ulang)/, 'muat'], [/^(lihat|detail|buka(?! lagi))/, 'lihat'],
   [/^(cek|cari)/, 'cari'], [/^(buat|tambah)/, 'tambah'], [/baru$/, 'tambah'],
 ];
 const SKIP = '.icon-btn, .tabs button, [role="tab"], .seg-head, .avatar, .chip button, .toast button';

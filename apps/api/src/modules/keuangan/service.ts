@@ -29,11 +29,14 @@ export const kunciTagihan = (tx: Db, id: string) => tx.query('SELECT 1 FROM tagi
 /**
  * Satu baris per pembayaran. Nomor kwitansi mengikuti urutan pencatatan, bukan tanggal bayar, supaya kwitansi yang sudah dicetak
  * tidak berganti nomor saat pembayaran bertanggal lebih lama dicatat belakangan. `sisa_setelah` = sisa tagihan sesudah pembayaran itu.
+ * Baris berjumlah negatif adalah koreksi (`jenis_koreksi`), bukan kwitansi. `dibatalkan` = kwitansi ini salah catat dan sudah dibalik.
  */
 export const KWITANSI_SQL = `SELECT x.*, x.nomor_tagihan || '-' || x.urut AS nomor, (x.total - x.kumulatif)::float8 AS sisa_setelah FROM (
     SELECT p.id, p.tagihan_id, p.jumlah::float8 AS jumlah, p.metode, p.tanggal::text AS tanggal, p.catatan, p.created_at, u.name AS dicatat_oleh, t.nomor AS nomor_tagihan, t.jumlah AS total,
+           p.tanggal_buku::text AS tanggal_buku, k.jenis AS jenis_koreksi, EXISTS (SELECT 1 FROM pembayaran b JOIN koreksi_kas kb ON kb.id = b.koreksi_id WHERE b.membalik = p.id AND kb.jenis = 'salah_catat') AS dibatalkan,
+           EXISTS (SELECT 1 FROM koreksi_kas kt WHERE kt.pembayaran_id = p.id AND kt.status = 'pending') AS menunggu_koreksi,
            (row_number() OVER w)::int AS urut, sum(p.jumlah) OVER w AS kumulatif
-      FROM pembayaran p JOIN tagihan t ON t.id = p.tagihan_id LEFT JOIN users u ON u.id = p.dicatat_oleh
+      FROM pembayaran p JOIN tagihan t ON t.id = p.tagihan_id LEFT JOIN users u ON u.id = p.dicatat_oleh LEFT JOIN koreksi_kas k ON k.id = p.koreksi_id
     WINDOW w AS (PARTITION BY p.tagihan_id ORDER BY p.created_at, p.id ROWS UNBOUNDED PRECEDING)) x`;
 
 export async function nextNomor(db: Db) {
@@ -188,7 +191,7 @@ export async function createUjianTagihan(db: Db, siswaId: string, ujianId: strin
 export async function cancelUjianTagihan(db: Db, siswaId: string, ujianId: string) {
   await db.query(
     `UPDATE tagihan SET batal = true, batal_alasan = 'Peserta dikeluarkan dari ujian'
-      WHERE siswa_id = $1 AND ujian_id = $2 AND NOT batal AND NOT EXISTS (SELECT 1 FROM pembayaran p WHERE p.tagihan_id = tagihan.id)`, [siswaId, ujianId]);
+      WHERE siswa_id = $1 AND ujian_id = $2 AND NOT batal AND COALESCE((SELECT sum(p.jumlah) FROM pembayaran p WHERE p.tagihan_id = tagihan.id), 0) = 0`, [siswaId, ujianId]);
 }
 
 /** Tanggal hari ini di Jakarta (YYYY-MM-DD). */

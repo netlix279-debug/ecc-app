@@ -11,6 +11,7 @@ import { authorize } from '../../core/rbac';
 import { batas, batasSiswa, batasTagihan, bolehProgram, tahuJumlahSiswa } from '../../core/scope';
 import { ruteSetujuiSemua } from '../../core/massal';
 import { metodeBayar, tanggalBayar, tanggalId } from '../../core/validators';
+import { koreksiRoutes } from '../kas/koreksi';
 import { klaimRoutes } from './klaim';
 import { kartuBayaran } from './kartu';
 import { BULAN, bukuUntuk, jualBuku, KWITANSI_SQL, createCourseFee, createCourseFeeBulanan, defaultPeriode, findTarif, gantiLevel, isPlacement, aturDiskon, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, TAGIHAN_SQL, tanggalDaftar, TIPE_LABEL, type TarifTipe } from './service';
@@ -227,6 +228,9 @@ export function keuanganRoutes(db: Db) {
   /** Alasan diskon adalah catatan internal; siswa hanya melihat potongannya. */
   const untukPembaca = ({ siswa_user_id: _u, diskon_alasan, ...x }: any, req: Request) => (req.scope === 'own' ? x : { ...x, diskon_alasan });
 
+  /** Alasan koreksi dan koreksi yang belum disetujui juga catatan internal. */
+  const kwitansiUntukPembaca = ({ menunggu_koreksi, ...x }: any, req: Request) => (req.scope !== 'own' ? { ...x, menunggu_koreksi } : x.jenis_koreksi ? { ...x, catatan: null } : x);
+
   async function loadOne(req: Request, id: string) {
     const args: unknown[] = [id];
     const bt = batasTagihan(actorOf(req), req.scopes!, args);
@@ -236,18 +240,19 @@ export function keuanganRoutes(db: Db) {
   }
 
   klaimRoutes(db, r, loadOne, cekTagihan);
+  koreksiRoutes(db, r);
 
   r.get('/tagihan/:id', authorize('tagihan', 'read'), h(async (req, res) => {
     const t = await loadOne(req, idSchema.parse(req.params.id));
-    res.json({ ...t, tanggal_daftar: await tanggalDaftar(db, t.siswa_id), pembayaran: await db.query(`SELECT p.* FROM (${KWITANSI_SQL}) p WHERE p.tagihan_id = $1 ORDER BY p.urut`, [t.id]) });
+    res.json({ ...t, tanggal_daftar: await tanggalDaftar(db, t.siswa_id), pembayaran: (await db.query(`SELECT p.* FROM (${KWITANSI_SQL}) p WHERE p.tagihan_id = $1 ORDER BY p.urut`, [t.id])).map((x) => kwitansiUntukPembaca(x, req)) });
   }));
 
-  /** Daftar kwitansi: satu baris per pembayaran, terbaru dulu. Siswa hanya melihat miliknya. */
+  /** Daftar kwitansi: satu baris per pembayaran, terbaru dulu. Uang kembali dan pembaliknya bukan kwitansi, jadi hanya tampil di rincian tagihan. Siswa hanya melihat miliknya. */
   r.get('/kwitansi', authorize('pembayaran', 'read'), h(async (req, res) => {
     const pq = pageQuery.parse(req.query);
     const f = z.object({ metode: metodeBayar.optional(), siswa_id: idSchema.optional() }).parse(req.query);
     const args: unknown[] = [];
-    const w: string[] = [];
+    const w = ['p.jumlah > 0'];
     const bt = batasTagihan(actorOf(req), req.scopes!, args);
     if (bt) w.push(bt);
     if (f.siswa_id) w.push(`t.siswa_id = $${args.push(f.siswa_id)}`);
@@ -256,11 +261,11 @@ export function keuanganRoutes(db: Db) {
     if (bd) w.push(`(${bd} OR p.tanggal = ${HARI_INI}::text OR (p.created_at AT TIME ZONE 'Asia/Jakarta')::date = ${HARI_INI} OR p.nomor = $${args.push(pq.q)})`);
     if (f.metode) { args.push(f.metode); w.push(`p.metode = $${args.length}`); }
     if (pq.q) { args.push(likePattern(pq.q)); w.push(`(p.nomor ILIKE $${args.length} OR t.siswa_nama ILIKE $${args.length} OR t.no_induk ILIKE $${args.length} OR t.deskripsi ILIKE $${args.length})`); }
-    const from = `FROM (${KWITANSI_SQL}) p JOIN (${TAGIHAN_SQL}) t ON t.id = p.tagihan_id ${w.length ? `WHERE ${w.join(' AND ')}` : ''}`;
+    const from = `FROM (${KWITANSI_SQL}) p JOIN (${TAGIHAN_SQL}) t ON t.id = p.tagihan_id WHERE ${w.join(' AND ')}`;
     const [c] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
     const items = await db.query(
       `SELECT p.*, t.siswa_nama, t.no_induk, t.deskripsi, t.jumlah AS total_tagihan ${from} ORDER BY p.tanggal DESC, p.created_at DESC, p.nomor DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
-    res.json({ ...paged(items, c!.n, pq), hari_ini: perSiswa(req) && !f.siswa_id });
+    res.json({ ...paged(items.map((x) => kwitansiUntukPembaca(x, req)), c!.n, pq), hari_ini: perSiswa(req) && !f.siswa_id });
   }));
 
   /** Kartu bayaran 12 bulan. Siswa membuka miliknya sendiri tanpa id; staf menyebut siswanya. */
@@ -389,18 +394,20 @@ export function keuanganRoutes(db: Db) {
       tanggal: tanggalBayar.optional(),
       catatan: z.string().trim().max(300).optional(),
     }).parse(req.body);
-    await db.transaction(async (tx) => {
+    const catat = await db.transaction(async (tx) => {
       await kunciTagihan(tx, id);
       await cekTagihan(tx, req, id, 'pembayaran');
       const [t] = await tx.query<{ sisa: number; batal: boolean }>(`SELECT t.sisa, t.batal FROM (${TAGIHAN_SQL}) t WHERE t.id = $1`, [id]);
       if (!t) throw new AppError(404, 'NOT_FOUND', 'Tagihan tidak ditemukan.');
       if (t.batal) throw conflict('Tagihan sudah dibatalkan.');
       if (b.jumlah > t.sisa) throw invalid(`Melebihi sisa tagihan (Rp ${t.sisa.toLocaleString('id-ID')}).`, 'jumlah');
-      await tx.query(`INSERT INTO pembayaran (tagihan_id, jumlah, metode, tanggal, catatan, dicatat_oleh) VALUES ($1,$2,$3,COALESCE($4::date,(now() AT TIME ZONE 'Asia/Jakarta')::date),$5,$6)`,
+      const [p] = await tx.query<{ tanggal: string; tanggal_buku: string }>(`INSERT INTO pembayaran (tagihan_id, jumlah, metode, tanggal, catatan, dicatat_oleh) VALUES ($1,$2,$3,COALESCE($4::date,(now() AT TIME ZONE 'Asia/Jakarta')::date),$5,$6)
+        RETURNING tanggal::text AS tanggal, tanggal_buku::text AS tanggal_buku`,
         [id, b.jumlah, b.metode, b.tanggal ?? null, b.catatan || null, a.userId]);
       await audit(tx, { actorId: a.userId, action: 'pembayaran_catat', entity: 'tagihan', entityId: id, meta: { jumlah: b.jumlah, metode: b.metode }, ip: req.ip });
+      return p!;
     });
-    res.status(201).json({ ok: true });
+    res.status(201).json({ ok: true, ...catat });
   }));
 
   /** Diskon / beasiswa: nominal + alasan, hanya peran dengan hak keringanan. Mengganti diskon sebelumnya. */

@@ -1,6 +1,7 @@
 import { Pencil, Power, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ALERT_JENIS, JENIS_ALERT, peranAlert, ROLE_LABEL, type JenisAlert, type Role } from '@ecc/shared';
+import { InputRupiah } from '@ecc/ui';
 import { api } from '../api';
 import Aksi from '../components/Aksi';
 import Field from '../components/Field';
@@ -10,7 +11,7 @@ import { Drawer, ui } from '../components/Ui';
 import { useForm } from '../form';
 
 interface Aturan { id: string; jenis: JenisAlert; aktif: boolean; batas: number | null; batas2: number | null; peran: Role[] }
-type Angka = Record<'absen_beruntun' | 'nilai_turun' | 'harian_beruntun' | 'harian_sebulan' | 'hadir_min' | 'tagih_min' | 'pendapatan_turun' | 'kelas_sepi' | 'kelas_penuh', number>;
+type Angka = Record<'absen_beruntun' | 'nilai_turun' | 'harian_beruntun' | 'harian_sebulan' | 'hadir_min' | 'tagih_min' | 'pendapatan_turun' | 'kelas_sepi' | 'kelas_penuh' | 'pengeluaran_besar', number>;
 type Isian = { jenis: JenisAlert | ''; batas: number | ''; batas2: number | ''; peran: Role[] };
 const BATAS = ['batas', 'batas2'] as const;
 
@@ -46,6 +47,7 @@ function FormAlert({ a, onDone }: { a: Aturan | null; onDone: (ok?: string) => v
 type Kalimat = [kunci: keyof Angka, sebelum: string, sesudah: string, min: number, maks: number];
 /** Batas yang menandai sesuatu di halaman lain, ditulis sebagai kalimat dengan angkanya di tengah. */
 const BATAS_ANGKA: { judul: string; isi: Kalimat[] }[] = [
+  { judul: 'Pengeluaran', isi: [['pengeluaran_besar', 'Harus disetujui Principal, Admin, atau SA mulai dari Rp', '', 1, 1_000_000_000]] },
   { judul: 'Laporan absensi harian', isi: [
     ['harian_beruntun', 'Sorot siswa yang tidak masuk', 'kali berturut-turut atau lebih', 1, 30],
     ['harian_sebulan', 'Sorot juga yang tidak masuk', 'kali atau lebih dalam 30 hari', 1, 30],
@@ -71,7 +73,7 @@ function BatasAngka({ awal }: { awal: Angka }) {
       <h2 style={{ margin: 0 }}>Batas angka di halaman lain</h2>
       {BATAS_ANGKA.map((b) => <fieldset key={b.judul} className="kalimat"><legend>{b.judul}</legend>
         {b.isi.map(([k, sebelum, sesudah, min, maks]) => <div key={k}>
-          <label>{sebelum} <input name={k} type="number" inputMode="numeric" required min={min} max={maks} aria-invalid={!!fm.errors[k]} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value === '' ? '' : Number(e.target.value) })} /> {sesudah}</label>
+          <label>{sebelum} {k === 'pengeluaran_besar' ? <InputRupiah name={k} className="rupiah" required min={min} max={maks} aria-invalid={!!fm.errors[k]} value={f[k]} onChange={(x) => setF({ ...f, [k]: x === '' ? '' : Number(x) })} /> : <input name={k} type="number" inputMode="numeric" required min={min} max={maks} aria-invalid={!!fm.errors[k]} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value === '' ? '' : Number(e.target.value) })} />} {sesudah}</label>
           {fm.errors[k] && <small className="field-error" role="alert">{fm.errors[k]}</small>}
         </div>)}
       </fieldset>)}
