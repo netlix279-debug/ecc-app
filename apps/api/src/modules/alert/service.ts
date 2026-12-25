@@ -1,4 +1,4 @@
-import { ALERT_JENIS, scopesOf, type JenisAlert, type Module, type Role, type Scope } from '@ecc/shared';
+import { ALERT_JENIS, can, isApprover, scopesOf, type JenisAlert, type Module, type Role, type Scope } from '@ecc/shared';
 import type { Db } from '../../core/db';
 import type { AuthContext } from '../../core/rbac';
 import { batas, batasEnrollment, batasTagihan } from '../../core/scope';
@@ -97,8 +97,8 @@ const CARI: Record<JenisAlert, Pencari> = {
       bayar.length ? db.query<{ n: number }>(`SELECT count(*)::int AS n FROM pembayaran_klaim k JOIN (${TAGIHAN_SQL}) t ON t.id = k.tagihan_id WHERE k.status = 'pending' AND k.created_at < now() - $1::int * interval '1 day' ${dan(batasTagihan(p.auth, bayar, a2))}`, a2) : [{ n: 0 }],
     ]);
     const out: ItemAlert[] = [];
-    if (r!.n) out.push({ jenis: a.jenis, kunci: 'lama:registrasi', ke: '/registrasi', penting: true, teks: `${r!.n} pendaftaran menunggu lebih dari ${a.batas} hari.` });
-    if (k!.n) out.push({ jenis: a.jenis, kunci: 'lama:bayar', ke: '/tagihan', penting: true, teks: `${k!.n} bukti pembayaran menunggu lebih dari ${a.batas} hari.` });
+    if (r!.n) out.push({ jenis: a.jenis, kunci: 'lama:registrasi', ke: isApprover(p.auth.roles, 'registrasi_siswa') ? '/approval?jenis=registrasi' : '/registrasi', penting: true, teks: `${r!.n} pendaftaran menunggu lebih dari ${a.batas} hari.` });
+    if (k!.n) out.push({ jenis: a.jenis, kunci: 'lama:bayar', ke: can(p.auth.roles, 'pembayaran', 'update') ? '/approval?jenis=bayar' : '/tagihan', penting: true, teks: `${k!.n} bukti pembayaran menunggu lebih dari ${a.batas} hari.` });
     return out;
   },
 };

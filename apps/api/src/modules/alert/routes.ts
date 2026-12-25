@@ -7,22 +7,11 @@ import type { Db } from '../../core/db';
 import { AppError, forbidden, invalid } from '../../core/errors';
 import { h } from '../../core/http';
 import { authorize } from '../../core/rbac';
-import { getSetting } from '../siswa/service';
+import { ANGKA_DASHBOARD, angkaDashboard, type AngkaDashboard } from './angka';
 import { alertUntuk } from './service';
 
 const idSchema = z.guid();
 const actorOf = (req: Request) => req.auth!;
-
-/** Angka yang dipakai dashboard koordinator. `awal` berlaku selama belum diatur. */
-export const ANGKA_DASHBOARD = {
-  absen_beruntun: { awal: 3, min: 2, maks: 30 },
-  nilai_turun: { awal: 1, min: 1, maks: 50 },
-} as const;
-export type AngkaDashboard = Record<keyof typeof ANGKA_DASHBOARD, number>;
-export async function angkaDashboard(db: Db): Promise<AngkaDashboard> {
-  const baca = async (k: keyof AngkaDashboard) => Number(await getSetting(db, k)) || ANGKA_DASHBOARD[k].awal;
-  return { absen_beruntun: await baca('absen_beruntun'), nilai_turun: await baca('nilai_turun') };
-}
 
 const schema = z.object({
   jenis: z.enum(JENIS_ALERT), aktif: z.boolean().default(true),
@@ -83,8 +72,14 @@ export function alertRoutes(db: Db) {
   }));
 
   r.put('/angka', authorize('alert', 'update'), h(async (req, res) => {
-    const angka = (k: keyof AngkaDashboard) => z.number().int().min(ANGKA_DASHBOARD[k].min, `Minimal ${ANGKA_DASHBOARD[k].min}`).max(ANGKA_DASHBOARD[k].maks, `Maksimal ${ANGKA_DASHBOARD[k].maks}`);
-    const b = z.object({ absen_beruntun: angka('absen_beruntun'), nilai_turun: angka('nilai_turun') }).parse(req.body);
+    const angka = (k: keyof AngkaDashboard) => z.number().int().min(ANGKA_DASHBOARD[k].min, `Minimal ${ANGKA_DASHBOARD[k].min}`).max(ANGKA_DASHBOARD[k].maks, `Maksimal ${ANGKA_DASHBOARD[k].maks}`).optional();
+    const b = z.object({
+      absen_beruntun: angka('absen_beruntun'), nilai_turun: angka('nilai_turun'), hadir_min: angka('hadir_min'), tagih_min: angka('tagih_min'),
+      pendapatan_turun: angka('pendapatan_turun'), kelas_sepi: angka('kelas_sepi'), kelas_penuh: angka('kelas_penuh'),
+      harian_beruntun: angka('harian_beruntun'), harian_sebulan: angka('harian_sebulan'),
+    }).parse(req.body);
+    const jadi = { ...(await angkaDashboard(db)), ...b };
+    if (jadi.kelas_sepi >= jadi.kelas_penuh) throw invalid('Batas kelas sepi harus lebih kecil daripada batas kelas hampir penuh.', 'kelas_sepi');
     for (const [k, v] of Object.entries(b))
       await db.query(`INSERT INTO settings (key, value, updated_by) VALUES ($1,$2,$3) ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = now(), updated_by = $3`, [k, String(v), actorOf(req).userId]);
     await audit(db, { actorId: actorOf(req).userId, action: 'settings_update', entity: 'settings', meta: { ...b }, ip: req.ip });

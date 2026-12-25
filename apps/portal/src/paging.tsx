@@ -17,6 +17,10 @@ const SEGAR: [RegExp, string[]][] = [
 ];
 const topikDaftar = (path: string) => SEGAR.find(([re]) => re.test(path))?.[1] ?? [];
 
+/** Tabel di laptop memuat 20 baris; di HP dan untuk daftar berupa kartu tetap 8 supaya tidak terlalu panjang. */
+const KARTU = /^\/(approvals|siswa-perubahan|cuti\/)/;
+const barisPerHalaman = (path: string) => (window.matchMedia('(max-width: 800px)').matches || KARTU.test(path) ? 8 : 20);
+
 /** Daftar server-side: pencarian (ditunda 300 ms), halaman, dan reload manual. Query tambahan lewat `extra`, isi awal pencarian lewat `awal`. */
 export function usePaged<T, X extends object = object>(path: string, extra?: Record<string, string>, awal = '') {
   const [q, setQ] = useState(awal);
@@ -36,7 +40,7 @@ export function usePaged<T, X extends object = object>(path: string, extra?: Rec
 
   useEffect(() => {
     const id = ++seq.current;
-    const sp = new URLSearchParams({ ...(extra ?? {}), page: String(page), ...(search ? { q: search } : {}) });
+    const sp = new URLSearchParams({ pageSize: String(barisPerHalaman(path)), ...(extra ?? {}), page: String(page), ...(search ? { q: search } : {}) });
     api<Paged<T> & X>(`${path}${path.includes('?') ? '&' : '?'}${sp}`)
       .then((d) => {
         if (id !== seq.current) return;

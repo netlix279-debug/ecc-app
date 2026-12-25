@@ -5,7 +5,7 @@ import { Drawer, ui } from '../components/Ui';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth';
-import { HARI, RESOURCES, STATUS_LABEL, type Field, type Resource } from '../resources';
+import { HARI, RESOURCES, STATUS_DATA, type Field, type Resource } from '../resources';
 import { InputRupiah, rupiah, tgl } from '@ecc/ui';
 import { BarisKosong } from '../components/Kosong';
 import FormField from '../components/Field';
@@ -162,7 +162,7 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
       {editing && (
         <Drawer isian onClose={() => setEditing(null)}><form className="panel" noValidate onSubmit={fm.submit(() => save(true))}>
           <h2>{editing === 'new' ? `Tambah ${res.title.toLowerCase()}` : `Ubah ${res.title.toLowerCase()}`}</h2>
-          {editing !== 'new' && editing.status === 'approved' && <p className="muted">Data ini sudah disetujui. Perubahan perlu disetujui dulu; data lama tetap berlaku.</p>}
+          {editing !== 'new' && editing.status === 'approved' && <p className="muted">Perubahan perlu disetujui dulu. Data lama tetap berlaku sampai saat itu.</p>}
           {res.key === 'buku' && isian.length < res.fields.length && <p className="muted">Harganya diisi Koordinator Program atau Admin saat menyetujui.</p>}
           {isianUntuk(editing).map((f) => (
             <FormField key={f.key} hint={f.hint} label={f.label + (f.required ? ' *' : '')} name={f.key} error={fm.errors[f.key]}>
@@ -190,8 +190,8 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
             <tr key={r.id} className={r.status === 'inactive' ? 'dim' : ''}>
               {cols.map((f) => <td key={f.key} className={f.type === 'money' || f.type === 'time' || f.key === 'ruang_id' ? 'nw' : undefined}>{f.key === 'hari' ? HARI[r.hari] : display(f, r, lk)}</td>)}
               <td>
-                <span className={`status ${r.status}`}>{STATUS_LABEL[r.status]}</span>
-                {r.has_pending && r.status === 'approved' && <span className="status pending">Ada pengajuan</span>}
+                <span className={`status ${r.status}`}>{STATUS_DATA[r.status]}</span>
+                {r.has_pending && r.status === 'approved' && <span className="status pending">Perubahan menunggu</span>}
                 {canWrite && res.guruAccount && r.user_id && <span className="badge">Punya akun</span>}
               </td>
               {canWrite && (

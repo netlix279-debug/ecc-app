@@ -5,11 +5,9 @@ import { ui } from '../components/Ui';
 import { useState } from 'react';
 import Field from '../components/Field';
 import { isApprover as penyetuju } from '@ecc/shared';
-import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { Pager, SearchBox, usePaged } from '../paging';
-import { antreanKey, useAntrean } from '../components/antrean';
 import { ACTION_LABEL, HARI, RESOURCES, STATUS_LABEL } from '../resources';
 
 interface Req {
@@ -37,9 +35,8 @@ const fmt = (type: Req['entity_type'], key: string, v: unknown, rujukan: Rujukan
 const selisih = (a: unknown, b: unknown) => { const d = Number(b) - Number(a); return ` (${d > 0 ? '+' : ''}${d})`; };
 
 const URUTAN: Jenis[] = ['guru', 'level', 'buku', 'jadwal'];
-/** Persetujuan yang punya halaman sendiri, masing-masing dengan Setujui semua kecuali pendaftaran. */
-const DI_TEMPAT_LAIN: [string, string][] = [['/registrasi', 'Pendaftaran siswa'], ['/perubahan-siswa', 'Ubah data siswa'], ['/pesan', 'Pesan'], ['/blast-tagihan', 'Pengingat tagihan'], ['/cuti', 'Cuti'], ['/tagihan', 'Pembayaran siswa'], ['/tarif', 'Usulan tarif']];
 
+/** Pengajuan data guru, level, buku, dan jadwal: tab Data master di halaman Persetujuan. */
 export default function Approvals() {
   const { user, allowed } = useAuth();
   const isApprover = penyetuju(user?.roles ?? [], 'buku');
@@ -52,7 +49,6 @@ export default function Approvals() {
   const [busy, setBusy] = useState(false);
   const [jenis, setJenis] = useState<Jenis | ''>('');
   const [gagal, setGagal] = useState<Gagal[]>([]);
-  const antrean = useAntrean();
   const list = usePaged<Req, { rujukan?: Rujukan; jumlah?: Partial<Record<Jenis, number>> }>('/approvals', { view, ...(jenis ? { jenis } : {}) });
   const jumlah = list.data?.jumlah ?? {};
   const semua = URUTAN.reduce((n, k) => n + (jumlah[k] ?? 0), 0);
@@ -103,21 +99,19 @@ export default function Approvals() {
     try { await api(`/approvals/${r.id}/cancel`, { method: 'POST' }); load(); } catch (e) { setError((e as Error).message); }
   }
 
-  const lain = DI_TEMPAT_LAIN.map(([to, l]) => [to, l, antrean?.[antreanKey(to)!] ?? 0] as const).filter(([, , n]) => n > 0);
-  const tabs: [View, string][] = [...(isApprover ? [['pending', 'Menunggu'] as [View, string]] : []), ['mine', 'Pengajuan saya'], ...(isApprover ? [['history', 'Riwayat'] as [View, string]] : [])];
+  const tampilan: [View, string][] = [...(isApprover ? [['pending', 'Menunggu'] as [View, string]] : []), ['mine', 'Pengajuan saya'], ...(isApprover ? [['history', 'Riwayat'] as [View, string]] : [])];
 
   return (
     <section className="stack">
-      <div className="tabs" role="tablist">
-        {tabs.map(([v, l]) => <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'active' : ''} onClick={() => { setView(v); setJenis(''); setGagal([]); }}>{l}</button>)}
-      </div>
       <div className="jenis-bar">
         <div className="tabs" role="tablist" aria-label="Jenis data">
           {(['', ...URUTAN] as (Jenis | '')[]).map((k) => <button key={k} role="tab" aria-selected={jenis === k} className={jenis === k ? 'active' : ''} onClick={() => setJenis(k)}>{k ? RESOURCES[k].title : 'Semua'}<span className="jml">{k ? jumlah[k] ?? 0 : semua}</span></button>)}
         </div>
         {view === 'pending' && <button className="primary" disabled={busy || !(jenis ? jumlah[jenis] : semua)} onClick={setujuiSemua}>{jenis ? `Setujui semua ${RESOURCES[jenis].title.toLowerCase()}` : 'Setujui semua'}</button>}
       </div>
-      <div className="toolbar"><SearchBox value={list.q} onChange={list.setQ} placeholder="Cari pengajuan atau pengaju…" /></div>
+      <div className="toolbar"><SearchBox value={list.q} onChange={list.setQ} placeholder="Cari pengajuan atau pengaju…" />
+        {tampilan.length > 1 && <select aria-label="Pengajuan yang ditampilkan" value={view} onChange={(e) => { setView(e.target.value as View); setJenis(''); setGagal([]); }}>{tampilan.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>}
+      </div>
       {(error || list.error) && <p className="error" role="alert">{error || list.error}</p>}
       <DaftarGagal gagal={gagal} />
       {list.data && items.length === 0 && <div className="panel"><Kosong judul={list.q ? 'Tidak ada yang cocok' : view === 'pending' ? 'Tidak ada yang menunggu persetujuan' : 'Belum ada pengajuan'}>{list.q ? 'Periksa ejaannya atau coba kata yang lebih pendek.' : 'Data guru, level, buku, dan jadwal yang baru atau diubah masuk ke sini sebelum berlaku.'}</Kosong></div>}
@@ -160,7 +154,6 @@ export default function Approvals() {
         </article>
       ))}
       <Pager data={list.data} onPage={list.setPage} />
-      {view === 'pending' && lain.length > 0 && <p className="muted" style={{ margin: 0 }}>Menunggu di menu lain: {lain.map(([to, l, n], i) => <span key={to}>{i > 0 && ', '}<Link to={to}>{l} ({n})</Link></span>)}.</p>}
     </section>
   );
 }

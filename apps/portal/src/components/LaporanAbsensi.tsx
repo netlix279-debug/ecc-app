@@ -10,12 +10,8 @@ interface Absen {
   siswa_id: string; nama: string; no_induk: string; program: string; level: string; guru: string; jam_mulai: string; status: 'izin' | 'sakit' | 'alpa'; catatan: string | null;
   berturut: number; tanggal_absen: string[];
 }
-interface Laporan { tanggal: string; libur: string | null; kelas: Kelas[]; tidak_masuk: Absen[] }
+interface Laporan { tanggal: string; libur: string | null; kelas: Kelas[]; tidak_masuk: Absen[]; batas: { beruntun: number; sebulan: number } }
 const LABEL = { izin: 'Izin', sakit: 'Sakit', alpa: 'Alpa' };
-/** Batas sorotan dari pemilik: lebih dari 1 kali berturut-turut, atau lebih dari 2 kali dalam sebulan (30 hari). */
-const beruntun = (r: Absen) => r.berturut > 1;
-const sering = (r: Absen) => r.tanggal_absen.length > 2;
-const perlu = (r: Absen) => beruntun(r) || sering(r);
 const pendek = (iso: string) => tgl(iso).replace(/ \d{4}$/, '');
 
 export default function LaporanAbsensi() {
@@ -28,6 +24,10 @@ export default function LaporanAbsensi() {
     api<Laporan>(`/akademik/absensi/laporan?tanggal=${tanggal}`).then((x) => { if (!batal) setD(x); }).catch((e) => { if (!batal) { setD(null); setError(e.message); } });
     return () => { batal = true; };
   }, [tanggal]);
+  // batas sorotan diatur di Pengaturan, tab Alert dan batas angka
+  const beruntun = (r: Absen) => r.berturut >= (d?.batas.beruntun ?? 2);
+  const sering = (r: Absen) => r.tanggal_absen.length >= (d?.batas.sebulan ?? 3);
+  const perlu = (r: Absen) => beruntun(r) || sering(r);
   const kelas = d?.kelas ?? [];
   const jumlah = (k: 'hadir' | 'izin' | 'sakit' | 'alpa') => kelas.reduce((n, x) => n + x[k], 0);
   const belum = kelas.filter((k) => !k.terisi && !k.ditiadakan && !k.libur && k.peserta > 0);
@@ -48,7 +48,7 @@ export default function LaporanAbsensi() {
           </div>
           <div className="panel stack">
             <div className="toolbar"><h2 style={{ margin: 0 }}>Siswa tidak masuk</h2></div>
-            {absen.length > 0 && <p className="muted" style={{ margin: 0 }}>Disorot bila tidak masuk 2 kali atau lebih berturut-turut, atau 3 kali atau lebih dalam 30 hari terakhir. Izin, sakit, dan alpa semuanya dihitung.</p>}
+            {absen.length > 0 && <p className="muted" style={{ margin: 0 }}>Disorot bila tidak masuk {d.batas.beruntun} kali atau lebih berturut-turut, atau {d.batas.sebulan} kali atau lebih dalam 30 hari terakhir. Izin, sakit, dan alpa semuanya dihitung.</p>}
             <div className="scroll"><table data-kartu="Siswa,Kelas,Perhatian,Status">
               <thead><tr><th>Siswa</th><th>Kelas</th><th>Status</th><th>Perhatian</th><th>Tidak masuk 30 hari</th></tr></thead>
               <tbody>

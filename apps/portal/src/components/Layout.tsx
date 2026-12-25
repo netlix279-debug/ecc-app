@@ -2,7 +2,7 @@ import { ChevronDown, CircleHelp, Menu, PanelLeftClose, PanelLeftOpen, X } from 
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth';
-import { titleFor, visibleMenu } from '../menu';
+import { MENU_BANYAK, SEGMEN_TERBUKA, titleFor, visibleMenu } from '../menu';
 import { alamatPanduan } from '../pages/Panduan';
 import { PANDUAN } from '../panduan';
 import UserMenu from './UserMenu';
@@ -14,6 +14,9 @@ import { AlertProvider } from './alert';
 import { AntreanProvider, jumlahMenu, totalAntrean, useAntrean } from './antrean';
 
 const KEY = 'ecc.sidebar.collapsed';
+const KEY_SEGMEN = 'ecc.menu.segmen';
+/** Kelompok menu yang pernah dibuka atau ditutup sendiri oleh pengguna di perangkat ini. */
+function segmenAwal(): Record<string, boolean> { try { return JSON.parse(localStorage.getItem(KEY_SEGMEN) ?? '{}') ?? {}; } catch { return {}; } }
 
 function initialCollapsed() {
   try {
@@ -69,10 +72,12 @@ function LayoutInner() {
   const antrean = useAntrean();
   const { pathname, state } = useLocation();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
-  const [closed, setClosed] = useState<Record<string, boolean>>({});
+  const [segmen, setSegmen] = useState(segmenAwal);
   // tombol panduan membuka panduan halaman yang sedang dibuka
   const panduan = PANDUAN[pathname] ? alamatPanduan(pathname) : '/panduan';
   const segments = visibleMenu(auth);
+  const banyak = segments.reduce((n, s) => n + s.items.length, 0) > MENU_BANYAK;
+  const iniHalaman = (to: string) => (to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(to + '/'));
   const mobile = useMobile();
   const [drawer, setDrawer] = useState(false);
   const userId = auth.user!.id;
@@ -108,16 +113,18 @@ function LayoutInner() {
         <nav aria-label="Menu utama">
           {segments.map((s) => {
             // saat sidebar dicollapse, semua item tetap terlihat sebagai ikon
-            const open = isCollapsed || !closed[s.segment];
+            const open = isCollapsed || (segmen[s.segment] ?? (!banyak || SEGMEN_TERBUKA.includes(s.segment) || s.items.some((i) => iniHalaman(i.to))));
+            const tersembunyi = open ? 0 : s.items.reduce((n, i) => n + jumlahMenu(antrean, i.to), 0);
             return (
               <div className="seg" key={s.segment}>
                 <button
                   className="seg-head"
                   disabled={isCollapsed}
                   aria-expanded={open}
-                  onClick={() => setClosed((c) => ({ ...c, [s.segment]: !c[s.segment] }))}
+                  onClick={() => setSegmen((x) => { const baru = { ...x, [s.segment]: !open }; try { localStorage.setItem(KEY_SEGMEN, JSON.stringify(baru)); } catch { /* abaikan */ } return baru; })}
                 >
                   <span className="label">{s.segment}</span>
+                  {tersembunyi > 0 && <span className="nav-badge" aria-label={`${tersembunyi} menunggu`}>{tersembunyi > 99 ? '99+' : tersembunyi}</span>}
                   <ChevronDown size={14} className={'chev' + (open ? '' : ' rot')} />
                 </button>
                 {open && s.items.map((i) => (

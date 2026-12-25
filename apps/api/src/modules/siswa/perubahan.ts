@@ -79,7 +79,7 @@ export function perubahanRoutes(db: Db) {
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args) as any;
     const items = await db.query(
       `SELECT c.id, c.status, c.payload, c.reason, c.created_at, c.decided_at, s.id AS siswa_id, s.nama, s.no_induk,
-              (SELECT row_to_json(t) FROM (SELECT ${COLS.map((k) => `s.${k}`).join(', ')}) t) AS sebelum ${from} ORDER BY c.created_at DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+              (SELECT row_to_json(t) FROM (SELECT ${COLS.map((k) => `s.${k}`).join(', ')}) t) AS sebelum ${from} ORDER BY (c.status = 'pending') DESC, CASE WHEN c.status = 'pending' THEN c.created_at END ASC, c.created_at DESC, c.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     res.json({ ...paged(items, n, pq), canDecide: penyetuju(req) });
   }));
 

@@ -7,7 +7,7 @@ function tandaiSelesai(userId: string) { try { localStorage.setItem(kunci(userId
 
 /** `ke` = nilai atribut data-tur pada bagian yang ditunjuk. Bagian yang tidak ada untuk peran pengguna dilewati. */
 const LANGKAH: { ke: string; judul: string; isi: string; isiHp?: string }[] = [
-  { ke: 'menu', judul: 'Menu', isi: 'Semua halaman ada di sini, dikelompokkan per bagian. Angka oranye adalah jumlah yang menunggu.', isiHp: 'Ketuk tombol ini untuk membuka semua halaman. Angka oranye di menu adalah jumlah yang menunggu.' },
+  { ke: 'menu', judul: 'Menu', isi: 'Semua halaman ada di sini. Klik nama kelompok, misalnya Data, untuk membuka isinya. Angka oranye adalah jumlah yang menunggu.', isiHp: 'Ketuk tombol ini untuk membuka semua halaman. Angka oranye di menu adalah jumlah yang menunggu.' },
   { ke: 'notif', judul: 'Notifikasi', isi: 'Lonceng menunjukkan pekerjaan yang menunggu Anda. Klik untuk membuka halamannya.' },
   { ke: 'manual', judul: 'User manual', isi: 'Klik tanda tanya untuk membaca panduan halaman yang sedang dibuka.' },
   { ke: 'profil', judul: 'Profil', isi: 'Ganti password atau keluar lewat sini. Tur ini juga bisa diulang dari menu profil.' },

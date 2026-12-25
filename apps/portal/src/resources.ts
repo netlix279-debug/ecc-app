@@ -82,7 +82,9 @@ export const RESOURCES: Record<Resource['key'], Resource> = {
 };
 
 export const STATUS_LABEL: Record<string, string> = {
-  draft: 'Draft', pending: 'Menunggu persetujuan', approved: 'Disetujui', rejected: 'Ditolak', inactive: 'Nonaktif',
+  draft: 'Draft', pending: 'Menunggu', approved: 'Disetujui', rejected: 'Ditolak', inactive: 'Nonaktif',
   needs_revision: 'Perlu revisi', cancelled: 'Dibatalkan',
 };
+/** Status data (guru, level, buku, jadwal), bukan status pengajuannya: yang sudah disetujui berarti aktif dipakai. */
+export const STATUS_DATA: Record<string, string> = { ...STATUS_LABEL, approved: 'Aktif' };
 export const ACTION_LABEL: Record<string, string> = { create: 'Data baru', update: 'Perubahan data', deactivate: 'Nonaktifkan', activate: 'Aktifkan kembali' };

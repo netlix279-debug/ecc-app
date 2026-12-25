@@ -3,7 +3,7 @@ import type { Db } from '../../core/db';
 import type { AuthContext } from '../../core/rbac';
 import { batas, batasEnrollment } from '../../core/scope';
 import { siswaSeringAbsen } from '../pertemuan/service';
-import type { AngkaDashboard } from '../alert/routes';
+import type { AngkaDashboard } from '../alert/angka';
 
 const WIB = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
 /** Periode nilai: 3 bulan termasuk bulan ini, dibandingkan dengan 3 bulan yang sama tahun lalu, atau 3 bulan sebelumnya. */

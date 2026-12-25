@@ -303,7 +303,7 @@ export function registrasiRoutes(db: Db) {
     if (pq.q) { args.push(likePattern(pq.q)); w.push(`(r.nama ILIKE $${args.length} OR r.kode ILIKE $${args.length} ${lihatBiodata(actorOf(req).roles) ? `OR r.email ILIKE $${args.length} OR coalesce(r.hp,'') ILIKE $${args.length}` : ''})`); }
     const from = `FROM registrasi r LEFT JOIN users ru ON ru.id = r.requested_by WHERE ${w.join(' AND ')}`;
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
-    const items = await db.query(`SELECT ${LIST_COLS} ${from} ORDER BY (r.status = 'pending') DESC, r.created_at DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+    const items = await db.query(`SELECT ${LIST_COLS} ${from} ORDER BY (r.status = 'pending') DESC, CASE WHEN r.status = 'pending' THEN r.created_at END ASC, r.created_at DESC, r.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     const hal = paged(items.map(saringReg(actorOf(req).roles)), n!, pq);
     // antrean yang perlu dikerjakan tetap dihitung; jumlah semua pendaftar tidak
     const antrean = status === 'pending' || status === 'needs_revision';

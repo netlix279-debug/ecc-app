@@ -43,14 +43,15 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Unduh CSV siswa hanya ada untuk SA dan Admin; unduh tagihan tidak ada untuk Front Office. Absensi tidak punya unduhan.
 - [ ] Pendaftaran baru di portal: tanpa centang "Sudah disetujui secara lisan" ditolak; rinciannya mencatat persetujuan dan petugasnya.
 - [ ] Tambah ujian: pilih level, lalu satu kelas. Hanya siswa dan guru kelas itu yang melihatnya; Daftarkan semua hanya memuat siswa kelas itu.
-- [ ] Pengaturan alert (SA, Admin): ubah batas stok buku, lalu lihat Beranda dan lonceng koordinator menyesuaikan. Matikan alert: barisnya hilang.
+- [ ] Pengaturan, tab Alert dan batas angka (SA, Admin): ubah batas stok buku, lalu lihat Beranda dan lonceng koordinator menyesuaikan. Nonaktifkan alert: barisnya hilang. Ubah batas kelas sepi: Laporan Principal ikut berubah.
 - [ ] Beranda Koordinator Program dan Koordinator Level: jumlah dan persentase belum lunas tanpa nominal, siswa tidak masuk berturut-turut, dan nilai yang turun; hanya program atau levelnya.
 - [ ] Halaman Siswa di layar lebar: saringan status menempel di kanan.
 - [ ] SA mengubah level/buku/guru/jadwal lalu menyetujuinya sendiri: berhasil. Admin melakukan hal sama: berhasil. Berlaku juga untuk pendaftaran yang dibuat di portal.
 - [ ] Login sebagai Admin: Akun pengguna bisa membuat, mengubah peran, menonaktifkan, menghapus, dan mereset akun lain. Baris akun SA tidak punya tombol, dan pilihan peran SA tidak ada.
-- [ ] Setujui semua di Persetujuan, Ubah data siswa, Pesan, Pengingat tagihan, dan Cuti (dua tab): popup menampilkan daftarnya termasuk buatan sendiri, yang gagal tetap menunggu dengan alasannya. Di Registrasi dan pembayaran dari siswa (Tagihan) tombolnya tidak ada.
+- [ ] Setujui semua di Persetujuan, tab Ubah data siswa, Cuti, Data master, Pesan, Pengingat tagihan, dan Usulan tarif: popup menampilkan daftarnya termasuk buatan sendiri, yang gagal tetap menunggu dengan alasannya. Di tab Pendaftaran dan Pembayaran siswa tombolnya tidak ada.
 - [ ] Tambah guru (dengan password awal): akun muncul di Akun pengguna sebagai "Menunggu data guru disetujui", belum bisa masuk; setelah disetujui bisa masuk.
-- [ ] Badge antrean di sidebar sesuai jumlah; kartu "Perlu tindakan" di Dashboard bisa diklik.
+- [ ] Angka di menu Persetujuan sama dengan jumlah di tab-tabnya; baris di Perlu dikerjakan dan kotak angka di Beranda bisa diklik.
+- [ ] Front Office: tombol Pendaftaran baru, Terima pembayaran, Jual buku, dan Cari siswa di Beranda langsung membuka halamannya.
 - [ ] Tolak/minta revisi tanpa alasan menampilkan "Wajib diisi" (tidak diam-diam batal).
 - [ ] Detail baris terbuka sebagai panel kanan (layar penuh di HP); Esc menutup.
 - [ ] Tabel di HP tampil sebagai kartu tanpa geser samping.
