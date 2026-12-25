@@ -1,3 +1,4 @@
+import { PASSWORD_MIN_PORTAL, PASSWORD_MIN_SISWA } from '@ecc/shared';
 import { AlertCircle, Loader2, Lock, Mail } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import AuthLink from '../components/AuthLink';
@@ -74,8 +75,8 @@ export function AturPassword() {
       <h2>Buat password baru</h2>
       <p className="lc-sub">Setelah disimpan, Anda perlu masuk lagi di semua perangkat.</p>
       {f.error && <Gagal text={f.error} />}
-      <Field label="Password baru" name="password" hint="Minimal 8 karakter" error={f.errors.password}>
-        <IconInput icon={Lock} reveal required autoFocus minLength={8} maxLength={72} autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+      <Field label="Password baru" name="password" hint={`Akun portal minimal ${PASSWORD_MIN_PORTAL} karakter, akun siswa minimal ${PASSWORD_MIN_SISWA}`} error={f.errors.password}>
+        <IconInput icon={Lock} reveal required autoFocus data-kind="password" data-min={PASSWORD_MIN_SISWA} autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
       </Field>
       <Field label="Ulangi password baru" name="ulang" error={f.errors.ulang}>
         <IconInput icon={Lock} reveal required autoComplete="new-password" value={ulang} onChange={(e) => setUlang(e.target.value)} />

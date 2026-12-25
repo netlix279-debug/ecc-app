@@ -50,7 +50,7 @@ export function validateBiodata(b: Biodata, lahirTetap = false) {
   if (age < 18 && !b.wali_hubungan) throw invalid('Wajib dipilih untuk siswa di bawah 18 tahun.', 'wali_hubungan');
 }
 
-export const programPick = z.object({ program_id: z.number().int().positive(), level_id: z.string().uuid() });
+export const programPick = z.object({ program_id: z.number().int().positive(), level_id: z.guid() });
 
 /** `sudahDaftar`: pendaftaran lama dengan Placement Test selain Bahasa Inggris (kini nonaktif) tetap bisa disetujui; levelnya lalu ditetapkan staf. */
 export async function assertLevelsValid(db: Db, picks: { program_id: number; level_id: string }[], sudahDaftar = false) {

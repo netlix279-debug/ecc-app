@@ -15,8 +15,8 @@ import { TAGIHAN_SQL, todayJakarta } from '../keuangan/service';
 import { batalkanCuti, batasCuti, CUTI_SQL, dampakCuti, kelasTerdampak, kunciSiswa, masukLagi, periksaMulai, pilihanKembali, setujuiCuti, type CutiSiswa } from './service';
 import { tambahBulan } from './tagihan';
 
-const idSchema = z.string().uuid();
-const alasan = z.string({ required_error: 'Wajib diisi' }).trim().min(3, 'Minimal 3 karakter').max(300);
+const idSchema = z.guid();
+const alasan = z.string({ error: 'Wajib diisi' }).trim().min(3, 'Minimal 3 karakter').max(300);
 const keputusan = z.object({ decision: z.enum(['approve', 'reject']), reason: z.string().trim().max(300).optional() });
 type Keputusan = z.infer<typeof keputusan>;
 /** Mulai cuti paling jauh (bulan), supaya pengajuan tidak dibuat untuk rencana yang belum pasti. */

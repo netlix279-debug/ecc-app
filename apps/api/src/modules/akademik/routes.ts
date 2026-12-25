@@ -14,7 +14,7 @@ import { aturDiskon, cancelUjianTagihan, createUjianTagihan } from '../keuangan/
 import { cekGuruPertemuan, hariIniWib, pertemuanAntara, pertemuanDi, pertemuanTerakhir, siswaTidakMasuk } from '../pertemuan/service';
 import { pesertaJadwal, terdaftarDiJadwal, termasukUjian } from '../siswa/jadwal';
 
-const idSchema = z.string().uuid();
+const idSchema = z.guid();
 const dateStr = tanggalId;
 const jam = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Format jam HH:MM');
 const actorOf = (req: Request) => req.auth!;
@@ -304,7 +304,7 @@ export function akademikRoutes(db: Db) {
   /* ===================== UJIAN / TRY OUT ===================== */
   const ujianSchema = z.object({
     nama: z.string().trim().min(3, 'Minimal 3 karakter').max(150), jenis: z.enum(['ujian', 'tryout']), program_id: z.number().int().positive(),
-    level_id: z.string().uuid().nullable().default(null), tanggal: dateStr, jam_mulai: jam.nullable().default(null), jam_selesai: jam.nullable().default(null), ruang_id: idSchema.nullable().default(null), biaya: z.number().int().min(0).max(100_000_000).default(0), aktif: z.boolean().default(true),
+    level_id: z.guid().nullable().default(null), tanggal: dateStr, jam_mulai: jam.nullable().default(null), jam_selesai: jam.nullable().default(null), ruang_id: idSchema.nullable().default(null), biaya: z.number().int().min(0).max(100_000_000).default(0), aktif: z.boolean().default(true),
   });
   /** Kosong = semua kelas di level itu. Kelas yang bertemu 2x seminggu terdiri dari dua baris jadwal. */
   const kelasSchema = z.array(idSchema).max(60);
@@ -423,7 +423,7 @@ export function akademikRoutes(db: Db) {
     const id = idSchema.parse(req.params.id);
     const [cur] = await db.query<any>('SELECT nama, jenis, program_id, level_id, tanggal::text AS tanggal, left(jam_mulai::text, 5) AS jam_mulai, left(jam_selesai::text, 5) AS jam_selesai, ruang_id, biaya::float8 AS biaya, aktif FROM ujian WHERE id = $1', [id]);
     if (!cur || !bolehProgram(actorOf(req), 'ujian', 'update', cur.program_id)) throw new AppError(404, 'NOT_FOUND', 'Ujian tidak ditemukan.');
-    const patch = z.record(z.unknown()).parse(req.body);
+    const patch = z.record(z.string(), z.unknown()).parse(req.body);
     const d = ujianSchema.parse({ ...cur, ...patch });
     cekProgramUjian(req, d.program_id);
     await assertUjianLevel(d);

@@ -179,7 +179,7 @@ export function periksaPilihanBuku(tersedia: { id: string }[], pilihan: { buku_i
 
 /** Pilihan buku yang dikirim staf saat persetujuan pendaftaran dan saat ganti level. */
 export const pilihanBukuSchema = {
-  buku: z.array(z.object({ buku_id: z.string().uuid(), pilihan: z.enum(['beli', 'tidak', 'gratis']) })).max(60).optional(),
+  buku: z.array(z.object({ buku_id: z.guid(), pilihan: z.enum(['beli', 'tidak', 'gratis']) })).max(60).optional(),
   buku_alasan: z.string().trim().max(200).optional(),
 };
 

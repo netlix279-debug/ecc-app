@@ -12,7 +12,7 @@ import { authorize } from '../../core/rbac';
 import { batasSiswa, tahuJumlahSiswa } from '../../core/scope';
 import { dispatchPesan, jangkauan, jangkauanPesan, programPenerima, resolvePenerima, targetSchema } from './service';
 
-const idSchema = z.string().uuid();
+const idSchema = z.guid();
 const actorOf = (req: Request) => req.auth!;
 const moduleOf = (jenis: 'umum' | 'tagihan'): Module => (jenis === 'umum' ? 'pesan' : 'blast_tagihan');
 const objekOf = (jenis: 'umum' | 'tagihan') => (jenis === 'umum' ? 'pesan' : 'blast_tagihan') as 'pesan' | 'blast_tagihan';

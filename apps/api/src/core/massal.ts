@@ -4,7 +4,7 @@ import { AppError } from './errors';
 import { h } from './http';
 
 export const MAKS_MASSAL = 200;
-export const idMassal = z.object({ ids: z.array(z.string().uuid()).min(1).max(MAKS_MASSAL) });
+export const idMassal = z.object({ ids: z.array(z.guid()).min(1).max(MAKS_MASSAL) });
 
 /** "Wajib diisi" baru berarti bila nama isiannya ikut disebut. */
 const denganIsian = (pesan: string, isian?: string) => (isian && pesan.startsWith('Wajib diisi') ? `${isian[0]!.toUpperCase()}${isian.slice(1).replace(/_/g, ' ')}: ${pesan}` : pesan);

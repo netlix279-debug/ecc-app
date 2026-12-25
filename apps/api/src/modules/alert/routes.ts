@@ -10,7 +10,7 @@ import { authorize } from '../../core/rbac';
 import { getSetting } from '../siswa/service';
 import { alertUntuk } from './service';
 
-const idSchema = z.string().uuid();
+const idSchema = z.guid();
 const actorOf = (req: Request) => req.auth!;
 
 /** Angka yang dipakai dashboard koordinator. `awal` berlaku selama belum diatur. */

@@ -16,10 +16,10 @@ import { kartuBayaran } from './kartu';
 import { BULAN, bukuUntuk, jualBuku, KWITANSI_SQL, createCourseFee, defaultPeriode, findTarif, gantiLevel, isPlacement, aturDiskon, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, TAGIHAN_SQL, tanggalDaftar, TIPE_LABEL, type TarifTipe } from './service';
 import { assertLevelsValid } from '../siswa/service';
 
-const idSchema = z.string().uuid();
+const idSchema = z.guid();
 const tipeSchema = z.enum(['bulanan', 'paket4', 'paket6']);
 const periodeSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])(-01)?$/, 'Format periode YYYY-MM');
-const rupiah = z.coerce.number({ invalid_type_error: 'Harus berupa angka' }).int('Harus bilangan bulat').min(0, 'Tidak boleh negatif').max(10_000_000_000);
+const rupiah = z.coerce.number({ error: 'Harus berupa angka' }).int('Harus bilangan bulat').min(0, 'Tidak boleh negatif').max(10_000_000_000);
 const actorOf = (req: Request) => req.auth!;
 /** Diskon, buku gratis, mengubah dan membatalkan tagihan: SA, Admin, dan Koordinator Program di programnya. Yang menerima uang (Front Office) tidak. */
 const bolehKeringanan = (req: Request) => !!can(actorOf(req).roles, 'keringanan', 'update');
@@ -287,7 +287,7 @@ export function keuanganRoutes(db: Db) {
     z.object({ jenis: z.literal('buku'), siswa_id: idSchema, items: z.array(z.object({ buku_id: idSchema, qty: z.coerce.number().int().min(1, 'Minimal 1').max(100) }))
       .min(1, 'Pilih minimal satu buku').max(20).refine((x) => new Set(x.map((i) => i.buku_id)).size === x.length, 'Ada buku yang dipilih dua kali') }),
     z.object({ jenis: z.literal('ujian'), siswa_id: idSchema, ujian_id: idSchema }),
-    z.object({ jenis: z.literal('lainnya'), siswa_id: idSchema, keterangan: z.string({ required_error: 'Wajib diisi' }).trim().min(3, 'Minimal 3 karakter').max(150),
+    z.object({ jenis: z.literal('lainnya'), siswa_id: idSchema, keterangan: z.string({ error: 'Wajib diisi' }).trim().min(3, 'Minimal 3 karakter').max(150),
       jumlah: rupiah.refine((v) => v > 0, 'Harus lebih dari 0'), jatuh_tempo: tanggalId.optional(), program_id: z.number().int().positive().nullable().optional() }),
   ]);
   /** Dibayar lunas saat itu juga. `total` = angka yang dilihat staf, supaya perubahan harga tidak tercatat diam-diam. */
@@ -428,7 +428,7 @@ export function keuanganRoutes(db: Db) {
     const b = z.object({
       jatuh_tempo: tanggalId.optional(),
       jumlah_kotor: rupiah.refine((v) => v > 0, 'Harus lebih dari 0').optional(),
-      alasan: z.string({ required_error: 'Alasan wajib diisi' }).trim().min(1, 'Alasan wajib diisi').max(300),
+      alasan: z.string({ error: (i) => (i.input === undefined ? 'Alasan wajib diisi' : undefined) }).trim().min(1, 'Alasan wajib diisi').max(300),
     }).parse(req.body);
     await db.transaction(async (tx) => {
       const [ada] = await tx.query<{ id: string }>('SELECT id FROM tagihan WHERE id = $1 FOR UPDATE', [id]);
@@ -523,7 +523,7 @@ export function keuanganRoutes(db: Db) {
   /** Naik level / penetapan level setelah Placement Test: buku ditagihkan menurut pilihan staf (gratis perlu hak keringanan); course fee pertama dibuat bila belum ada. */
   r.post('/enrollment/:eid/level', authorize('tagihan', 'create'), h(async (req, res) => {
     const eid = idSchema.parse(req.params.eid);
-    const b = z.object({ level_id: z.string().uuid(), periode: periodeSchema.optional(), ...pilihanBukuSchema }).parse(req.body);
+    const b = z.object({ level_id: z.guid(), periode: periodeSchema.optional(), ...pilihanBukuSchema }).parse(req.body);
     if (b.buku?.some((x) => x.pilihan === 'gratis')) keringananOnly(req);
     const e = await cekEnrollment(req, eid);
     await assertLevelsValid(db, [{ program_id: e.program_id, level_id: b.level_id }]);

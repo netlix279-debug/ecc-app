@@ -99,7 +99,7 @@ describe('data pendaftaran dan persetujuan', () => {
     expect((await api('post', '/registrasi', 'front', isi('p1@x.id')).expect(400)).body.error.details.setuju).toBeTruthy();
     const { id } = (await api('post', '/registrasi', 'front', isi('p1@x.id', { setuju: true, kecamatan: 'Tebet', asal_info: 'Media sosial', tujuan_kursus: '' })).expect(201)).body;
     expect((await api('get', `/registrasi/${id}`, 'front').expect(200)).body.item).toMatchObject({ setuju_cara: 'lisan', setuju_petugas: 'front', setuju_nama: 'Pendaftar Baru', setuju_promosi: false, kecamatan: 'Tebet', asal_info: 'Media sosial', tujuan_kursus: null });
-    const web = (x: object) => request(ctx.app).post('/api/public/registrasi').send(isi('p2@x.id', { password: 'Rahasia123', tgl_lahir: geser(-3650), wali_nama: 'Ibu Wali', wali_hp: '081211112222', wali_hubungan: 'Orang tua', ...x }));
+    const web = (x: object) => request(ctx.app).post('/api/public/registrasi').send(isi('p2@x.id', { password: 'kopi-pagi-hujan', tgl_lahir: geser(-3650), wali_nama: 'Ibu Wali', wali_hp: '081211112222', wali_hubungan: 'Orang tua', ...x }));
     await web({}).expect(400);
     await web({ setuju: true, asal_info: 'Ngarang' }).expect(400);
     const w = (await web({ setuju: true, setuju_promosi: true, kelas_sekolah: '5 SD' }).expect(201)).body;

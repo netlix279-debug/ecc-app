@@ -10,7 +10,7 @@ import { batasi } from '../../core/limit';
 import { likePattern, offsetOf, paged, pageQuery, tanpaJumlah } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import { batas, tahuJumlahSiswa } from '../../core/scope';
-import { metodeBayar } from '../../core/validators';
+import { metodeBayar, passwordBaru } from '../../core/validators';
 import {
   alokasiPembayaran, BULAN, billEnrollment, bukuUntuk, createRegistrasiTagihan, defaultPeriode, findTarif, isPlacement, periksaPilihanBuku, pilihanBuku, pilihanBukuSchema, TIPE_LABEL, type PilihanBuku, type TarifTipe,
 } from '../keuangan/service';
@@ -21,7 +21,7 @@ import {
 
 const MAX_BUKTI = 2 * 1024 * 1024;
 const buktiSchema = z.object({ nama: z.string().trim().min(1).max(120), tipe: z.enum(['image/jpeg', 'image/png', 'application/pdf']), data: z.string().min(10) });
-const idSchema = z.string().uuid();
+const idSchema = z.guid();
 
 /** Memeriksa isi file (bukan sekadar tipe yang diklaim) agar yang tersimpan benar-benar JPG, PNG, atau PDF. */
 function decodeBukti(b: z.infer<typeof buktiSchema>) {
@@ -36,11 +36,11 @@ const tipeBayar = z.enum(['bulanan', 'paket4', 'paket6']);
 const createSchema = z.object({
   ...biodataShape,
   programs: z.array(programPick.extend({ tipe: tipeBayar.default('bulanan') })).min(1).max(3),
-  password: z.string().min(8).max(72).optional(),
+  password: passwordBaru.optional(),
   bukti: buktiSchema.optional(),
   metode: metodeBayar,
   /** Buku yang dibeli pendaftar. Buku lain di level itu tercatat tidak dibeli. */
-  buku_beli: z.array(z.string().uuid()).max(30).optional(),
+  buku_beli: z.array(z.guid()).max(30).optional(),
   /** Izin dikirimi promosi, terpisah dari persetujuan data dan boleh tidak diberikan. */
   setuju_promosi: z.boolean().default(false),
 });
@@ -160,7 +160,7 @@ export function publicRoutes(db: Db) {
   r.get('/biaya', h(async (req, res) => {
     const picks = String(req.query.picks ?? '').split(',').filter(Boolean).slice(0, 3).map((x) => {
       const [pid, lid] = x.split(':');
-      return { program_id: z.coerce.number().int().positive().parse(pid), level_id: z.string().uuid().parse(lid) };
+      return { program_id: z.coerce.number().int().positive().parse(pid), level_id: z.guid().parse(lid) };
     });
     res.json(await ringkasanBiaya(db, picks));
   }));
@@ -375,7 +375,7 @@ export function registrasiRoutes(db: Db) {
       metode: metodeBayar.optional(),
       dibayar: z.number().int().min(0).max(1_000_000_000).optional(),
       diskon: z.array(z.object({ program_id: z.number().int().positive(), nominal: z.number().int().min(0).max(100_000_000), alasan: z.string().trim().max(200).optional() })).max(3).optional(),
-      jadwal: z.array(z.object({ program_id: z.number().int().positive(), jadwal_ids: z.array(z.string().uuid()).max(10) })).max(3).optional(),
+      jadwal: z.array(z.object({ program_id: z.number().int().positive(), jadwal_ids: z.array(z.guid()).max(10) })).max(3).optional(),
       ...pilihanBukuSchema,
     }).parse(req.body);
     if (b.decision !== 'approve' && !b.reason) throw new AppError(400, 'VALIDATION', 'Alasan wajib diisi untuk penolakan atau permintaan revisi.');

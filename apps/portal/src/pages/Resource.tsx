@@ -1,3 +1,4 @@
+import { PASSWORD_MIN_PORTAL } from '@ecc/shared';
 import { KeyRound, Pencil, Power, PowerOff, Send } from 'lucide-react';
 import Aksi from '../components/Aksi';
 import { Drawer, ui } from '../components/Ui';
@@ -52,7 +53,7 @@ function Input({ f, value, onChange, lk, form, ...attrs }: { f: Field; value: an
   return (
     <input
       {...attrs}
-      type={numeric ? 'number' : f.type} min={numeric ? 0 : undefined} step={f.key === 'stok' || f.key === 'urutan' ? 1 : undefined} data-kind={f.kind} minLength={f.type === 'password' ? 8 : !numeric && f.required && f.type === 'text' ? 2 : undefined} autoComplete={f.type === 'password' ? 'new-password' : undefined} maxLength={f.type === 'password' ? 72 : !numeric && f.type === 'text' ? 200 : undefined} value={value ?? ''} required={f.required}
+      type={numeric ? 'number' : f.type} min={numeric ? 0 : undefined} step={f.key === 'stok' || f.key === 'urutan' ? 1 : undefined} data-kind={f.type === 'password' ? 'password' : f.kind} data-min={f.type === 'password' ? PASSWORD_MIN_PORTAL : undefined} minLength={!numeric && f.required && f.type === 'text' ? 2 : undefined} autoComplete={f.type === 'password' ? 'new-password' : undefined} maxLength={!numeric && f.type === 'text' ? 200 : undefined} value={value ?? ''} required={f.required}
       onChange={(e) => onChange(numeric ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value === '' && !f.required ? null : e.target.value)}
     />
   );
@@ -137,7 +138,7 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
 
   const act = (row: Row, path: string, ok: string) => run(async () => { await api(`/master/${res.key}/${row.id}/${path}`, { method: 'POST' }); return ok; });
   const makeAccount = async (row: Row) => {
-    const password = await ui.ask({ title: 'Buat akun guru', message: `Akun untuk ${row.email}. Guru diminta mengganti password ini saat pertama masuk.`, label: 'Password awal (min. 8 karakter)', required: true, minLength: 8, secret: true, confirmLabel: 'Buat akun' });
+    const password = await ui.ask({ title: 'Buat akun guru', message: `Akun untuk ${row.email}. Guru diminta mengganti password ini saat pertama masuk.`, label: `Password awal (min. ${PASSWORD_MIN_PORTAL} karakter)`, required: true, minLength: PASSWORD_MIN_PORTAL, secret: true, confirmLabel: 'Buat akun' });
     if (password) run(async () => { await api(`/master/guru/${row.id}/account`, { method: 'POST', body: JSON.stringify({ password }) }); return 'Akun guru dibuat.'; });
   };
 

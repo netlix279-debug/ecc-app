@@ -320,3 +320,11 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Alasan cuti siswa hanya untuk yang memutuskannya. Alasan penolakannya tidak dicatat di Riwayat perubahan.
 - Daftar berisi data orang atau uang paling banyak 50 baris per halaman; permintaan yang lebih besar dipotong. Level, jadwal, ruang, dan ujian boleh sampai 500 karena dipakai mengisi dropdown.
 - Pencarian mengikuti aturan yang sama: kolom yang tidak ditampilkan juga tidak bisa dicari.
+## Password, sesi, dan batas login (migrasi 019)
+- Password akun portal minimal 12 karakter, siswa 8 (`packages/shared/src/password.ts`, dipakai API dan form). Password umum, berurutan, dan berulang ditolak. Berlaku untuk password baru; yang lama tetap bisa dipakai.
+- Access token membawa id sesi (`refresh_tokens.sesi_id`) dan diperiksa di setiap permintaan, jadi keluar atau ganti password langsung mengakhirinya. Token tanpa id sesi ditolak; browser memperbaruinya sendiri.
+- Batas login menggantikan aturan per IP + email: 10 password salah per 15 menit per akun dari mana pun, 100 per alamat IP. Perangkat yang pernah berhasil masuk ditandai cookie `ecc_perangkat` (180 hari, hanya untuk hitungan ini) dan punya jatah sendiri, supaya orang lain tidak bisa mengunci pemilik akun.
+- IP pengunjung diambil dari alamat paling kiri di `X-Forwarded-For`. Alamat itu bisa diisi sembarang oleh yang memanggil API langsung, jadi jangan dipakai untuk memberi akses.
+- Program gratis memerlukan hak `keringanan` dan alasan (masuk audit log). Email siswa hanya diubah Admin/SA (keputusan pemilik).
+- Header keamanan ada di `apps/*/vercel.json`, kecuali `/api` yang mengatur sendiri. Skrip, font, atau gambar dari situs lain harus ditambahkan di sana dulu.
+- Workflow Database: secret hanya diberikan ke langkah yang memakainya, action dikunci ke commit tertentu, dan log tidak memuat password maupun alamat database.

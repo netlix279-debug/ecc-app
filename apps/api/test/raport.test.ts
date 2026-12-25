@@ -123,5 +123,11 @@ describe('ujian saya', () => {
     const r = await request(app).get('/api/akademik/ujian/saya').set(bearer(t.siswaA!)).expect(200);
     expect(r.body.items).toHaveLength(1); expect(r.body.items[0].nama).toBe('Quiz Saya');
     expect((await request(app).get('/api/akademik/ujian/saya').set(bearer(t.siswaB!))).body.items).toHaveLength(0);
+    await request(app).post(`/api/akademik/ujian/${uid}/peserta`).set(bearer(t.siswaB!)).send({}).expect(204);
+    // siswa hanya melihat barisnya sendiri; staf melihat semua
+    const peserta = async (k: string) => (await api('get', `/api/akademik/ujian/${uid}/peserta`, k).expect(200)).body.items.map((x: any) => x.siswa_id).sort();
+    expect(await peserta('siswaA')).toEqual([siswaA]);
+    expect(await peserta('siswaB')).toEqual([siswaB]);
+    expect(await peserta('admin')).toEqual([siswaA, siswaB].sort());
   });
 });

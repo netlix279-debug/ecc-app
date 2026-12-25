@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { audit } from '../../core/audit';
 import { authenticate } from '../../core/authenticate';
 import type { Db } from '../../core/db';
-import { AppError, conflict, forbidden } from '../../core/errors';
+import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { h } from '../../core/http';
 import { likePattern, MAKS_UNDUH, offsetOf, paged, pageQuery, tanpaJumlah } from '../../core/paging';
 import { authorize } from '../../core/rbac';
@@ -12,10 +12,10 @@ import { batas, bolehProgram, siswaLengkap, siswaScopeSql, tahuJumlahSiswa } fro
 import { assertLevelsValid, biodataSchema, emailTaken, validateBiodata } from './service';
 import { gantiLevel } from '../keuangan/service';
 import { daftarUlangBilaPerlu } from '../cuti/service';
-import { metodeBayar } from '../../core/validators';
+import { metodeBayar, parseSebagian } from '../../core/validators';
 import { jadwalUntuk, sedangCuti, setJadwal } from './jadwal';
 
-const idSchema = z.string().uuid();
+const idSchema = z.guid();
 const COLS = `s.id, s.no_induk, s.nama, s.tgl_lahir::text AS tgl_lahir, s.jenis_kelamin, s.alamat, s.hp, s.email, s.sekolah, s.wali_nama, s.wali_hp, s.wali_hubungan, s.kelas_sekolah, s.kecamatan, s.asal_info, s.tujuan_kursus, s.setuju_promosi, s.setuju_promosi_at, s.status, date_part('year', age((now() AT TIME ZONE 'Asia/Jakarta')::date, s.tgl_lahir))::int AS umur, s.user_id IS NOT NULL AS punya_akun, s.created_at,
   ${sedangCuti('s.id', `(now() AT TIME ZONE 'Asia/Jakarta')`)} AS cuti, EXISTS (SELECT 1 FROM cuti_siswa x WHERE x.siswa_id = s.id AND x.nonaktif_at IS NOT NULL AND x.daftar_ulang_at IS NULL) AS perlu_daftar_ulang`;
 /** Yang diperlukan untuk mengajar dan menghubungi wali. Guru dan Koordinator Level hanya menerima ini. */
@@ -94,17 +94,26 @@ export function siswaRoutes(db: Db) {
 
   /** Koordinator Program hanya mengurus program yang dipegangnya. */
   const cekProgram = (req: Request, programId: number) => { if (!bolehProgram(actorOf(req), 'siswa', 'update', programId)) throw forbidden('Program ini di luar yang Anda pegang.'); };
-  const cekGratis = (req: Request, gratis?: boolean) => { if (gratis && !can(actorOf(req).roles, 'keringanan', 'update')) throw forbidden('Program gratis hanya boleh diberikan Koordinator Program, Admin, atau SA.'); };
+  const isAdmin = (req: Request) => actorOf(req).roles.some((x) => x === 'SA' || x === 'Admin');
+  /** Program gratis = diskon penuh, jadi aturannya sama dengan diskon: perlu hak keringanan dan alasan (tercatat di audit log). */
+  function cekGratis(req: Request, b: { gratis?: boolean; alasan?: string }) {
+    if (b.gratis === undefined) return;
+    if (!can(actorOf(req).roles, 'keringanan', 'update')) throw forbidden('Program gratis hanya boleh diatur Koordinator Program, Admin, atau SA.');
+    if (b.gratis && !b.alasan) throw invalid('Alasan program digratiskan wajib diisi.', 'alasan');
+  }
+  const alasan = z.string().trim().max(200).optional();
 
   r.patch('/:id', authorize('siswa', 'update'), h(async (req, res) => {
     needWrite(req);
     const id = idSchema.parse(req.params.id);
     const cur = await load(req, id);
-    const patch = biodataSchema.partial().strict().parse(req.body);
+    const patch = parseSebagian(biodataSchema.strict(), req.body);
     const legacy = (WALI_HUBUNGAN as readonly string[]).includes(cur.wali_hubungan) ? cur.wali_hubungan : null; // data lama (teks bebas) dianggap kosong
     const merged = biodataSchema.parse({ ...cur, wali_hubungan: legacy, ...patch });
     validateBiodata(merged, merged.tgl_lahir === cur.tgl_lahir);
-    if (patch.email && patch.email !== cur.email.toLowerCase() && (await emailTaken(db, patch.email, id))) throw conflict('Email sudah dipakai.', 'email');
+    const gantiEmail = !!patch.email && patch.email !== cur.email.toLowerCase();
+    if (gantiEmail && !isAdmin(req)) throw invalid('Email dipakai siswa untuk masuk. Hanya Admin atau SA yang dapat mengubahnya.', 'email');
+    if (gantiEmail && patch.email && (await emailTaken(db, patch.email, id))) throw conflict('Email sudah dipakai.', 'email');
     const cols = Object.keys(patch);
     if (!cols.length) throw new AppError(400, 'VALIDATION', 'Tidak ada perubahan.');
     await db.transaction(async (tx) => {
@@ -129,7 +138,7 @@ export function siswaRoutes(db: Db) {
 
   r.post('/:id/status', authorize('siswa', 'update'), h(async (req, res) => {
     needWrite(req);
-    if (!actorOf(req).roles.some((x) => x === 'SA' || x === 'Admin')) throw forbidden('Hanya Admin atau SA yang boleh mengubah status siswa.');
+    if (!isAdmin(req)) throw forbidden('Hanya Admin atau SA yang boleh mengubah status siswa.');
     const id = idSchema.parse(req.params.id);
     const { status, daftar_ulang } = z.object({ status: z.enum(['active', 'inactive']),
       daftar_ulang: z.object({ metode: metodeBayar.optional(), bebas: z.boolean().optional(), alasan: z.string().trim().max(300).optional() }).optional() }).parse(req.body);
@@ -150,14 +159,14 @@ export function siswaRoutes(db: Db) {
     needWrite(req);
     const id = idSchema.parse(req.params.id);
     await load(req, id);
-    const b = z.object({ program_id: z.number().int().positive(), level_id: z.string().uuid(), gratis: z.boolean().default(false) }).parse(req.body);
+    const b = z.object({ program_id: z.number().int().positive(), level_id: z.guid(), gratis: z.boolean().optional(), alasan }).parse(req.body);
     cekProgram(req, b.program_id);
-    cekGratis(req, b.gratis);
+    cekGratis(req, b);
     await assertLevelsValid(db, [b]);
     const [dup] = await db.query(`SELECT 1 FROM enrollment WHERE siswa_id = $1 AND program_id = $2 AND status = 'active'`, [id, b.program_id]);
     if (dup) throw conflict('Siswa sudah aktif di program ini. Ubah levelnya saja.');
-    const [e] = await db.query<{ id: string }>('INSERT INTO enrollment (siswa_id, program_id, level_id, gratis) VALUES ($1,$2,$3,$4) RETURNING id', [id, b.program_id, b.level_id, b.gratis]);
-    await audit(db, { actorId: actorOf(req).userId, action: 'enrollment_create', entity: 'enrollment', entityId: e!.id, ip: req.ip });
+    const [e] = await db.query<{ id: string }>('INSERT INTO enrollment (siswa_id, program_id, level_id, gratis) VALUES ($1,$2,$3,$4) RETURNING id', [id, b.program_id, b.level_id, b.gratis ?? false]);
+    await audit(db, { actorId: actorOf(req).userId, action: 'enrollment_create', entity: 'enrollment', entityId: e!.id, meta: b.gratis ? { gratis: true, alasan: b.alasan } : {}, ip: req.ip });
     res.status(201).json({ id: e!.id });
   }));
 
@@ -178,7 +187,7 @@ export function siswaRoutes(db: Db) {
   r.put('/enrollments/:eid/jadwal', authorize('siswa', 'update'), h(async (req, res) => {
     needWrite(req);
     const eid = idSchema.parse(req.params.eid);
-    const b = z.object({ jadwal_ids: z.array(z.string().uuid()).max(10) }).parse(req.body);
+    const b = z.object({ jadwal_ids: z.array(z.guid()).max(10) }).parse(req.body);
     await enrollmentAktif(req, eid);
     await db.transaction(async (tx) => {
       await setJadwal(tx, eid, b.jadwal_ids);
@@ -190,16 +199,16 @@ export function siswaRoutes(db: Db) {
   r.patch('/enrollments/:eid', authorize('siswa', 'update'), h(async (req, res) => {
     needWrite(req);
     const eid = idSchema.parse(req.params.eid);
-    const b = z.object({ level_id: z.string().uuid().optional(), status: z.enum(['active', 'selesai', 'berhenti']).optional(), gratis: z.boolean().optional() }).strict().parse(req.body);
+    const b = z.object({ level_id: z.guid().optional(), status: z.enum(['active', 'selesai', 'berhenti']).optional(), gratis: z.boolean().optional(), alasan }).strict().parse(req.body);
+    cekGratis(req, b);
     const [cur] = await db.query<{ program_id: number; status: string; siswa_id: string }>('SELECT program_id, status, siswa_id FROM enrollment WHERE id = $1', [eid]);
     if (!cur || !bolehProgram(actorOf(req), 'siswa', 'update', cur.program_id)) throw new AppError(404, 'NOT_FOUND', 'Enrollment tidak ditemukan.');
-    cekGratis(req, b.gratis);
     if (b.level_id) await assertLevelsValid(db, [{ program_id: cur.program_id, level_id: b.level_id }]);
     if (b.status === 'active' && cur.status !== 'active') {
       const [dup] = await db.query(`SELECT 1 FROM enrollment WHERE siswa_id = $1 AND program_id = $2 AND status = 'active'`, [cur.siswa_id, cur.program_id]);
       if (dup) throw conflict('Siswa sudah punya enrollment aktif di program ini.');
     }
-    const { level_id: levelId, ...rest } = b;
+    const { level_id: levelId, alasan: _alasan, ...rest } = b;
     const cols = Object.keys(rest);
     const [before] = await db.query<{ level_id: string }>('SELECT level_id FROM enrollment WHERE id = $1', [eid]);
     const gantiLv = !!levelId && levelId !== before!.level_id;

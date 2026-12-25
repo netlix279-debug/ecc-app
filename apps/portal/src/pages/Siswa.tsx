@@ -69,6 +69,11 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
     await api(`/siswa/${id}`, { method: 'PATCH', body: JSON.stringify(patch) });
     setForm(null); await load(); onChanged();
   });
+  const ubahGratis = async (e: Enr) => {
+    const alasan = e.gratis ? undefined : await ui.ask({ title: 'Jadikan program ini gratis?', message: `${e.program} - ${e.level} untuk ${d!.item.nama}. Biaya kursus berikutnya mendapat diskon penuh.`, label: 'Alasan', required: true, confirmLabel: 'Tandai gratis' });
+    if (alasan === null) return;
+    run(() => api(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ gratis: !e.gratis, alasan }) }));
+  };
   if (!d) return <div className="panel">{error ? <p className="error">{error}</p> : <Loading />}</div>;
   if (kartu) return <KartuSiswa siswaId={id} onKembali={() => setKartu(false)} />;
   const s = d.item;
@@ -92,9 +97,9 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
       {daftarUlang && <DaftarUlang id={id} nama={s.nama} onClose={() => setDaftarUlang(false)} onDone={() => run(async () => setDaftarUlang(false))} />}
       {form ? (
         <form onSubmit={save} className="stack" noValidate>
-          <div className="grid2">{FIELDS.map(([k, label, type]) => <Field key={k} label={label} name={k} error={fm.errors[k]}>{type === 'pilih'
+          <div className="grid2">{FIELDS.map(([k, label, type]) => <Field key={k} label={label} name={k} hint={k === 'email' && !isAdmin ? 'Dipakai siswa untuk masuk. Hanya Admin atau SA yang dapat mengubahnya.' : undefined} error={fm.errors[k]}>{type === 'pilih'
             ? <select value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })}><option value="">—</option>{PILIHAN[k]!.map((h) => <option key={h} value={h}>{h}</option>)}</select>
-            : <input type={type} {...(k === 'tgl_lahir' ? batasLahir() : {})} required={k === 'tgl_lahir'} data-kind={k === 'tgl_lahir' && form[k] !== s.tgl_lahir ? 'lahir' : k === 'nama' || k === 'wali_nama' ? 'nama' : undefined} data-label={k === 'wali_nama' ? 'Nama wali' : undefined} maxLength={PANJANG[k] ?? 120} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />}</Field>)}</div>
+            : <input type={type} disabled={k === 'email' && !isAdmin} {...(k === 'tgl_lahir' ? batasLahir() : {})} required={k === 'tgl_lahir'} data-kind={k === 'tgl_lahir' && form[k] !== s.tgl_lahir ? 'lahir' : k === 'nama' || k === 'wali_nama' ? 'nama' : undefined} data-label={k === 'wali_nama' ? 'Nama wali' : undefined} maxLength={PANJANG[k] ?? 120} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />}</Field>)}</div>
           {fm.error && <p className="error" role="alert">{fm.error}</p>}
           <div className="actions"><button className="primary" disabled={fm.busy}>Simpan</button><button type="button" onClick={() => { fm.clear(); setForm(null); }}>Batal</button></div>
         </form>
@@ -126,7 +131,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
               <td>{tgl(e.mulai)}</td><td><span className={`status ${e.status === 'active' ? 'approved' : 'inactive'}`}>{ENR_STATUS[e.status] ?? e.status}</span></td><td>{e.gratis ? 'Ya' : '-'}</td>
               {canEdit && <td><div className="actions">
                 {e.status === 'active' && <Aksi ikon={CircleStop} label="Hentikan program" bahaya tanya={{ judul: `Hentikan ${e.program} - ${e.level}?`, isi: `${s.nama} tidak lagi mengikuti program ini.` }} onClick={() => run(() => api(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'berhenti' }) }))} />}
-                {e.status === 'active' && allowed('keringanan', 'update') && <Aksi ikon={Gift} label={e.gratis ? 'Batal gratis' : 'Tandai gratis'} tanya={{ judul: e.gratis ? 'Batalkan program gratis?' : 'Jadikan program ini gratis?', isi: `${e.program} - ${e.level} untuk ${s.nama}. ${e.gratis ? 'Biaya kursus berikutnya ditagih seperti biasa.' : 'Biaya kursus berikutnya mendapat diskon penuh.'}` }} onClick={() => run(() => api(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ gratis: !e.gratis }) }))} />}
+                {e.status === 'active' && allowed('keringanan', 'update') && <Aksi ikon={Gift} label={e.gratis ? 'Batal gratis' : 'Tandai gratis'} tanya={e.gratis ? { judul: 'Batalkan program gratis?', isi: `${e.program} - ${e.level} untuk ${s.nama}. Biaya kursus berikutnya ditagih seperti biasa.` } : undefined} onClick={() => ubahGratis(e)} />}
               </div></td>}
             </tr>
           ))}

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { JENIS_UJIAN_PROGRAM, scopesOf, type JenisUjian, type Role } from '@ecc/shared';
 import { env } from '../../config';
 import { audit } from '../../core/audit';
@@ -12,7 +13,8 @@ export interface AuthUser {
   ganti_password: boolean;
 }
 
-export async function loadAuthUser(db: Db, id: string): Promise<AuthUser | null> {
+/** `sesiId` = hanya bila sesi login itu masih berlaku. */
+export async function loadAuthUser(db: Db, id: string, sesiId?: string): Promise<AuthUser | null> {
   const rows = await db.query<AuthUser>(
     `SELECT u.id, u.name, u.email, u.ganti_password, COALESCE(array_agg(r.code) FILTER (WHERE r.code IS NOT NULL), '{}')::text[] AS roles,
             CASE WHEN bool_or(r.code = 'KoorProgram') THEN ARRAY(SELECT up.program_id::int FROM user_program up WHERE up.user_id = u.id ORDER BY 1) ELSE '{}'::int[] END AS program_ids,
@@ -21,8 +23,9 @@ export async function loadAuthUser(db: Db, id: string): Promise<AuthUser | null>
        LEFT JOIN user_roles ur ON ur.user_id = u.id
        LEFT JOIN roles r ON r.id = ur.role_id
       WHERE u.id = $1 AND u.status = 'active' AND u.deleted_at IS NULL
+        AND ($2::uuid IS NULL OR EXISTS (SELECT 1 FROM refresh_tokens t WHERE t.sesi_id = $2::uuid AND t.user_id = u.id AND t.revoked_at IS NULL AND t.expires_at > now()))
       GROUP BY u.id`,
-    [id],
+    [id, sesiId ?? null],
   );
   return rows[0] ?? null;
 }
@@ -40,13 +43,14 @@ async function profil<T extends AuthUser | null>(db: Db, u: T): Promise<T & { je
 }
 export const loadProfil = async (db: Db, id: string) => profil(db, await loadAuthUser(db, id));
 
-async function issueRefreshToken(db: Db, userId: string): Promise<string> {
+/** Membuat refresh token dan access token satu sesi. `sesiId` diisi saat rotasi agar sesinya tetap sama. */
+async function issueTokens(db: Db, userId: string, sesiId: string = randomUUID()) {
   const token = newRefreshToken();
   await db.query(
-    `INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, now() + make_interval(days => $3::int))`,
-    [userId, sha256(token), env.REFRESH_TOKEN_TTL_DAYS],
+    `INSERT INTO refresh_tokens (user_id, token_hash, expires_at, sesi_id) VALUES ($1, $2, now() + make_interval(days => $3::int), $4)`,
+    [userId, sha256(token), env.REFRESH_TOKEN_TTL_DAYS, sesiId],
   );
-  return token;
+  return { refreshToken: token, accessToken: signAccessToken(userId, sesiId) };
 }
 
 let dummyHash: string | undefined;
@@ -65,16 +69,16 @@ export async function login(db: Db, email: string, password: string, ip?: string
   }
   const user = await loadProfil(db, u.id);
   if (!user) return null;
-  const refreshToken = await issueRefreshToken(db, u.id);
+  const token = await issueTokens(db, u.id);
   await db.query('UPDATE users SET last_login_at = now() WHERE id = $1', [u.id]);
   await audit(db, { actorId: u.id, action: 'login', entity: 'user', entityId: u.id, ip });
-  return { user, accessToken: signAccessToken(u.id), refreshToken };
+  return { user, ...token };
 }
 
 /** Rotasi refresh token. Token yang sudah dicabut dipakai lagi = indikasi pencurian: semua sesi user dicabut. */
 export async function refresh(db: Db, token: string, ip?: string) {
-  const [row] = await db.query<{ id: string; user_id: string; revoked_at: Date | null; expires_at: Date }>(
-    'SELECT id, user_id, revoked_at, expires_at FROM refresh_tokens WHERE token_hash = $1',
+  const [row] = await db.query<{ id: string; user_id: string; sesi_id: string; revoked_at: Date | null; expires_at: Date }>(
+    'SELECT id, user_id, sesi_id, revoked_at, expires_at FROM refresh_tokens WHERE token_hash = $1',
     [sha256(token)],
   );
   if (!row) return null;
@@ -86,11 +90,11 @@ export async function refresh(db: Db, token: string, ip?: string) {
   if (new Date(row.expires_at) < new Date()) return null;
   const user = await loadProfil(db, row.user_id);
   if (!user) return null;
-  const refreshToken = await db.transaction(async (tx) => {
+  const baru = await db.transaction(async (tx) => {
     await tx.query('UPDATE refresh_tokens SET revoked_at = now() WHERE id = $1', [row.id]);
-    return issueRefreshToken(tx, row.user_id);
+    return issueTokens(tx, row.user_id, row.sesi_id);
   });
-  return { user, accessToken: signAccessToken(row.user_id), refreshToken };
+  return { user, ...baru };
 }
 
 export async function logout(db: Db, token: string, ip?: string) {
@@ -126,5 +130,5 @@ export async function changePassword(db: Db, userId: string, current: string, ne
 export async function startSession(db: Db, userId: string) {
   const user = await loadProfil(db, userId);
   if (!user) return null;
-  return { user, accessToken: signAccessToken(userId), refreshToken: await issueRefreshToken(db, userId) };
+  return { user, ...(await issueTokens(db, userId)) };
 }
