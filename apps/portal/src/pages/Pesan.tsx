@@ -1,5 +1,6 @@
 import { Eye } from 'lucide-react';
 import Aksi from '../components/Aksi';
+import AdaPersetujuan from '../components/AdaPersetujuan';
 import SetujuiSemua from '../components/SetujuiSemua';
 import { Drawer, ui } from '../components/Ui';
 import { useEffect, useState } from 'react';
@@ -17,7 +18,7 @@ interface Row { id: string; jenis: Jenis; judul: string; kanal: string[]; status
 interface Extra { me: string; canCreate: { umum: boolean; tagihan: boolean }; canDecide: boolean }
 interface Det extends Row { /** boleh diputuskan pengguna ini */ boleh: boolean; isi: string; reason: string | null; target: { tipe: string }; /** null = jumlah siswa bukan untuk peran ini */ ringkasan: { terkirim: number; gagal: number } | null }
 interface Pn { id: string; nama: string; no_induk: string; kanal: string; untuk: string; status: string; error: string | null }
-const STATUS: Record<string, [string, string]> = { pending: ['Menunggu persetujuan', 'pending'], terkirim: ['Terkirim', 'approved'], rejected: ['Ditolak', 'rejected'], cancelled: ['Dibatalkan', 'cancelled'] };
+const STATUS: Record<string, [string, string]> = { pending: ['Menunggu', 'pending'], terkirim: ['Terkirim', 'approved'], rejected: ['Ditolak', 'rejected'], cancelled: ['Dibatalkan', 'cancelled'] };
 const KANAL: Record<string, string> = { inapp: 'Di aplikasi' };
 
 function Detail({ id, x, onChanged }: { id: string; x: Extra; onChanged: () => void }) {
@@ -125,8 +126,9 @@ function Create({ jenis, onDone, onClose }: { jenis: Jenis; onDone: (m: string) 
   );
 }
 
-export default function Pesan({ jenis }: { jenis: Jenis }) {
-  const [status, setStatus] = useState('');
+/** `menunggu` = isi tab di halaman Persetujuan: hanya yang menunggu, dengan Setujui semua. */
+export default function Pesan({ jenis, menunggu = false }: { jenis: Jenis; menunggu?: boolean }) {
+  const [status, setStatus] = useState(menunggu ? 'pending' : '');
   const list = usePaged<Row, Extra>('/pesan', { jenis, ...(status ? { status } : {}) });
   const [sel, setSel] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -138,19 +140,20 @@ export default function Pesan({ jenis }: { jenis: Jenis }) {
       {list.error && <p className="error" role="alert">{list.error}</p>}
       <div className="toolbar">
         <SearchBox value={list.q} onChange={list.setQ} placeholder="Cari judul / isi…" />
-        <div className="actions">
+        {!menunggu && <div className="actions">
           <select aria-label="Filter status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Semua status</option>{Object.entries(STATUS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select>
           {x.canCreate[jenis] && <button className="primary" onClick={() => setCreating(true)}>{jenis === 'tagihan' ? 'Buat pengingat' : 'Buat pesan'}</button>}
-        </div>
+        </div>}
       </div>
-      {x.canDecide && <SetujuiSemua key={jenis} dasar="/pesan" saringan={`?jenis=${jenis}`} benda={jenis === 'tagihan' ? 'pengingat' : 'pesan'} akibat="Langsung terkirim ke siswa dan tidak bisa ditarik kembali:" topik={['pesan']} versi={list.data} onSelesai={list.reload} />}
+      {!menunggu && <AdaPersetujuan jenis={jenis === 'tagihan' ? 'pengingat' : 'pesan'} isi={jenis === 'tagihan' ? 'pengingat tagihan' : 'pesan'} />}
+      {menunggu && x.canDecide && <SetujuiSemua key={jenis} dasar="/pesan" saringan={`?jenis=${jenis}`} benda={jenis === 'tagihan' ? 'pengingat' : 'pesan'} akibat="Langsung terkirim ke siswa dan tidak bisa ditarik kembali:" topik={['pesan']} versi={list.data} onSelesai={list.reload} />}
       {creating && <Create jenis={jenis} onClose={() => setCreating(false)} onDone={(m) => { setMsg(m); setCreating(false); list.reload(); }} />}
       {sel && <Drawer onClose={() => setSel(null)}><Detail key={sel} id={sel} x={x} onChanged={list.reload} /></Drawer>}
       <div className="panel">
         <table data-kartu="Judul,Dibuat,Status">
           <thead><tr><th>Judul</th><th>Pembuat</th><th>Kanal</th><th>Dibuat</th><th>Status</th><th className="kol-aksi">Aksi</th></tr></thead>
           <tbody>
-            {list.items.length === 0 && (list.data ? <BarisKosong kolom={6} judul={list.q || status ? 'Tidak ada yang cocok' : jenis === 'tagihan' ? 'Belum ada pengingat' : 'Belum ada pesan'} {...(x.canCreate[jenis] && !list.q && !status ? { tombol: jenis === 'tagihan' ? 'Buat pengingat' : 'Buat pesan', onClick: () => setCreating(true) } : {})}>{jenis === 'tagihan' ? 'Pengingat dikirim ke siswa yang tagihannya belum lunas.' : 'Pesan masuk ke akun siswa di web setelah disetujui.'}</BarisKosong> : <tr><td colSpan={6} className="muted">Memuat…</td></tr>)}
+            {list.items.length === 0 && (list.data ? <BarisKosong kolom={6} judul={menunggu && !list.q ? 'Tidak ada yang menunggu persetujuan' : list.q || status ? 'Tidak ada yang cocok' : jenis === 'tagihan' ? 'Belum ada pengingat' : 'Belum ada pesan'} {...(x.canCreate[jenis] && !list.q && !status ? { tombol: jenis === 'tagihan' ? 'Buat pengingat' : 'Buat pesan', onClick: () => setCreating(true) } : {})}>{jenis === 'tagihan' ? 'Pengingat dikirim ke siswa yang tagihannya belum lunas.' : 'Pesan masuk ke akun siswa di web setelah disetujui.'}</BarisKosong> : <tr><td colSpan={6} className="muted">Memuat…</td></tr>)}
             {list.items.map((p) => { const [l, c] = STATUS[p.status] ?? [p.status, '']; return (
               <tr key={p.id}><td>{p.judul}</td><td>{p.pembuat ?? '-'}</td><td>{p.kanal.map((k) => KANAL[k]).join(', ')}</td><td>{tgl(p.created_at)}</td><td><span className={'status ' + c}>{l}</span></td>
                 <td><div className="actions"><Aksi ikon={Eye} label="Lihat" onClick={() => setSel(p.id)} /></div></td></tr>); })}

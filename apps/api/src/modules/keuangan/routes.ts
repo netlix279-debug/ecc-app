@@ -211,8 +211,8 @@ export function keuanganRoutes(db: Db) {
               COALESCE(sum(t.sisa) FILTER (WHERE t.status IN ('belum_bayar','sebagian') AND ${TELAT}), 0)::float8 AS telat_sisa FROM (${TAGIHAN_SQL}) t ${where}`, args) as any;
     // total uang semua siswa bukan untuk Front Office; total satu siswa tetap perlu saat menerima pembayarannya
     const rekap = req.scope === 'own' || !!f.siswa_id || !!can(actorOf(req).roles, 'unduh_tagihan', 'read');
-    // siswa melihat yang perlu dibayar dulu, mulai dari jatuh tempo paling lama; staf melihat yang terbaru
-    const urut = req.scope === 'own' ? `(t.status IN ('belum_bayar','sebagian')) DESC, CASE WHEN t.status IN ('belum_bayar','sebagian') THEN t.jatuh_tempo END ASC, ` : '';
+    // yang belum lunas selalu di atas, mulai dari jatuh tempo paling lama; sisanya yang terbaru dulu
+    const urut = `(t.status IN ('belum_bayar','sebagian')) DESC, CASE WHEN t.status IN ('belum_bayar','sebagian') THEN t.jatuh_tempo END ASC, `;
     const items = await db.query(
       `SELECT t.* FROM (${TAGIHAN_SQL}) t ${where} ORDER BY ${urut}t.created_at DESC, t.nomor DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     const ids = items.map((x: any) => x.id);

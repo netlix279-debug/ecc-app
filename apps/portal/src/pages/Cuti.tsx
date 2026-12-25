@@ -5,6 +5,7 @@ import { bulanLabel, hariIniWib, rupiah, tanggalPanjang, tgl, useRealtime } from
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { mengurusSiswa } from '../menu';
+import AdaPersetujuan from '../components/AdaPersetujuan';
 import Field from '../components/Field';
 import GuruPengganti from '../components/GuruPengganti';
 import Kosong from '../components/Kosong';
@@ -102,23 +103,23 @@ function CutiSaya() {
   );
 }
 
-function CutiPegawai({ admin, pengganti }: { admin: boolean; pengganti: boolean }) {
+function CutiPegawai({ admin, menunggu = false }: { admin: boolean; menunggu?: boolean }) {
   const { user, allowed } = useAuth();
   const sendiri = canApproveOwn(user?.roles ?? [], 'cuti_pegawai');
-  const [status, setStatus] = useState(admin && !pengganti ? 'pending' : 'approved');
+  const [status, setStatus] = useState(menunggu ? 'pending' : 'approved');
   const list = usePaged<Pegawai, { canCancel: boolean }>('/cuti/pegawai', { status });
   const [atur, setAtur] = useState<{ c: Pegawai; k: Kelas } | null>(null);
   const { busy, run } = useAksi(list.reload);
   return (
     <>
       {list.error && <p className="error" role="alert">{list.error}</p>}
-      <div className="toolbar">
+      {menunggu ? <h2 style={{ margin: 0 }}>Guru dan staf</h2> : <div className="toolbar">
         <SearchBox value={list.q} onChange={list.setQ} placeholder="Cari nama…" />
         <select aria-label="Filter status" value={status} onChange={(e) => setStatus(e.target.value)}>{admin && <option value="pending">Menunggu</option>}<option value="approved">Disetujui, belum selesai</option>{admin && <option value="rejected">Ditolak</option>}<option value="all">Semua</option></select>
-      </div>
-      {admin && <SetujuiSemua dasar="/cuti/pegawai" benda="pengajuan cuti" akibat="Kelas guru yang cuti perlu diatur penggantinya setelah ini." topik={['cuti']} versi={list.data} onSelesai={list.reload} />}
+      </div>}
+      {menunggu && admin && <SetujuiSemua dasar="/cuti/pegawai" benda="pengajuan cuti" akibat="Kelas guru yang cuti perlu diatur penggantinya setelah ini." topik={['cuti']} versi={list.data} onSelesai={list.reload} />}
       {atur && <Drawer isian onClose={() => setAtur(null)}><GuruPengganti jadwalId={atur.k.jadwal_id} tanggal={atur.k.tanggal} judul={`${atur.k.program} ${atur.k.level}`} cutiSampai={atur.k.status === 'belum' ? atur.c.tanggal_selesai : undefined} onClose={() => setAtur(null)} onDone={() => { setAtur(null); list.reload(); }} /></Drawer>}
-      {list.data && list.items.length === 0 && <div className="panel"><Kosong judul="Tidak ada data cuti">{admin ? 'Cuti yang diajukan guru dan staf muncul di sini.' : 'Cuti guru yang sudah disetujui muncul di sini, supaya kelasnya bisa diatur.'}</Kosong></div>}
+      {list.data && list.items.length === 0 && <div className="panel"><Kosong judul={menunggu ? 'Tidak ada yang menunggu' : 'Tidak ada cuti guru atau staf'}>{admin ? 'Cuti yang diajukan guru dan staf muncul di sini.' : 'Cuti guru yang sudah disetujui muncul di sini, supaya kelasnya bisa diatur.'}</Kosong></div>}
       {list.items.map((c) => { const [l, cls] = STATUS[c.status]!; return (
         <div className="panel stack" key={c.id}>
           <div className="toolbar"><strong>{c.nama} <span className="badge">{c.guru ? 'Guru' : 'Staf'}</span></strong><span className={'status ' + cls}>{l}</span></div>
@@ -144,8 +145,8 @@ function keadaan(c: Siswa): [string, string] {
   return hariIniWib() < c.tanggal_mulai ? ['Disetujui, belum mulai', 'approved'] : ['Sedang cuti', 'pending'];
 }
 
-function CutiSiswa() {
-  const [status, setStatus] = useState('pending');
+function CutiSiswa({ menunggu = false }: { menunggu?: boolean }) {
+  const [status, setStatus] = useState(menunggu ? 'pending' : 'berjalan');
   const list = usePaged<Siswa, { canDecide: boolean; canManage: boolean }>('/cuti/siswa', { status });
   const admin = list.data?.canDecide ?? false, urus = list.data?.canManage ?? false;
   const { busy, run } = useAksi(list.reload);
@@ -156,12 +157,12 @@ function CutiSiswa() {
   return (
     <>
       {list.error && <p className="error" role="alert">{list.error}</p>}
-      <div className="toolbar">
+      {menunggu ? <h2 style={{ margin: 0 }}>Siswa</h2> : <div className="toolbar">
         <SearchBox value={list.q} onChange={list.setQ} placeholder="Cari siswa…" />
         <select aria-label="Filter status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="pending">Menunggu</option><option value="berjalan">Sedang cuti</option><option value="lewat">Lewat batas</option><option value="rejected">Ditolak</option><option value="all">Semua</option></select>
-      </div>
-      {admin && <SetujuiSemua dasar="/cuti/siswa" benda="pengajuan cuti" akibat="Tagihan bulan cuti yang belum dibayar dibatalkan, dan siswa tidak muncul di absensi selama cuti." topik={['cuti']} versi={list.data} onSelesai={list.reload} />}
-      {list.data && list.items.length === 0 && <div className="panel"><Kosong judul="Tidak ada data cuti">Siswa mengajukan cuti dari menu Cuti di akunnya.</Kosong></div>}
+      </div>}
+      {menunggu && admin && <SetujuiSemua dasar="/cuti/siswa" benda="pengajuan cuti" akibat="Tagihan bulan cuti yang belum dibayar dibatalkan, dan siswa tidak muncul di absensi selama cuti." topik={['cuti']} versi={list.data} onSelesai={list.reload} />}
+      {list.data && list.items.length === 0 && <div className="panel"><Kosong judul={menunggu ? 'Tidak ada yang menunggu' : 'Tidak ada cuti siswa'}>Siswa mengajukan cuti dari menu Cuti di akunnya.</Kosong></div>}
       {list.items.map((c) => { const [l, cls] = keadaan(c); return (
         <div className="panel stack" key={c.id}>
           <div className="toolbar"><strong>{c.nama} <span className="muted">{c.no_induk}</span></strong><span className={'status ' + cls}>{l}</span></div>
@@ -196,6 +197,12 @@ function CutiSiswa() {
   );
 }
 
+/** Isi tab Cuti di halaman Persetujuan: cuti siswa dan pegawai yang menunggu keputusan. */
+export function CutiMenunggu() {
+  const roles = useAuth().user?.roles ?? [];
+  return <>{isApprover(roles, 'cuti_siswa') && <CutiSiswa menunggu />}{isApprover(roles, 'cuti_pegawai') && <CutiPegawai admin menunggu />}</>;
+}
+
 type Tab = 'saya' | 'siswa' | 'pegawai';
 /** `?tab=pengganti` (dari lonceng) langsung membuka cuti guru yang sudah disetujui. */
 export default function Cuti() {
@@ -213,8 +220,9 @@ function Isi({ pengganti }: { pengganti: boolean }) {
   const [tab, setTab] = useState<Tab>(pengganti && pegawai ? 'pegawai' : tabs[0]![0]);
   return (
     <section className="stack">
+      <AdaPersetujuan jenis="cuti" isi="pengajuan cuti" />
       {tabs.length > 1 && <div className="tabs" role="tablist" aria-label="Jenis cuti">{tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>}
-      {tab === 'saya' ? <CutiSaya /> : tab === 'siswa' ? <CutiSiswa /> : <CutiPegawai admin={admin} pengganti={pengganti} />}
+      {tab === 'saya' ? <CutiSaya /> : tab === 'siswa' ? <CutiSiswa /> : <CutiPegawai admin={admin} />}
     </section>
   );
 }

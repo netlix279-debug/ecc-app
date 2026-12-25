@@ -1,4 +1,5 @@
 import type { Db } from '../../core/db';
+import type { AngkaDashboard } from '../alert/angka';
 import { TAGIHAN_SQL } from '../keuangan/service';
 import { pertemuanAntara } from '../pertemuan/service';
 import { sedangCuti, terdaftarDiJadwal } from '../siswa/jadwal';
@@ -34,7 +35,7 @@ const BERHENTI = `SELECT DISTINCT date_trunc('month', a.created_at AT TIME ZONE 
    WHERE (a.entity = 'siswa' AND a.action IN ('siswa_inactive', 'cuti_siswa_nonaktif')) OR (a.action = 'enrollment_update' AND a.meta->>'status' = 'berhenti')`;
 
 /** Laporan bulanan untuk keputusan Principal. Keadaan kelas (keterisian) selalu keadaan sekarang; sisanya menurut bulan yang dipilih. */
-export async function laporanPrincipal(db: Db, bulan: string) {
+export async function laporanPrincipal(db: Db, bulan: string, angka: AngkaDashboard) {
   const ini = awal(bulan), lalu = awal(bulan, -1), selesai = akhir(bulan);
   const seriBulan = Array.from({ length: 6 }, (_, i) => awal(bulan, i - 5));
   const [baru, berhenti, [aktif], siswaProgram, uangProgram, kasProgram, tunggakan, hadir, nilai, [tagih], daftar, kelas, [diskon], pertemuan] = await Promise.all([
@@ -90,8 +91,11 @@ export async function laporanPrincipal(db: Db, bulan: string) {
   }
   const kosong = { masuk: 0, disetujui: 0, ditolak: 0, menunggu: 0 };
   const reg = diBulan(daftar, ini);
+  const { hadir_min, tagih_min, pendapatan_turun, kelas_sepi, kelas_penuh } = angka;
   return {
     bulan,
+    /** batas yang menentukan apa yang menonjol, diatur di Pengaturan */
+    batas: { hadir_min, tagih_min, pendapatan_turun, kelas_sepi, kelas_penuh },
     siswa: {
       aktif: aktif!.aktif, cuti: aktif!.cuti, baru: diBulan(baru, ini)?.n ?? 0, baru_lalu: diBulan(baru, lalu)?.n ?? 0, berhenti: diBulan(berhenti, ini)?.n ?? 0, berhenti_lalu: diBulan(berhenti, lalu)?.n ?? 0,
       seri: seriBulan.map((b) => ({ bulan: b.slice(0, 7), baru: diBulan(baru, b)?.n ?? 0, berhenti: diBulan(berhenti, b)?.n ?? 0 })),
@@ -99,7 +103,7 @@ export async function laporanPrincipal(db: Db, bulan: string) {
     program,
     penagihan: { ditagih: tagih!.ditagih, dibayar: tagih!.dibayar, persen: persen(tagih!.dibayar, tagih!.ditagih) },
     pendaftaran: { ...kosong, ...(reg && { masuk: reg.masuk, disetujui: reg.disetujui, ditolak: reg.ditolak, menunggu: reg.menunggu }), masuk_lalu: diBulan(daftar, lalu)?.masuk ?? 0 },
-    kelas: { jumlah: kelas.length, tempat, terisi, persen: persen(terisi, tempat), sepi: isi.filter((k) => k.persen < 50).slice(0, 5), penuh: isi.filter((k) => k.persen >= 90).reverse().slice(0, 5) },
+    kelas: { jumlah: kelas.length, tempat, terisi, persen: persen(terisi, tempat), sepi: isi.filter((k) => k.persen < angka.kelas_sepi).slice(0, 5), penuh: isi.filter((k) => k.persen >= angka.kelas_penuh).reverse().slice(0, 5) },
     keringanan: diskon!,
     pertemuan: { terjadwal: pertemuan.filter((p) => !p.libur).length, ditiadakan: pertemuan.filter((p) => !p.libur && p.ditiadakan).length, diganti: pertemuan.filter((p) => p.menggantikan).length },
     guru: [...guru.values()].map((x) => ({ ...x, jam: Math.round(x.jam * 10) / 10 })).sort((a, b) => b.jam - a.jam || a.guru.localeCompare(b.guru)),

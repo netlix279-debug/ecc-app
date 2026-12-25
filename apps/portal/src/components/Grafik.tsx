@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 
 export interface Seri { nama: string; warna: string }
 export interface Titik { label: string; nilai: number[] }
@@ -40,8 +41,10 @@ export function Peringkat({ data, tulis = String, kosong }: { data: { label: str
   );
 }
 
-export const Stat = ({ label, value, hint }: { label: string; value: string | number; hint?: string }) => (
-  <div className="stat"><span className="muted">{label}</span><strong>{value}</strong>{hint && <small className="muted">{hint}</small>}</div>
-);
+/** Satu angka penting. `ke` = halaman yang merincinya; isi hanya bila pengguna boleh membukanya. */
+export const Stat = ({ label, value, hint, ke }: { label: string; value: string | number; hint?: string; ke?: string | false }) => {
+  const isi = <><span className="muted">{label}</span><strong>{value}</strong>{hint && <small className="muted">{hint}</small>}</>;
+  return ke ? <Link className="stat" to={ke}>{isi}</Link> : <div className="stat">{isi}</div>;
+};
 export const bulanPendek = (m: string) => new Date(m + '-01T00:00:00Z').toLocaleDateString('id-ID', { month: 'short', year: '2-digit', timeZone: 'UTC' });
 export const persen = (n: number | null) => (n === null ? '-' : `${String(n).replace('.', ',')}%`);

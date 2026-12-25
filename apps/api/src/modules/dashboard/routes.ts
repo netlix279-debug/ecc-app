@@ -8,7 +8,7 @@ import { h } from '../../core/http';
 import { authorize } from '../../core/rbac';
 import { batas, batasEnrollment, batasJadwal, batasSiswa, batasTagihan, enrollmentGuru } from '../../core/scope';
 import { batasUjian } from '../akademik/routes';
-import { angkaDashboard } from '../alert/routes';
+import { angkaDashboard } from '../alert/angka';
 import { audit } from '../../core/audit';
 import { listApprovable } from '../approval/engine';
 import { batasPutusPegawai } from '../cuti/routes';
@@ -70,7 +70,7 @@ export function dashboardRoutes(db: Db) {
   /** Laporan dan bahan keputusan. Untuk Principal, SA, dan Admin (keputusan pemilik). */
   r.get('/principal', authorize('dashboard_principal', 'read'), h(async (req, res) => {
     const q = z.object({ bulan: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() }).parse(req.query);
-    res.json(await laporanPrincipal(db, q.bulan ?? hariIniWib().slice(0, 7)));
+    res.json(await laporanPrincipal(db, q.bulan ?? hariIniWib().slice(0, 7), await angkaDashboard(db)));
   }));
   /** Berkasnya disusun di browser dari laporan yang sudah terbuka; di sini hanya dicatat siapa yang mengunduh atau mencetak. */
   r.post('/principal/unduh', authorize('dashboard_principal', 'read'), h(async (req, res) => {
