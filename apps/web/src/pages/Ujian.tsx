@@ -4,11 +4,13 @@ import { tgl } from '@ecc/ui';
 import Kosong from '../Kosong';
 import Loading from '../Loading';
 
-interface U { id: string; nama: string; jenis: string; program: string; level: string | null; tanggal: string; biaya: number }
-interface Mine { ujian_id: string; nama: string; tanggal: string; nilai: number | null }
+interface Waktu { jam_mulai: string | null; jam_selesai: string | null; ruang: string | null }
+type U = { id: string; nama: string; jenis: string; program: string; level: string | null; tanggal: string; biaya: number } & Waktu;
+type Mine = { ujian_id: string; nama: string; tanggal: string; nilai: number | null } & Waktu;
+const kapan = (m: Waktu & { tanggal: string }) => `${tgl(m.tanggal)}${m.jam_mulai ? `, ${m.jam_mulai.replace(':', '.')}-${m.jam_selesai!.replace(':', '.')}` : ''}${m.ruang ? `, ruang ${m.ruang}` : ''}`;
 const rp = (n: number) => (n ? 'Rp ' + n.toLocaleString('id-ID') : 'Gratis');
 
-export default function Ujian() {
+export default function Ujian({ nama }: { nama: string }) {
   const [list, setList] = useState<U[] | null>(null);
   const [mine, setMine] = useState<Mine[]>([]);
   const [msg, setMsg] = useState('');
@@ -28,18 +30,18 @@ export default function Ujian() {
   const buka = list.filter((u) => u.tanggal >= today);
   return (
     <section>
-      <h3>Ujian &amp; try out</h3>
+      <h2>{nama}</h2>
       {msg && <p className="ok" role="status">{msg}</p>}{err && <p className="error" role="alert">{err}</p>}
-      <h4>Hasil saya</h4>
-      {mine.length === 0 && <p className="muted">Anda belum mengikuti ujian. Hasilnya muncul di sini setelah dinilai.</p>}
-      <ul className="bills">{mine.map((m) => <li className="bill" key={m.ujian_id}><div className="bill-head"><strong>{m.nama}</strong><span>{m.nilai ?? 'Belum ada hasil'}</span></div><div className="bill-meta"><span>{tgl(m.tanggal)}</span></div></li>)}</ul>
-      <h4>Daftar ujian</h4>
-      {buka.length === 0 && <Kosong judul="Belum ada ujian yang dibuka" ke="/akun/kalender" tombol="Lihat kalender">Ujian dan try out yang bisa Anda ikuti muncul di sini.</Kosong>}
+      <h3>Yang saya ikuti</h3>
+      {mine.length === 0 && <p className="muted">Belum ada yang Anda ikuti. Hasilnya muncul di sini setelah dinilai.</p>}
+      <ul className="bills">{mine.map((m) => <li className="bill" key={m.ujian_id}><div className="bill-head"><strong>{m.nama}</strong><span>{m.nilai ?? 'Belum ada hasil'}</span></div><div className="bill-meta"><span>{kapan(m)}</span></div></li>)}</ul>
+      <h3>Yang bisa diikuti</h3>
+      {buka.length === 0 && <Kosong judul={`Belum ada ${nama.toLowerCase()} yang dibuka`} ke="/akun/kalender" tombol="Lihat kalender">Jadwalnya muncul di sini setelah dibuka.</Kosong>}
       <ul className="bills">
         {buka.map((u) => (
           <li className="bill" key={u.id}>
             <div className="bill-head"><strong>{u.nama}</strong><span className="pill netral">{u.jenis === 'tryout' ? 'Try out' : 'Ujian'}</span></div>
-            <div className="bill-meta"><span>{u.program}{u.level ? ` - ${u.level}` : ''} · {tgl(u.tanggal)}</span><span>{rp(u.biaya)}</span></div>
+            <div className="bill-meta"><span>{u.program}{u.level ? ` - ${u.level}` : ''} · {kapan(u)}</span><span>{rp(u.biaya)}</span></div>
             {joined.has(u.id) ? <span className="muted">Sudah terdaftar</span> : <button className="primary" onClick={() => daftar(u)}>Daftar</button>}
           </li>
         ))}

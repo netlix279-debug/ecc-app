@@ -27,23 +27,27 @@ describe('lupa password portal', () => {
     }
     expect((await forgot('bukan-email')).status).toBe(400);
     expect(await queue('sa')).toEqual(['guru@ecc.id', 'admindua@ecc.id']);
-    expect(await queue('admin')).toEqual(['guru@ecc.id']); // akun Admin hanya ditangani SA
-    expect([await antrean('sa'), await antrean('admin'), await antrean('guru')]).toEqual([2, 1, 0]);
+    expect([await antrean('sa'), await antrean('admin'), await antrean('guru')]).toEqual([2, 2, 0]);
   });
 
-  it('Admin hanya membuat tautan untuk Guru, Staff, Siswa; Guru tidak bisa sama sekali', async () => {
+  it('Admin menangani semua akun kecuali SA; Guru tidak sama sekali', async () => {
+    expect((await request(ctx.app).get('/api/access/reset-requests').set(bearer(token.guru!))).status).toBe(403);
+    for (const target of ['sa', 'staff']) expect((await link('guru', target)).status).toBe(403);
+    await forgot('sa@ecc.id');
+    expect([await antrean('sa'), await antrean('admin')]).toEqual([3, 2]);
+    expect(await queue('admin')).toEqual(['guru@ecc.id', 'admindua@ecc.id']);
     expect((await link('admin', 'sa')).status).toBe(403);
-    expect((await link('admin', 'admindua')).status).toBe(403);
-    expect((await link('guru', 'staff')).status).toBe(403);
+    expect((await request(ctx.app).delete(`/api/access/reset-requests/${id.sa}`).set(bearer(token.admin!))).status).toBe(403);
+    await request(ctx.app).delete(`/api/access/reset-requests/${id.sa}`).set(bearer(token.sa!)).expect(204);
+    expect((await link('admin', 'staff')).status).toBe(201);
     expect((await link('sa', 'off')).status).toBe(409);
-    expect((await request(ctx.app).delete(`/api/access/reset-requests/${id.admindua}`).set(bearer(token.admin!))).status).toBe(403);
   });
 
   it('tautan mengganti password sekali, mencabut sesi lama, dan tidak disimpan dalam bentuk asli', async () => {
     const old = await loginAs(ctx.app, 'guru@ecc.id');
-    const { status, body } = await link('admin', 'guru');
+    const { status, body } = await link('sa', 'guru');
     expect(status).toBe(201);
-    expect(await queue('admin')).toEqual([]);
+    expect(await queue('sa')).toEqual(['admindua@ecc.id']);
     const [row] = await ctx.db.query<{ token_hash: string }>('SELECT token_hash FROM password_reset WHERE user_id = $1', [id.guru]);
     expect(row!.token_hash).not.toBe(body.token);
     expect((await reset(body.token, 'pendek')).status).toBe(400);
@@ -86,6 +90,6 @@ describe('lupa password portal', () => {
   });
 
   it('akun siswa diarahkan ke halaman siswa', async () => {
-    expect((await reset((await link('admin', 'siswa')).body.token)).body).toEqual({ portal: false });
+    expect((await reset((await link('sa', 'siswa')).body.token)).body).toEqual({ portal: false });
   });
 });

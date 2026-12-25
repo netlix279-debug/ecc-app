@@ -38,10 +38,11 @@ export default function Status() {
   return (
     <div className="card">
       <h2>Cek status pendaftaran</h2>
-      <form onSubmit={fm.submit(async () => { setMsg(''); setSt(null); await check(); })} className="grid" noValidate>
+      <form onSubmit={fm.submit(async () => { setMsg(''); setSt(null); await check(); })} className="cek-form" noValidate>
         <Field label="Kode pendaftaran" name="kode" error={fm.errors.kode}><input required placeholder="REG-XXXXXXXXXX" autoCapitalize="characters" value={q.kode} onChange={(e) => setQ({ ...q, kode: e.target.value })} /></Field>
         <Field label="Email" name="email" error={fm.errors.email}><input type="email" inputMode="email" required value={q.email} onChange={(e) => setQ({ ...q, email: e.target.value })} /></Field>
-        <div>{fm.error && <p className="error" role="alert">{fm.error}</p>}<button className="primary" disabled={fm.busy}>{fm.busy ? 'Memeriksa…' : 'Cek'}</button></div>
+        <div className="cek-tombol"><button className="primary" disabled={fm.busy}>{fm.busy ? 'Memeriksa…' : 'Cek'}</button></div>
+        {fm.error && <p className="error" role="alert">{fm.error}</p>}
       </form>
       {msg && <p className="ok" role="status">{msg}</p>}
       {st && (

@@ -1,3 +1,4 @@
+import { CUTI_MAKS_BULAN } from '@ecc/shared';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { env } from '../../config';
@@ -9,7 +10,7 @@ import { batasi } from '../../core/limit';
 import { newRefreshToken, sha256, signPerangkat, verifyPassword, verifyPerangkat } from '../../core/security';
 import { emailId, passwordBaru, periksaPassword } from '../../core/validators';
 import { completeReset, requestReset } from './reset';
-import { changePassword, loadAuthUser, login, logout, refresh, startSession, updateProfile } from './service';
+import { changePassword, loadProfil, login, logout, refresh, startSession, updateProfile } from './service';
 
 const COOKIE = 'ecc_rt';
 const cookieOptions = () => ({
@@ -61,6 +62,11 @@ export function authRoutes(db: Db) {
         if (reg.status === 'rejected') throw new AppError(403, 'REGISTRATION_REJECTED', 'Pendaftaran Anda tidak disetujui, jadi akun belum dibuat. Silakan hubungi admin.');
         throw new AppError(403, 'REGISTRATION_PENDING', 'Pendaftaran Anda belum disetujui. Anda bisa masuk setelah admin menyetujui pendaftaran. Cek perkembangannya di halaman Cek status.');
       }
+      const [cuti] = await db.query<{ password_hash: string }>(
+        `SELECT u.password_hash FROM users u JOIN siswa s ON s.user_id = u.id JOIN cuti_siswa c ON c.siswa_id = s.id AND c.nonaktif_at IS NOT NULL AND c.daftar_ulang_at IS NULL
+          WHERE lower(u.email) = lower($1) AND u.deleted_at IS NULL AND u.status = 'inactive' LIMIT 1`, [email]);
+      if (cuti && (await verifyPassword(password, cuti.password_hash)))
+        throw new AppError(403, 'CUTI_LEWAT', `Akun Anda nonaktif karena cuti lebih dari ${CUTI_MAKS_BULAN} bulan. Hubungi admin untuk membayar pendaftaran lagi, lalu akun ini aktif kembali.`);
       throw new AppError(401, 'INVALID_CREDENTIALS', 'Email atau password salah.');
     }
     setRefreshCookie(res, result.refreshToken);
@@ -102,13 +108,13 @@ export function authRoutes(db: Db) {
   }));
 
   r.get('/me', authenticate(db), h(async (req, res) => {
-    res.json({ user: await loadAuthUser(db, req.auth!.userId) });
+    res.json({ user: await loadProfil(db, req.auth!.userId) });
   }));
 
   r.patch('/me', authenticate(db), h(async (req, res) => {
     const { name } = z.object({ name: z.string().trim().min(1).max(120) }).strict().parse(req.body);
     await updateProfile(db, req.auth!.userId, name, req.ip);
-    res.json({ user: await loadAuthUser(db, req.auth!.userId) });
+    res.json({ user: await loadProfil(db, req.auth!.userId) });
   }));
 
   r.post('/password', authenticate(db), passwordLimiter, h(async (req, res) => {

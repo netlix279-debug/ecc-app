@@ -1,4 +1,4 @@
-import { can, type Role } from '@ecc/shared';
+import { can, scopesOf, type Role } from '@ecc/shared';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
@@ -7,7 +7,9 @@ import type { Db } from '../../core/db';
 import { AppError, invalid } from '../../core/errors';
 import { h } from '../../core/http';
 import { authorize } from '../../core/rbac';
+import { batasJadwal } from '../../core/scope';
 import { tanggalId } from '../../core/validators';
+import { batasUjian } from '../akademik/routes';
 import { pesertaJadwal } from '../siswa/jadwal';
 
 const idSchema = z.guid();
@@ -26,7 +28,7 @@ export function audiensUntuk(roles: readonly Role[]): Audiens[] {
 
 /** Satu entri kalender. `selesai` = tanggal terakhir (sama dengan `tanggal` bila sehari). */
 export interface EntriKalender {
-  id: string; tipe: 'libur' | 'kegiatan' | 'kelas';
+  id: string; tipe: 'libur' | 'kegiatan' | 'kelas' | 'ujian' | 'tryout';
   tanggal: string; selesai: string; judul: string; keterangan: string | null; jam?: string;
   audiens?: Audiens; aktif?: boolean;
   /** hanya untuk kelas: judul libur yang meniadakan pertemuan ini, null = masuk */
@@ -35,6 +37,8 @@ export interface EntriKalender {
   kunci?: string; program?: { kode: string; nama: string }; level?: string; guru?: string; ruang?: string;
   /** hanya untuk kelas: jadwalnya, dan keterangan guru pengganti sesuai siapa yang melihat */
   jadwal_id?: string; catatan?: string | null; pengecualian?: 'diganti' | 'ditiadakan' | null;
+  /** hanya untuk ujian dan try out di akun siswa: sudah terdaftar atau belum */
+  terdaftar?: boolean | null;
 }
 
 function rentang(q: unknown) {
@@ -55,22 +59,24 @@ export function kalenderRoutes(db: Db) {
   const r = Router();
   r.use(authenticate(db));
 
-  /** Pertemuan kelas dari jadwal yang disetujui; pada tanggal libur ditandai `libur` (tidak masuk). Scope own: jadwal yang diajar guru, atau kelas yang diikuti siswa. */
+  /** Pertemuan kelas dari jadwal yang disetujui; pada tanggal libur ditandai `libur` (tidak masuk). Koordinator melihat kelas program atau levelnya; guru yang diajarnya; siswa yang diikutinya. */
   async function kelas(req: Request, rg: { dari: string; sampai: string }): Promise<EntriKalender[]> {
     const { roles, userId } = actorOf(req);
-    const scope = can(roles, 'jadwal', 'read');
-    if (!scope) return [];
+    const scopes = scopesOf(roles, 'jadwal', 'read');
+    if (!scopes.length) return [];
+    const b = batasJadwal(actorOf(req), scopes);
     // alasan guru berhalangan hanya untuk yang mengatur jadwal; siswa dan guru cukup tahu siapa yang mengajar
-    const kelola = can(roles, 'jadwal', 'update') === 'all';
-    const args: unknown[] = [rg.dari, rg.sampai, userId, kelola, scope === 'own' && !roles.includes('Guru')];
+    const kelola = scopesOf(roles, 'jadwal', 'update');
+    const args: unknown[] = [rg.dari, rg.sampai, userId, kelola.includes('all'), scopes[0] === 'own' && !roles.includes('Guru'), kelola.includes('program') ? actorOf(req).program_ids : []];
     let w = '';
-    if (scope !== 'all') {
-      w = `AND (g.user_id = $3 OR gp.user_id = $3 OR EXISTS (SELECT 1 FROM enrollment e JOIN siswa s ON s.id = e.siswa_id
-             WHERE s.user_id = $3 AND s.status = 'active' AND e.status = 'active' AND e.program_id = j.program_id AND e.level_id = j.level_id AND d.tgl::date >= e.mulai AND ${pesertaJadwal('j.id', 'd.tgl')}))`;
+    if (b) {
+      args.push(b.program_ids, b.level_ids, b.userId !== null);
+      w = `AND (j.program_id = ANY($7::int[]) OR j.level_id = ANY($8::uuid[]) OR $9::boolean AND (g.user_id = $3 OR gp.user_id = $3 OR EXISTS (SELECT 1 FROM enrollment e JOIN siswa s ON s.id = e.siswa_id
+             WHERE s.user_id = $3 AND s.status = 'active' AND e.status = 'active' AND e.program_id = j.program_id AND e.level_id = j.level_id AND d.tgl::date >= e.mulai AND ${pesertaJadwal('j.id', 'd.tgl')})))`;
     }
     return db.query<EntriKalender>(
       `SELECT j.id AS jadwal_id, CASE WHEN pt.id IS NULL THEN NULL WHEN gp.id IS NULL THEN 'ditiadakan' ELSE 'diganti' END AS pengecualian,
-              CASE WHEN pt.id IS NULL THEN NULL WHEN $4::boolean THEN coalesce('Digantikan ' || gp.nama || '. ', '') || 'Alasan: ' || pt.alasan
+              CASE WHEN pt.id IS NULL THEN NULL WHEN $4::boolean OR j.program_id = ANY($6::int[]) THEN coalesce('Digantikan ' || gp.nama || '. ', '') || 'Alasan: ' || pt.alasan
                    WHEN gp.id IS NULL THEN NULL WHEN $5::boolean THEN 'Guru pengganti: ' || gp.nama
                    WHEN gp.user_id = $3::uuid THEN 'Menggantikan ' || g.nama ELSE 'Digantikan ' || gp.nama END AS catatan,
               j.id || ':' || d.tgl::date::text AS id, 'kelas' AS tipe, d.tgl::date::text AS tanggal, d.tgl::date::text AS selesai, p.name || ' - ' || l.nama AS judul,
@@ -84,12 +90,29 @@ export function kalenderRoutes(db: Db) {
         WHERE j.status = 'approved' AND extract(isodow FROM d.tgl) = j.hari ${w} ORDER BY d.tgl, j.jam_mulai, g.nama`, args);
   }
 
+  /** Ujian dan try out yang aktif. Guru melihat milik kelasnya saja; siswa yang diikutinya dan yang terbuka untuk kelasnya. */
+  async function ujian(req: Request, rg: { dari: string; sampai: string }): Promise<EntriKalender[]> {
+    const auth = actorOf(req);
+    const scopes = scopesOf(auth.roles, 'ujian', 'read');
+    if (!scopes.length) return [];
+    const args: unknown[] = [rg.dari, rg.sampai, auth.userId];
+    const siswa = auth.roles.every((x) => x === 'Siswa');
+    const ikut = 'EXISTS (SELECT 1 FROM ujian_peserta x JOIN siswa s ON s.id = x.siswa_id WHERE x.ujian_id = u.id AND s.user_id = $3::uuid)';
+    const b = batasUjian(auth, auth.roles.every((x) => x === 'Guru') ? ['kelas'] : scopes, args);
+    return db.query<EntriKalender>(
+      `SELECT 'ujian:' || u.id AS id, u.jenis AS tipe, u.tanggal::text AS tanggal, u.tanggal::text AS selesai, u.nama AS judul,
+              p.name || coalesce(' ' || l.nama, '') || coalesce(', ruang ' || ru.kode, '') AS keterangan, left(u.jam_mulai::text, 5) || '-' || left(u.jam_selesai::text, 5) AS jam,
+              json_build_object('kode', p.code, 'nama', p.name) AS program, l.nama AS level, ru.kode AS ruang, CASE WHEN ${siswa} THEN ${ikut} END AS terdaftar
+         FROM ujian u JOIN programs p ON p.id = u.program_id LEFT JOIN levels l ON l.id = u.level_id LEFT JOIN ruang ru ON ru.id = u.ruang_id
+        WHERE u.aktif AND u.tanggal BETWEEN $1::date AND $2::date AND $3::uuid IS NOT NULL ${b ? `AND ${b}` : ''} ORDER BY u.tanggal, u.jam_mulai, u.nama`, args);
+  }
+
   r.get('/', authorize('kalender', 'read'), h(async (req, res) => {
     const rg = rentang(req.query);
     const { roles } = actorOf(req);
     const kelola = can(roles, 'kalender', 'update') === 'all';
-    const [a, b] = await Promise.all([kegiatanDi(db, rg, audiensUntuk(roles), kelola), kelas(req, rg)]);
-    res.json({ items: [...a, ...b], canWrite: kelola, canDelete: can(roles, 'kalender', 'delete') === 'all' });
+    const [a, b, c] = await Promise.all([kegiatanDi(db, rg, audiensUntuk(roles), kelola), kelas(req, rg), ujian(req, rg)]);
+    res.json({ items: [...a, ...c, ...b], canWrite: kelola, canDelete: can(roles, 'kalender', 'delete') === 'all' });
   }));
 
   /* ---------- libur & kegiatan (tanpa approval, tercatat di audit log) ---------- */

@@ -13,8 +13,8 @@ const api = (m: 'get' | 'post' | 'patch' | 'put', url: string, who: string, body
 };
 const png = { nama: 'b.png', tipe: 'image/png', data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString('base64') };
 async function daftar(n: number, extra: object = {}) {
-  await request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', email: `murid${n}@x.id`, password: PASSWORD, setuju: true, hp: '081200000000', programs: [{ program_id: progInggris, level_id: lvBeginner }], bukti: png, ...extra }).expect(201);
-  const list = (await api('get', `/api/registrasi?q=murid${n}@x.id`, 'staff')).body.items;
+  await request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', email: `murid${n}@x.id`, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', programs: [{ program_id: progInggris, level_id: lvBeginner }], bukti: png, ...extra }).expect(201);
+  const list = (await api('get', `/api/registrasi?q=murid${n}@x.id`, 'front')).body.items;
   await api('post', `/api/registrasi/${list[0].id}/decide`, 'admin', { decision: 'approve' }).expect(204);
   return (await api('get', `/api/siswa?q=murid${n}@x.id`, 'admin')).body.items[0].id as string;
 }
@@ -23,8 +23,8 @@ const umum = (extra: object = {}) => ({ jenis: 'umum', judul: 'Libur', isi: 'Hal
 beforeAll(async () => {
   const s = await setup();
   db = s.db; app = createApp({ db });
-  for (const [k, roles] of Object.entries({ sa: ['SA'], admin: ['Admin'], admin2: ['Admin'], staff: ['Staff'], principal: ['Principal'], guru: ['Guru'] })) await addUser(db, { email: `${k}@x.id`, roles: roles as any });
-  for (const k of ['sa', 'admin', 'admin2', 'staff', 'principal', 'guru']) t[k] = (await loginAs(app, `${k}@x.id`)).token;
+  for (const [k, roles] of Object.entries({ sa: ['SA'], admin: ['Admin'], admin2: ['Admin'], staff: ['Staff'], front: ['FrontOffice'], principal: ['Principal'], guru: ['Guru'] })) await addUser(db, { email: `${k}@x.id`, roles: roles as any });
+  for (const k of ['sa', 'admin', 'admin2', 'staff', 'front', 'principal', 'guru']) t[k] = (await loginAs(app, `${k}@x.id`)).token;
   const pr = (await request(app).get('/api/public/info')).body;
   progInggris = pr.programs.find((p: any) => p.code === 'inggris').id;
   lvBeginner = pr.levels.find((l: any) => l.nama === 'Beginner').id;
@@ -38,18 +38,19 @@ beforeAll(async () => {
 
 describe('pesan umum', () => {
   let id = '';
-  it('hak membuat: Guru/Staff/Principal/Admin/SA boleh, Siswa tidak; validasi per field', async () => {
-    await api('post', '/api/pesan', 'siswaA', umum()).expect(403);
-    const e = await api('post', '/api/pesan', 'staff', umum({ judul: '', kanal: [] })).expect(400);
+  it('hak membuat: Guru/Front Office/Principal/Admin/SA boleh, Siswa dan Staff tidak; validasi per field', async () => {
+    for (const w of ['siswaA', 'staff']) await api('post', '/api/pesan', w, umum()).expect(403);
+    const e = await api('post', '/api/pesan', 'front', umum({ judul: '', kanal: [] })).expect(400);
     expect(e.body.error.details.judul).toBeTruthy(); expect(e.body.error.details.kanal).toBeTruthy();
-    const pv = await api('post', '/api/pesan/preview', 'staff', umum()).expect(200);
-    expect(pv.body.jumlah).toBe(3);
-    id = (await api('post', '/api/pesan', 'staff', umum()).expect(201)).body.id;
+    const pv = await api('post', '/api/pesan/preview', 'front', umum()).expect(200);
+    expect(pv.body).toEqual({ jumlah: null, ada: true, contoh: [] }); // jumlah siswa bukan untuk Front Office
+    expect((await api('post', '/api/pesan/preview', 'admin', umum()).expect(200)).body.jumlah).toBe(3);
+    id = (await api('post', '/api/pesan', 'front', umum()).expect(201)).body.id;
     expect((await api('get', '/api/pesan/inbox', 'siswaA')).body.items).toHaveLength(0); // belum terkirim sebelum disetujui
   });
-  it('pembuat tidak bisa menyetujui sendiri; Staff bukan approver; Admin lain menyetujui dan pesan terkirim', async () => {
-    await api('post', `/api/pesan/${id}/decide`, 'staff', { decision: 'approve' }).expect(403);
-    await api('post', `/api/pesan/${id}/decide`, 'principal', { decision: 'approve' }).expect(404); // tidak terlihat (scope own)
+  it('pembuat tidak bisa menyetujui sendiri; Admin menyetujui dan pesan terkirim', async () => {
+    await api('post', `/api/pesan/${id}/decide`, 'front', { decision: 'approve' }).expect(403);
+    await api('post', `/api/pesan/${id}/decide`, 'guru', { decision: 'approve' }).expect(404); // guru hanya melihat pesannya sendiri
     const r = await api('post', `/api/pesan/${id}/decide`, 'admin', { decision: 'approve' }).expect(200);
     expect(r.body).toEqual({ siswa: 3, terkirim: 3, gagal: 0 });
     await api('post', `/api/pesan/${id}/decide`, 'admin2', { decision: 'approve' }).expect(409); // tidak terkirim dua kali
@@ -62,16 +63,16 @@ describe('pesan umum', () => {
     expect((await api('get', '/api/pesan/inbox', 'siswaA')).body.belum_dibaca).toBe(0);
     await api('post', `/api/pesan/inbox/${a.items[0].id}/baca`, 'siswaB').expect(204);
     expect((await api('get', '/api/pesan/inbox', 'siswaA')).body.belum_dibaca).toBe(0);
-    await api('get', '/api/pesan/inbox', 'staff').expect(403);
+    await api('get', '/api/pesan/inbox', 'front').expect(403);
   });
   it('tolak butuh alasan; SA boleh override; pesan own hanya terlihat pembuat', async () => {
-    const id2 = (await api('post', '/api/pesan', 'staff', umum({ judul: 'B' })).expect(201)).body.id;
+    const id2 = (await api('post', '/api/pesan', 'front', umum({ judul: 'B' })).expect(201)).body.id;
     const e = await api('post', `/api/pesan/${id2}/decide`, 'admin', { decision: 'reject' }).expect(400);
     expect(e.body.error.details.reason).toBeTruthy();
     await api('post', `/api/pesan/${id2}/decide`, 'admin', { decision: 'reject', reason: 'Isi kurang jelas' }).expect(204);
     const gid = (await api('post', '/api/pesan', 'guru', umum({ judul: 'Dari guru' })).expect(201)).body.id;
-    expect((await api('get', '/api/pesan', 'staff')).body.items.every((x: any) => x.created_by === (null as any) || x.pembuat !== 'x')).toBe(true);
-    await api('get', `/api/pesan/${gid}`, 'staff').expect(404);
+    expect((await api('get', '/api/pesan', 'front')).body.items.every((x: any) => x.created_by === (null as any) || x.pembuat !== 'x')).toBe(true);
+    await api('get', `/api/pesan/${gid}`, 'front').expect(404);
     await api('get', `/api/pesan/${gid}`, 'admin').expect(200);
     const sid = (await api('post', '/api/pesan', 'sa', umum({ judul: 'SA' })).expect(201)).body.id;
     await api('post', `/api/pesan/${sid}/decide`, 'sa', { decision: 'approve' }).expect(200);
@@ -80,7 +81,7 @@ describe('pesan umum', () => {
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM siswa`) as any;
     expect((await api('post', '/api/pesan/preview', 'guru', umum()).expect(200)).body.jumlah).toBe(n); // semua siswa ada di level Beginner kelas guru
     await db.query(`UPDATE siswa SET user_id = NULL WHERE id = $1`, [siswaB]);
-    const mid = (await api('post', '/api/pesan', 'staff', umum({ judul: 'Uji gagal', target: { tipe: 'siswa', siswa_ids: [siswaB] } })).expect(201)).body.id;
+    const mid = (await api('post', '/api/pesan', 'front', umum({ judul: 'Uji gagal', target: { tipe: 'siswa', siswa_ids: [siswaB] } })).expect(201)).body.id;
     const r = (await api('post', `/api/pesan/${mid}/decide`, 'admin', { decision: 'approve' }).expect(200)).body;
     expect(r).toEqual({ siswa: 1, terkirim: 0, gagal: 1 });
     expect((await api('get', `/api/pesan/${mid}/penerima`, 'admin')).body.items[0].status).toBe('gagal');
@@ -90,22 +91,22 @@ describe('pesan umum', () => {
 describe('blast tagihan', () => {
   it('hanya siswa dengan sisa tagihan; placeholder total/rincian; Guru tidak boleh', async () => {
     await request(app).put('/api/keuangan/tarif').set(bearer(t.admin!)).send({ program_id: progInggris, level_id: null, tipe: 'bulanan', harga: 300000 }).expect(204);
-    const enr = (await api('get', `/api/keuangan/siswa/${siswaA}/enrollment`, 'staff')).body.items[0].id;
+    const enr = (await api('get', `/api/keuangan/siswa/${siswaA}/enrollment`, 'front')).body.items[0].id;
     await db.query(`UPDATE registrasi SET created_at = '2025-12-01'`); // siswa lama, supaya bulan lampau boleh ditagih
-    const tid = (await api('post', '/api/keuangan/tagihan', 'staff', { jenis: 'course_fee', siswa_id: siswaA, enrollment_id: enr, tipe: 'bulanan', periode: '2026-01' })).body.id;
+    const tid = (await api('post', '/api/keuangan/tagihan', 'front', { jenis: 'course_fee', siswa_id: siswaA, enrollment_id: enr, tipe: 'bulanan', periode: '2026-01' })).body.id;
     await db.query(`UPDATE tagihan SET jatuh_tempo = '2026-01-10' WHERE id = $1`, [tid]);
     const body = { jenis: 'tagihan', judul: 'Tagihan', isi: 'Yth {nama}, sisa {total_tagihan}:\n{rincian}', kanal: ['inapp'], target: { tipe: 'semua' } };
     await api('post', '/api/pesan', 'guru', body).expect(403);
     await api('post', '/api/pesan', 'principal', body).expect(403);
-    expect((await api('post', '/api/pesan/preview', 'staff', body)).body.jumlah).toBe(1);
-    const id = (await api('post', '/api/pesan', 'staff', body).expect(201)).body.id;
+    expect((await api('post', '/api/pesan/preview', 'admin', body)).body.jumlah).toBe(1);
+    const id = (await api('post', '/api/pesan', 'front', body).expect(201)).body.id;
     await api('post', `/api/pesan/${id}/decide`, 'admin', { decision: 'approve' }).expect(200);
     const msg = (await api('get', '/api/pesan/inbox', 'siswaA')).body.items.find((x: any) => x.jenis === 'tagihan');
     expect(msg.isi).toContain('Rp 300.000'); expect(msg.isi).toContain('jatuh tempo 2026-01-10');
     expect((await api('get', '/api/pesan/inbox', 'siswaB')).body.items.some((x: any) => x.jenis === 'tagihan')).toBe(false);
     expect((await api('get', '/api/pesan?jenis=tagihan', 'principal')).body.items).toHaveLength(1); // principal read-only
-    await api('post', `/api/keuangan/tagihan/${tid}/pembayaran`, 'staff', { jumlah: 300000, metode: 'tunai' }).expect(201);
-    const e = await api('post', '/api/pesan', 'staff', body).expect(400);
+    await api('post', `/api/keuangan/tagihan/${tid}/pembayaran`, 'front', { jumlah: 300000, metode: 'tunai' }).expect(201);
+    const e = await api('post', '/api/pesan', 'front', body).expect(400);
     expect(e.body.error.details.target).toBeTruthy(); // semua sudah lunas
   });
 });
@@ -145,11 +146,11 @@ describe('ubah data siswa', () => {
 
 describe('antrean tindakan', () => {
   it('menghitung pekerjaan menunggu sesuai peran', async () => {
-    const id = (await api('post', '/api/pesan', 'staff', umum({ judul: 'Antrean' })).expect(201)).body.id;
+    const id = (await api('post', '/api/pesan', 'front', umum({ judul: 'Antrean' })).expect(201)).body.id;
     const a = (await api('get', '/api/dashboard/antrean', 'admin').expect(200)).body;
     expect(a.pesan).toBeGreaterThanOrEqual(1); expect(a).toHaveProperty('registrasi');
     const g = (await api('get', '/api/dashboard/antrean', 'guru').expect(200)).body;
-    expect(g).toEqual({ registrasi: 0, approval: 0, perubahan_siswa: 0, pesan: 0, blast_tagihan: 0, klaim_bayar: 0, reset_password: 0 });
+    expect(g).toEqual({ registrasi: 0, approval: 0, tarif: 0, cuti: 0, pengganti: 0, perubahan_siswa: 0, pesan: 0, blast_tagihan: 0, klaim_bayar: 0, reset_password: 0, absensi: 0 });
     await api('post', `/api/pesan/${id}/decide`, 'admin', { decision: 'reject', reason: 'tes' }).expect(204);
     expect((await api('get', '/api/dashboard/antrean', 'admin')).body.pesan).toBe(a.pesan - 1);
   });

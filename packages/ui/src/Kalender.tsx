@@ -1,7 +1,9 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
-export type TipeKalender = 'libur' | 'kegiatan' | 'kelas';
+export type TipeKalender = 'libur' | 'kegiatan' | 'kelas' | 'ujian' | 'tryout';
+const JENIS: Record<TipeKalender, string> = { libur: 'Libur, tidak ada kelas', kegiatan: 'Kegiatan', kelas: 'Kelas', ujian: 'Ujian', tryout: 'Try out' };
+const titik = (jam?: string | null) => (jam ? jam.replace(/:/g, '.') : '');
 export interface EntriKalender {
   id: string; tipe: TipeKalender; tanggal: string; selesai: string; judul: string; keterangan: string | null; jam?: string;
   audiens?: 'siswa' | 'staf'; aktif?: boolean;
@@ -11,6 +13,8 @@ export interface EntriKalender {
   kunci?: string; program?: { kode: string; nama: string }; level?: string; guru?: string; ruang?: string;
   /** khusus kelas: jadwalnya, dan keterangan guru pengganti sesuai siapa yang melihat */
   jadwal_id?: string; catatan?: string | null; pengecualian?: 'diganti' | 'ditiadakan' | null;
+  /** khusus ujian dan try out di akun siswa */
+  terdaftar?: boolean | null;
 }
 
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -60,7 +64,8 @@ export default function Kalender({ muat, awal, versi = 0, perKelas = false, aksi
 
   const semua = items ?? [];
   const semuaKelas = useMemo(() => (items ?? []).filter((e) => e.tipe === 'kelas'), [items]);
-  const acara = semua.filter((e) => e.tipe !== 'kelas' && e.selesai >= senin && e.tanggal <= sampai).sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+  const acara = semua.filter((e) => e.tipe !== 'kelas' && e.selesai >= senin && e.tanggal <= sampai).sort((a, b) => a.tanggal.localeCompare(b.tanggal) || (a.jam ?? '').localeCompare(b.jam ?? ''));
+  const adaUjian = acara.some((e) => e.tipe === 'ujian' || e.tipe === 'tryout');
   const programs = useMemo(() => [...new Map(semuaKelas.map((e) => [e.program?.kode ?? '', e.program?.nama ?? ''])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [semuaKelas]);
   const gurus = useMemo(() => unik([...semuaKelas.map((e) => e.guru), guru]).sort((a, b) => a.localeCompare(b)), [semuaKelas, guru]);
   // pilihan yang tidak ada lagi di rentang ini diabaikan supaya papan tidak kosong tanpa sebab yang terlihat
@@ -72,7 +77,7 @@ export default function Kalender({ muat, awal, versi = 0, perKelas = false, aksi
     .filter((d, i) => i < 6 || d === tgl || d === hariIni || semuaKelas.some((e) => e.tanggal === d) || acaraDi(d).length > 0) // Minggu hanya bila ada isinya
     .map((d) => {
       const a = acaraDi(d);
-      return { d, nama: HARI[hariKe(d)]!, libur: a.filter((e) => e.tipe === 'libur').map((e) => e.judul).join(', '), kegiatan: a.filter((e) => e.tipe === 'kegiatan').map((e) => e.judul).join(', '), jumlah: kelas.filter((e) => e.tanggal === d).length };
+      return { d, nama: HARI[hariKe(d)]!, libur: a.filter((e) => e.tipe === 'libur').map((e) => e.judul).join(', '), kegiatan: a.filter((e) => e.tipe !== 'libur').map((e) => (e.jam ? `${e.judul} ${titik(e.jam.slice(0, 5))}` : e.judul)).join(', '), jumlah: kelas.filter((e) => e.tanggal === d).length };
     });
   const jam = unik(kelas.map((e) => e.jam)).sort();
   const pertemuan = kelas.filter((e) => e.kunci === terpilih);
@@ -108,7 +113,7 @@ export default function Kalender({ muat, awal, versi = 0, perKelas = false, aksi
     <div className="kal-papan">
       {kepala('')}
       {dipilih.libur && <p className="kal-status libur kal-hp">{labelLibur(dipilih.libur)}</p>}
-      {dipilih.kegiatan && <p className="kal-status kal-hp">Kegiatan: {dipilih.kegiatan}</p>}
+      {dipilih.kegiatan && <p className="kal-status kal-hp">{dipilih.kegiatan}</p>}
       {jam.map((j) => (
         <div key={j} className={'kal-baris kal-isi' + (kelas.some((e) => e.jam === j && e.tanggal === tgl) ? '' : ' sepi')}>
           <div className="kal-jam">{j.split('-')[0]}<small>{j.split('-')[1]}</small></div>
@@ -173,13 +178,13 @@ export default function Kalender({ muat, awal, versi = 0, perKelas = false, aksi
       <div className="kal-gulir" style={{ '--n': hari.length } as CSSProperties} aria-busy={items === null}>{mode === 'papan' ? papan : tabel()}</div>
       {items !== null && !error && (
         <section className="kal-acara">
-          <h3>Libur dan kegiatan sampai {pendek(sampai, true)}</h3>
+          <h3>{adaUjian ? 'Libur, kegiatan, dan ujian' : 'Libur dan kegiatan'} sampai {pendek(sampai, true)}</h3>
           {acara.length === 0 && <p className="muted">Belum ada libur atau kegiatan.</p>}
           <ul>
             {acara.map((e) => (
               <li key={e.id} className={`${e.tipe}${e.aktif === false ? ' redup' : ''}`}>
                 <button type="button" className="kal-tgl" onClick={() => setTgl(e.tanggal)}>{e.selesai > e.tanggal ? `${pendek(e.tanggal)} - ${pendek(e.selesai, true)}` : pendek(e.tanggal, true)}</button>
-                <div><strong>{e.judul}</strong><p>{e.tipe === 'libur' ? 'Libur, tidak ada kelas' : 'Kegiatan'}{e.aktif === false ? ', disembunyikan' : ''}{e.keterangan ? `. ${e.keterangan}` : ''}</p></div>
+                <div><strong>{e.judul}</strong><p>{JENIS[e.tipe]}{e.jam ? `, ${titik(e.jam)}` : ''}{e.aktif === false ? ', disembunyikan' : ''}{e.keterangan ? `. ${e.keterangan}` : ''}{e.terdaftar === true ? '. Anda terdaftar' : e.terdaftar === false ? '. Anda belum mendaftar' : ''}</p></div>
                 {aksi?.(e)}
               </li>
             ))}

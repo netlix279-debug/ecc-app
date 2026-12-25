@@ -86,7 +86,7 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Panduan lengkap + checklist uji: `docs/DEPLOY.md`.
 
 ## Paket 7: Rapikan UI (review UI/UX)
-- Form registrasi disatukan: komponen `RegistrasiForm` di paket baru `packages/ui` dipakai web publik (mode `publik`: 3 langkah, persetujuan data, password wajib) dan portal (mode `staf`: satu halaman, password dan bukti opsional, ada "Data tambahan"). Aturan "di bawah 18 tahun" ada di `packages/shared/src/age.ts`.
+- Form registrasi disatukan: komponen `RegistrasiForm` di paket baru `packages/ui` dipakai web publik (mode `publik`: 3 langkah, persetujuan data, password wajib) dan portal (mode `staf`: satu halaman, password boleh menyusul). Aturan "di bawah 18 tahun" ada di `packages/shared/src/age.ts`.
 - Aturan baru API: pendaftar dewasa wajib mengisi HP (admin tidak punya kanal lain karena WA/email ditunda); pendaftaran publik wajib `setuju: true` (persetujuan data pribadi). Jenis kelamin dan alamat tidak ada di form publik; siswa mengisinya di "Data saya" (lewat pengajuan ubah data).
 - Migrasi `010_placement_level.sql`: level "Placement Test" (urutan 0, approved) untuk tiap program. Calon siswa yang belum tahu levelnya memilihnya; setelah tes, Admin memindahkan level siswa.
 - Portal: dialog (`ui.confirm`/`ui.ask`) menggantikan `window.prompt/confirm`; toast; panel detail menjadi drawer kanan; badge antrean di sidebar dan kartu "Perlu tindakan" dari `GET /api/dashboard/antrean`; menu "Pendaftaran & Approval" dan "Kirim Tagihan" (nama baru Blast Tagihan, in-app saja).
@@ -123,6 +123,11 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Login pendaftar yang belum disetujui: pesan khusus (403 `REGISTRATION_PENDING`) hanya bila email dan password cocok dengan pendaftarannya; selain itu tetap "Email atau password salah." supaya status email orang lain tidak bisa ditebak.
 - Fixture tes memakai nama huruf saja karena nama berisi angka kini ditolak.
 
+## Formulir pendaftaran portal dan web, Placement Test (migrasi 021)
+- Isian formulir di portal dan web publik harus selalu sama (keputusan pemilik). Keduanya memakai `RegistrasiForm` dan `useDataPendaftaran` dari `packages/ui`, jadi perubahan cukup di satu tempat. Jangan menambah isian yang hanya muncul di satu mode. Bedanya hanya: web publik 3 langkah, password wajib, dan ada persetujuan data; di portal satu halaman dan password boleh menyusul.
+- Cara bayar (tunai/QRIS/transfer) wajib dipilih di kedua formulir dan di API. Bukti tetap opsional, dan hanya ditanyakan untuk QRIS dan transfer.
+- Placement Test hanya untuk Bahasa Inggris. Migrasi 021 menonaktifkan level itu di program lain, dan master Level menolak membuat atau mengaktifkannya lagi. Pendaftaran lama yang sudah memilihnya tetap bisa disetujui, lalu levelnya ditetapkan staf.
+
 ## Pendaftaran: jadwal, paket, dan buku (migrasi 015)
 - Persetujuan memilih jadwal per program (`enrollment_jadwal`, boleh lebih dari satu). Hanya jadwal disetujui, sesuai level, dan belum berakhir; ruang penuh dan jadwal bentrok ditolak. Bila ada jadwal, staf wajib memilih atau menandai "Tentukan nanti" (API: `jadwal_ids: []`). Jadwal bisa diisi atau dipindah di detail siswa. Ganti level melepas jadwal level lama.
 - Daftar absensi hanya memuat siswa jadwal itu. Siswa yang belum punya jadwal berlaku tetap muncul di semua jadwal levelnya, supaya data lama tidak hilang. Akses guru ke nilai dan data siswa tetap berdasarkan level.
@@ -153,7 +158,7 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 ## Paket 14 (menu siswa, hak akses, akun guru)
 - Web: siswa yang sudah masuk tidak melihat menu Daftar, Cek status, Masuk; `/daftar` dan `/status` dialihkan ke `/akun`. Akun staf yang membuka web tetap melihatnya.
 - SA boleh menyetujui buatannya sendiri untuk semua jenis pengajuan (`canDecide`). Ini menggantikan larangan di Fase 3. Peran lain tidak boleh, termasuk Admin untuk pendaftaran siswa (menggantikan pengecualian di Revisi Paket 2).
-- Admin tidak bisa menonaktifkan SA, Admin, atau Principal: aturan `canManageAccount` di `packages/shared` dipakai API dan tombol di portal.
+- Admin tidak bisa menonaktifkan SA, Admin, atau Principal. (Diperketat: lihat "Akun pengguna hanya untuk SA".)
 - Membuat master guru sekaligus membuat akun role Guru (password awal di form yang sama). Akun berstatus `pending` sampai data guru disetujui, dan tidak bisa diaktifkan lewat Access Management. Akun Guru yang sudah ada dengan email sama dihubungkan tanpa mengubah password. Tombol "Buat akun" tinggal untuk guru lama yang belum punya akun.
 - Menghapus akun guru melepas hubungannya dari master guru, sehingga akun bisa dibuat lagi.
 - Status akun mengikuti status master guru: penonaktifan yang disetujui menutup akun dan sesinya, pengaktifan membukanya lagi. Akun yang juga punya role lain (mis. Admin) tidak disentuh.
@@ -181,7 +186,8 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Formulir tambah/ubah dibuka di `Drawer isian`, yang tidak tertutup oleh klik di luar panel atau Esc.
 - Role akun diubah lewat popup, bukan centang langsung di tabel.
 - Approval massal (`POST /approvals/setujui-banyak`, maks. 200) memproses id yang ditampilkan di popup (`GET /approvals/bisa-disetujui`). Tiap pengajuan punya transaksi sendiri; yang gagal tetap menunggu dengan alasannya. Buatan sendiri dilewati, kecuali untuk SA.
-- Pendaftaran siswa, ubah data siswa, dan pesan tidak ikut "Setujui semua": pendaftaran perlu jadwal dan verifikasi pembayaran per siswa, pesan langsung terkirim ke siswa.
+- Aturan pemilik (2026-12-23): semua yang butuh persetujuan punya "Setujui semua", kecuali pendaftaran siswa (perlu jadwal dan verifikasi pembayaran per siswa) dan pembayaran dari siswa (diminta kembali satu per satu pada hari yang sama). Ini menggantikan pengecualian lama untuk ubah data siswa dan pesan.
+- Ubah data siswa, pesan, pengingat tagihan, cuti siswa, dan cuti guru/staf memakai `ruteSetujuiSemua` (`core/massal.ts`) dan `SetujuiSemua` di portal. Persetujuan satuan dan massal memanggil fungsi yang sama, jadi aturannya tidak bisa berbeda. Antrean persetujuan baru harus memakai keduanya.
 
 ## Kemudahan bagi pengguna baru (2026-12-23, tanpa migrasi)
 Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap seperti sebelumnya.
@@ -198,7 +204,7 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 
 ## Isi absensi cepat (2026-12-23, tanpa migrasi)
 - Halaman Absensi dibuka dengan daftar kerja (`GET /akademik/absensi/pertemuan`): kelas hari ini dan pertemuan 14 hari terakhir yang belum diisi. Guru melihat kelasnya sendiri termasuk sebagai pengganti, staf melihat semua kelas. Kueri yang sama dipakai Beranda guru (`pertemuanTerakhir`).
-- Pertemuan yang belum pernah diisi dibuka dengan semua siswa "hadir"; pengisi hanya mengubah yang tidak hadir. Baru tercatat setelah disimpan. Tidak berlaku pada hari libur dan untuk siswa yang terdaftar setelah tanggal itu (`baru`).
+- Pertemuan yang belum pernah diisi dibuka dengan semua siswa "hadir"; pengisi hanya mengubah yang tidak hadir. Baru tercatat setelah disimpan. Siswa yang terdaftar setelah tanggal itu (`baru`) tidak ikut ditandai, kecuali bila seluruh kelas begitu (data siswa dimasukkan setelah kelasnya berjalan).
 - Baris "hadir" yang tidak disentuh dikirim dengan `bawaan: true`, sehingga tidak menimpa isian orang lain yang lebih dulu tersimpan.
 - Satu kelas tampil penuh tanpa halaman, dan disimpan dengan satu perintah database. Pertemuan yang dibuka ada di alamat halaman (`?jadwal=&tanggal=`).
 - Nilai: pilih program dulu, baru level. Pilihan yang hanya satu langsung terpilih.
@@ -209,6 +215,9 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Tanggal daftar = saat formulir pendaftaran masuk (`tanggalDaftar`). Bulan tagihan tidak boleh sebelum bulan daftar, dan jatuh tempo tidak boleh sebelum tanggal daftar. Tagihan massal melewati siswa yang belum mendaftar pada bulan itu.
 - Jatuh tempo biaya kursus tetap tanggal 10. Bila tanggal itu sudah lewat saat tagihan dibuat, jatuh temponya 7 hari setelah dibuat (`jatuhTempoWajar`). Migrasi 018 menggeser tagihan lama yang jatuh tempo sebelum siswa mendaftar.
 - Ubah tagihan (`PATCH /keuangan/tagihan/:id`, pilihan pemilik): Admin/SA, jatuh tempo dan nominal, selama belum ada pembayaran atau konfirmasi yang menunggu, alasan wajib, nilai lama dan baru masuk audit log. Nominal paket terkunci.
+- Alasan diskon (`diskon_alasan`, termasuk "Gratis program" dan alasan buku gratis) adalah catatan internal (keputusan pemilik). API tidak mengirimnya ke siswa; siswa hanya melihat besar potongannya.
+- Jual buku dan tagihan lain-lain (migrasi 022, jenis `lainnya`): `POST /keuangan/tagihan` menerima beberapa buku (`items`) dan `bayar` untuk mencatat lunas dalam transaksi yang sama. `bayar.total` harus sama dengan total di server. Satu buku satu tagihan, supaya stok kembali per buku saat dibatalkan. Siswa aktif wajib dipilih; Staff juga boleh membuat tagihan lain-lain.
+- Kartu bayaran digital (pilihan pemilik, `GET /keuangan/kartu[/:siswaId]?tahun=`, `kartu.ts`): 12 bulan per program, dihitung dari tagihan dan pembayaran, tanpa tabel sendiri. Paket mengisi semua bulannya. Angka "Belum dibayar" mencakup semua tahun. Bulan cuti berasal dari `bulanCuti`.
 - Kwitansi satu per pembayaran (`GET /keuangan/kwitansi`), bernomor menurut urutan pencatatan supaya nomornya tidak berubah. Tampil di atas halaman (`bukaKwitansi`), bukan di tab baru.
 
 ## Kabar langsung, login, dan formulir (tanpa migrasi)
@@ -222,12 +231,100 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Peran akun siswa tidak bisa diubah dan tidak bisa digabung; akun lain tidak bisa menjadi Siswa. Akun siswa yang terlanjur berubah perannya bisa dikembalikan dari Akun pengguna.
 - `Drawer` dan semua popup punya tombol tutup bawaan di kanan atas.
 
+## Akun pengguna hanya untuk SA (tanpa migrasi)
+- Menu Akun pengguna, API `/api/access`, hasil pencarian akun, dan antrean permintaan reset password hanya untuk SA. Sebelumnya Admin bisa menonaktifkan dan mereset akun Guru, Staff, dan Siswa. Ini menggantikan aturan lama di bagian "Lupa password".
+- Tetap boleh untuk Admin: Pengaturan (dulu menumpang izin `access`, sekarang diperiksa langsung sebagai SA/Admin), menambah guru beserta akunnya, dan menonaktifkan siswa dari menu Siswa.
+- Admin yang menerima laporan lupa password meneruskannya ke SA. Sebaiknya ada minimal dua akun SA aktif.
+
+## Absensi: tanggal dulu, laporan harian (2026-12-23, tanpa migrasi)
+- Pemilik memilih "Tanggal dulu, lalu daftar kelas": `GET /akademik/absensi/pertemuan?tanggal=` hanya memuat kelas pada hari itu, sehingga tanggal yang salah hari tidak bisa dipilih. Dropdown jadwal dihapus. Kelas pada hari libur tetap tampil dengan peringatan.
+- Satu siswa hanya punya satu catatan per jadwal per tanggal (UNIQUE sejak migrasi 006); menyimpan ulang mengganti. Siswa tanpa pilihan jadwal muncul di semua kelas levelnya, jadi setelah diabsen di satu kelas ia ditolak (409) di kelas lain level itu pada tanggal yang sama. Penyimpanan dikunci per level + tanggal.
+- Laporan harian (`GET /akademik/absensi/laporan?tanggal=`): tidak masuk = izin, sakit, atau alpa. Disorot bila 2 kali atau lebih berturut-turut, atau 3 kali atau lebih dalam 30 hari terakhir (bukan bulan kalender). Dihitung per program dari absensi yang tercatat saja, jadi libur dan pertemuan yang belum diisi tidak memutus hitungan.
+- Notifikasi absensi: lonceng, badge menu, dan "Perlu dikerjakan" menghitung pertemuan 14 hari terakhir yang sudah selesai jamnya tetapi absensinya belum disimpan (`antrean.absensi`). Guru untuk kelasnya sendiri, SA dan Staff untuk semua kelas; Admin tidak, karena tidak bisa mengisi absensi baru. Guru kini juga punya lonceng.
+- `VersiBaru` di portal menawarkan muat ulang bila tab masih menjalankan versi lama setelah deploy.
+
+## Cuti siswa, guru, dan staf (migrasi 020)
+- Aturan pemilik (2026-12-23): cuti diajukan siswa, guru, dan staf; siswa paling lama 2 bulan, lebih dari itu akun nonaktif dan harus membayar pendaftaran lagi; bulan cuti tidak ditagihkan. Sisanya di bawah ini pilihan Claude.
+- Masing-masing mengajukan cutinya sendiri. Admin/SA memutuskan (`cuti_siswa`, `cuti_pegawai` di `APPROVAL_RULES`).
+- Cuti siswa mulai tanggal berapa pun (`tanggal_mulai`, dipakai absensi). Aturan pemilik (2026-12-23): bila mulai di tengah bulan, bulan berjalan tetap ditagih penuh dan bebas biaya mulai tanggal 1 bulan berikutnya, paling lama 2 bulan (`bulan_mulai` = bulan bebas pertama, `bulanBebasCuti`). Batas nonaktif dihitung dari bulan bebas itu. Pengajuan yang baru disetujui setelah tanggal mulainya tetap memakai bulan bebas yang diajukan, tetapi siswa baru hilang dari absensi sejak disetujui (pilihan Claude).
+- Berlaku untuk semua program siswa. `lama` = jumlah bulan yang tidak ditagih. Batasnya `CUTI_MAKS_BULAN` di `packages/shared`.
+- Kembali dari cuti harus dinyatakan (siswa atau staf menekan Masuk lagi), hari ini atau tanggal 1 bulan depan. Bulan masuknya ditagih penuh. Bila masuk lebih awal dari rencana, tagihan bulan berikutnya yang telanjur dibatalkan juga dibuat lagi. Tanpa pernyataan itu siswa tetap dihitung cuti sampai 2 bulan, lalu siswa dan akunnya dinonaktifkan oleh `prosesCutiLewat` (saat API menyala dan tiap jam).
+- Cuti berikutnya paling cepat setelah satu bulan belajar, supaya batas 2 bulan tidak dilewati dengan cuti yang disambung.
+- Tagihan (`modules/cuti/tagihan.ts`): yang belum dibayar dan mulai di bulan cuti dibatalkan dengan alasan "Siswa cuti". Yang sudah dibayar, dan paket yang mulai sebelum cuti, masanya mundur; bulan yang dilewati disimpan di `tagihan.bulan_dilewati`. Siapa pun yang menghitung cakupan bulan sebuah tagihan harus memakai kolom ini.
+- Kartu bayaran menandai bulan cuti sebagai "Cuti" dan memundurkan sisa paket memakai `bulan_dilewati`.
+- Laporan harian dan rekap absensi tidak menghitung catatan yang jatuh pada masa cuti, misalnya bila cutinya disetujui setelah kelas hari itu diabsen. Catatannya sendiri tidak dihapus.
+- Siswa cuti tidak ada di absensi dan kalender selama cutinya (`sedangCuti`, dipakai `pesertaJadwal`). Kursinya di jadwal tetap dihitung terisi.
+- Mengaktifkan lagi siswa yang lewat batas mencatat tagihan registrasi yang langsung lunas, atau dibebaskan dengan alasan. Akunnya tidak bisa diaktifkan lewat Akun pengguna selama data siswanya nonaktif.
+- Cuti guru dan staf per tanggal, tanpa batas jumlah hari. Menyetujuinya tidak menunjuk pengganti; kelas yang terdampak ditampilkan dengan tombol ke formulir guru pengganti. Guru yang cuti tidak bisa dipilih menjadi pengganti. Staff melihat cuti guru yang disetujui tanpa alasannya.
+- Permintaan pemilik (2026-12-23): yang boleh mengubah jadwal (izin `jadwal` update: Staff, Admin, SA) mendapat notifikasi untuk mengisi guru pengganti. `antrean.pengganti` menghitung kelas dari hari ini ke depan yang masih atas nama guru yang cutinya disetujui, dan berkurang begitu diisi atau ditiadakan.
+- Akun Guru yang juga Admin tidak bisa memutuskan cutinya sendiri; hanya SA yang boleh memutuskan miliknya sendiri.
+
+## Vercel hanya men-deploy `main`
+- Pemilik setuju (2026-12-23) push ke PR tidak lagi membuat preview, untuk menghemat kuota 100 deployment sehari. Pola `**` mencakup nama branch yang memakai garis miring; `main: true` menang karena satu aturan `true` cukup.
+- Branch yang belum memuat pengaturan ini masih ikut di-deploy.
+
+## Tur pertama login dan perapian tata letak (2026-12-23, tanpa migrasi)
+- Tur portal (`Tur.tsx`) punya empat langkah: menu, notifikasi, user manual, profil. Bagian yang ditunjuk diberi atribut `data-tur`; langkah untuk bagian yang tidak ada pada peran itu dilewati.
+- Tur tampil sekali per pengguna di tiap perangkat, dicatat di localStorage (`ecc.tur.<id pengguna>`), jadi tidak perlu kolom baru. Bisa diulang dari menu profil. Skrip uji browser perlu menutupnya dulu atau mengisi kunci itu.
+- `.toolbar`: isi pertama di kiri, sisanya berkumpul di kanan, berapa pun jumlahnya. Di HP, pencarian selebar layar dan sisanya berbagi baris berikutnya. Halaman baru cukup memakai `.toolbar` tanpa pengaturan sendiri.
+- Web: judul halaman akun memakai `h2`. Tombol yang berdampingan dengan isian berlabel mengikuti pola `.cek-form`.
+
+## Admin memakai semua modul (2026-12-25, tanpa migrasi)
+- Keputusan pemilik: peran Admin dipertahankan, dengan CRUD di semua modul dan boleh menyetujui buatannya sendiri. Ini menggantikan aturan "hanya SA yang boleh menyetujui buatannya sendiri" dan "Akun pengguna hanya untuk SA" di bagian-bagian sebelumnya.
+- Isi matriks Admin sama dengan SA. Satu-satunya batas: akun SA. Admin tidak bisa mengubah, menonaktifkan, menghapus, atau mereset akun SA, dan tidak bisa memberi peran SA kepada siapa pun (`canManageAccount` di `packages/shared`, dipakai API dan portal).
+- Riwayat perubahan menampilkan tindakan semua orang bagi Admin.
+- Persetujuan sendiri diatur `canApproveOwn`. Peran penyetuju lain yang ditambahkan nanti tetap tidak boleh menyetujui buatannya sendiri.
+
+## Cakupan data Guru per kelas (2026-12-25, tanpa migrasi)
+- Aturan pemilik: guru tidak bisa mengakses kelas lain. Kelas = jadwal guru itu, bukan levelnya. Berlaku untuk siswa, nilai, raport, peserta dan hasil ujian, ringkasan beranda, pencarian, dan penerima pesan (`enrollmentGuru` dan `guruKelasSiswa` di `core/scope.ts`).
+- Siswa yang belum memilih jadwal terlihat oleh semua guru di levelnya, sama seperti di absensi. Pilihkan jadwalnya supaya hanya gurunya yang melihat.
+- Guru pengganti membuka absensi pertemuan yang digantikannya saja. Nilai dan raport tetap pada guru aslinya.
+- Yang tetap terlihat oleh semua guru karena bukan data kelas: daftar level, buku, guru, dan jadwal ujian.
+
+## Peran baru dan batas program atau level (2026-12-25, migrasi 023)
+- Peran baru: Koordinator Program (`KoorProgram`), Koordinator Level (`KoorLevel`), Front Office (`FrontOffice`), HR & Keuangan (`HRKeuangan`). Program dan level yang dipegang disimpan di `user_program` dan `user_level`. Peran guru dan koordinator bisa digabung; aksesnya gabungan keduanya.
+- Aturan pemilik: Koordinator Program tidak bisa mengakses di luar programnya dan Koordinator Level tidak di luar levelnya. Ditegakkan di API lewat `scopesOf` dan `core/scope.ts`; data di luar batas dijawab 404 atau tidak ikut di daftar.
+- Buku menempel pada level dan level pada program, jadi buku baru wajib punya level. Kalender libur dan kegiatan terbuka untuk semua. Siswa di dua program terlihat oleh kedua koordinatornya, tetapi tagihan, absensi, dan nilai hanya dari program masing-masing; cuti dan ubah datanya cukup diputuskan salah satu.
+- Uang dicatat Front Office. Koordinator Program boleh mencatat dan memeriksa pembayaran di programnya sebagai cadangan, selalu terbuka; nama penerima tercatat di setiap pembayaran.
+- Koordinator Program boleh menyetujui buatannya sendiri untuk jadwal, stok buku, dan pengingat tagihan (`canApproveOwn`). Selain itu tetap orang lain.
+- Tarif dari Koordinator Program berupa usulan (`tarif_usulan`), berlaku setelah disetujui Principal, Admin, atau SA.
+- Staff menginput data master tanpa data uang: buku diajukan tanpa harga, dan harga diisi penyetuju. Staff tidak mengganti level siswa karena itu membuat tagihan.
+- Laporan Principal semula hanya untuk Principal dan SA; sejak migrasi 025 Admin juga boleh. Dashboard keuangan untuk HR & Keuangan, Admin, Principal, dan SA. Batas di "Perlu diputuskan" (80%, 50%, 90%) dan stok 5 adalah pilihan Claude.
+- Ujian dipakai Bahasa Inggris, try out dipakai Bimbel, Coding belum memakai keduanya (`JENIS_UJIAN_PROGRAM`). Satu menu yang namanya mengikuti program pengguna. Hasil try out tidak menentukan naik level.
+- User manual membaca matriks akses untuk menentukan siapa yang melihat sebuah langkah.
+- Akun contoh per peran: `seedAkunPeran`, dijalankan dari workflow Database. Akun yang sudah ada tidak diubah.
+- Ujian dan try out punya jam dan ruang (migrasi 024) dan tampil di kalender: guru melihat milik kelasnya, siswa yang diikutinya dan yang terbuka untuk levelnya. Ruang yang dipakai ujian lain atau kelas lain pada jam itu ditolak, kecuali kelas dari level yang diujikan. Data lama tanpa jam tetap tampil tanpa jam.
+- Biaya ujian per siswa bisa didiskon atau digratiskan oleh yang punya hak `keringanan`, wajib dengan alasan. Tagihannya tetap ada dengan diskon, supaya nilai yang dibebaskan terhitung di laporan.
+- Favicon web siswa hijau dengan gambar buku, portal tetap biru dengan topi wisuda, supaya tab keduanya mudah dibedakan.
+
+## Kelas ujian, alert, persetujuan data, dan batas unduh (2026-12-25, migrasi 025)
+- Ujian bisa dipasang ke satu atau beberapa kelas (`ujian_jadwal`); tanpa pilihan berarti semua kelas di levelnya. Siswa hanya melihat ujian level dan kelasnya, atau yang sudah diikutinya. Siswa tanpa jadwal tetap bisa ikut. Ruang ujian boleh sama dengan ruang kelas yang dipilih saja.
+- Definisi pemilik: menu Ujian selalu untuk kenaikan level, jadi tidak ada centang tambahan. Ulangan harian sampai bulanan masuk Nilai.
+- Alert diatur di `/pengaturan-alert` (SA dan Admin): jenis di `packages/shared/src/alert.ts`, aturan di tabel `alert_aturan`. Alert dihitung saat dibuka, tampil di Beranda dan lonceng tanpa popup, dan dibatasi cakupan data penerimanya. Buku untuk ujian dihitung dari level berikutnya menurut `levels.urutan`.
+- Dashboard koordinator tidak memuat nominal uang (permintaan pemilik), hanya jumlah dan persentase siswa. Koordinator Program tetap melihat nominal di menu Tagihan karena menjadi cadangan penerima uang.
+- Nilai bulanan disimpan di `nilai_bulanan` setiap kali nilai diubah. Tanpa data tahun lalu, pembandingnya 3 bulan sebelumnya.
+- Unduh memakai endpoint sendiri dengan hak `unduh_siswa` dan `unduh_tagihan` dan tercatat di audit. CSV siswa hanya berisi nomor induk, nama, program, status. CSV absensi dihapus. Daftar biasa dibatasi 50 baris per halaman di API.
+- Front Office dan Staff tidak melihat rekap bulanan dan jumlah siswa. Front Office tetap melihat uang hari ini untuk mencocokkan kas.
+- Pendaftaran mencatat persetujuan data: cara (web atau lisan), waktu, nama pemberi, dan petugas. Persetujuan promo terpisah dan bisa dihentikan. Isian baru (kelas di sekolah, kecamatan, asal info, tujuan) boleh kosong.
+- Teks harga dan jadwal di kartu program web dihapus untuk semua program (keputusan pemilik); biaya tampil di formulir pendaftaran.
+
+## Data hanya untuk yang memerlukan (2026-12-25, migrasi 026)
+- Keputusan pemilik: akun Principal dan HR & Keuangan, seperti akun SA, hanya dikelola SA: membuat, mengubah, mereset password, menonaktifkan, menghapus, dan memberi perannya (`HANYA_SA` di `packages/shared`).
+- Password yang ditentukan orang lain wajib diganti pemiliknya saat pertama masuk (`users.ganti_password`). Sampai diganti, akun hanya bisa memakai `/api/auth`. Berlaku untuk akun dan password baru; akun yang sudah ada tidak diubah. Menetapkan password lewat tautan reset sudah termasuk mengganti.
+- Front Office melayani satu siswa tiap kali. Kwitansi yang tampil adalah yang diterima atau dicatat hari ini; kwitansi lama dan daftar tagihan dibuka dengan memilih siswanya atau mengetik nomor persisnya. Daftar lengkap mengikuti hak `unduh_tagihan`.
+- Jumlah seluruh siswa dan pendaftar tidak dikirim ke Front Office dan Staff (`tahuJumlahSiswa`). Daftarnya hanya memberi tahu apakah masih ada halaman berikutnya. Jumlah pendaftaran yang menunggu tetap tampil karena itu antrean kerja.
+- Guru: alamat untuk HR & Keuangan, Admin, SA, dan guru itu sendiri. HP untuk semua staf kecuali sesama guru. Email untuk HR & Keuangan, Principal, Koordinator Program, Staff, Admin, SA. Sesama guru hanya nama dan program (`LIHAT_GURU` di `approval/engine.ts`).
+- Siswa: Guru dan Koordinator Level menerima nama, umur, kelas di sekolah, tujuan kursus, serta nama dan HP wali. Untuk akun gabungan, diperiksa per siswa (`siswaLengkap`).
+- Pendaftaran: HR & Keuangan menerima nama, program, biaya, cara bayar, dan bukti. Staff menerima biodata dan status bukti (sudah ada atau belum), tetap bisa mengunggahnya, tanpa biaya dan isi buktinya.
+- Staff tidak lagi membuka nilai, komponen nilai, dan raport.
+- Alasan cuti siswa hanya untuk yang memutuskannya. Alasan penolakannya tidak dicatat di Riwayat perubahan.
+- Daftar berisi data orang atau uang paling banyak 50 baris per halaman; permintaan yang lebih besar dipotong. Level, jadwal, ruang, dan ujian boleh sampai 500 karena dipakai mengisi dropdown.
+- Pencarian mengikuti aturan yang sama: kolom yang tidak ditampilkan juga tidak bisa dicari.
 ## Password, sesi, dan batas login (migrasi 019)
 - Password akun portal minimal 12 karakter, siswa 8 (`packages/shared/src/password.ts`, dipakai API dan form). Password umum, berurutan, dan berulang ditolak. Berlaku untuk password baru; yang lama tetap bisa dipakai.
-- Akun yang passwordnya dibuatkan orang lain (`users.ganti_password`) hanya bisa memakai `/api/auth` sampai pemiliknya membuat password sendiri. Akun yang sudah ada sebelum migrasi tidak diminta mengganti.
 - Access token membawa id sesi (`refresh_tokens.sesi_id`) dan diperiksa di setiap permintaan, jadi keluar atau ganti password langsung mengakhirinya. Token tanpa id sesi ditolak; browser memperbaruinya sendiri.
 - Batas login menggantikan aturan per IP + email: 10 password salah per 15 menit per akun dari mana pun, 100 per alamat IP. Perangkat yang pernah berhasil masuk ditandai cookie `ecc_perangkat` (180 hari, hanya untuk hitungan ini) dan punya jatah sendiri, supaya orang lain tidak bisa mengunci pemilik akun.
 - IP pengunjung diambil dari alamat paling kiri di `X-Forwarded-For`. Alamat itu bisa diisi sembarang oleh yang memanggil API langsung, jadi jangan dipakai untuk memberi akses.
-- Program gratis hanya oleh Admin/SA dengan alasan (masuk audit log), dan email siswa hanya diubah Admin/SA (keputusan pemilik). Siswa hanya melihat baris ujiannya sendiri.
+- Program gratis memerlukan hak `keringanan` dan alasan (masuk audit log). Email siswa hanya diubah Admin/SA (keputusan pemilik).
 - Header keamanan ada di `apps/*/vercel.json`, kecuali `/api` yang mengatur sendiri. Skrip, font, atau gambar dari situs lain harus ditambahkan di sana dulu.
 - Workflow Database: secret hanya diberikan ke langkah yang memakainya, action dikunci ke commit tertentu, dan log tidak memuat password maupun alamat database.

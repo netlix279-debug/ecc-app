@@ -13,7 +13,7 @@ const api = (m: 'get' | 'post' | 'patch' | 'put' | 'delete', url: string, who: s
 };
 const png = { nama: 'bukti.png', tipe: 'image/png', data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString('base64') };
 const dewasa = (n: number, extra: object = {}) => ({
-  nama: `Siswa ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', jenis_kelamin: 'L', email: `siswa${n}@x.id`, hp: '08111111111', password: PASSWORD, setuju: true,
+  nama: `Siswa ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', jenis_kelamin: 'L', email: `siswa${n}@x.id`, hp: '08111111111', password: PASSWORD, setuju: true, metode: 'transfer',
   programs: [{ program_id: progInggris, level_id: lvBeginner }], ...extra,
 });
 
@@ -95,7 +95,8 @@ describe('approval registrasi', () => {
     expect((await request(app).get('/api/public/info')).body.biaya_registrasi).toBe(150000);
     const reg = await request(app).post('/api/public/registrasi').send(dewasa(5)).expect(201);
     const row = (await api('get', '/api/registrasi?q=siswa5@x.id', 'staff')).body.items[0];
-    expect(row.biaya).toBe(150000);
+    expect(row).toMatchObject({ has_bukti: false, perlu_bukti: true }); // Staff tidak melihat nominalnya
+    expect('biaya' in row).toBe(false);
     await api('post', `/api/registrasi/${row.id}/decide`, 'staff', { decision: 'approve' }).expect(403);
     await api('post', `/api/registrasi/${row.id}/decide`, 'admin', { decision: 'approve' }).expect(409);
     await request(app).post('/api/public/registrasi/bukti').send({ kode: reg.body.kode, email: 'siswa5@x.id', bukti: png }).expect(204);
@@ -138,12 +139,11 @@ describe('approval registrasi', () => {
 });
 
 describe('registrasi oleh Admin/SA', () => {
-  it('hanya SA yang boleh menyetujui pendaftaran buatannya sendiri; Admin dan Staff butuh orang lain', async () => {
-    for (const [who, n, approver] of [['admin', 71, 'admin2'], ['sa', 72, 'sa']] as const) {
+  it('SA dan Admin boleh menyetujui pendaftaran buatannya sendiri; Staff butuh orang lain', async () => {
+    for (const [who, n] of [['admin', 71], ['sa', 72]] as const) {
       const { password: _p, ...body } = dewasa(n);
       const r = await api('post', '/api/registrasi', who, body).expect(201);
-      if (who === 'admin') await api('post', `/api/registrasi/${r.body.id}/decide`, who, { decision: 'approve' }).expect(403);
-      await api('post', `/api/registrasi/${r.body.id}/decide`, approver, { decision: 'approve', jadwal: jadwalUji() }).expect(204);
+      await api('post', `/api/registrasi/${r.body.id}/decide`, who, { decision: 'approve', jadwal: jadwalUji() }).expect(204);
       expect((await api('get', `/api/siswa?q=siswa${n}@x.id`, 'admin')).body.total).toBe(1);
     }
     const { password: _p, ...body } = dewasa(73);
@@ -168,9 +168,10 @@ describe('siswa dan scope', () => {
     const own = (await api('get', '/api/siswa', 's21')).body;
     expect(own.total).toBe(1);
     await api('get', `/api/siswa/${s2.id}`, 's21').expect(404);
-    const g = (await api('get', '/api/siswa?pageSize=500', 'guru')).body.items.map((x: any) => x.email);
-    expect(g).toContain('siswa21@x.id');
-    expect(g).not.toContain('siswa22@x.id');
+    const g = (await api('get', '/api/siswa?pageSize=500', 'guru')).body.items;
+    expect(g.map((x: any) => x.id)).toContain(s1.id);
+    expect(g.map((x: any) => x.id)).not.toContain(s2.id);
+    expect(g.some((x: any) => 'email' in x)).toBe(false);
     await api('get', `/api/siswa/${s2.id}`, 'guru').expect(404);
     for (const n of [61, 62, 63, 64, 65]) await daftarDanSetujui(n);
     const all = (await api('get', '/api/siswa', 'principal')).body;
@@ -238,8 +239,8 @@ describe('absensi', () => {
     await api('put', '/api/akademik/absensi', 'guru', body('2099-01-05')).expect(400);
     await api('put', '/api/akademik/absensi', 'guru2', body('2026-06-01')).expect(404);
   });
-  it('guru menyimpan dan mengubah; Admin hanya mengubah yang sudah ada; Principal ditolak', async () => {
-    await api('put', '/api/akademik/absensi', 'admin', body('2026-06-01')).expect(403);
+  it('guru menyimpan dan mengubah; Admin juga; Principal ditolak', async () => {
+    await api('put', '/api/akademik/absensi', 'admin', body('2026-06-01')).expect(204);
     await api('put', '/api/akademik/absensi', 'guru', body('2026-06-01')).expect(204);
     await api('put', '/api/akademik/absensi', 'guru', body('2026-06-01', 'izin')).expect(204);
     await api('put', '/api/akademik/absensi', 'admin', body('2026-06-01', 'sakit')).expect(204);
@@ -259,10 +260,11 @@ describe('absensi', () => {
 describe('nilai', () => {
   let sid: string, k: { id: string }[];
   beforeAll(async () => { sid = (await daftarDanSetujui(41)).id; });
-  it('komponen: total bobot harus 100; hanya SA/Admin/Staff', async () => {
+  it('komponen: total bobot harus 100; Staff tidak bisa', async () => {
     const items = [{ nama: 'Tugas', bobot: 30 }, { nama: 'UTS', bobot: 30 }, { nama: 'UAS', bobot: 40 }];
     await api('put', `/api/akademik/komponen/${lvBeginner}`, 'guru', { items }).expect(403);
-    await api('put', `/api/akademik/komponen/${lvBeginner}`, 'staff', { items: [{ nama: 'Tugas', bobot: 30 }] }).expect(400);
+    await api('put', `/api/akademik/komponen/${lvBeginner}`, 'staff', { items }).expect(403);
+    await api('put', `/api/akademik/komponen/${lvBeginner}`, 'admin', { items: [{ nama: 'Tugas', bobot: 30 }] }).expect(400);
     const r = await api('put', `/api/akademik/komponen/${lvBeginner}`, 'admin', { items }).expect(200);
     k = r.body.items;
     expect(k.length).toBe(3);
@@ -287,10 +289,11 @@ describe('nilai', () => {
 describe('ujian / try out', () => {
   let ujianId: string, sid: string;
   beforeAll(async () => { sid = (await daftarDanSetujui(51)).id; });
-  it('Staff membuat; siswa tidak; level harus cocok program', async () => {
-    await api('post', '/api/akademik/ujian', 'staff', { nama: 'Try Out 1', jenis: 'tryout', program_id: progCoding, level_id: lvBeginner, tanggal: '2099-01-01' }).expect(400);
-    const r = await api('post', '/api/akademik/ujian', 'staff', { nama: 'Try Out 1', jenis: 'tryout', program_id: progInggris, level_id: lvBeginner, tanggal: '2099-01-01', biaya: 50000 }).expect(201);
+  it('Admin membuat; Staff dan siswa tidak; level harus cocok program', async () => {
+    await api('post', '/api/akademik/ujian', 'admin', { nama: 'Try Out 1', jenis: 'ujian', program_id: progCoding, level_id: lvBeginner, tanggal: '2099-01-01' }).expect(400);
+    const r = await api('post', '/api/akademik/ujian', 'admin', { nama: 'Try Out 1', jenis: 'ujian', program_id: progInggris, level_id: lvBeginner, tanggal: '2099-01-01', biaya: 50000 }).expect(201);
     ujianId = r.body.id;
+    await api('post', '/api/akademik/ujian', 'staff', { nama: 'Try Out 2', jenis: 'ujian', program_id: progInggris, level_id: lvBeginner, tanggal: '2099-01-01' }).expect(403);
     t.s51 = (await loginAs(app, 'siswa51@x.id')).token;
     expect((await api('get', '/api/akademik/ujian', 's51')).body.canWrite).toBe(false);
   });
@@ -299,14 +302,14 @@ describe('ujian / try out', () => {
     const coding = await daftarDanSetujui(52, { programs: [{ program_id: progCoding, level_id: lvDasar }] });
     t.s52 = (await loginAs(app, 'siswa52@x.id')).token;
     await api('post', `/api/akademik/ujian/${ujianId}/peserta`, 's52').expect(400);
-    await api('post', `/api/akademik/ujian/${ujianId}/peserta`, 'staff', { siswa_ids: [coding.id] }).expect(400);
+    await api('post', `/api/akademik/ujian/${ujianId}/peserta`, 'admin', { siswa_ids: [coding.id] }).expect(400);
     expect((await api('get', `/api/akademik/ujian/${ujianId}/peserta`, 's51')).body.total).toBe(1);
   });
   it('hasil diisi guru kelasnya; guru lain ditolak; peserta ber-hasil tidak bisa dihapus', async () => {
     await api('put', `/api/akademik/ujian/${ujianId}/hasil`, 'guru2', { rows: [{ siswa_id: sid, nilai: 88 }] }).expect(400);
     await api('put', `/api/akademik/ujian/${ujianId}/hasil`, 'guru', { rows: [{ siswa_id: sid, nilai: 88 }] }).expect(204);
     expect((await api('get', `/api/akademik/ujian/${ujianId}/peserta`, 'principal')).body.items[0].nilai).toBe(88);
-    await api('delete', `/api/akademik/ujian/${ujianId}/peserta/${sid}`, 'staff').expect(409);
+    await api('delete', `/api/akademik/ujian/${ujianId}/peserta/${sid}`, 'admin').expect(409);
     await api('put', `/api/akademik/ujian/${ujianId}/hasil`, 'principal', { rows: [{ siswa_id: sid, nilai: 1 }] }).expect(403);
   });
 });

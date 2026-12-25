@@ -4,18 +4,22 @@ import { Link } from 'react-router-dom';
 import { tanggalPanjang } from '@ecc/ui';
 import { api } from '../api';
 
-export interface Kelas { jadwal_id: string; tanggal: string; jam_mulai: string; jam_selesai: string; program: string; level: string; ruang: string; guru: string; menggantikan: string | null; terisi: boolean; siswa: number }
+export interface Kelas { jadwal_id: string; tanggal: string; jam_mulai: string; jam_selesai: string; program: string; level: string; ruang: string; guru: string; menggantikan: string | null; terisi: boolean; siswa: number; peserta: number; libur: boolean; ditiadakan: boolean; hadir: number; izin: number; sakit: number; alpa: number }
 const keAbsensi = (k: Kelas) => `/absensi?jadwal=${k.jadwal_id}&tanggal=${k.tanggal}`;
 
-/** Satu pertemuan dengan tombol ke absensinya. `guru` = tampilkan nama gurunya (untuk staf). `bolehIsi` = false bila perannya hanya boleh mengubah yang sudah diisi. */
-export function BarisKelas({ k, denganTanggal, guru, bolehIsi = true }: { k: Kelas; denganTanggal?: boolean; guru?: boolean; bolehIsi?: boolean }) {
+/** Rekap singkat, misalnya "18 hadir, 2 tidak". */
+const rekap = (k: Kelas) => { const tidak = k.izin + k.sakit + k.alpa; return `${k.hadir} hadir${tidak ? `, ${tidak} tidak` : ''}`; };
+
+/** Satu pertemuan dengan tombol ke absensinya. `guru` = tampilkan nama gurunya (untuk staf). `bolehIsi` = false bila perannya hanya boleh mengubah yang sudah diisi. `dari` = tanggal di daftar kelas, supaya kembali ke sana. */
+export function BarisKelas({ k, denganTanggal, guru, bolehIsi = true, dari }: { k: Kelas; denganTanggal?: boolean; guru?: boolean; bolehIsi?: boolean; dari?: string }) {
   return (
     <li>
       <div><strong>{denganTanggal ? tanggalPanjang(k.tanggal) : `${k.jam_mulai}-${k.jam_selesai}`}</strong>
-        <span>{k.program} {k.level}, {denganTanggal ? `${k.jam_mulai}-${k.jam_selesai}` : `ruang ${k.ruang}, ${k.siswa} siswa`}{guru && `, ${k.guru}`}{k.menggantikan && `, menggantikan ${k.menggantikan}`}</span></div>
-      {k.terisi ? <><span className="status approved">Absensi terisi</span><Link className="btn-buka" to={keAbsensi(k)}>Lihat</Link></>
-        : k.siswa === 0 ? <span className="muted">Belum ada siswa</span>
-        : !bolehIsi ? <span className="status pending">Belum diisi</span> : <Link className={'btn-buka' + (denganTanggal ? '' : ' utama')} to={keAbsensi(k)}>Isi absensi</Link>}
+        <span>{k.program} {k.level}, {denganTanggal ? `${k.jam_mulai}-${k.jam_selesai}` : `ruang ${k.ruang}${k.terisi ? '' : `, ${k.siswa || k.peserta} siswa`}`}{guru && `, ${k.guru}`}{k.menggantikan && `, menggantikan ${k.menggantikan}`}</span></div>
+      {k.terisi ? <><span className="status approved">Terisi: {rekap(k)}</span><Link className="btn-buka" to={keAbsensi(k)} state={{ dari }}>Lihat</Link></>
+        : k.ditiadakan ? <span className="status">Ditiadakan</span>
+        : k.peserta === 0 ? <span className="muted">Belum ada siswa</span>
+        : !bolehIsi ? <span className="status pending">Belum diisi</span> : <Link className={'btn-buka' + (denganTanggal || k.libur ? '' : ' utama')} to={keAbsensi(k)} state={{ dari }}>Isi absensi</Link>}
     </li>
   );
 }

@@ -23,9 +23,9 @@ export default function GantiPasswordAwal() {
         setSession(d.accessToken, d.user);
       })}>
         <h2>Ganti password Anda</h2>
-        <p className="lc-sub">Password akun {user?.email} dibuatkan oleh admin. Buat password Anda sendiri untuk melanjutkan.</p>
+        <p className="lc-sub">Password akun {user?.email} dibuatkan oleh kantor. Buat password Anda sendiri untuk melanjutkan.</p>
         {f.error && <div className="lc-alert" role="alert"><AlertCircle size={18} /><div><strong>Belum berhasil</strong><span>{f.error}</span></div></div>}
-        <Field label="Password dari admin" name="current" error={f.errors.current}><IconInput icon={Lock} reveal required autoFocus autoComplete="current-password" value={pw.current} onChange={isi('current')} /></Field>
+        <Field label="Password dari kantor" name="current" error={f.errors.current}><IconInput icon={Lock} reveal required autoFocus autoComplete="current-password" value={pw.current} onChange={isi('current')} /></Field>
         <Field label="Password baru" name="next" hint={`Minimal ${PASSWORD_MIN_PORTAL} karakter, misalnya gabungan beberapa kata`} error={f.errors.next}><IconInput icon={Lock} reveal required data-kind="password" data-min={PASSWORD_MIN_PORTAL} autoComplete="new-password" value={pw.next} onChange={isi('next')} /></Field>
         <Field label="Ulangi password baru" name="ulang" error={f.errors.ulang}><IconInput icon={Lock} reveal required autoComplete="new-password" value={pw.ulang} onChange={isi('ulang')} /></Field>
         <button className="primary lc-submit" disabled={f.busy}>{f.busy ? <><Loader2 size={18} className="spin" />Memproses…</> : 'Simpan dan lanjutkan'}</button>

@@ -42,15 +42,20 @@ Untuk masing-masing (portal dan web): Add New → Project → pilih repo →
 - Jangan isi `VITE_API_URL` (kosong = pakai `/api` di domain yang sama).
 - Setelah dapat alamatnya (mis. `ecc-portal.vercel.app`, `ecc-web.vercel.app`), isi `CORS_ORIGINS` di Render.
 
+Hanya `main` yang di-deploy (`git.deploymentEnabled` di `apps/*/vercel.json`), supaya kuota harian Vercel tidak habis oleh push ke PR.
+PR tidak punya tautan preview dan cek Vercel; yang harus hijau sebelum merge adalah `check` dari GitHub Actions. `vercel.json` di akar repo
+mematikan deployment proyek Vercel lain yang memakai akar repo dan tidak dipakai. Setelah merge ke `main`, pastikan deployment portal dan web sukses.
+
 Alternatif tanpa rewrite: isi `VITE_API_URL=https://<api>` saat build, `CORS_ORIGINS` dengan kedua alamat, dan `COOKIE_SAMESITE=none` di API. Tambahkan juga alamat API itu ke `connect-src` di `Content-Security-Policy` pada `apps/*/vercel.json`.
 
 ## 3b. Migrasi dan data dummy dari browser (GitHub Actions)
 Tidak perlu memasang apa pun. Sekali saja: repo → Settings → Secrets and variables → Actions → New repository secret,
-isi `DATABASE_URL` (connection string dari Neon) dan `DUMMY_PASSWORD` (minimal 12 karakter, untuk akun guru dummy; pakai nilai acak yang tidak dipakai di tempat lain).
+isi `DATABASE_URL` (connection string dari Neon) dan `DUMMY_PASSWORD` (minimal 12 karakter, untuk semua akun contoh; pakai nilai acak yang tidak dipakai di tempat lain).
 Repo ini publik, jadi jangan menulis kedua nilai itu di kode, issue, atau PR.
 
 Menjalankan: tab Actions → **Database** → Run workflow → pilih branch dan tugas → Run workflow.
 - **Isi data dummy master**: guru beserta akun login, ruang, buku, jadwal, tarif. Berhenti tanpa mengubah apa pun bila data dummy sudah ada.
+- **Isi akun contoh per role**: satu akun contoh untuk Koordinator Program (Bahasa Inggris, serta Bimbel dan Coding), Koordinator Level, Front Office, HR & Keuangan, Staff, dan Principal, dan menyesuaikan data dummy lama. Akun yang sudah ada tidak diubah. Butuh migrasi 023. Akun Admin contoh hanya dibuat di percobaan lokal. Sebelum database dipakai untuk data nyata, nonaktifkan semua akun @dummy.ecc.id.
 - **Jalankan migrasi**: menerapkan migrasi di branch yang dipilih yang belum ada di database. Jalankan dari branch PR **sebelum** PR itu di-merge.
 
 ## 4. Uji sesudah deploy (checklist)

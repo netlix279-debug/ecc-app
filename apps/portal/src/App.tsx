@@ -1,12 +1,12 @@
 import Loading from './components/Loading';
 import type { ReactElement } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { PORTAL_ROLES } from '@ecc/shared';
 import { AuthProvider, useAuth } from './auth';
 import Layout from './components/Layout';
 import { MENU } from './menu';
 import AccessUsers from './pages/AccessUsers';
 import Audit from './pages/Audit';
-import GantiPasswordAwal from './pages/GantiPasswordAwal';
 import Dashboard from './pages/Dashboard';
 import Login from './pages/Login';
 import Kalender from './pages/Kalender';
@@ -21,14 +21,18 @@ import Ujian from './pages/Ujian';
 import Raport from './pages/Raport';
 import Pesan from './pages/Pesan';
 import PerubahanSiswa from './pages/PerubahanSiswa';
+import Cuti from './pages/Cuti';
 import Tagihan from './pages/Tagihan';
 import Tarif from './pages/Tarif';
+import PengaturanAlert from './pages/PengaturanAlert';
 import Approvals from './pages/Approvals';
+import GantiPasswordAwal from './pages/GantiPasswordAwal';
 import Placeholder from './pages/Placeholder';
 import Profile from './pages/Profile';
 import ResourcePage from './pages/Resource';
 import Ruang from './pages/Ruang';
 import { UiProvider } from './components/Ui';
+import VersiBaru from './components/VersiBaru';
 import './styles.css';
 import '@ecc/ui/ui.css';
 
@@ -45,7 +49,7 @@ function Shell() {
   if (pathname === '/atur-password') return <AturPassword />;
   if (loading) return <div className="center"><Loading /></div>;
   if (!user) return pathname === '/lupa-password' ? <LupaPassword /> : <Login />;
-  if (!hasRole('SA', 'Admin', 'Guru', 'Staff', 'Principal'))
+  if (!hasRole(...PORTAL_ROLES))
     return (
       <div className="center">
         <div className="panel login">
@@ -66,7 +70,7 @@ function Shell() {
         {(['guru', 'level', 'buku', 'jadwal'] as const).map((k) => (
           <Route key={k} path={k} element={<Guarded visible={item('/' + k).visible(auth)}><ResourcePage resource={k} /></Guarded>} />
         ))}
-        {([['siswa', Siswa], ['registrasi', Registrasi], ['absensi', Absensi], ['nilai', Nilai], ['ujian', Ujian], ['raport', Raport], ['perubahan-siswa', PerubahanSiswa], ['tagihan', Tagihan], ['tarif', Tarif], ['pengaturan', Pengaturan]] as const).map(([k, Page]) => (
+        {([['siswa', Siswa], ['registrasi', Registrasi], ['absensi', Absensi], ['nilai', Nilai], ['ujian', Ujian], ['raport', Raport], ['perubahan-siswa', PerubahanSiswa], ['cuti', Cuti], ['tagihan', Tagihan], ['tarif', Tarif], ['pengaturan', Pengaturan], ['pengaturan-alert', PengaturanAlert]] as const).map(([k, Page]) => (
           <Route key={k} path={k} element={<Guarded visible={item('/' + k).visible(auth)}><Page /></Guarded>} />
         ))}
         <Route path="kalender" element={<Guarded visible={item('/kalender').visible(auth)}><Kalender /></Guarded>} />
@@ -86,5 +90,5 @@ function Shell() {
 }
 
 export default function App() {
-  return <AuthProvider><UiProvider><Shell /></UiProvider></AuthProvider>;
+  return <AuthProvider><UiProvider><VersiBaru /><Shell /></UiProvider></AuthProvider>;
 }

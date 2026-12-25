@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { METODE_LABEL, type MetodeBayar } from '@ecc/shared';
-import { bukaKwitansi, hariIniWib, InputRupiah, ketTempo, PilihMetode, prepareBukti, rupiah as rp, selisihHari, tgl, useRealtime, type Upload } from '@ecc/ui';
+import { bukaKwitansi, hariIniWib, InputRupiah, KartuBayaran, type DataKartu, ketTempo, PilihMetode, prepareBukti, rupiah as rp, selisihHari, tgl, useRealtime, type Upload } from '@ecc/ui';
 import { api } from '../api';
 import Field from '../Field';
 import { useForm } from '../form';
@@ -9,7 +9,7 @@ import Loading from '../Loading';
 import { CaraBayar } from '../Bayar';
 import Kosong from '../Kosong';
 
-export interface T { id: string; nomor: string; jenis: string; deskripsi: string; jumlah_kotor: number; jumlah: number; dibayar: number; sisa: number; status: string; jatuh_tempo: string; diskon: number; diskon_alasan: string | null; batal_alasan: string | null; klaim_status: string | null; klaim_alasan: string | null }
+export interface T { id: string; nomor: string; jenis: string; deskripsi: string; jumlah_kotor: number; jumlah: number; dibayar: number; sisa: number; status: string; jatuh_tempo: string; diskon: number; batal_alasan: string | null; klaim_status: string | null; klaim_alasan: string | null }
 interface Halaman<X> { items: X[]; total: number; page: number; pageSize: number }
 interface Res extends Halaman<T> { total_sisa: number; telat_n: number; telat_sisa: number }
 interface Kwitansi { id: string; nomor: string; siswa_nama: string; no_induk: string; deskripsi: string; tanggal: string; jumlah: number; metode: string; dicatat_oleh: string | null; total_tagihan: number; sisa_setelah: number }
@@ -61,7 +61,7 @@ function Rincian({ t }: { t: T }) {
   return (
     <div className="bill-rinci">
       <dl>
-        {t.diskon > 0 && <><div><dt>Harga</dt><dd>{rp(t.jumlah_kotor)}</dd></div><div><dt>Diskon{t.diskon_alasan && ` (${t.diskon_alasan})`}</dt><dd>- {rp(t.diskon)}</dd></div></>}
+        {t.diskon > 0 && <><div><dt>Harga</dt><dd>{rp(t.jumlah_kotor)}</dd></div><div><dt>Diskon</dt><dd>- {rp(t.diskon)}</dd></div></>}
         <div><dt>Total tagihan</dt><dd>{rp(t.jumlah)}</dd></div>
         <div><dt>Sudah dibayar</dt><dd>{rp(t.dibayar)}</dd></div>
         {t.status !== 'batal' && <div className="tebal"><dt>Sisa</dt><dd>{rp(t.sisa)}</dd></div>}
@@ -109,7 +109,32 @@ function Hal({ d, onPage }: { d: Halaman<unknown>; onPage: (n: number) => void }
   );
 }
 
-const TAB = [['bayar', 'Perlu dibayar'], ['semua', 'Semua tagihan'], ['kwitansi', 'Kwitansi']] as const;
+/** Kartu bayaran setahun; tagihan yang dipilih tampil di bawahnya, lengkap dengan tombol bayar dan kwitansinya. */
+function KartuTahunan({ tick, onTerkirim }: { tick: number; onTerkirim: () => void }) {
+  const [d, setD] = useState<(DataKartu & { tagihan: T[] }) | null>(null);
+  const [tahun, setTahun] = useState<number | null>(null);
+  const [pilih, setPilih] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+  const rinci = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    let live = true;
+    api<DataKartu & { tagihan: T[] }>(`/keuangan/kartu${tahun ? `?tahun=${tahun}` : ''}`).then((r) => { if (live) { setD(r); setErr(''); } }).catch((e) => { if (live) setErr(e.message); });
+    return () => { live = false; };
+  }, [tahun, tick]);
+  useEffect(() => { if (pilih) rinci.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [pilih]);
+  if (err) return <p className="error" role="alert">{err}</p>;
+  if (!d) return <Loading />;
+  const t = d.tagihan.find((x) => x.id === pilih);
+  return (
+    <>
+      <p className="muted">Ketuk bulan yang berwarna untuk membayar atau melihat kwitansinya.</p>
+      <KartuBayaran d={d} dipilih={pilih} onPilih={setPilih} onTahun={(x) => { setPilih(null); setTahun(x); }} />
+      {t && <ul className="bills kb-rinci" ref={rinci}><Kartu key={t.id} t={t} onTerkirim={onTerkirim} /></ul>}
+    </>
+  );
+}
+
+const TAB = [['bayar', 'Perlu dibayar'], ['kartu', 'Kartu'], ['semua', 'Semua'], ['kwitansi', 'Kwitansi']] as const;
 type Tab = (typeof TAB)[number][0];
 
 export default function Tagihan() {
@@ -124,13 +149,15 @@ export default function Tagihan() {
   useEffect(() => {
     let live = true;
     const gagal = (e: Error) => { if (live) setErr(e.message); };
+    if (tab === 'kartu') return;
     if (tab === 'kwitansi') api<Halaman<Kwitansi>>(`/keuangan/kwitansi?page=${page}`).then((r) => { if (live) { setKw(r); setErr(''); } }).catch(gagal);
     else api<Res>(`/keuangan/tagihan?page=${page}${tab === 'bayar' ? '&status=belum_lunas' : ''}`).then((r) => { if (live) { setD(r); setErr(''); } }).catch(gagal);
     return () => { live = false; };
   }, [page, tick, tab]);
-  useRealtime(['keuangan', 'ujian', 'siswa'], () => setTick((x) => x + 1));
+  useRealtime(['keuangan', 'cuti', 'ujian', 'siswa'], () => setTick((x) => x + 1));
   const pindah = (x: Tab) => { setPage(1); setMsg(''); setD(null); setKw(null); setSp(x === 'bayar' ? {} : { tab: x }, { replace: true }); };
   const isi = tab === 'kwitansi' ? kw : d;
+  const terkirim = () => { setMsg('Terima kasih. Pembayaran Anda akan diperiksa admin, lalu kwitansinya muncul di tab Kwitansi.'); setTick((x) => x + 1); window.scrollTo({ top: 0 }); };
   return (
     <section>
       <h2>Tagihan</h2>
@@ -138,7 +165,7 @@ export default function Tagihan() {
         {TAB.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => pindah(k)}>{l}</button>)}
       </div>
       {msg && <p className="banner good" role="status">{msg}</p>}
-      {err ? <p className="error" role="alert">{err}</p> : !isi ? <Loading /> : tab === 'kwitansi' ? (
+      {tab === 'kartu' ? <KartuTahunan tick={tick} onTerkirim={terkirim} /> : err ? <p className="error" role="alert">{err}</p> : !isi ? <Loading /> : tab === 'kwitansi' ? (
         kw!.items.length === 0 ? <Kosong judul="Belum ada kwitansi">Kwitansi muncul di sini setelah admin menerima pembayaran Anda.</Kosong> : (
           <ul className="kw-daftar">{kw!.items.map((k) => (
             <li key={k.id}><span><strong>{rp(k.jumlah)}</strong>{k.deskripsi}<small className="muted">{tgl(k.tanggal)}, {METODE_LABEL[k.metode as MetodeBayar] ?? k.metode}</small></span><button onClick={() => lihatKwitansi(k)}>Lihat kwitansi</button></li>
@@ -148,7 +175,7 @@ export default function Tagihan() {
         <>
           {tab === 'bayar' && d!.total > 0 && <div className="bill-total"><span>Total yang perlu dibayar</span><strong>{rp(d!.total_sisa)}</strong>{d!.telat_n > 0 && <span className="error">{d!.telat_n} tagihan terlambat, {rp(d!.telat_sisa)}</span>}</div>}
           {d!.items.length === 0 && (tab === 'bayar' ? <Kosong judul="Semua tagihan sudah lunas">Tagihan baru muncul di sini begitu dibuat admin.</Kosong> : <Kosong judul="Belum ada tagihan">Tagihan biaya kursus, buku, dan ujian muncul di sini begitu dibuat admin.</Kosong>)}
-          <ul className="bills">{d!.items.map((t) => <Kartu key={t.id} t={t} onTerkirim={() => { setMsg('Terima kasih. Pembayaran Anda akan diperiksa admin, lalu kwitansinya muncul di tab Kwitansi.'); setTick((x) => x + 1); window.scrollTo({ top: 0 }); }} />)}</ul>
+          <ul className="bills">{d!.items.map((t) => <Kartu key={t.id} t={t} onTerkirim={terkirim} />)}</ul>
         </>
       )}
       {isi && <Hal d={isi} onPage={setPage} />}

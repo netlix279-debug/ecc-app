@@ -88,7 +88,7 @@ function FragmentRows({ i, periode, tipe, buku, onBuku, onTipe, bolehGratis }: {
         ? <tr><td colSpan={2} className="hint">Placement Test: belum ada biaya kursus dan buku sekarang. Tagihannya dibuat setelah level Anda ditetapkan.</td></tr>
         : (
           <>
-            {onTipe && paket.length > 0 && <tr><td colSpan={2}>Pilih cara bayar biaya kursus:</td></tr>}
+            {onTipe && paket.length > 0 && <tr><td colSpan={2}>Pilih bulanan atau paket:</td></tr>}
             {tampil.map((o) => {
               const hemat = i.course_fee === null ? 0 : i.course_fee * o.bulan - (o.harga ?? 0);
               const isi = (

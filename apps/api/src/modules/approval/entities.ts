@@ -4,9 +4,12 @@ import { emailId, namaOrang, passwordBaru, phoneId, tanggalId } from '../../core
 import type { ApprovalObject, Module } from '@ecc/shared';
 import type { Db } from '../../core/db';
 import { conflict, invalid } from '../../core/errors';
+import type { Kolom } from '../../core/scope';
 import { guruSibuk } from '../pertemuan/service';
 import { activateGuruAccount, attachGuruAccount, setGuruAccountActive, syncPendingGuruAccount } from './guru-account';
 
+/** Level itu diajar guru dengan akun `p`. */
+const diajar = (level: string) => (p: string) => `EXISTS (SELECT 1 FROM jadwal jk JOIN guru gk ON gk.id = jk.guru_id WHERE jk.level_id = ${level} AND jk.status = 'approved' AND gk.user_id = ${p})`;
 const TODAY = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
 
 export type EntityStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'inactive';
@@ -26,6 +29,12 @@ export interface EntityDef {
   /** urutan daftar dan dropdown (kolom dari `select`); bawaan: yang dibuat lebih dulu di atas */
   order?: string;
   schema: z.ZodObject<z.ZodRawShape>;
+  /** batas data per cakupan, dengan `t` = baris entitas */
+  batas: Kolom;
+  /** program yang disentuh data ini; pelaku yang hanya memegang sebagian program harus memegang semuanya */
+  program(d: Data): number[];
+  /** isian yang wajib saat pengguna menyimpan. Terpisah dari `schema` supaya data dan pengajuan lama tetap bisa diputuskan */
+  wajib?(d: Data): void;
   summary(d: Data): string;
   /** validasi aturan bisnis lintas tabel (dipanggil saat simpan, ajukan, dan setujui) */
   validate?(db: Db, d: Data, selfId?: string): Promise<void>;
@@ -55,7 +64,14 @@ export const levelDef: EntityDef = {
   order: 't.program_id, t.urutan, t.nama',
   schema: z.object({ program_id: z.number().int().positive(), nama: z.string().trim().min(1).max(80), urutan: z.number().int().min(0).max(999).default(0) }),
   search: `nama || ' ' || (SELECT name FROM programs p WHERE p.id = program_id)`,
+  batas: { program: 't.program_id', level: 't.id', kelas: diajar('t.id') },
+  program: (d) => [d.program_id as number],
   summary: (d) => `Level ${d.nama}`,
+  async validate(db, d) {
+    if (!/^placement test$/i.test(d.nama as string)) return;
+    const [p] = await db.query<{ code: string }>('SELECT code FROM programs WHERE id = $1', [d.program_id]);
+    if (p?.code !== 'inggris') throw invalid('Placement Test hanya untuk program Bahasa Inggris.', 'nama');
+  },
   async blockDeactivate(db, id) {
     const [r] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM jadwal WHERE level_id = $1 AND status IN ('approved','pending')`, [id]);
     return r!.n > 0 ? 'Level masih dipakai jadwal aktif.' : null;
@@ -70,8 +86,9 @@ export const bukuDef: EntityDef = {
   schema: z.object({
     judul: z.string().trim().min(2, 'Minimal 2 karakter').max(200),
     penerbit: z.string().trim().min(2, 'Minimal 2 karakter').max(120),
-    harga_jual: money,
-    harga_beli: money,
+    /** null = belum diisi: Staff menginput buku tanpa harga, dan harganya dilengkapi sebelum disetujui */
+    harga_jual: money.nullable().default(null),
+    harga_beli: money.nullable().default(null),
     stok: z.number().int().min(0).max(1_000_000),
     program_id: z.number().int().positive().nullable().default(null),
     level_id: z.guid().nullable().default(null),
@@ -80,6 +97,12 @@ export const bukuDef: EntityDef = {
     wajib: z.boolean().optional(),
   }),
   search: `judul || ' ' || penerbit || ' ' || coalesce((SELECT name FROM programs p WHERE p.id = program_id), '')`,
+  batas: { program: 't.program_id', level: 't.level_id', kelas: diajar('t.level_id') },
+  program: (d) => (d.program_id == null ? [] : [d.program_id as number]),
+  wajib(d) {
+    if (d.program_id == null) throw invalid('Pilih program.', 'program_id');
+    if (!d.level_id) throw invalid('Pilih level. Setiap buku menempel pada satu level.', 'level_id');
+  },
   summary: (d) => `Buku ${d.judul}`,
   async validate(db, d) {
     if (d.level_id) {
@@ -92,14 +115,21 @@ export const bukuDef: EntityDef = {
 
 export const guruDef: EntityDef = {
   type: 'guru', table: 'guru', module: 'guru', label: 'Guru',
-  columns: ['nama', 'email', 'hp', 'alamat'],
-  select: 'id, nama, email, hp, alamat, user_id, status, created_by, created_at',
+  columns: ['nama', 'email', 'hp', 'alamat', 'program_ids'],
+  select: 'id, nama, email, hp, alamat, program_ids, user_id, status, created_by, created_at',
   schema: z.object({
     nama: namaOrang(),
     email: emailId,
     hp: phone.nullable().default(null),
     alamat: z.string().trim().max(300).nullable().default(null),
+    program_ids: z.array(z.number().int().positive()).max(20).default([]).transform((x) => [...new Set(x)].sort((a, b) => a - b)),
   }),
+  batas: {
+    program: (p) => `(t.program_ids::int[] && ${p} OR EXISTS (SELECT 1 FROM jadwal jx WHERE jx.guru_id = t.id AND jx.program_id = ANY(${p})))`,
+    level: (p) => `EXISTS (SELECT 1 FROM jadwal jx WHERE jx.guru_id = t.id AND jx.level_id = ANY(${p}))`,
+    kelas: (p) => `t.user_id = ${p}`,
+  },
+  program: (d) => d.program_ids as number[],
   createExtra: z.object({ password: passwordBaru.superRefine((v, ctx) => { const m = checkPassword(v, PASSWORD_MIN_PORTAL); if (m) ctx.addIssue({ code: 'custom', message: m }); }) }),
   onCreate: (tx, id, d, extra) => attachGuruAccount(tx, id, { nama: d.nama as string, email: d.email as string, password: extra.password as string }),
   onDraftUpdate: syncPendingGuruAccount,
@@ -110,6 +140,8 @@ export const guruDef: EntityDef = {
   async validate(db, d, selfId) {
     const rows = await db.query(`SELECT 1 FROM guru WHERE lower(email) = lower($1) AND ($2::uuid IS NULL OR id <> $2)`, [d.email, selfId ?? null]);
     if (rows.length) throw conflict('Email guru sudah terdaftar.', 'email');
+    const ids = d.program_ids as number[];
+    if ((await db.query('SELECT 1 FROM programs WHERE id = ANY($1::int[])', [ids])).length !== ids.length) throw invalid('Program tidak ditemukan.', 'program_ids');
   },
   async blockDeactivate(db, id) {
     const [r] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM jadwal WHERE guru_id = $1 AND status IN ('approved','pending')`, [id]);
@@ -137,6 +169,8 @@ export const jadwalDef: EntityDef = {
     catatan: z.string().trim().max(300).nullable().default(null),
   }).refine((v) => v.jam_selesai > v.jam_mulai, { message: 'Jam selesai harus setelah jam mulai.', path: ['jam_selesai'] })
     .refine((v) => v.tanggal_selesai >= v.tanggal_mulai, { message: 'Tanggal selesai tidak boleh sebelum tanggal mulai.', path: ['tanggal_selesai'] }) as unknown as z.ZodObject<z.ZodRawShape>,
+  batas: { program: 't.program_id', level: 't.level_id', own: (p) => `t.guru_id IN (SELECT id FROM guru WHERE user_id = ${p})` },
+  program: (d) => [d.program_id as number],
   search: `(SELECT nama FROM guru g WHERE g.id = guru_id) || ' ' || (SELECT nama FROM levels l WHERE l.id = level_id) || ' ' || (SELECT name FROM programs p WHERE p.id = program_id) || ' ' || (SELECT kode FROM ruang r WHERE r.id = ruang_id)`,
   summary: (d) => `Jadwal ${HARI[d.hari as number]} ${d.jam_mulai}-${d.jam_selesai}`,
   async validate(db, d, selfId) {
