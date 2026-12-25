@@ -95,7 +95,8 @@ describe('approval registrasi', () => {
     expect((await request(app).get('/api/public/info')).body.biaya_registrasi).toBe(150000);
     const reg = await request(app).post('/api/public/registrasi').send(dewasa(5)).expect(201);
     const row = (await api('get', '/api/registrasi?q=siswa5@x.id', 'staff')).body.items[0];
-    expect(row.biaya).toBe(150000);
+    expect(row).toMatchObject({ has_bukti: false, perlu_bukti: true }); // Staff tidak melihat nominalnya
+    expect('biaya' in row).toBe(false);
     await api('post', `/api/registrasi/${row.id}/decide`, 'staff', { decision: 'approve' }).expect(403);
     await api('post', `/api/registrasi/${row.id}/decide`, 'admin', { decision: 'approve' }).expect(409);
     await request(app).post('/api/public/registrasi/bukti').send({ kode: reg.body.kode, email: 'siswa5@x.id', bukti: png }).expect(204);
@@ -167,9 +168,10 @@ describe('siswa dan scope', () => {
     const own = (await api('get', '/api/siswa', 's21')).body;
     expect(own.total).toBe(1);
     await api('get', `/api/siswa/${s2.id}`, 's21').expect(404);
-    const g = (await api('get', '/api/siswa?pageSize=500', 'guru')).body.items.map((x: any) => x.email);
-    expect(g).toContain('siswa21@x.id');
-    expect(g).not.toContain('siswa22@x.id');
+    const g = (await api('get', '/api/siswa?pageSize=500', 'guru')).body.items;
+    expect(g.map((x: any) => x.id)).toContain(s1.id);
+    expect(g.map((x: any) => x.id)).not.toContain(s2.id);
+    expect(g.some((x: any) => 'email' in x)).toBe(false);
     await api('get', `/api/siswa/${s2.id}`, 'guru').expect(404);
     for (const n of [61, 62, 63, 64, 65]) await daftarDanSetujui(n);
     const all = (await api('get', '/api/siswa', 'principal')).body;
@@ -232,10 +234,11 @@ describe('absensi', () => {
 describe('nilai', () => {
   let sid: string, k: { id: string }[];
   beforeAll(async () => { sid = (await daftarDanSetujui(41)).id; });
-  it('komponen: total bobot harus 100; hanya SA/Admin/Staff', async () => {
+  it('komponen: total bobot harus 100; Staff tidak bisa', async () => {
     const items = [{ nama: 'Tugas', bobot: 30 }, { nama: 'UTS', bobot: 30 }, { nama: 'UAS', bobot: 40 }];
     await api('put', `/api/akademik/komponen/${lvBeginner}`, 'guru', { items }).expect(403);
-    await api('put', `/api/akademik/komponen/${lvBeginner}`, 'staff', { items: [{ nama: 'Tugas', bobot: 30 }] }).expect(400);
+    await api('put', `/api/akademik/komponen/${lvBeginner}`, 'staff', { items }).expect(403);
+    await api('put', `/api/akademik/komponen/${lvBeginner}`, 'admin', { items: [{ nama: 'Tugas', bobot: 30 }] }).expect(400);
     const r = await api('put', `/api/akademik/komponen/${lvBeginner}`, 'admin', { items }).expect(200);
     k = r.body.items;
     expect(k.length).toBe(3);

@@ -1,5 +1,5 @@
 import {
-  Award, BadgeCheck, DoorOpen, BookOpen, CalendarDays, CalendarOff, CalendarRange, ClipboardCheck, ClipboardList, GraduationCap, Layers, LayoutDashboard,
+  Award, BadgeCheck, BellRing, DoorOpen, BookOpen, CalendarDays, CalendarOff, CalendarRange, ClipboardCheck, ClipboardList, GraduationCap, Layers, LayoutDashboard,
   Megaphone, MessageSquare, Settings, UserPlus, Presentation, Receipt, ScrollText, ShieldCheck, Tag, UserCog, Users, type LucideIcon,
 } from 'lucide-react';
 import { canCreateRequest, isApprover, namaJenisUjian } from '@ecc/shared';
@@ -76,6 +76,7 @@ export const MENU: MenuSegment[] = [
     items: [
       { label: 'Akun pengguna', kata: 'access management role peran', to: '/access', icon: ShieldCheck, visible: read('access') },
       { label: 'Pengaturan', kata: 'rekening qris whatsapp biaya registrasi', to: '/pengaturan', icon: Settings, visible: (a) => a.hasRole('SA', 'Admin') },
+      { label: 'Pengaturan alert', kata: 'peringatan notifikasi stok buku absen lonceng', to: '/pengaturan-alert', icon: BellRing, visible: read('alert') },
       { label: 'Riwayat perubahan', kata: 'audit log', to: '/audit', icon: ScrollText, visible: read('audit') },
     ],
   },

@@ -70,6 +70,8 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
   const lk = useLookups(tick);
   const isian = res.fields.filter((f) => !f.harga || allowed('harga_buku', 'update'));
   const list = usePaged<Row, { canWrite: boolean }>(`/master/${res.key}`, undefined, dariUrl('q'));
+  /** Isian yang tampil di formulir. Kolom yang tidak dikirim API untuk peran ini (mis. alamat guru) tidak ditawarkan saat mengubah, supaya tidak tertimpa kosong. */
+  const isianUntuk = (row: Row | 'new') => (row === 'new' ? isian : isian.filter((f) => !f.createOnly && f.key in row));
   const rows = list.items;
   const canWrite = list.data?.canWrite ?? false;
   const load = list.reload;
@@ -102,7 +104,7 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
   };
   const open = (row: Row | 'new') => {
     setEditing(row);
-    setForm(row === 'new' ? awal() : Object.fromEntries(isian.filter((f) => !f.createOnly).map((f) => [f.key, row[f.key] ?? null])));
+    setForm(row === 'new' ? awal() : Object.fromEntries(isianUntuk(row).map((f) => [f.key, row[f.key] ?? null])));
     setError(''); setNotice('');
   };
 
@@ -135,7 +137,7 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
 
   const act = (row: Row, path: string, ok: string) => run(async () => { await api(`/master/${res.key}/${row.id}/${path}`, { method: 'POST' }); return ok; });
   const makeAccount = async (row: Row) => {
-    const password = await ui.ask({ title: 'Buat akun guru', message: `Akun untuk ${row.email}.`, label: 'Password awal (min. 8 karakter)', required: true, minLength: 8, secret: true, confirmLabel: 'Buat akun' });
+    const password = await ui.ask({ title: 'Buat akun guru', message: `Akun untuk ${row.email}. Guru diminta mengganti password ini saat pertama masuk.`, label: 'Password awal (min. 8 karakter)', required: true, minLength: 8, secret: true, confirmLabel: 'Buat akun' });
     if (password) run(async () => { await api(`/master/guru/${row.id}/account`, { method: 'POST', body: JSON.stringify({ password }) }); return 'Akun guru dibuat.'; });
   };
 
@@ -161,7 +163,7 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
           <h2>{editing === 'new' ? `Tambah ${res.title.toLowerCase()}` : `Ubah ${res.title.toLowerCase()}`}</h2>
           {editing !== 'new' && editing.status === 'approved' && <p className="muted">Data ini sudah disetujui. Perubahan perlu disetujui dulu; data lama tetap berlaku.</p>}
           {res.key === 'buku' && isian.length < res.fields.length && <p className="muted">Harganya diisi Koordinator Program atau Admin saat menyetujui.</p>}
-          {isian.filter((f) => editing === 'new' || !f.createOnly).map((f) => (
+          {isianUntuk(editing).map((f) => (
             <FormField key={f.key} hint={f.hint} label={f.label + (f.required ? ' *' : '')} name={f.key} error={fm.errors[f.key]}>
               <Input f={f} lk={lk} form={form} value={form[f.key]} onChange={(v) => setForm((s) => ({ ...s, [f.key]: v, ...(f.key === 'program_id' ? { level_id: null } : {}) }))} />
             </FormField>

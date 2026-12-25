@@ -289,10 +289,34 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Koordinator Program boleh menyetujui buatannya sendiri untuk jadwal, stok buku, dan pengingat tagihan (`canApproveOwn`). Selain itu tetap orang lain.
 - Tarif dari Koordinator Program berupa usulan (`tarif_usulan`), berlaku setelah disetujui Principal, Admin, atau SA.
 - Staff menginput data master tanpa data uang: buku diajukan tanpa harga, dan harga diisi penyetuju. Staff tidak mengganti level siswa karena itu membuat tagihan.
-- Laporan Principal hanya untuk Principal dan SA (keputusan pemilik), jadi Admin tidak termasuk. Dashboard keuangan untuk HR & Keuangan, Admin, Principal, dan SA. Batas di "Perlu diputuskan" (80%, 50%, 90%) dan stok 5 adalah pilihan Claude.
+- Laporan Principal semula hanya untuk Principal dan SA; sejak migrasi 025 Admin juga boleh. Dashboard keuangan untuk HR & Keuangan, Admin, Principal, dan SA. Batas di "Perlu diputuskan" (80%, 50%, 90%) dan stok 5 adalah pilihan Claude.
 - Ujian dipakai Bahasa Inggris, try out dipakai Bimbel, Coding belum memakai keduanya (`JENIS_UJIAN_PROGRAM`). Satu menu yang namanya mengikuti program pengguna. Hasil try out tidak menentukan naik level.
 - User manual membaca matriks akses untuk menentukan siapa yang melihat sebuah langkah.
 - Akun contoh per peran: `seedAkunPeran`, dijalankan dari workflow Database. Akun yang sudah ada tidak diubah.
 - Ujian dan try out punya jam dan ruang (migrasi 024) dan tampil di kalender: guru melihat milik kelasnya, siswa yang diikutinya dan yang terbuka untuk levelnya. Ruang yang dipakai ujian lain atau kelas lain pada jam itu ditolak, kecuali kelas dari level yang diujikan. Data lama tanpa jam tetap tampil tanpa jam.
 - Biaya ujian per siswa bisa didiskon atau digratiskan oleh yang punya hak `keringanan`, wajib dengan alasan. Tagihannya tetap ada dengan diskon, supaya nilai yang dibebaskan terhitung di laporan.
 - Favicon web siswa hijau dengan gambar buku, portal tetap biru dengan topi wisuda, supaya tab keduanya mudah dibedakan.
+
+## Kelas ujian, alert, persetujuan data, dan batas unduh (2026-12-25, migrasi 025)
+- Ujian bisa dipasang ke satu atau beberapa kelas (`ujian_jadwal`); tanpa pilihan berarti semua kelas di levelnya. Siswa hanya melihat ujian level dan kelasnya, atau yang sudah diikutinya. Siswa tanpa jadwal tetap bisa ikut. Ruang ujian boleh sama dengan ruang kelas yang dipilih saja.
+- Definisi pemilik: menu Ujian selalu untuk kenaikan level, jadi tidak ada centang tambahan. Ulangan harian sampai bulanan masuk Nilai.
+- Alert diatur di `/pengaturan-alert` (SA dan Admin): jenis di `packages/shared/src/alert.ts`, aturan di tabel `alert_aturan`. Alert dihitung saat dibuka, tampil di Beranda dan lonceng tanpa popup, dan dibatasi cakupan data penerimanya. Buku untuk ujian dihitung dari level berikutnya menurut `levels.urutan`.
+- Dashboard koordinator tidak memuat nominal uang (permintaan pemilik), hanya jumlah dan persentase siswa. Koordinator Program tetap melihat nominal di menu Tagihan karena menjadi cadangan penerima uang.
+- Nilai bulanan disimpan di `nilai_bulanan` setiap kali nilai diubah. Tanpa data tahun lalu, pembandingnya 3 bulan sebelumnya.
+- Unduh memakai endpoint sendiri dengan hak `unduh_siswa` dan `unduh_tagihan` dan tercatat di audit. CSV siswa hanya berisi nomor induk, nama, program, status. CSV absensi dihapus. Daftar biasa dibatasi 50 baris per halaman di API.
+- Front Office dan Staff tidak melihat rekap bulanan dan jumlah siswa. Front Office tetap melihat uang hari ini untuk mencocokkan kas.
+- Pendaftaran mencatat persetujuan data: cara (web atau lisan), waktu, nama pemberi, dan petugas. Persetujuan promo terpisah dan bisa dihentikan. Isian baru (kelas di sekolah, kecamatan, asal info, tujuan) boleh kosong.
+- Teks harga dan jadwal di kartu program web dihapus untuk semua program (keputusan pemilik); biaya tampil di formulir pendaftaran.
+
+## Data hanya untuk yang memerlukan (2026-12-25, migrasi 026)
+- Keputusan pemilik: akun Principal dan HR & Keuangan, seperti akun SA, hanya dikelola SA: membuat, mengubah, mereset password, menonaktifkan, menghapus, dan memberi perannya (`HANYA_SA` di `packages/shared`).
+- Password yang ditentukan orang lain wajib diganti pemiliknya saat pertama masuk (`users.ganti_password`). Sampai diganti, akun hanya bisa memakai `/api/auth`. Berlaku untuk akun dan password baru; akun yang sudah ada tidak diubah. Menetapkan password lewat tautan reset sudah termasuk mengganti.
+- Front Office melayani satu siswa tiap kali. Kwitansi yang tampil adalah yang diterima atau dicatat hari ini; kwitansi lama dan daftar tagihan dibuka dengan memilih siswanya atau mengetik nomor persisnya. Daftar lengkap mengikuti hak `unduh_tagihan`.
+- Jumlah seluruh siswa dan pendaftar tidak dikirim ke Front Office dan Staff (`tahuJumlahSiswa`). Daftarnya hanya memberi tahu apakah masih ada halaman berikutnya. Jumlah pendaftaran yang menunggu tetap tampil karena itu antrean kerja.
+- Guru: alamat untuk HR & Keuangan, Admin, SA, dan guru itu sendiri. HP untuk semua staf kecuali sesama guru. Email untuk HR & Keuangan, Principal, Koordinator Program, Staff, Admin, SA. Sesama guru hanya nama dan program (`LIHAT_GURU` di `approval/engine.ts`).
+- Siswa: Guru dan Koordinator Level menerima nama, umur, kelas di sekolah, tujuan kursus, serta nama dan HP wali. Untuk akun gabungan, diperiksa per siswa (`siswaLengkap`).
+- Pendaftaran: HR & Keuangan menerima nama, program, biaya, cara bayar, dan bukti. Staff menerima biodata dan status bukti (sudah ada atau belum), tetap bisa mengunggahnya, tanpa biaya dan isi buktinya.
+- Staff tidak lagi membuka nilai, komponen nilai, dan raport.
+- Alasan cuti siswa hanya untuk yang memutuskannya. Alasan penolakannya tidak dicatat di Riwayat perubahan.
+- Daftar berisi data orang atau uang paling banyak 50 baris per halaman; permintaan yang lebih besar dipotong. Level, jadwal, ruang, dan ujian boleh sampai 500 karena dipakai mengisi dropdown.
+- Pencarian mengikuti aturan yang sama: kolom yang tidak ditampilkan juga tidak bisa dicari.

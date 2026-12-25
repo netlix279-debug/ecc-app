@@ -1,5 +1,5 @@
 import { approverPerProgram, canCreateRequest, canDecide, can, type MetodeBayar, type Role } from '@ecc/shared';
-import { Router, type Request } from 'express';
+import { Router, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
 import { authenticate } from '../../core/authenticate';
@@ -7,9 +7,9 @@ import type { Db } from '../../core/db';
 import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { h } from '../../core/http';
 import { batasi } from '../../core/limit';
-import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
+import { likePattern, offsetOf, paged, pageQuery, tanpaJumlah } from '../../core/paging';
 import { authorize } from '../../core/rbac';
-import { batas } from '../../core/scope';
+import { batas, tahuJumlahSiswa } from '../../core/scope';
 import { metodeBayar } from '../../core/validators';
 import {
   alokasiPembayaran, BULAN, billEnrollment, bukuUntuk, createRegistrasiTagihan, defaultPeriode, findTarif, isPlacement, periksaPilihanBuku, pilihanBuku, pilihanBukuSchema, TIPE_LABEL, type PilihanBuku, type TarifTipe,
@@ -41,10 +41,12 @@ const createSchema = z.object({
   metode: metodeBayar,
   /** Buku yang dibeli pendaftar. Buku lain di level itu tercatat tidak dibeli. */
   buku_beli: z.array(z.string().uuid()).max(30).optional(),
+  /** Izin dikirimi promosi, terpisah dari persetujuan data dan boleh tidak diberikan. */
+  setuju_promosi: z.boolean().default(false),
 });
 
 async function insertRegistrasi(db: Db, input: z.infer<typeof createSchema>, requestedBy: string | null, ip?: string) {
-  const { programs, password, bukti, metode, buku_beli, ...bio } = input;
+  const { programs, password, bukti, metode, buku_beli, setuju_promosi, ...bio } = input;
   validateBiodata(bio as Biodata);
   if (ageOn(bio.tgl_lahir) >= 18 && !bio.hp) throw invalid('Wajib diisi untuk pendaftar dewasa (agar admin bisa menghubungi).', 'hp');
   await assertLevelsValid(db, programs);
@@ -62,10 +64,13 @@ async function insertRegistrasi(db: Db, input: z.infer<typeof createSchema>, req
     if (await emailTaken(tx, bio.email)) throw conflict('Email sudah terdaftar atau sedang diproses.', 'email');
     const [r] = await tx.query<{ id: string }>(
       `INSERT INTO registrasi (kode, nama, tgl_lahir, jenis_kelamin, alamat, hp, email, sekolah, wali_nama, wali_hp, wali_hubungan, password_hash, biaya,
-                               bukti_nama, bukti_tipe, bukti_data, requested_by, metode)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,
+                               bukti_nama, bukti_tipe, bukti_data, requested_by, metode,
+                               kelas_sekolah, kecamatan, asal_info, tujuan_kursus, setuju_promosi, setuju_at, setuju_cara, setuju_nama, setuju_petugas)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::uuid,$18,$19,$20,$21,$22,$23,now(),CASE WHEN $17::uuid IS NULL THEN 'formulir' ELSE 'lisan' END,$24,$17::uuid) RETURNING id`,
       [kode, bio.nama, bio.tgl_lahir, bio.jenis_kelamin, bio.alamat, bio.hp, bio.email, bio.sekolah, bio.wali_nama, bio.wali_hp, bio.wali_hubungan,
-       passwordHash, biaya, bukti?.nama ?? null, bukti?.tipe ?? null, buf, requestedBy, metode],
+       passwordHash, biaya, bukti?.nama ?? null, bukti?.tipe ?? null, buf, requestedBy, metode,
+       // siswa di bawah 18 tahun diwakili walinya
+       bio.kelas_sekolah, bio.kecamatan, bio.asal_info, bio.tujuan_kursus, setuju_promosi, ageOn(bio.tgl_lahir) < 18 ? bio.wali_nama : bio.nama],
     );
     for (const p of programs) await tx.query('INSERT INTO registrasi_program (registrasi_id, program_id, level_id, tipe) VALUES ($1,$2,$3,$4)', [r!.id, p.program_id, p.level_id, rincian.items.find((i) => i.program_id === p.program_id)!.placement ? 'bulanan' : p.tipe]);
     await simpanPilihanBuku(tx, r!.id, pilihan);
@@ -203,6 +208,18 @@ const mayCreate = (roles: readonly Role[]) => roles.includes('SA') || canCreateR
 const LIST_COLS = `r.id, r.kode, r.status, r.nama, r.email, r.hp, r.tgl_lahir::text AS tgl_lahir, r.biaya::float8 AS biaya, r.dibebaskan,
   r.bukti_data IS NOT NULL AS has_bukti, r.metode, r.requested_by, ru.name AS requested_by_name, r.reason, r.created_at, r.decided_at, r.siswa_id`;
 
+/** Biodata pendaftar hanya untuk yang mengurus siswa. HR & Keuangan mencocokkan uangnya, jadi cukup nama, program, biaya, dan bukti. */
+export const lihatBiodata = (roles: readonly Role[]) => can(roles, 'siswa', 'read') !== null;
+/** Biaya, cara bayar, dan bukti transfer hanya untuk yang membaca pembayaran. Staff cukup tahu buktinya sudah ada atau belum. */
+const lihatUang = (roles: readonly Role[]) => can(roles, 'pembayaran', 'read') !== null;
+const TANPA_BIODATA = ['id', 'kode', 'status', 'nama', 'biaya', 'dibebaskan', 'has_bukti', 'metode', 'bukti_nama', 'bukti_tipe', 'requested_by', 'requested_by_name', 'reason', 'created_at', 'decided_at'];
+const UANG = ['biaya', 'dibebaskan', 'metode', 'bukti_nama', 'bukti_tipe'];
+const saringReg = (roles: readonly Role[]) => (row: any) => ({
+  ...Object.fromEntries(Object.entries(row).filter(([k]) => (lihatBiodata(roles) || TANPA_BIODATA.includes(k)) && (lihatUang(roles) || !UANG.includes(k)))),
+  perlu_bukti: row.biaya > 0 && !row.dibebaskan,
+});
+const uangSaja: RequestHandler = (req, _res, next) => next(lihatUang(req.auth!.roles) ? undefined : forbidden('Biaya dan bukti bayar hanya untuk Front Office, Koordinator Program, HR & Keuangan, dan pimpinan.'));
+
 interface DecideBody { periode?: string; dibayar?: number; metode?: MetodeBayar; diskon?: { program_id: number; nominal: number; alasan?: string }[];
   jadwal?: { program_id: number; jadwal_ids: string[] }[]; buku?: { buku_id: string; pilihan: PilihanBuku }[]; buku_alasan?: string }
 
@@ -283,27 +300,31 @@ export function registrasiRoutes(db: Db) {
     const args: unknown[] = [];
     const w: string[] = [batasReg(req, args)];
     if (status !== 'all') { args.push(status); w.push(`r.status = $${args.length}`); }
-    if (pq.q) { args.push(likePattern(pq.q)); w.push(`(r.nama ILIKE $${args.length} OR r.email ILIKE $${args.length} OR r.kode ILIKE $${args.length} OR coalesce(r.hp,'') ILIKE $${args.length})`); }
+    if (pq.q) { args.push(likePattern(pq.q)); w.push(`(r.nama ILIKE $${args.length} OR r.kode ILIKE $${args.length} ${lihatBiodata(actorOf(req).roles) ? `OR r.email ILIKE $${args.length} OR coalesce(r.hp,'') ILIKE $${args.length}` : ''})`); }
     const from = `FROM registrasi r LEFT JOIN users ru ON ru.id = r.requested_by WHERE ${w.join(' AND ')}`;
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
     const items = await db.query(`SELECT ${LIST_COLS} ${from} ORDER BY (r.status = 'pending') DESC, r.created_at DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
-    res.json({ ...paged(items, n!, pq), canCreate: mayCreate(actorOf(req).roles) });
+    const hal = paged(items.map(saringReg(actorOf(req).roles)), n!, pq);
+    // antrean yang perlu dikerjakan tetap dihitung; jumlah semua pendaftar tidak
+    const antrean = status === 'pending' || status === 'needs_revision';
+    res.json({ ...(antrean || tahuJumlahSiswa(actorOf(req)) || !lihatBiodata(actorOf(req).roles) ? hal : tanpaJumlah(hal)), canCreate: mayCreate(actorOf(req).roles) });
   }));
 
   r.get('/:id', canView, h(async (req, res) => {
     const id = await cekReg(req);
     const [row] = await db.query(
-      `SELECT ${LIST_COLS}, r.jenis_kelamin, r.alamat, r.sekolah, r.wali_nama, r.wali_hp, r.wali_hubungan, r.bukti_nama, r.bukti_tipe
+      `SELECT ${LIST_COLS}, r.jenis_kelamin, r.alamat, r.sekolah, r.wali_nama, r.wali_hp, r.wali_hubungan, r.bukti_nama, r.bukti_tipe, r.kelas_sekolah, r.kecamatan, r.asal_info, r.tujuan_kursus,
+              r.setuju_at, r.setuju_cara, r.setuju_nama, r.setuju_promosi, (SELECT sp.name FROM users sp WHERE sp.id = r.setuju_petugas) AS setuju_petugas
          FROM registrasi r LEFT JOIN users ru ON ru.id = r.requested_by WHERE r.id = $1`, [id]);
     if (!row) throw new AppError(404, 'NOT_FOUND', 'Pendaftaran tidak ditemukan.');
     const programs = await db.query(
       `SELECT rp.program_id, p.name AS program, rp.level_id, l.nama AS level, rp.tipe FROM registrasi_program rp
          JOIN programs p ON p.id = rp.program_id JOIN levels l ON l.id = rp.level_id WHERE rp.registrasi_id = $1 AND ($2::int[] IS NULL OR rp.program_id = ANY($2)) ORDER BY rp.program_id`, [id, punyaSaja(req)]);
-    res.json({ item: row, programs, ...(await wewenang(req, row as { id: string; status: string; requested_by: string | null })) });
+    res.json({ item: saringReg(actorOf(req).roles)(row), programs, ...(await wewenang(req, row as { id: string; status: string; requested_by: string | null })) });
   }));
 
   /** Ringkasan biaya untuk pendaftaran ini (dipakai dialog persetujuan). */
-  r.get('/:id/ringkasan', canView, h(async (req, res) => {
+  r.get('/:id/ringkasan', canView, uangSaja, h(async (req, res) => {
     const id = await cekReg(req);
     const punya = punyaSaja(req);
     const picks = (await bacaPicks(db, id)).filter((p) => !punya || punya.includes(p.program_id));
@@ -318,7 +339,7 @@ export function registrasiRoutes(db: Db) {
     res.json({ ...base, items, biaya_registrasi: reg.biaya, dibebaskan: reg.dibebaskan, ada_bukti: reg.bukti, metode: reg.metode, buku_pilihan: Object.fromEntries(pilihan) });
   }));
 
-  r.get('/:id/bukti', canView, h(async (req, res) => {
+  r.get('/:id/bukti', canView, uangSaja, h(async (req, res) => {
     const [row] = await db.query<{ bukti_tipe: string | null; bukti_data: Buffer | null; bukti_nama: string | null }>(
       'SELECT bukti_tipe, bukti_data, bukti_nama FROM registrasi WHERE id = $1', [await cekReg(req)]);
     if (!row?.bukti_data) throw new AppError(404, 'NOT_FOUND', 'Bukti bayar belum diunggah.');
@@ -329,7 +350,9 @@ export function registrasiRoutes(db: Db) {
   r.post('/', authorize('registrasi', 'create'), h(async (req, res) => {
     const a = actorOf(req);
     if (!mayCreate(a.roles)) throw forbidden('Peran Anda tidak boleh membuat pendaftaran.');
-    const out = await insertRegistrasi(db, createSchema.parse(req.body), a.userId, req.ip);
+    const input = createSchema.parse(req.body);
+    if (req.body?.setuju !== true) throw invalid('Bacakan teks persetujuan data, lalu centang bila sudah disetujui secara lisan.', 'setuju');
+    const out = await insertRegistrasi(db, input, a.userId, req.ip);
     res.status(201).json(out);
   }));
 
@@ -376,8 +399,9 @@ export function registrasiRoutes(db: Db) {
           nama: reg.nama, tgl_lahir: reg.tgl_lahir instanceof Date ? reg.tgl_lahir.toISOString().slice(0, 10) : String(reg.tgl_lahir).slice(0, 10),
           jenis_kelamin: reg.jenis_kelamin, alamat: reg.alamat, hp: reg.hp, email: reg.email, sekolah: reg.sekolah,
           wali_nama: reg.wali_nama, wali_hp: reg.wali_hp, wali_hubungan: reg.wali_hubungan,
+          kelas_sekolah: reg.kelas_sekolah, kecamatan: reg.kecamatan, asal_info: reg.asal_info, tujuan_kursus: reg.tujuan_kursus,
         };
-        const siswaId = await createSiswa(tx, bio, picks, { passwordHash: reg.password_hash, actorId: a.userId, ip: req.ip });
+        const siswaId = await createSiswa(tx, bio, picks, { passwordHash: reg.password_hash, gantiPassword: !!reg.requested_by, actorId: a.userId, ip: req.ip, promosi: reg.setuju_promosi });
         await tagihanAwal(tx, { siswaId, reg: { ...reg, id }, bebas, a, b, ip: req.ip });
         await tx.query(
           `UPDATE registrasi SET status = 'approved', siswa_id = $2, decided_by = $3, decided_at = now(), password_hash = NULL,

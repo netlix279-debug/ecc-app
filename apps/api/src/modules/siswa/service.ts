@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { WALI_HUBUNGAN, checkTglLahir } from '@ecc/shared';
+import { ASAL_INFO, TUJUAN_KURSUS, WALI_HUBUNGAN, checkTglLahir } from '@ecc/shared';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
@@ -19,6 +19,10 @@ export const biodataShape = {
   hp: opt(phone),
   email: emailId,
   sekolah: opt(z.string().trim().max(120)),
+  kelas_sekolah: opt(z.string().trim().max(60)),
+  kecamatan: opt(z.string().trim().max(80)),
+  asal_info: z.preprocess((v) => (v === '' ? null : v), z.enum(ASAL_INFO).nullable().default(null)),
+  tujuan_kursus: z.preprocess((v) => (v === '' ? null : v), z.enum(TUJUAN_KURSUS).nullable().default(null)),
   wali_nama: opt(namaOrang('Nama wali')),
   wali_hp: opt(phone),
   wali_hubungan: z.preprocess((v) => (v === '' ? null : v), z.enum(WALI_HUBUNGAN).nullable().default(null)),
@@ -78,22 +82,24 @@ export const newKode = () => 'REG-' + randomBytes(5).toString('hex').toUpperCase
 /** Membuat siswa + (opsional) akun login Siswa + enrollment. Dipanggil saat registrasi disetujui. */
 export async function createSiswa(
   tx: Db, b: Biodata, picks: { program_id: number; level_id: string }[],
-  o: { passwordHash?: string | null; actorId: string | null; ip?: string },
+  o: { passwordHash?: string | null; gantiPassword?: boolean; actorId: string | null; ip?: string; promosi?: boolean },
 ): Promise<string> {
   const [dup] = await tx.query<{ n: number }>(
     `SELECT (SELECT count(*) FROM users WHERE lower(email) = $1 AND deleted_at IS NULL) + (SELECT count(*) FROM siswa WHERE lower(email) = $1) AS n`, [b.email]);
   if (Number(dup!.n) > 0) throw conflict('Email sudah dipakai akun atau siswa lain.', 'email');
   let userId: string | null = null;
   if (o.passwordHash) {
-    const [u] = await tx.query<{ id: string }>(`INSERT INTO users (name, email, password_hash) VALUES ($1, $2, $3) RETURNING id`, [b.nama, b.email, o.passwordHash]);
+    const [u] = await tx.query<{ id: string }>(`INSERT INTO users (name, email, password_hash, ganti_password) VALUES ($1, $2, $3, $4) RETURNING id`, [b.nama, b.email, o.passwordHash, o.gantiPassword ?? false]);
     userId = u!.id;
     await tx.query(`INSERT INTO user_roles (user_id, role_id) SELECT $1, id FROM roles WHERE code = 'Siswa'`, [userId]);
   }
   const noInduk = await nextNoInduk(tx);
   const [s] = await tx.query<{ id: string }>(
-    `INSERT INTO siswa (no_induk, user_id, nama, tgl_lahir, jenis_kelamin, alamat, hp, email, sekolah, wali_nama, wali_hp, wali_hubungan, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
-    [noInduk, userId, b.nama, b.tgl_lahir, b.jenis_kelamin, b.alamat, b.hp, b.email, b.sekolah, b.wali_nama, b.wali_hp, b.wali_hubungan, o.actorId],
+    `INSERT INTO siswa (no_induk, user_id, nama, tgl_lahir, jenis_kelamin, alamat, hp, email, sekolah, wali_nama, wali_hp, wali_hubungan, created_by,
+                        kelas_sekolah, kecamatan, asal_info, tujuan_kursus, setuju_promosi, setuju_promosi_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,CASE WHEN $18::boolean THEN now() END) RETURNING id`,
+    [noInduk, userId, b.nama, b.tgl_lahir, b.jenis_kelamin, b.alamat, b.hp, b.email, b.sekolah, b.wali_nama, b.wali_hp, b.wali_hubungan, o.actorId,
+     b.kelas_sekolah, b.kecamatan, b.asal_info, b.tujuan_kursus, !!o.promosi],
   );
   for (const p of picks) await tx.query('INSERT INTO enrollment (siswa_id, program_id, level_id) VALUES ($1,$2,$3)', [s!.id, p.program_id, p.level_id]);
   await audit(tx, { actorId: o.actorId, action: 'siswa_create', entity: 'siswa', entityId: s!.id, ip: o.ip });

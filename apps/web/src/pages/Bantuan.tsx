@@ -6,7 +6,7 @@ import { usePublicInfo, waLink } from '../contact';
 const UMUM: [string, ReactNode][] = [
   ['Bagaimana cara mendaftar?', <>Buka <Link to="/daftar">Daftar</Link>, isi tiga langkah formulirnya, lalu simpan kode pendaftaran yang muncul. Isian tersimpan di perangkat Anda, jadi bisa dilanjutkan nanti.</>],
   ['Ke mana saya membayar pendaftaran?', <>Pilih tunai, QRIS, atau transfer di formulir. Nomor rekening atau QRIS langsung tampil, dan bisa dibuka lagi di <Link to="/status">Cek status</Link>. Bila tunai, bayar di kantor ECC dan sebutkan kode pendaftaran.</>],
-  ['Kapan saya bisa masuk ke akun?', <>Setelah admin menyetujui pendaftaran. Masuk dengan email dan password yang Anda buat di formulir. Kami tidak mengirim email, jadi cek statusnya secara berkala.</>],
+  ['Kapan saya bisa masuk ke akun?', <>Setelah admin menyetujui pendaftaran. Masuk dengan email dan password yang Anda buat di formulir. Bila Anda didaftarkan di kantor dan passwordnya dibuatkan, Anda diminta membuat password sendiri saat pertama masuk. Kami tidak mengirim email, jadi cek statusnya secara berkala.</>],
   ['Saya kehilangan kode pendaftaran', <>Buka <Link to="/status">Cek status</Link> di perangkat yang dipakai mendaftar. Kodenya terisi otomatis. Bila tidak ada, hubungi admin.</>],
   ['Saya lupa password', <>Hubungi admin. Admin mengirim tautan untuk membuat password baru.</>],
 ];

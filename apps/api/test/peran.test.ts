@@ -172,8 +172,7 @@ describe('Koordinator Program: data di luar programnya tidak terlihat dan tidak 
     const d = (await api('get', '/api/dashboard/siswa', 'kpi').expect(200)).body;
     expect(d.siswa_aktif).toBe(2); expect(d.per_program).toHaveLength(1); expect(d.absensi.alpa).toBe(2);
     const r = (await api('get', '/api/dashboard/ringkasan', 'kpi').expect(200)).body;
-    expect(r.tunggakan.teratas.map((x: any) => x.nama).sort()).toEqual(['ana', 'cici']);
-    expect(r.stok_menipis.map((x: any) => x.judul)).toEqual(['Buku ing', 'Buku ing2']);
+    expect(r.uang_hari_ini).toBeNull(); // koordinator melihat jumlah siswa, bukan nominal
     expect(r.siswa_per_level.every((x: any) => x.program !== 'Coding')).toBe(true); expect(r.ujian_dekat.map((x: any) => x.nama).sort()).toEqual(['Ujian ing', 'Ujian ing2']);
     await api('get', '/api/dashboard/keuangan', 'kpi').expect(403);
     await api('get', '/api/audit', 'kpi').expect(403);
@@ -268,8 +267,8 @@ describe('uang: siapa boleh menerima, memberi keringanan, dan mengatur tarif', (
     await api('post', `/api/keuangan/klaim/${a}/decide`, 'kpi', { decision: 'approve' }).expect((r: any) => expect(r.status).toBeLessThan(300));
     await api('post', `/api/keuangan/klaim/${b}/decide`, 'staff', { decision: 'approve' }).expect(403);
     await api('post', `/api/keuangan/klaim/${b}/decide`, 'front', { decision: 'approve' }).expect((r: any) => expect(r.status).toBeLessThan(300));
-    const h = (await api('get', '/api/dashboard/ringkasan', 'kpi')).body.uang_hari_ini; const semua = (await api('get', '/api/dashboard/ringkasan', 'front')).body.uang_hari_ini;
-    expect(h.total).toBe(7000); expect(semua.total).toBe(12000);
+    const semua = (await api('get', '/api/dashboard/ringkasan', 'front')).body.uang_hari_ini;
+    expect(semua.total).toBe(12000);
   });
   it('tarif: koordinator mengusulkan untuk programnya, Principal menyetujui', async () => {
     const usul = (p: number, harga: number | null, w = 'kpi') => api('post', '/api/keuangan/tarif/usulan', w, { program_id: p, tipe: 'bulanan', harga });
@@ -337,7 +336,7 @@ describe('Koordinator Level: hanya levelnya', () => {
     await api('put', '/api/akademik/absensi', 'klv', { jadwal_id: j.ing, tanggal: LALU, rows: [{ siswa_id: s.ana, status: 'hadir' }] }).expect(403);
     for (const u of ['keuangan/tagihan', 'keuangan/tarif', 'keuangan/klaim', 'registrasi', 'dashboard/keuangan', 'audit']) await api('get', `/api/${u}`, 'klv').expect(403);
     expect((await items('/api/master/buku', 'klv'))[0]).not.toHaveProperty('harga_jual');
-    const r = (await api('get', '/api/dashboard/ringkasan', 'klv').expect(200)).body; expect(r).toMatchObject({ uang_hari_ini: null, tunggakan: null, pendaftaran: null, stok_menipis: null });
+    const r = (await api('get', '/api/dashboard/ringkasan', 'klv').expect(200)).body; expect(r).toMatchObject({ uang_hari_ini: null, pendaftaran: null });
     expect((await items('/api/cuti/siswa', 'klv')).every((x) => x.belum_dibayar === null)).toBe(true);
   });
   it('yang juga mengajar melihat levelnya ditambah kelasnya sendiri, tidak lebih', async () => {
@@ -356,7 +355,7 @@ describe('Koordinator Level: hanya levelnya', () => {
 describe('Staff, Front Office, Principal', () => {
   it('Staff: absensi, data siswa, dan data master tanpa uang', async () => {
     for (const u of ['keuangan/tagihan', 'keuangan/tarif', 'keuangan/klaim', 'keuangan/kwitansi', `keuangan/kartu/${s.ana}`, 'pesan', 'dashboard/keuangan']) await api('get', `/api/${u}`, 'staff').expect(403);
-    const r = (await api('get', '/api/dashboard/ringkasan', 'staff').expect(200)).body; expect(r.uang_hari_ini).toBeNull(); expect(r.tunggakan).toBeNull();
+    const r = (await api('get', '/api/dashboard/ringkasan', 'staff').expect(200)).body; expect(r.uang_hari_ini).toBeNull(); expect(r.siswa_per_level).toBeNull(); expect(r.pendaftaran.disetujui_bulan_ini).toBeNull(); await api('get', '/api/dashboard/siswa', 'staff').expect(403);
     expect((await items('/api/master/buku', 'staff')).some((x) => 'harga_jual' in x || 'harga_beli' in x)).toBe(false);
     expect((await api('get', '/api/cari?q=T-ana', 'staff')).body.kelompok).toEqual([]);
     await api('post', '/api/master/ruang', 'staff', { kode: 'BARU' }).expect(201);
@@ -381,9 +380,9 @@ describe('Staff, Front Office, Principal', () => {
 });
 
 describe('dashboard Principal dan keuangan', () => {
-  it('laporan Principal hanya untuk Principal dan SA, Admin tidak; dashboard keuangan untuk HR & Keuangan, Principal, Admin, dan SA', async () => {
-    for (const w of ['principal', 'sa']) await api('get', '/api/dashboard/principal', w).expect(200);
-    for (const w of ['admin', 'hr', 'kpi', 'klv', 'front', 'staff', 'gi', 'ana']) await api('get', '/api/dashboard/principal', w).expect(403);
+  it('laporan Principal untuk Principal, SA, dan Admin; dashboard keuangan untuk HR & Keuangan, Principal, Admin, dan SA', async () => {
+    for (const w of ['principal', 'sa', 'admin']) await api('get', '/api/dashboard/principal', w).expect(200);
+    for (const w of ['hr', 'kpi', 'klv', 'front', 'staff', 'gi', 'ana']) await api('get', '/api/dashboard/principal', w).expect(403);
     for (const w of ['hr', 'principal', 'admin', 'sa']) await api('get', '/api/dashboard/keuangan', w).expect(200);
     for (const w of ['kpi', 'klv', 'front', 'staff', 'gi', 'ana']) await api('get', '/api/dashboard/keuangan', w).expect(403);
   });
@@ -415,9 +414,9 @@ describe('dashboard Principal dan keuangan', () => {
 });
 
 describe('ujian dan try out mengikuti program', () => {
-  it('siswa hanya melihat milik programnya, dan jenis untuk nama menu ikut', async () => {
+  it('siswa hanya melihat yang untuk level dan kelasnya, dan jenis untuk nama menu ikut', async () => {
     expect(await nama('/api/akademik/ujian?q=Ujian', 'budi')).toEqual(['Ujian cod']);
-    expect(await nama('/api/akademik/ujian?q=Ujian', 'ana')).toEqual(['Ujian ing', 'Ujian ing2']);
+    expect(await nama('/api/akademik/ujian?q=Ujian', 'ana')).toEqual(['Ujian ing']);
     const jenis = async (who: string) => (await api('get', '/api/auth/me', who).expect(200)).body.user.jenis_ujian;
     expect(await jenis('ana')).toEqual(['ujian']);
     expect(await jenis('budi')).toEqual([]);

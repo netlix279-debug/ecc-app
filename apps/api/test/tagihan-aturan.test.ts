@@ -148,7 +148,7 @@ describe('tanggal tagihan tidak sebelum tanggal daftar', () => {
   it('tagihan bulanan massal melewati siswa yang belum mendaftar pada bulan itu', async () => {
     const s = await siswaBaru();
     await db.query(`UPDATE registrasi SET created_at = now() - interval '70 days' WHERE id = $1`, [s.id]);
-    const r = (await api('post', '/api/keuangan/tagihan/generate-bulanan', 'front', { periode: bulan(-1) }).expect(200)).body;
+    const r = (await api('post', '/api/keuangan/tagihan/generate-bulanan', 'admin', { periode: bulan(-1) }).expect(200)).body;
     expect(r.dibuat).toBe(1);
     expect(r.dilewati).toBeGreaterThan(0);
   });

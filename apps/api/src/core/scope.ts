@@ -52,6 +52,16 @@ export function batasSiswa(auth: AuthContext, scopes: readonly Scope[], alias: s
 /** Batasan baris siswa menurut cakupan dari authorize(). */
 export const siswaScopeSql = (req: { auth?: AuthContext; scopes?: Scope[] }, alias: string, args: unknown[]) => batasSiswa(req.auth!, req.scopes ?? [], alias, args);
 
+/**
+ * Syarat SQL: pembaca boleh melihat biodata lengkap siswa `alias` ini, bukan hanya yang diperlukan untuk mengajar.
+ * Diperiksa per siswa, karena satu akun bisa menjadi Koordinator Program di satu program dan Guru di program lain.
+ */
+export const siswaLengkap = (auth: AuthContext, scopes: readonly Scope[], alias: string, args: unknown[]): string =>
+  batasSiswa(auth, scopes.filter((s) => s !== 'kelas' && s !== 'level'), alias, args) ?? 'true';
+
+/** Jumlah siswa dan penunggak adalah info strategis. Front Office dan Staff bekerja per siswa, jadi tidak menerimanya. */
+export const tahuJumlahSiswa = (auth: AuthContext): boolean => can(auth.roles, 'dashboard_siswa', 'read') !== null || auth.roles.every((r) => r === 'Siswa');
+
 /** Batas untuk baris TAGIHAN_SQL `t`. Tagihan registrasi milik semua program siswanya; tagihan lain yang tidak menyebut program hanya bila semua program siswa itu dipegang. */
 export function batasTagihan(auth: AuthContext, scopes: readonly Scope[], args: unknown[]): string | null {
   if (scopes.includes('all')) return null;

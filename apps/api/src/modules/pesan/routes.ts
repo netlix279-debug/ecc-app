@@ -7,9 +7,9 @@ import type { Db } from '../../core/db';
 import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { h } from '../../core/http';
 import { ruteSetujuiSemua } from '../../core/massal';
-import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
+import { likePattern, offsetOf, paged, pageQuery, tanpaJumlah } from '../../core/paging';
 import { authorize } from '../../core/rbac';
-import { batasSiswa } from '../../core/scope';
+import { batasSiswa, tahuJumlahSiswa } from '../../core/scope';
 import { dispatchPesan, jangkauan, jangkauanPesan, programPenerima, resolvePenerima, targetSchema } from './service';
 
 const idSchema = z.string().uuid();
@@ -66,6 +66,8 @@ export function pesanRoutes(db: Db) {
     const milik = `p.created_by = $${args.length - 1}::uuid`, program = `p.program_ids && $${args.length}::smallint[]`;
     return `((${js.map((j) => { const sc = can(a.roles, moduleOf(j), 'read'); return `(p.jenis = '${j}'${sc === 'all' ? '' : sc === 'program' ? ` AND (${milik} OR ${program})` : ` AND ${milik}`})`; }).join(' OR ') || 'false'}) AND $${args.length - 1}::uuid IS NOT NULL AND $${args.length}::smallint[] IS NOT NULL)`;
   }
+  /** Jumlah penerima sama dengan jumlah siswa (atau penunggak) di sasaran itu, jadi hanya untuk yang boleh mengetahuinya. */
+  const tahu = (req: Request) => tahuJumlahSiswa(actorOf(req));
   const PROGRAM_LAIN = 'Pesan ini juga dikirim ke siswa di luar program Anda. Yang bisa memutuskan: Admin, SA, atau (untuk pesan) Principal.';
   /** Koordinator Program hanya memutuskan pesan yang seluruh penerimanya di programnya. */
   const programDipegang = (req: Request, jenis: 'umum' | 'tagihan', ids: number[]) =>
@@ -87,7 +89,7 @@ export function pesanRoutes(db: Db) {
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args) as any;
     const items = await db.query<any>(
       `SELECT p.id, p.jenis, p.program_ids, p.judul, p.kanal, p.status, p.created_at, p.sent_at, p.jumlah_siswa, p.created_by, u.name AS pembuat ${from} ORDER BY p.created_at DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
-    res.json({ ...paged(items.map(({ program_ids, ...x }) => ({ ...x, boleh: x.status === 'pending' && bolehPutus(req, { ...x, program_ids }) })), n, pq), me: actorOf(req).userId,
+    res.json({ ...paged(items.map(({ program_ids, ...x }) => ({ ...x, jumlah_siswa: tahu(req) ? x.jumlah_siswa : null, boleh: x.status === 'pending' && bolehPutus(req, { ...x, program_ids }) })), n, pq), me: actorOf(req).userId,
       canCreate: { umum: !!can(roles, 'pesan', 'create') && (roles.includes('SA') || canCreateRequest(roles, 'pesan')), tagihan: !!can(roles, 'blast_tagihan', 'create') && (roles.includes('SA') || canCreateRequest(roles, 'blast_tagihan')) },
       canDecide: js.some((j) => isApprover(roles, objekOf(j))) });
   }));
@@ -117,7 +119,7 @@ export function pesanRoutes(db: Db) {
     const p = await loadPesan(req, idSchema.parse(req.params.id));
     const [ring] = await db.query<{ terkirim: number; gagal: number }>(`SELECT count(*) FILTER (WHERE status='terkirim')::int AS terkirim, count(*) FILTER (WHERE status='gagal')::int AS gagal FROM pesan_penerima WHERE pesan_id = $1`, [p.id]);
     const { batas: _b, program_ids, ...x } = p;
-    res.json({ ...x, ringkasan: ring, boleh: p.status === 'pending' && bolehPutus(req, { ...x, program_ids }) });
+    res.json({ ...x, jumlah_siswa: tahu(req) ? x.jumlah_siswa : null, ringkasan: tahu(req) ? ring : null, boleh: p.status === 'pending' && bolehPutus(req, { ...x, program_ids }) });
   }));
 
   r.get('/:id/penerima', h(async (req, res) => {
@@ -129,7 +131,8 @@ export function pesanRoutes(db: Db) {
     const from = `FROM pesan_penerima x JOIN siswa s ON s.id = x.siswa_id WHERE x.pesan_id = $1 AND ${w.join(' AND ')}`;
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args) as any;
     const items = await db.query(`SELECT x.id, s.nama, s.no_induk, x.kanal, x.untuk, x.status, x.error ${from} ORDER BY s.nama, x.kanal LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
-    res.json(paged(items, n, pq));
+    const hal = paged(items, n, pq);
+    res.json(tahu(req) ? hal : tanpaJumlah(hal));
   }));
 
   /** Pratinjau jumlah dan contoh penerima sebelum diajukan. */
@@ -137,7 +140,8 @@ export function pesanRoutes(db: Db) {
     const b = createSchema.parse(req.body);
     assertMayCreate(req, b.jenis);
     const list = await resolvePenerima(db, b.jenis, b.target, jangkauan(actorOf(req), b.jenis));
-    res.json({ jumlah: list.length, contoh: list.slice(0, 5).map((p) => ({ nama: p.nama, no_induk: p.no_induk, total_sisa: p.total_sisa })) });
+    if (!tahu(req)) return res.json({ jumlah: null, ada: list.length > 0, contoh: [] });
+    res.json({ jumlah: list.length, ada: list.length > 0, contoh: list.slice(0, 5).map((p) => ({ nama: p.nama, no_induk: p.no_induk, total_sisa: p.total_sisa })) });
   }));
 
   r.post('/', h(async (req, res) => {
@@ -152,7 +156,7 @@ export function pesanRoutes(db: Db) {
       `INSERT INTO pesan (jenis, judul, isi, kanal, target, batas, program_ids, created_by) VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8) RETURNING id`,
       [b.jenis, b.judul, b.isi, b.kanal, JSON.stringify(b.target), j && JSON.stringify(j), await programPenerima(db, b.jenis, b.target, j, list.map((x) => x.id)), a.userId]);
     await audit(db, { actorId: a.userId, action: 'pesan_ajukan', entity: 'pesan', entityId: row!.id, meta: { jenis: b.jenis, penerima: list.length }, ip: req.ip });
-    res.status(201).json({ id: row!.id, penerima: list.length });
+    res.status(201).json({ id: row!.id, penerima: tahu(req) ? list.length : null });
   }));
 
   async function putuskan(req: Request, id: string, b: { decision: 'approve' | 'reject'; reason?: string }) {

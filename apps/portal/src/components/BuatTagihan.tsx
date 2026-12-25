@@ -7,28 +7,28 @@ import Field from './Field';
 import Loading from './Loading';
 
 export type JenisTagihan = 'course_fee' | 'buku' | 'ujian' | 'lainnya';
-interface SiswaHit { id: string; nama: string; no_induk: string; program_aktif?: string | null; /** Tanggal daftar, batas awal bulan tagihan. */ daftar?: string }
+export interface SiswaHit { id: string; nama: string; no_induk: string; program_aktif?: string | null; /** Tanggal daftar, batas awal bulan tagihan. */ daftar?: string }
 interface Buku { id: string; judul: string; harga: number; stok: number; dibeli: boolean; untuk?: string }
 interface BukuSiswa { program: { id: string; program: string; level: string; buku: Buku[] }[]; lain: Buku[] }
 interface Kwitansi { id: string; nomor: string; siswa_nama: string; no_induk: string; deskripsi: string; tanggal: string; jumlah: number; metode: string; dicatat_oleh: string | null; total_tagihan: number; sisa_setelah: number }
 
 const JENIS: [JenisTagihan, string][] = [['course_fee', 'Biaya kursus'], ['buku', 'Buku'], ['ujian', 'Ujian / try out'], ['lainnya', 'Lain-lain']];
 
-/** Siswa dipilih lebih dulu; isian lain baru muncul setelahnya. */
-function PilihSiswa({ onPilih, error }: { onPilih: (s: SiswaHit) => void; error?: string }) {
+/** Siswa dipilih lebih dulu; isian lain baru muncul setelahnya. `semua` = termasuk siswa nonaktif, untuk melihat tagihan lama. */
+export function PilihSiswa({ onPilih, error, label = 'Nama siswa *', semua = false }: { onPilih: (s: SiswaHit) => void; error?: string; label?: string; semua?: boolean }) {
   const [cari, setCari] = useState('');
   const [hits, setHits] = useState<SiswaHit[] | null>(null);
   useEffect(() => {
     const q = cari.trim();
     if (q.length < 2) return setHits(null);
     let live = true;
-    const t = setTimeout(() => api<{ items: SiswaHit[] }>(`/siswa?q=${encodeURIComponent(q)}&pageSize=8&status=active`).then((d) => { if (live) setHits(d.items); }).catch(() => { if (live) setHits([]); }), 250);
+    const t = setTimeout(() => api<{ items: SiswaHit[] }>(`/siswa?q=${encodeURIComponent(q)}&pageSize=8${semua ? '' : '&status=active'}`).then((d) => { if (live) setHits(d.items); }).catch(() => { if (live) setHits([]); }), 250);
     return () => { live = false; clearTimeout(t); };
-  }, [cari]);
+  }, [cari, semua]);
   return (
     <>
-      <Field label="Nama siswa *" name="siswa_id" hint="Ketik nama atau nomor induk, lalu pilih siswanya" error={error}><input type="search" autoFocus autoComplete="off" value={cari} onChange={(e) => setCari(e.target.value)} /></Field>
-      {hits?.length === 0 && <p className="muted" style={{ margin: 0 }}>Tidak ada siswa aktif yang cocok.</p>}
+      <Field label={label} name="siswa_id" hint="Ketik nama atau nomor induk, lalu pilih siswanya" error={error}><input type="search" autoFocus={!semua} autoComplete="off" value={cari} onChange={(e) => setCari(e.target.value)} /></Field>
+      {hits?.length === 0 && <p className="muted" style={{ margin: 0 }}>Tidak ada siswa{!semua && ' aktif'} yang cocok.</p>}
       {!!hits?.length && <ul className="plain">{hits.map((s) => <li key={s.id}><button type="button" className="pilih-siswa" onClick={() => onPilih(s)}><strong>{s.nama}</strong><small className="muted">{s.no_induk}{s.program_aktif && `, ${s.program_aktif}`}</small></button></li>)}</ul>}
     </>
   );

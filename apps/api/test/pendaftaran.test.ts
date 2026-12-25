@@ -160,8 +160,8 @@ describe('cara bayar dan Placement Test', () => {
     const w = await kirim([beg()], { metode: undefined }).req;
     expect([w.status, w.body.error.details.metode]).toEqual([400, ['Pilih metode pembayaran']]);
     const isi = { nama: 'Murid Kantor', tgl_lahir: '2000-01-01', email: 'kantor@x.id', hp: '081200000000', programs: [beg()] };
-    await api('post', '/api/registrasi', 'front', isi).expect(400);
-    await api('post', '/api/registrasi', 'front', { ...isi, metode: 'tunai' }).expect(201);
+    await api('post', '/api/registrasi', 'front', { ...isi, setuju: true }).expect(400);
+    await api('post', '/api/registrasi', 'front', { ...isi, metode: 'tunai', setuju: true }).expect(201);
   });
 
   it('Placement Test program lain ditolak untuk pendaftar baru; pendaftaran lama tetap bisa disetujui lalu ditetapkan levelnya', async () => {

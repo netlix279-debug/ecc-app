@@ -4,6 +4,8 @@ Jalankan sekali di lokal (data dummy) dan sekali di server hasil deploy (databas
 Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di bawah untuk pengecekan manual oleh orang.
 
 ## Web publik (HP dan desktop)
+- [ ] Header: Home, Daftar, Cek status, dan Masuk untuk pengunjung; hanya Home untuk siswa yang sudah masuk, menuju beranda akunnya. Kartu program tanpa teks harga dan jadwal.
+- [ ] Persetujuan data dan info promo terpisah; info promo boleh kosong. Kelas di sekolah, kecamatan, tahu ECC dari mana, dan tujuan kursus boleh kosong.
 - [ ] Daftar dewasa: HP wajib; tanpa centang persetujuan ditolak; password minimal 8 karakter.
 - [ ] Daftar anak (< 18 tahun): data wali muncul dan wajib; sekolah muncul.
 - [ ] Isian formulir portal (Pendaftaran baru) sama dengan web publik; cara bayar wajib dipilih di keduanya.
@@ -20,7 +22,7 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 | Peran | Harus bisa | Tidak boleh |
 |---|---|---|
 | SA | Semua, termasuk Laporan Principal, Akun pengguna dan Riwayat perubahan | - |
-| Admin | Semua modul seperti SA, termasuk menyetujui buatannya sendiri dan Akun pengguna | Laporan Principal; mengubah, mereset, atau menghapus akun SA; memberi peran SA |
+| Admin | Semua modul seperti SA, termasuk menyetujui buatannya sendiri dan Akun pengguna | Mengubah, mereset, atau menghapus akun SA; memberi peran SA |
 | Koordinator Program | Jadwal, guru pengganti, buku, ujian, raport, tagihan, dan persetujuan di programnya; mencatat pembayaran sebagai cadangan; mengusulkan tarif | Data program lain; menyetujui guru, level, buku baru, atau tarif buatannya sendiri |
 | Koordinator Level | Melihat siswa, nilai, absensi, dan raport levelnya; catatan raport; pesan ke siswanya | Data level lain, tagihan, mengisi absensi |
 | Front Office | Pendaftaran (setujui kecuali buatannya sendiri), tagihan, pembayaran, penjualan buku, pengingat tagihan | Diskon, pembatalan tagihan, nilai, raport |
@@ -37,7 +39,13 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Daftarkan peserta ujian berbiaya dengan diskon dan dengan gratis (alasan wajib): tagihan siswa menyesuaikan, alasannya tidak terlihat siswa.
 - [ ] Koordinator Program mengusulkan tarif; tarif lama tetap berlaku sampai Principal menyetujui.
 - [ ] Staff menambah buku tanpa harga; penyetuju tidak bisa menyetujui sebelum harganya diisi.
-- [ ] Laporan Principal: ganti bulan, cetak, dan ekspor CSV. Admin tidak melihat tabnya.
+- [ ] Laporan Principal: ganti bulan, cetak, dan unduh CSV. Admin juga melihat tabnya. Unduhannya tercatat di Riwayat perubahan.
+- [ ] Unduh CSV siswa hanya ada untuk SA dan Admin; unduh tagihan tidak ada untuk Front Office. Absensi tidak punya unduhan.
+- [ ] Pendaftaran baru di portal: tanpa centang "Sudah disetujui secara lisan" ditolak; rinciannya mencatat persetujuan dan petugasnya.
+- [ ] Tambah ujian: pilih level, lalu satu kelas. Hanya siswa dan guru kelas itu yang melihatnya; Daftarkan semua hanya memuat siswa kelas itu.
+- [ ] Pengaturan alert (SA, Admin): ubah batas stok buku, lalu lihat Beranda dan lonceng koordinator menyesuaikan. Matikan alert: barisnya hilang.
+- [ ] Beranda Koordinator Program dan Koordinator Level: jumlah dan persentase belum lunas tanpa nominal, siswa tidak masuk berturut-turut, dan nilai yang turun; hanya program atau levelnya.
+- [ ] Halaman Siswa di layar lebar: saringan status menempel di kanan.
 - [ ] SA mengubah level/buku/guru/jadwal lalu menyetujuinya sendiri: berhasil. Admin melakukan hal sama: berhasil. Berlaku juga untuk pendaftaran yang dibuat di portal.
 - [ ] Login sebagai Admin: Akun pengguna bisa membuat, mengubah peran, menonaktifkan, menghapus, dan mereset akun lain. Baris akun SA tidak punya tombol, dan pilihan peran SA tidak ada.
 - [ ] Setujui semua di Persetujuan, Ubah data siswa, Pesan, Pengingat tagihan, dan Cuti (dua tab): popup menampilkan daftarnya termasuk buatan sendiri, yang gagal tetap menunggu dengan alasannya. Di Registrasi dan pembayaran dari siswa (Tagihan) tombolnya tidak ada.

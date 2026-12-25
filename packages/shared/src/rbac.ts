@@ -29,10 +29,12 @@ type Cell = Partial<Record<Role, string>>;
 const PENUH = { SA: 'CRUD', Admin: 'CRUD' } as const;
 
 export const MATRIX = {
-  // laporan dan bahan keputusan, hanya Principal dan SA; Admin sengaja tidak termasuk (keputusan pemilik)
-  dashboard_principal: { SA: 'R', Principal: 'R' },
+  // laporan dan bahan keputusan: Principal, SA, dan Admin (keputusan pemilik)
+  dashboard_principal: { SA: 'R', Admin: 'R', Principal: 'R' },
   dashboard_keuangan: { SA: 'R', Admin: 'R', Principal: 'R', HRKeuangan: 'R' },
-  dashboard_siswa: { SA: 'R', Admin: 'R', Principal: 'R', KoorProgram: 'R@program', KoorLevel: 'R@level', Guru: 'R@kelas', Staff: 'R' },
+  dashboard_siswa: { SA: 'R', Admin: 'R', Principal: 'R', KoorProgram: 'R@program', KoorLevel: 'R@level', Guru: 'R@kelas' },
+  // jumlah siswa yang belum bayar tanpa nominal, siswa sering tidak masuk, dan nilai yang turun
+  dashboard_koordinator: { KoorProgram: 'R@program', KoorLevel: 'R@level' },
   siswa: { ...PENUH, Principal: 'R', KoorProgram: 'RU@program', KoorLevel: 'R@level', Guru: 'R@kelas', FrontOffice: 'CRU', Staff: 'CRU', Siswa: 'R@own U@own', Publik: 'C' },
   // memutuskan pendaftaran mengikuti APPROVAL_RULES.registrasi_siswa
   registrasi: { ...PENUH, Principal: 'R', KoorProgram: 'RU@program', FrontOffice: 'CRU', HRKeuangan: 'R', Staff: 'CRU' },
@@ -47,10 +49,10 @@ export const MATRIX = {
   kalender: { ...PENUH, Principal: 'R', KoorProgram: 'CRU', KoorLevel: 'R', Guru: 'R', FrontOffice: 'R', HRKeuangan: 'R', Staff: 'CRU', Siswa: 'R', Publik: 'R' },
   absensi: { ...PENUH, Principal: 'R', KoorProgram: 'R@program', KoorLevel: 'R@level', Guru: 'CRU@kelas', FrontOffice: 'R', Staff: 'CRU', Siswa: 'R@own' },
   ujian: { ...PENUH, Principal: 'R', KoorProgram: 'CRU@program', KoorLevel: 'R@level', Guru: 'R', FrontOffice: 'R', Staff: 'R', Siswa: 'R C@own' },
-  nilai: { ...PENUH, Principal: 'R', KoorProgram: 'R@program', KoorLevel: 'R@level', Guru: 'CRU@kelas', Staff: 'R', Siswa: 'R@own' },
-  komponen_nilai: { ...PENUH, Principal: 'R', KoorProgram: 'RU@program', KoorLevel: 'R@level', Guru: 'R@kelas', Staff: 'RU' },
+  nilai: { ...PENUH, Principal: 'R', KoorProgram: 'R@program', KoorLevel: 'R@level', Guru: 'CRU@kelas', Siswa: 'R@own' },
+  komponen_nilai: { ...PENUH, Principal: 'R', KoorProgram: 'RU@program', KoorLevel: 'R@level', Guru: 'R@kelas' },
   // approve pada raport = menerbitkan raport
-  raport: { SA: 'CRUDA', Admin: 'CRUDA', Principal: 'R', KoorProgram: 'CRUA@program', KoorLevel: 'RU@level', Guru: 'RU@kelas', Staff: 'R', Siswa: 'R@own' },
+  raport: { SA: 'CRUDA', Admin: 'CRUDA', Principal: 'R', KoorProgram: 'CRUA@program', KoorLevel: 'RU@level', Guru: 'RU@kelas', Siswa: 'R@own' },
   tagihan: { ...PENUH, Principal: 'R', KoorProgram: 'CRU@program', FrontOffice: 'CRU', HRKeuangan: 'R', Siswa: 'R@own' },
   // mencatat uang yang diterima dan memeriksa pembayaran kiriman siswa; Koordinator Program sebagai cadangan Front Office
   pembayaran: { ...PENUH, Principal: 'R', KoorProgram: 'CRU@program', FrontOffice: 'CRU', HRKeuangan: 'R', Siswa: 'R@own' },
@@ -60,14 +62,21 @@ export const MATRIX = {
   tarif: { ...PENUH, Principal: 'R', KoorProgram: 'CR@program', FrontOffice: 'R', HRKeuangan: 'R' },
   pesan: { ...PENUH, Principal: 'CR', KoorProgram: 'CR@program', KoorLevel: 'CR@own', Guru: 'CR@own', FrontOffice: 'CR@own', Siswa: 'R@own' },
   blast_tagihan: { ...PENUH, Principal: 'R', KoorProgram: 'CR@program', FrontOffice: 'CR' },
-  access: { ...PENUH }, // akun SA hanya dikelola SA, lihat canManageAccount
+  access: { ...PENUH }, // akun SA, Principal, dan HR & Keuangan hanya dikelola SA, lihat canManageAccount
   audit: { SA: 'R', Admin: 'R', Principal: 'R' },
+  // mengunduh banyak baris sekaligus dibatasi lebih ketat daripada melihatnya di layar, supaya data siswa tidak mudah bocor
+  unduh_siswa: { SA: 'R', Admin: 'R' },
+  unduh_tagihan: { SA: 'R', Admin: 'R', Principal: 'R', KoorProgram: 'R@program', HRKeuangan: 'R' },
+  // mengatur alert; menerimanya mengikuti peran di tiap aturan
+  alert: { ...PENUH },
 } as const satisfies Record<string, Cell>;
 
-/** Akun SA, termasuk pemberian peran SA, hanya dikelola SA. Akun lain dikelola siapa pun yang boleh mengubah modul access. */
+/** Peran yang akunnya, termasuk pemberian perannya, hanya dikelola SA (keputusan pemilik). */
+export const HANYA_SA: readonly Role[] = ['SA', 'Principal', 'HRKeuangan'];
+/** Akun lain dikelola siapa pun yang boleh mengubah modul access. */
 export function canManageAccount(actorRoles: readonly Role[], targetRoles: readonly Role[]): boolean {
   if (actorRoles.includes('SA')) return true;
-  return can(actorRoles, 'access', 'update') !== null && !targetRoles.includes('SA');
+  return can(actorRoles, 'access', 'update') !== null && !targetRoles.some((r) => HANYA_SA.includes(r));
 }
 
 export type Module = keyof typeof MATRIX;

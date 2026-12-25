@@ -69,7 +69,7 @@ describe('tagihan lain-lain', () => {
     expect(r.body.kwitansi[0]).toMatchObject({ deskripsi: 'Seragam', jumlah: 150000 });
     const b = await lain({ keterangan: 'Sertifikat', jumlah: 25000, jatuh_tempo: '2099-01-05' }).expect(201);
     expect((await api('get', `/tagihan/${b.body.id}`, 'front')).body).toMatchObject({ jatuh_tempo: '2099-01-05', sisa: 25000 });
-    expect((await api('get', '/tagihan?jenis=lainnya', 'front')).body.total).toBe(2);
+    expect((await api('get', `/tagihan?jenis=lainnya&siswa_id=${siswa}`, 'front')).body.total).toBe(2);
     expect((await api('get', '/kartu', 'murid')).body.lainnya.map((x: any) => x.deskripsi)).toContain('Seragam');
     const d = (await request(app).get('/api/dashboard/keuangan').set(bearer(t.admin!)).expect(200)).body;
     expect(JSON.stringify(d)).toContain('"lainnya":175000');

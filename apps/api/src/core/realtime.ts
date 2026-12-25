@@ -13,7 +13,7 @@ const SIMPAN = 200;
 const MAKS_PER_AKUN = 10;
 /** Topik yang berguna bagi siswa. Kegiatan staf lain (pendaftaran, akun, pengajuan) tidak diberitahukan ke siswa. */
 const TOPIK_SISWA = new Set(['keuangan', 'pesan', 'siswa', 'siswa-perubahan', 'raport', 'ujian', 'kalender', 'pertemuan', 'cuti']);
-const LANGSUNG = new Set(['master', 'approvals', 'registrasi', 'siswa', 'siswa-perubahan', 'keuangan', 'pesan', 'raport', 'kalender', 'pertemuan', 'cuti', 'access']);
+const LANGSUNG = new Set(['master', 'approvals', 'registrasi', 'siswa', 'siswa-perubahan', 'keuangan', 'pesan', 'raport', 'kalender', 'pertemuan', 'cuti', 'access', 'alert']);
 
 /** Topik dari alamat yang baru saja mengubah data, atau null bila tidak perlu dikabarkan (mis. login, simpan nilai). */
 export function topikDari(path: string): string | null {

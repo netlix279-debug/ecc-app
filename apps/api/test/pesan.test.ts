@@ -43,7 +43,8 @@ describe('pesan umum', () => {
     const e = await api('post', '/api/pesan', 'front', umum({ judul: '', kanal: [] })).expect(400);
     expect(e.body.error.details.judul).toBeTruthy(); expect(e.body.error.details.kanal).toBeTruthy();
     const pv = await api('post', '/api/pesan/preview', 'front', umum()).expect(200);
-    expect(pv.body.jumlah).toBe(3);
+    expect(pv.body).toEqual({ jumlah: null, ada: true, contoh: [] }); // jumlah siswa bukan untuk Front Office
+    expect((await api('post', '/api/pesan/preview', 'admin', umum()).expect(200)).body.jumlah).toBe(3);
     id = (await api('post', '/api/pesan', 'front', umum()).expect(201)).body.id;
     expect((await api('get', '/api/pesan/inbox', 'siswaA')).body.items).toHaveLength(0); // belum terkirim sebelum disetujui
   });
@@ -97,7 +98,7 @@ describe('blast tagihan', () => {
     const body = { jenis: 'tagihan', judul: 'Tagihan', isi: 'Yth {nama}, sisa {total_tagihan}:\n{rincian}', kanal: ['inapp'], target: { tipe: 'semua' } };
     await api('post', '/api/pesan', 'guru', body).expect(403);
     await api('post', '/api/pesan', 'principal', body).expect(403);
-    expect((await api('post', '/api/pesan/preview', 'front', body)).body.jumlah).toBe(1);
+    expect((await api('post', '/api/pesan/preview', 'admin', body)).body.jumlah).toBe(1);
     const id = (await api('post', '/api/pesan', 'front', body).expect(201)).body.id;
     await api('post', `/api/pesan/${id}/decide`, 'admin', { decision: 'approve' }).expect(200);
     const msg = (await api('get', '/api/pesan/inbox', 'siswaA')).body.items.find((x: any) => x.jenis === 'tagihan');

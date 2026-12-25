@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { env } from '../../config';
 import { authenticate } from '../../core/authenticate';
 import type { Db } from '../../core/db';
-import { AppError } from '../../core/errors';
+import { AppError, invalid } from '../../core/errors';
 import { h } from '../../core/http';
 import { batasi } from '../../core/limit';
 import { verifyPassword } from '../../core/security';
@@ -101,6 +101,7 @@ export function authRoutes(db: Db) {
 
   r.post('/password', authenticate(db), passwordLimiter, h(async (req, res) => {
     const { current, next } = z.object({ current: z.string().min(1), next: z.string().min(8).max(72) }).strict().parse(req.body);
+    if (next === current) throw invalid('Password baru harus berbeda dari password saat ini.', 'next');
     if (!(await changePassword(db, req.auth!.userId, current, next, req.ip)))
       throw new AppError(400, 'WRONG_PASSWORD', 'Password saat ini salah.');
     const session = await startSession(db, req.auth!.userId);
