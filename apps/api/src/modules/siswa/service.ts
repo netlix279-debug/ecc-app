@@ -82,14 +82,14 @@ export const newKode = () => 'REG-' + randomBytes(5).toString('hex').toUpperCase
 /** Membuat siswa + (opsional) akun login Siswa + enrollment. Dipanggil saat registrasi disetujui. */
 export async function createSiswa(
   tx: Db, b: Biodata, picks: { program_id: number; level_id: string }[],
-  o: { passwordHash?: string | null; actorId: string | null; ip?: string; promosi?: boolean },
+  o: { passwordHash?: string | null; gantiPassword?: boolean; actorId: string | null; ip?: string; promosi?: boolean },
 ): Promise<string> {
   const [dup] = await tx.query<{ n: number }>(
     `SELECT (SELECT count(*) FROM users WHERE lower(email) = $1 AND deleted_at IS NULL) + (SELECT count(*) FROM siswa WHERE lower(email) = $1) AS n`, [b.email]);
   if (Number(dup!.n) > 0) throw conflict('Email sudah dipakai akun atau siswa lain.', 'email');
   let userId: string | null = null;
   if (o.passwordHash) {
-    const [u] = await tx.query<{ id: string }>(`INSERT INTO users (name, email, password_hash) VALUES ($1, $2, $3) RETURNING id`, [b.nama, b.email, o.passwordHash]);
+    const [u] = await tx.query<{ id: string }>(`INSERT INTO users (name, email, password_hash, ganti_password) VALUES ($1, $2, $3, $4) RETURNING id`, [b.nama, b.email, o.passwordHash, o.gantiPassword ?? false]);
     userId = u!.id;
     await tx.query(`INSERT INTO user_roles (user_id, role_id) SELECT $1, id FROM roles WHERE code = 'Siswa'`, [userId]);
   }

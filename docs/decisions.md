@@ -307,3 +307,16 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Front Office dan Staff tidak melihat rekap bulanan dan jumlah siswa. Front Office tetap melihat uang hari ini untuk mencocokkan kas.
 - Pendaftaran mencatat persetujuan data: cara (web atau lisan), waktu, nama pemberi, dan petugas. Persetujuan promo terpisah dan bisa dihentikan. Isian baru (kelas di sekolah, kecamatan, asal info, tujuan) boleh kosong.
 - Teks harga dan jadwal di kartu program web dihapus untuk semua program (keputusan pemilik); biaya tampil di formulir pendaftaran.
+
+## Data hanya untuk yang memerlukan (2026-12-25, migrasi 026)
+- Keputusan pemilik: akun Principal dan HR & Keuangan, seperti akun SA, hanya dikelola SA: membuat, mengubah, mereset password, menonaktifkan, menghapus, dan memberi perannya (`HANYA_SA` di `packages/shared`).
+- Password yang ditentukan orang lain wajib diganti pemiliknya saat pertama masuk (`users.ganti_password`). Sampai diganti, akun hanya bisa memakai `/api/auth`. Berlaku untuk akun dan password baru; akun yang sudah ada tidak diubah. Menetapkan password lewat tautan reset sudah termasuk mengganti.
+- Front Office melayani satu siswa tiap kali. Kwitansi yang tampil adalah yang diterima atau dicatat hari ini; kwitansi lama dan daftar tagihan dibuka dengan memilih siswanya atau mengetik nomor persisnya. Daftar lengkap mengikuti hak `unduh_tagihan`.
+- Jumlah seluruh siswa dan pendaftar tidak dikirim ke Front Office dan Staff (`tahuJumlahSiswa`). Daftarnya hanya memberi tahu apakah masih ada halaman berikutnya. Jumlah pendaftaran yang menunggu tetap tampil karena itu antrean kerja.
+- Guru: alamat untuk HR & Keuangan, Admin, SA, dan guru itu sendiri. HP untuk semua staf kecuali sesama guru. Email untuk HR & Keuangan, Principal, Koordinator Program, Staff, Admin, SA. Sesama guru hanya nama dan program (`LIHAT_GURU` di `approval/engine.ts`).
+- Siswa: Guru dan Koordinator Level menerima nama, umur, kelas di sekolah, tujuan kursus, serta nama dan HP wali. Untuk akun gabungan, diperiksa per siswa (`siswaLengkap`).
+- Pendaftaran: HR & Keuangan menerima nama, program, biaya, cara bayar, dan bukti. Staff menerima biodata dan status bukti (sudah ada atau belum), tetap bisa mengunggahnya, tanpa biaya dan isi buktinya.
+- Staff tidak lagi membuka nilai, komponen nilai, dan raport.
+- Alasan cuti siswa hanya untuk yang memutuskannya. Alasan penolakannya tidak dicatat di Riwayat perubahan.
+- Daftar berisi data orang atau uang paling banyak 50 baris per halaman; permintaan yang lebih besar dipotong. Level, jadwal, ruang, dan ujian boleh sampai 500 karena dipakai mengisi dropdown.
+- Pencarian mengikuti aturan yang sama: kolom yang tidak ditampilkan juga tidak bisa dicari.

@@ -6,9 +6,9 @@ import { authenticate } from '../../core/authenticate';
 import type { Db } from '../../core/db';
 import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { h } from '../../core/http';
-import { likePattern, MAKS_UNDUH, offsetOf, paged, pageQuery } from '../../core/paging';
+import { likePattern, MAKS_UNDUH, offsetOf, paged, pageQuery, tanpaJumlah } from '../../core/paging';
 import { authorize } from '../../core/rbac';
-import { batas, batasSiswa, batasTagihan, bolehProgram } from '../../core/scope';
+import { batas, batasSiswa, batasTagihan, bolehProgram, tahuJumlahSiswa } from '../../core/scope';
 import { ruteSetujuiSemua } from '../../core/massal';
 import { metodeBayar, tanggalBayar, tanggalId } from '../../core/validators';
 import { klaimRoutes } from './klaim';
@@ -167,6 +167,13 @@ export function keuanganRoutes(db: Db) {
 
   /* ===================== TAGIHAN ===================== */
   const TELAT = `t.jatuh_tempo < ((now() AT TIME ZONE 'Asia/Jakarta')::date)::text`;
+  /**
+   * Tagihan `t` yang boleh dilihat tanpa menyebut siswanya. Front Office melayani satu siswa tiap kali, jadi ia mencari siswanya dulu
+   * atau mengetik nomornya; daftar lengkap hanya untuk yang mengelola keuangan (hak unduh_tagihan). null = semuanya.
+   */
+  const batasDaftar = (req: Request, args: unknown[]) => (req.scope === 'own' ? null : batasTagihan(actorOf(req), scopesOf(actorOf(req).roles, 'unduh_tagihan', 'read'), args));
+  const perSiswa = (req: Request) => req.scope !== 'own' && !can(actorOf(req).roles, 'unduh_tagihan', 'read');
+  const HARI_INI = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
   const saringan = z.object({ status: z.enum(['belum_bayar', 'sebagian', 'lunas', 'batal', 'belum_lunas', 'terlambat']).optional(), jenis: z.enum(['course_fee', 'buku', 'ujian', 'registrasi', 'lainnya']).optional(), siswa_id: idSchema.optional() });
   function saringTagihan(req: Request, q: string, f: z.infer<typeof saringan>) {
     const args: unknown[] = [];
@@ -195,7 +202,9 @@ export function keuanganRoutes(db: Db) {
   r.get('/tagihan', authorize('tagihan', 'read'), h(async (req, res) => {
     const pq = pageQuery.parse(req.query);
     const f = saringan.parse(req.query);
-    const { where, args } = saringTagihan(req, pq.q, f);
+    const { where: w0, args } = saringTagihan(req, pq.q, f);
+    const bd = f.siswa_id ? null : batasDaftar(req, args);
+    const where = bd ? `${w0 ? `${w0} AND` : 'WHERE'} (${bd} OR t.nomor = $${args.push(pq.q)})` : w0;
     const [{ n, total_sisa, telat_n, telat_sisa }] = await db.query<{ n: number; total_sisa: number; telat_n: number; telat_sisa: number }>(
       `SELECT count(*)::int AS n, COALESCE(sum(CASE WHEN t.status IN ('belum_bayar','sebagian') THEN t.sisa END), 0)::float8 AS total_sisa,
               count(*) FILTER (WHERE t.status IN ('belum_bayar','sebagian') AND ${TELAT})::int AS telat_n,
@@ -210,7 +219,7 @@ export function keuanganRoutes(db: Db) {
     const kl = ids.length ? await db.query<{ tagihan_id: string; status: string; alasan_tolak: string | null }>(
       `SELECT DISTINCT ON (tagihan_id) tagihan_id, status, alasan_tolak FROM pembayaran_klaim WHERE tagihan_id = ANY($1::uuid[]) ORDER BY tagihan_id, created_at DESC`, [ids]) : [];
     const klMap = new Map(kl.map((k) => [k.tagihan_id, k]));
-    res.json({ ...paged(items.map((x: any) => ({ ...untukPembaca(x, req), klaim_status: klMap.get(x.id)?.status ?? null, klaim_alasan: klMap.get(x.id)?.alasan_tolak ?? null })), n, pq), ...(rekap ? { total_sisa, telat_n, telat_sisa } : { total_sisa: null, telat_n, telat_sisa: null }), ...hak(req) });
+    res.json({ ...paged(items.map((x: any) => ({ ...untukPembaca(x, req), klaim_status: klMap.get(x.id)?.status ?? null, klaim_alasan: klMap.get(x.id)?.alasan_tolak ?? null })), n, pq), ...(rekap ? { total_sisa, telat_n, telat_sisa } : { total_sisa: null, telat_n: null, telat_sisa: null }), pilih_siswa: perSiswa(req), ...hak(req) });
   }));
 
   /** canWrite = membuat tagihan, canPay = mencatat uang yang diterima, isAdmin = diskon, ubah, dan batal (nama lama, masih dibaca tab portal yang belum dimuat ulang). */
@@ -236,18 +245,22 @@ export function keuanganRoutes(db: Db) {
   /** Daftar kwitansi: satu baris per pembayaran, terbaru dulu. Siswa hanya melihat miliknya. */
   r.get('/kwitansi', authorize('pembayaran', 'read'), h(async (req, res) => {
     const pq = pageQuery.parse(req.query);
-    const f = z.object({ metode: metodeBayar.optional() }).parse(req.query);
+    const f = z.object({ metode: metodeBayar.optional(), siswa_id: idSchema.optional() }).parse(req.query);
     const args: unknown[] = [];
     const w: string[] = [];
     const bt = batasTagihan(actorOf(req), req.scopes!, args);
     if (bt) w.push(bt);
+    if (f.siswa_id) w.push(`t.siswa_id = $${args.push(f.siswa_id)}`);
+    const bd = f.siswa_id ? null : batasDaftar(req, args);
+    // yang diterima atau dicatat hari ini, supaya pembayaran yang tanggalnya mundur tetap bisa dicetak kwitansinya
+    if (bd) w.push(`(${bd} OR p.tanggal = ${HARI_INI}::text OR (p.created_at AT TIME ZONE 'Asia/Jakarta')::date = ${HARI_INI} OR p.nomor = $${args.push(pq.q)})`);
     if (f.metode) { args.push(f.metode); w.push(`p.metode = $${args.length}`); }
     if (pq.q) { args.push(likePattern(pq.q)); w.push(`(p.nomor ILIKE $${args.length} OR t.siswa_nama ILIKE $${args.length} OR t.no_induk ILIKE $${args.length} OR t.deskripsi ILIKE $${args.length})`); }
     const from = `FROM (${KWITANSI_SQL}) p JOIN (${TAGIHAN_SQL}) t ON t.id = p.tagihan_id ${w.length ? `WHERE ${w.join(' AND ')}` : ''}`;
     const [c] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
     const items = await db.query(
       `SELECT p.*, t.siswa_nama, t.no_induk, t.deskripsi, t.jumlah AS total_tagihan ${from} ORDER BY p.tanggal DESC, p.created_at DESC, p.nomor DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
-    res.json(paged(items, c!.n, pq));
+    res.json({ ...paged(items, c!.n, pq), hari_ini: perSiswa(req) && !f.siswa_id });
   }));
 
   /** Kartu bayaran 12 bulan. Siswa membuka miliknya sendiri tanpa id; staf menyebut siswanya. */
@@ -368,7 +381,8 @@ export function keuanganRoutes(db: Db) {
       await audit(tx, { actorId: a.userId, action: 'tagihan_generate', entity: 'tagihan', meta: { periode: b.periode, dibuat, dilewati }, ip: req.ip });
       return { dibuat, dilewati };
     });
-    res.json(out);
+    // jumlahnya sama dengan jumlah siswa aktif
+    res.json(tahuJumlahSiswa(a) ? { ...out, ada: out.dibuat > 0 } : { dibuat: null, dilewati: null, ada: out.dibuat > 0 });
   }));
 
   r.post('/tagihan/:id/pembayaran', authorize('pembayaran', 'create'), h(async (req, res) => {

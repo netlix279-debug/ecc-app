@@ -280,6 +280,7 @@ describe('jadwal', () => {
   });
   it('guru dengan akun hanya melihat jadwal sendiri; siswa belum melihat apa pun', async () => {
     const g = await makeGuru(4);
+    await db.query(`UPDATE users SET ganti_password = false WHERE email = 'guru4@x.id'`); // password awalnya sudah diganti
     t.guru4 = (await loginAs(app, 'guru4@x.id')).token;
     const id = (await api('post', '/api/master/jadwal?submit=1', 'staff', body({ guru_id: g, hari: 5 }))).body.id;
     const rid = ((await api('get', '/api/approvals?view=pending&pageSize=500', 'admin')).body.items as any[]).find((x) => x.entity_id === id).id;

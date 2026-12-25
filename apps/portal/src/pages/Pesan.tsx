@@ -15,7 +15,7 @@ import { useLookups } from './Lookups';
 type Jenis = 'umum' | 'tagihan';
 interface Row { id: string; jenis: Jenis; judul: string; kanal: string[]; status: string; created_at: string; sent_at: string | null; jumlah_siswa: number | null; created_by: string; pembuat: string | null }
 interface Extra { me: string; canCreate: { umum: boolean; tagihan: boolean }; canDecide: boolean }
-interface Det extends Row { /** boleh diputuskan pengguna ini */ boleh: boolean; isi: string; reason: string | null; target: { tipe: string }; ringkasan: { terkirim: number; gagal: number } }
+interface Det extends Row { /** boleh diputuskan pengguna ini */ boleh: boolean; isi: string; reason: string | null; target: { tipe: string }; /** null = jumlah siswa bukan untuk peran ini */ ringkasan: { terkirim: number; gagal: number } | null }
 interface Pn { id: string; nama: string; no_induk: string; kanal: string; untuk: string; status: string; error: string | null }
 const STATUS: Record<string, [string, string]> = { pending: ['Menunggu persetujuan', 'pending'], terkirim: ['Terkirim', 'approved'], rejected: ['Ditolak', 'rejected'], cancelled: ['Dibatalkan', 'cancelled'] };
 const KANAL: Record<string, string> = { inapp: 'Di aplikasi' };
@@ -42,7 +42,8 @@ function Detail({ id, x, onChanged }: { id: string; x: Extra; onChanged: () => v
       <p className="muted" style={{ margin: 0 }}>Dibuat oleh {d.pembuat ?? '-'} · {tgl(d.created_at)} · Kanal: {d.kanal.map((k) => KANAL[k]).join(', ')}</p>
       <pre className="pre">{d.isi}</pre>
       {d.reason && <p className="error">Alasan penolakan: {d.reason}</p>}
-      {d.status === 'terkirim' && <p>Terkirim ke {d.jumlah_siswa} siswa pada {tgl(d.sent_at)}: <strong>{d.ringkasan.terkirim}</strong> berhasil, <strong>{d.ringkasan.gagal}</strong> gagal.</p>}
+      {d.status === 'terkirim' && !d.ringkasan && <p>Terkirim pada {tgl(d.sent_at)}.</p>}
+      {d.status === 'terkirim' && d.ringkasan && <p>Terkirim ke {d.jumlah_siswa} siswa pada {tgl(d.sent_at)}: <strong>{d.ringkasan.terkirim}</strong> berhasil, <strong>{d.ringkasan.gagal}</strong> gagal.</p>}
       {fm.error && <p className="error" role="alert">{fm.error}</p>}
       {d.status === 'pending' && (
         <div className="stack">
@@ -81,15 +82,19 @@ function Create({ jenis, onDone, onClose }: { jenis: Jenis; onDone: (m: string) 
   const [picked, setPicked] = useState<{ id: string; nama: string }[]>([]);
   const [cari, setCari] = useState('');
   const [hits, setHits] = useState<{ id: string; nama: string; no_induk: string }[]>([]);
-  const [pv, setPv] = useState<{ jumlah: number; contoh: { nama: string; total_sisa: number }[] } | null>(null);
+  const [pv, setPv] = useState<{ jumlah: number | null; ada: boolean; contoh: { nama: string; total_sisa: number }[] } | null>(null);
   const body = () => ({ jenis, judul: f.judul, isi: f.isi, kanal, target: { tipe: f.tipe, program_id: f.program_id ? Number(f.program_id) : undefined, level_id: f.level_id || undefined, siswa_ids: f.tipe === 'siswa' ? picked.map((p) => p.id) : undefined, hanya_lewat_jatuh_tempo: f.lewat } });
   const search = (q: string) => { setCari(q); if (q.trim().length < 2) return setHits([]); api<{ items: typeof hits }>(`/siswa?q=${encodeURIComponent(q)}&pageSize=6&status=active`).then((d) => setHits(d.items)).catch(() => setHits([])); };
+  // jumlah siswa per program atau level hanya untuk yang melihat ringkasan siswa
+  const tahuJumlah = useAuth().allowed('dashboard_siswa', 'read');
+  const sasaran = () => (f.tipe === 'siswa' ? picked.map((p) => p.nama).join(', ') : f.tipe === 'semua' ? semua.toLowerCase()
+    : `semua siswa ${lk.programs.find((p) => String(p.value) === f.program_id)?.label ?? ''}${f.tipe === 'level' ? ` ${lk.levels.find((l) => l.value === f.level_id)?.label ?? ''}` : ''}`) + (jenis === 'tagihan' ? ' yang tagihannya belum lunas' : '');
   const set = (k: string) => (e: { target: { value: string } }) => { setF({ ...f, [k]: e.target.value }); setPv(null); };
   const hint = jenis === 'tagihan' ? '{nama} {total_tagihan} {rincian} {program}' : '{nama} {no_induk} {program}';
   return (
     <form className="panel stack" noValidate onSubmit={fm.submit(async () => {
-      const r = await api<{ penerima: number }>('/pesan', { method: 'POST', body: JSON.stringify(body()) });
-      onDone(`Diajukan untuk disetujui. ${r.penerima} siswa akan menerimanya setelah disetujui.`);
+      const r = await api<{ penerima: number | null }>('/pesan', { method: 'POST', body: JSON.stringify(body()) });
+      onDone(`Diajukan untuk disetujui. ${r.penerima === null ? 'Pesan terkirim' : `${r.penerima} siswa akan menerimanya`} setelah disetujui.`);
     })}>
       <h3 style={{ margin: 0 }}>{jenis === 'tagihan' ? 'Buat pengingat tagihan' : 'Buat pesan'}</h3>
       {jenis === 'tagihan' && <p className="muted" style={{ margin: 0 }}>Hanya siswa yang masih punya tagihan belum lunas yang akan menerima.</p>}
@@ -109,10 +114,11 @@ function Create({ jenis, onDone, onClose }: { jenis: Jenis; onDone: (m: string) 
         </div>
       )}
       {jenis === 'tagihan' && <label className="check"><input type="checkbox" checked={f.lewat} onChange={(e) => { setF({ ...f, lewat: e.target.checked }); setPv(null); }} />Hanya tagihan yang sudah lewat jatuh tempo</label>}
-      {pv && <p className="notice">{pv.jumlah} siswa akan menerima{pv.contoh.length ? `, mis. ${pv.contoh.map((c) => c.nama).join(', ')}` : ''}.</p>}
+      {pv && pv.jumlah === null && <p className="notice">{pv.ada ? `Penerima: ${sasaran()}.` : 'Tidak ada penerima pada target ini.'}</p>}
+      {pv && pv.jumlah !== null && <p className="notice">{pv.jumlah} siswa akan menerima{pv.contoh.length ? `, mis. ${pv.contoh.map((c) => c.nama).join(', ')}` : ''}.</p>}
       {fm.error && <p className="error" role="alert">{fm.error}</p>}
       <div className="actions">
-        <button type="button" disabled={fm.busy} onClick={async () => { try { setPv(await api('/pesan/preview', { method: 'POST', body: JSON.stringify(body()) })); fm.clear(); } catch (e) { fm.fail(e); } }}>Lihat jumlah penerima</button>
+        <button type="button" disabled={fm.busy} onClick={async () => { try { setPv(await api('/pesan/preview', { method: 'POST', body: JSON.stringify(body()) })); fm.clear(); } catch (e) { fm.fail(e); } }}>{tahuJumlah ? 'Lihat jumlah penerima' : 'Periksa penerima'}</button>
         <button className="primary" disabled={fm.busy}>Ajukan untuk disetujui</button><button type="button" onClick={onClose}>Batal</button>
       </div>
     </form>

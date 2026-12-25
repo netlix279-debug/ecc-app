@@ -24,7 +24,7 @@ if (!email || !password) {
   if (password.length < 10) throw new Error('RESET_PASSWORD minimal 10 karakter');
   const t = sas.find((s) => s.email.toLowerCase() === email.toLowerCase());
   if (!t) throw new Error('Email itu bukan akun Super Admin. Jalankan tanpa RESET_EMAIL untuk melihat daftarnya.');
-  await db.query(`UPDATE users SET password_hash = $2, status = 'active', updated_at = now() WHERE id = $1::uuid`, [t.id, await hashPassword(password)]);
+  await db.query(`UPDATE users SET password_hash = $2, ganti_password = false, status = 'active', updated_at = now() WHERE id = $1::uuid`, [t.id, await hashPassword(password)]);
   await db.query(`UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1::uuid AND revoked_at IS NULL`, [t.id]);
   await db.query(`INSERT INTO audit_logs (actor_id, action, entity, entity_id, meta) VALUES (NULL, 'sa_password_reset_cli', 'user', $1, '{}'::jsonb)`, [t.id]);
   console.log(`Password Super Admin diganti: ${t.email}`);

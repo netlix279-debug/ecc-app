@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ASAL_INFO, TUJUAN_KURSUS, WALI_HUBUNGAN, batasLahir } from '@ecc/shared';
 import { PasswordInput, useRealtime } from '@ecc/ui';
 import { api, setToken } from '../api';
+import type { Me } from '../App';
 import Field from '../Field';
 import { useForm } from '../form';
 import Loading from '../Loading';
@@ -84,26 +85,27 @@ function InfoPromo({ id, awal }: { id: string; awal: boolean }) {
   );
 }
 
-/** Setelah berhasil, siswa dikeluarkan dan diarahkan ke halaman masuk. */
-function GantiPassword({ onSelesai }: { onSelesai: () => Promise<void> }) {
+/** Setelah berhasil, siswa dikeluarkan dan diarahkan ke halaman masuk. `awal` = password masih buatan kantor: setelah diganti, akunnya langsung terbuka. */
+export function GantiPassword({ onSelesai, awal, onKeluar }: { onSelesai: (user: Me) => Promise<void>; awal?: boolean; onKeluar?: () => void }) {
   const [pw, setPw] = useState({ current: '', next: '', ulang: '' });
   const fm = useForm();
   return (
     <form className="card" noValidate onSubmit={fm.submit(async () => {
       if (pw.next !== pw.ulang) { fm.setErrors({ ulang: 'Password baru dan pengulangannya tidak sama' }); return; }
-      const r = await api<{ accessToken: string }>('/auth/password', { method: 'POST', body: JSON.stringify({ current: pw.current, next: pw.next }) });
+      const r = await api<{ accessToken: string; user: Me }>('/auth/password', { method: 'POST', body: JSON.stringify({ current: pw.current, next: pw.next }) });
       if (r?.accessToken) setToken(r.accessToken);
-      await onSelesai();
+      await onSelesai(r.user);
     })}>
-      <h3>Ganti password</h3>
+      <h3>{awal ? 'Buat password Anda sendiri' : 'Ganti password'}</h3>
+      {awal && <p className="muted">Password akun ini dibuatkan kantor. Ganti dulu sebelum melanjutkan.</p>}
       <div className="grid satu-kolom">
-        <Field label="Password saat ini" name="current" error={fm.errors.current}><PasswordInput required autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
+        <Field label={awal ? 'Password dari kantor' : 'Password saat ini'} name="current" error={fm.errors.current}><PasswordInput required autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
         <Field label="Password baru" name="next" hint="Minimal 8 karakter" error={fm.errors.next}><PasswordInput required minLength={8} autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
         <Field label="Ulangi password baru" name="ulang" error={fm.errors.ulang}><PasswordInput required autoComplete="new-password" value={pw.ulang} onChange={(e) => setPw({ ...pw, ulang: e.target.value })} /></Field>
       </div>
       {fm.error && <p className="error" role="alert">{fm.error}</p>}
-      <p className="hint">Setelah diganti, Anda masuk lagi dengan password baru di semua perangkat.</p>
-      <button className="primary" disabled={fm.busy}>Ganti password</button>
+      {!awal && <p className="hint">Setelah diganti, Anda masuk lagi dengan password baru di semua perangkat.</p>}
+      <button className="primary" disabled={fm.busy}>Ganti password</button>{onKeluar && <> <button type="button" onClick={onKeluar}>Keluar</button></>}
     </form>
   );
 }

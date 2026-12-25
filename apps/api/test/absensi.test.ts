@@ -197,7 +197,7 @@ describe('laporan harian', () => {
 
 describe('menyimpan nilai', () => {
   it('banyak sel sekaligus; ganda memakai yang terakhir; Admin juga mengisi; di luar 0-100 ditolak', async () => {
-    const k = (await api('put', `/api/akademik/komponen/${level}`, 'staff', { items: [{ nama: 'Tugas', bobot: 40 }, { nama: 'UAS', bobot: 60 }] }).expect(200)).body.items.map((x: any) => x.id);
+    const k = (await api('put', `/api/akademik/komponen/${level}`, 'admin', { items: [{ nama: 'Tugas', bobot: 40 }, { nama: 'UAS', bobot: 60 }] }).expect(200)).body.items.map((x: any) => x.id);
     const kirim = (who: string, rows: [string, number, number][]) => api('put', '/api/akademik/nilai', who, { level_id: level, rows: rows.map(([n, i, nilai]) => ({ siswa_id: s[n], komponen_id: k[i], nilai })) });
     await kirim('x', [['Ana', 0, 80], ['Ana', 1, 90.5], ['Budi', 0, 0], ['Budi', 0, 70]]).expect(204);
     const r = (await api('get', `/api/akademik/nilai/roster?level_id=${level}`, 'x').expect(200)).body.items;

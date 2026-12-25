@@ -6,9 +6,9 @@ import { authenticate } from '../../core/authenticate';
 import type { Db } from '../../core/db';
 import { AppError, conflict, forbidden } from '../../core/errors';
 import { h } from '../../core/http';
-import { likePattern, MAKS_UNDUH, offsetOf, paged, pageQuery } from '../../core/paging';
+import { likePattern, MAKS_UNDUH, offsetOf, paged, pageQuery, tanpaJumlah } from '../../core/paging';
 import { authorize } from '../../core/rbac';
-import { batas, bolehProgram, siswaScopeSql } from '../../core/scope';
+import { batas, bolehProgram, siswaLengkap, siswaScopeSql, tahuJumlahSiswa } from '../../core/scope';
 import { assertLevelsValid, biodataSchema, emailTaken, validateBiodata } from './service';
 import { gantiLevel } from '../keuangan/service';
 import { daftarUlangBilaPerlu } from '../cuti/service';
@@ -16,8 +16,11 @@ import { metodeBayar } from '../../core/validators';
 import { jadwalUntuk, sedangCuti, setJadwal } from './jadwal';
 
 const idSchema = z.string().uuid();
-const COLS = `s.id, s.no_induk, s.nama, s.tgl_lahir::text AS tgl_lahir, s.jenis_kelamin, s.alamat, s.hp, s.email, s.sekolah, s.wali_nama, s.wali_hp, s.wali_hubungan, s.kelas_sekolah, s.kecamatan, s.asal_info, s.tujuan_kursus, s.setuju_promosi, s.setuju_promosi_at, s.status, s.user_id IS NOT NULL AS punya_akun, s.created_at,
+const COLS = `s.id, s.no_induk, s.nama, s.tgl_lahir::text AS tgl_lahir, s.jenis_kelamin, s.alamat, s.hp, s.email, s.sekolah, s.wali_nama, s.wali_hp, s.wali_hubungan, s.kelas_sekolah, s.kecamatan, s.asal_info, s.tujuan_kursus, s.setuju_promosi, s.setuju_promosi_at, s.status, date_part('year', age((now() AT TIME ZONE 'Asia/Jakarta')::date, s.tgl_lahir))::int AS umur, s.user_id IS NOT NULL AS punya_akun, s.created_at,
   ${sedangCuti('s.id', `(now() AT TIME ZONE 'Asia/Jakarta')`)} AS cuti, EXISTS (SELECT 1 FROM cuti_siswa x WHERE x.siswa_id = s.id AND x.nonaktif_at IS NOT NULL AND x.daftar_ulang_at IS NULL) AS perlu_daftar_ulang`;
+/** Yang diperlukan untuk mengajar dan menghubungi wali. Guru dan Koordinator Level hanya menerima ini. */
+const RINGKAS = ['id', 'no_induk', 'nama', 'umur', 'kelas_sekolah', 'tujuan_kursus', 'wali_nama', 'wali_hp', 'status', 'cuti', 'program_aktif'];
+const biodataUntuk = ({ lengkap, ...x }: any) => (lengkap ? x : Object.fromEntries(Object.entries(x).filter(([k]) => RINGKAS.includes(k))));
 const actorOf = (req: Request) => req.auth!;
 /** Boleh mengubah data siswa lain; siswa sendiri hanya lewat pengajuan. */
 const mengubah = (roles: readonly Role[]) => scopesOf(roles, 'siswa', 'update').some((x) => x === 'all' || x === 'program');
@@ -30,7 +33,7 @@ export function siswaRoutes(db: Db) {
   async function load(req: Request, id: string) {
     const args: unknown[] = [id];
     const scope = siswaScopeSql(req, 's', args);
-    const [row] = await db.query<any>(`SELECT ${COLS} FROM siswa s WHERE s.id = $1 ${scope ? 'AND ' + scope : ''}`, args);
+    const [row] = await db.query<any>(`SELECT ${COLS}, ${siswaLengkap(actorOf(req), req.scopes!, 's', args)} AS lengkap FROM siswa s WHERE s.id = $1 ${scope ? 'AND ' + scope : ''}`, args);
     if (!row) throw new AppError(404, 'NOT_FOUND', 'Siswa tidak ditemukan.');
     return row;
   }
@@ -44,22 +47,24 @@ export function siswaRoutes(db: Db) {
 
   r.get('/', authorize('siswa', 'read'), h(async (req, res) => {
     const pq = pageQuery.parse(req.query);
-    pq.pageSize = Math.min(pq.pageSize, 50); // daftar lengkap hanya lewat unduhan, yang dibatasi dan dicatat
     const status = z.enum(['active', 'inactive', 'all']).default('all').parse(req.query.status);
     const args: unknown[] = [];
     const w: string[] = [];
     const sc = siswaScopeSql(req, 's', args);
     if (sc) w.push(sc);
     if (status !== 'all') { args.push(status); w.push(`s.status = $${args.length}`); }
-    if (pq.q) { args.push(likePattern(pq.q)); w.push(`(s.nama ILIKE $${args.length} OR s.no_induk ILIKE $${args.length} OR s.email ILIKE $${args.length} OR coalesce(s.hp,'') ILIKE $${args.length})`); }
+    const lengkap = () => siswaLengkap(actorOf(req), req.scopes!, 's', args);
+    // pencarian tidak boleh menebak email atau HP yang tidak ditampilkan
+    if (pq.q) { const l = lengkap(), p = `$${args.push(likePattern(pq.q))}`; w.push(`(s.nama ILIKE ${p} OR s.no_induk ILIKE ${p} OR (${l} AND (s.email ILIKE ${p} OR coalesce(s.hp,'') ILIKE ${p})))`); }
     const from = `FROM siswa s ${w.length ? 'WHERE ' + w.join(' AND ') : ''}`;
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
     const tampil = enrTampil(req, args);
     const items = await db.query(
-      `SELECT ${COLS}, (SELECT string_agg(p.name || ' - ' || l.nama, ', ' ORDER BY p.id) FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
+      `SELECT ${COLS}, ${lengkap()} AS lengkap, (SELECT string_agg(p.name || ' - ' || l.nama, ', ' ORDER BY p.id) FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
                          WHERE e.siswa_id = s.id AND e.status = 'active' ${tampil}) AS program_aktif
          ${from} ORDER BY s.nama, s.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
-    res.json({ ...paged(items, n!, pq), canWrite: mengubah(actorOf(req).roles), canStatus: actorOf(req).roles.some((x) => x === 'SA' || x === 'Admin') });
+    const hal = paged(items.map(biodataUntuk), n!, pq);
+    res.json({ ...(tahuJumlahSiswa(actorOf(req)) ? hal : tanpaJumlah(hal)), canWrite: mengubah(actorOf(req).roles), canStatus: actorOf(req).roles.some((x) => x === 'SA' || x === 'Admin') });
   }));
 
   /** Unduhan daftar siswa. Sengaja tanpa HP, alamat, email, dan data wali: berkasnya bisa berpindah tangan di luar portal. Tercatat di Riwayat perubahan. */
@@ -80,7 +85,7 @@ export function siswaRoutes(db: Db) {
     const enrollments = await db.query(
       `SELECT e.id, e.program_id, p.name AS program, e.level_id, l.nama AS level, e.status, e.gratis, e.mulai::text AS mulai
          FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id WHERE e.siswa_id = $1 ${enrTampil(req, args)} ORDER BY e.status, p.id`, args);
-    res.json({ item, enrollments });
+    res.json({ item: biodataUntuk(item), enrollments });
   }));
 
   function needWrite(req: Request) {

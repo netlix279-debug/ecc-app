@@ -56,14 +56,22 @@ export function mayWrite(roles: readonly Role[], def: EntityDef): boolean {
 
 const HARGA = ['harga_jual', 'harga_beli'];
 const bolehHarga = (roles: readonly Role[]) => can(roles, 'harga_buku', 'update') !== null;
-/** Kolom buku yang tidak boleh dilihat peran ini. */
-function tersembunyi(def: EntityDef, roles: readonly Role[]): string[] {
+/** Data pribadi guru: siapa yang melihat apa. Selain ini hanya nama dan program. Guru selalu melihat miliknya sendiri lengkap. */
+const LIHAT_GURU: Record<'alamat' | 'email' | 'hp', readonly Role[]> = {
+  alamat: ['SA', 'Admin', 'HRKeuangan'],
+  email: ['SA', 'Admin', 'HRKeuangan', 'Principal', 'KoorProgram', 'Staff'],
+  hp: ['SA', 'Admin', 'HRKeuangan', 'Principal', 'KoorProgram', 'KoorLevel', 'FrontOffice', 'Staff'],
+};
+const guruTersembunyi = (roles: readonly Role[]) => (Object.keys(LIHAT_GURU) as (keyof typeof LIHAT_GURU)[]).filter((k) => !roles.some((r) => LIHAT_GURU[k].includes(r)));
+/** Kolom buku dan guru yang tidak boleh dilihat pengguna ini. */
+function tersembunyi(def: EntityDef, { roles, userId }: Pick<Actor, 'roles' | 'userId'>, row: Data): string[] {
+  if (def.type === 'guru') return row.user_id === userId ? [] : guruTersembunyi(roles);
   if (def.type !== 'buku' || roles.includes('SA') || roles.includes('Admin')) return [];
   const penyetuju = isApprover(roles, 'buku');
   return [...(can(roles, 'harga_buku', 'read') ? [] : ['harga_jual']), ...(bolehHarga(roles) || penyetuju ? [] : ['harga_beli']), ...(mayWrite(roles, def) || penyetuju ? [] : ['hp_sales'])];
 }
-export function sanitize<T extends Data | null>(def: EntityDef, roles: readonly Role[], row: T): T {
-  const hidden = tersembunyi(def, roles);
+export function sanitize<T extends Data | null>(def: EntityDef, actor: Pick<Actor, 'roles' | 'userId'>, row: T): T {
+  const hidden = row ? tersembunyi(def, actor, row) : [];
   return row && hidden.length ? Object.fromEntries(Object.entries(row).filter(([k]) => !hidden.includes(k))) as T : row;
 }
 /** Harga buku hanya diisi peran yang boleh mengubah harga; kiriman peran lain diabaikan. */
@@ -82,7 +90,8 @@ export async function listEntities(db: Db, def: EntityDef, actor: Actor, pq: Pag
   if (b) where.push(b);
   if (pq.q) {
     params.push(likePattern(pq.q));
-    where.push(`t._s ILIKE $${params.length}`);
+    // pencarian tidak boleh menebak email atau HP guru yang tidak ditampilkan
+    where.push(`${def.type === 'guru' && guruTersembunyi(actor.roles).includes('email') ? 't.nama' : 't._s'} ILIKE $${params.length}`);
   }
   const from = `FROM (SELECT ${def.select}, created_at AS _c, (${def.search}) AS _s FROM ${def.table}) t ${where.length ? 'WHERE ' + where.join(' AND ') : ''}`;
   const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, params);
@@ -91,7 +100,7 @@ export async function listEntities(db: Db, def: EntityDef, actor: Actor, pq: Pag
        ${from} ORDER BY ${def.order ? `${def.order}, ` : ''}t._c, t.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`,
     params,
   );
-  return paged(rows.map((r) => { const { _c, _s, ...rest } = r as Data; return sanitize(def, actor.roles, rest); }), n!, pq);
+  return paged(rows.map((r) => { const { _c, _s, ...rest } = r as Data; return sanitize(def, actor, rest); }), n!, pq);
 }
 
 function assertCreator(actor: Actor, def: EntityDef) {
@@ -232,7 +241,7 @@ export async function listRequests(db: Db, actor: Actor, view: 'pending' | 'mine
        ${from} ORDER BY ${order} LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, params);
   const rujukan = await namaRujukan(db, items);
   return {
-    ...paged(items.map((r) => ({ ...r, payload_before: sanitize(ENTITIES[r.entity_type], actor.roles, r.payload_before), payload_after: sanitize(ENTITIES[r.entity_type], actor.roles, r.payload_after),
+    ...paged(items.map((r) => ({ ...r, payload_before: sanitize(ENTITIES[r.entity_type], actor, r.payload_before), payload_after: sanitize(ENTITIES[r.entity_type], actor, r.payload_after),
       boleh: r.status === 'pending' && canDecide({ id: actor.userId, roles: actor.roles }, r.entity_type, r.requested_by ?? '', hanyaStok(r)).allowed })), n!, pq),
     rujukan, jumlah,
   };

@@ -16,6 +16,13 @@ const PENAGIH = bisa('tagihan', 'create');
 const KERINGANAN = bisa('keringanan', 'update');
 /** mengurus data siswa, bukan data sendiri */
 const PENGURUS = bisa('siswa', 'update');
+/** membuka daftar tagihan dan kwitansi semua siswa; Front Office memilih siswanya dulu */
+const DAFTAR_UANG = bisa('unduh_tagihan', 'read');
+const PER_SISWA = kecuali(bisa('tagihan', 'read'), ...DAFTAR_UANG);
+const LIHAT_UANG = bisa('pembayaran', 'read');
+/** tidak menerima jumlah siswa, jadi daftar dan pesannya tanpa angka total */
+const TANPA_JUMLAH = kecuali(bisa('siswa', 'read'), ...bisa('dashboard_siswa', 'read'));
+const MENGAJAR: Role[] = ['Guru', 'KoorLevel'];
 
 /** Langkah yang sama untuk Guru, Level, Buku, dan Jadwal (halaman data master yang perlu persetujuan). */
 const ubahMaster = (untuk: Role[]): Bagian => ({
@@ -36,7 +43,8 @@ export const PANDUAN_UMUM: Panduan = {
     { judul: 'Membuka rincian di HP', langkah: ['Daftar di HP menampilkan nama, satu info penting, dan statusnya.', 'Ketuk kartunya untuk melihat data lain dan tombol aksinya. Ketuk lagi untuk menutup.'] },
     { judul: 'Mengulang tur singkat', langkah: ['Klik lingkaran inisial nama Anda di kanan atas.', 'Pilih Lihat tur singkat. Tur ini juga tampil sendiri saat Anda pertama kali masuk di sebuah perangkat.'] },
     { judul: 'Mengganti nama atau password', langkah: ['Klik lingkaran inisial nama Anda di kanan atas, lalu pilih Profil saya.', 'Isi password saat ini dan password baru, lalu klik Ganti password. Anda akan keluar dari perangkat lain.'] },
-    { judul: 'Lupa password', langkah: ['Di halaman masuk, klik Lupa password dan isi email Anda.', 'Admin atau SA mengirimkan tautan kepada Anda. Tautan berlaku 24 jam dan hanya sekali pakai.', 'Buka tautan itu, lalu buat password baru.'] },
+    { judul: 'Masuk pertama kali', langkah: ['Masuk dengan email dan password yang diberikan kantor.', 'Portal langsung meminta Anda membuat password sendiri. Isi password dari kantor, lalu password baru minimal 8 karakter dua kali.', 'Klik Simpan dan lanjutkan. Jangan beri tahu password baru itu kepada siapa pun, termasuk admin.'] },
+    { judul: 'Lupa password', langkah: ['Di halaman masuk, klik Lupa password dan isi email Anda.', 'Admin atau SA mengirimkan tautan kepada Anda. Untuk akun Principal dan HR & Keuangan, hanya SA yang bisa. Tautan berlaku 24 jam dan hanya sekali pakai.', 'Buka tautan itu, lalu buat password baru.'] },
   ],
 };
 
@@ -78,7 +86,8 @@ export const PANDUAN: Record<string, Panduan> = {
   '/siswa': {
     ringkas: 'Data siswa yang pendaftarannya sudah disetujui, beserta program, level, dan jadwalnya.',
     bagian: [
-      { judul: 'Melihat data siswa', langkah: ['Cari dengan nama, nomor induk, email, atau nomor HP.', 'Klik barisnya untuk membuka rincian.'] },
+      { judul: 'Melihat data siswa', untuk: kecuali(bisa('siswa', 'read'), ...MENGAJAR), langkah: ['Cari dengan nama, nomor induk, email, atau nomor HP.', 'Klik barisnya untuk membuka rincian.'] },
+      { judul: 'Melihat data siswa', untuk: MENGAJAR, langkah: ['Cari dengan nama atau nomor induk, lalu klik barisnya.', 'Anda melihat umur, kelas di sekolah, tujuan kursus, serta nama dan HP walinya. Untuk data lain, tanyakan kepada Front Office atau Koordinator Program.'] },
       { judul: 'Melihat kartu bayaran', untuk: bisa('tagihan', 'read'), langkah: ['Buka rincian siswa, lalu klik Kartu bayaran.', 'Kartu menunjukkan bulan yang sudah lunas, belum dibayar, dan terlambat di setiap program.'] },
       { judul: 'Mengubah data siswa', untuk: PENGURUS, langkah: ['Buka rincian siswa, lalu klik Ubah data.', 'Perbaiki isiannya, lalu klik Simpan.'] },
       { judul: 'Memilih atau memindah jadwal', untuk: PENGURUS, langkah: ['Buka rincian siswa, lalu cari bagian Jadwal.', 'Klik Pilih jadwal atau Ubah jadwal, centang jadwalnya, lalu klik Simpan.', 'Jadwal yang penuh atau bentrok tidak bisa dipilih.'] },
@@ -88,14 +97,14 @@ export const PANDUAN: Record<string, Panduan> = {
       { judul: 'Mengunduh daftar siswa', untuk: bisa('unduh_siswa', 'read'), langkah: ['Saring statusnya bila perlu, lalu klik Unduh CSV. Isinya hanya nomor induk, nama, program, dan status.', 'Setiap unduhan tercatat di Riwayat perubahan.'] },
       { judul: 'Menonaktifkan siswa', untuk: KERINGANAN, langkah: ['Buka rincian siswa, lalu klik Nonaktifkan. Siswa tidak bisa masuk lagi sampai diaktifkan kembali.', 'Siswa yang nonaktif karena cuti lebih dari 2 bulan harus membayar biaya registrasi lagi saat diaktifkan.'] },
     ],
-    catatan: [{ teks: 'Siswa baru ditambahkan lewat menu Registrasi, bukan dari halaman ini.', untuk: PENGURUS }, { teks: 'Anda hanya melihat siswa di jadwal yang Anda ajar. Siswa yang belum dipilihkan jadwal terlihat oleh semua guru di levelnya.', untuk: ['Guru'] }, { teks: 'Anda hanya melihat siswa di program atau level yang Anda pegang. Siswa yang ikut dua program terlihat oleh kedua koordinatornya, tetapi tagihan, absensi, dan nilainya hanya dari program Anda sendiri.', untuk: KOORDINATOR }],
+    catatan: [{ teks: 'Siswa baru ditambahkan lewat menu Registrasi, bukan dari halaman ini.', untuk: PENGURUS }, { teks: 'Daftar tidak menampilkan jumlah seluruh siswa. Pakai pencarian untuk menemukan siswanya.', untuk: TANPA_JUMLAH }, { teks: 'Anda hanya melihat siswa di jadwal yang Anda ajar. Siswa yang belum dipilihkan jadwal terlihat oleh semua guru di levelnya.', untuk: ['Guru'] }, { teks: 'Anda hanya melihat siswa di program atau level yang Anda pegang. Siswa yang ikut dua program terlihat oleh kedua koordinatornya, tetapi tagihan, absensi, dan nilainya hanya dari program Anda sendiri.', untuk: KOORDINATOR }],
   },
   '/guru': {
     ringkas: 'Data guru. Akun untuk masuk dibuat sekaligus saat guru ditambahkan.',
     bagian: [
-      { judul: 'Menambah guru dan akunnya', untuk: bisa('guru', 'create'), langkah: ['Klik Tambah guru.', 'Isi nama, email, password awal, dan program yang diajar, lalu klik Simpan & ajukan.', 'Setelah disetujui di menu Persetujuan, guru bisa masuk dengan email dan password awal itu.'] },
+      { judul: 'Menambah guru dan akunnya', untuk: bisa('guru', 'create'), langkah: ['Klik Tambah guru.', 'Isi nama, email, password awal, dan program yang diajar, lalu klik Simpan & ajukan.', 'Setelah disetujui di menu Persetujuan, guru bisa masuk dengan email dan password awal itu, lalu diminta membuat passwordnya sendiri.'] },
       ubahMaster(bisa('guru', 'create')),
-      { judul: 'Melihat data guru', langkah: ['Cari dengan nama, email, atau nomor HP.'] },
+      { judul: 'Melihat data guru', langkah: ['Cari dengan nama guru.', 'Yang tampil mengikuti tugas Anda. Alamat hanya terlihat oleh HR & Keuangan, Admin, SA, dan guru itu sendiri. Sesama guru hanya melihat nama dan programnya.'] },
     ],
     catatan: [{ teks: APPROVAL, untuk: bisa('guru', 'create') }, { teks: 'Guru yang dinonaktifkan tidak bisa masuk lagi setelah disetujui. Akunnya aktif kembali bila gurunya diaktifkan.', untuk: bisa('guru', 'create') }],
   },
@@ -146,7 +155,7 @@ export const PANDUAN: Record<string, Panduan> = {
       { judul: 'Memutuskan cuti guru dan staf', untuk: memutuskan('cuti_pegawai'), langkah: ['Buka tab Guru dan staf. Untuk guru, kelas yang terdampak tampil di bawah tanggalnya.', 'Klik Setujui lalu konfirmasi, atau klik Tolak dan isi alasannya.'] },
       { judul: 'Mengatur kelas guru yang cuti', untuk: bisa('jadwal', 'update'), langkah: ['Selama ada kelas yang belum ada penggantinya, lonceng menampilkan Kelas guru cuti belum ada pengganti. Klik baris itu, atau buka cuti gurunya dengan saringan Disetujui.', 'Klik Atur pengganti pada kelas yang belum ada penggantinya. Pertemuan lain selama cuti langsung tercentang.', 'Pilih guru pengganti atau tiadakan pertemuannya, lalu klik Simpan.'] },
     ],
-    catatan: [{ teks: 'Cuti siswa boleh mulai tanggal berapa pun. Bila mulai di tengah bulan, bulan itu tetap ditagih penuh dan bebas biaya mulai tanggal 1 bulan berikutnya, paling lama 2 bulan. Contoh: mulai 16 Januari, Januari tetap dibayar, bebas biaya Februari dan Maret.', untuk: PENGURUS }, { teks: 'Siswa boleh cuti lagi setelah satu bulan penuh belajar.', untuk: PENGURUS }, { teks: 'Siswa yang rencananya cuti 1 bulan tetapi belum menekan Masuk lagi tetap dihitung cuti sampai 2 bulan.', untuk: PENGURUS }, { teks: 'Menyetujui cuti guru tidak otomatis menunjuk pengganti. Kelas yang belum diatur tetap tercatat atas nama guru itu.', untuk: memutuskan('cuti_pegawai') }, { teks: 'Untuk siswa yang ikut dua program, cukup salah satu Koordinator Programnya yang memutuskan.', untuk: ['KoorProgram'] }],
+    catatan: [{ teks: 'Cuti siswa boleh mulai tanggal berapa pun. Bila mulai di tengah bulan, bulan itu tetap ditagih penuh dan bebas biaya mulai tanggal 1 bulan berikutnya, paling lama 2 bulan. Contoh: mulai 16 Januari, Januari tetap dibayar, bebas biaya Februari dan Maret.', untuk: PENGURUS }, { teks: 'Siswa boleh cuti lagi setelah satu bulan penuh belajar.', untuk: PENGURUS }, { teks: 'Alasan cuti siswa hanya terlihat oleh yang memutuskannya. Anda melihat tanggalnya saja.', untuk: kecuali(['Principal', 'KoorLevel', 'FrontOffice', 'Staff'], ...memutuskan('cuti_siswa')) }, { teks: 'Siswa yang rencananya cuti 1 bulan tetapi belum menekan Masuk lagi tetap dihitung cuti sampai 2 bulan.', untuk: PENGURUS }, { teks: 'Menyetujui cuti guru tidak otomatis menunjuk pengganti. Kelas yang belum diatur tetap tercatat atas nama guru itu.', untuk: memutuskan('cuti_pegawai') }, { teks: 'Untuk siswa yang ikut dua program, cukup salah satu Koordinator Programnya yang memutuskan.', untuk: ['KoorProgram'] }],
   },
   '/absensi': {
     ringkas: 'Mencatat kehadiran siswa di setiap pertemuan.',
@@ -196,8 +205,10 @@ export const PANDUAN: Record<string, Panduan> = {
     ringkas: 'Tagihan siswa, pembayaran, dan kwitansi. Tagihan yang lewat jatuh tempo berwarna merah, dengan jumlah hari terlambatnya.',
     bagian: [
       { judul: 'Memeriksa pembayaran dari siswa', untuk: PENAGIH, langkah: ['Pembayaran yang dikabarkan siswa tampil di bagian atas halaman, lengkap dengan cara bayarnya: tunai, QRIS, atau transfer.', 'Klik Lihat bukti bila ada. Bukti tidak wajib, jadi bila tidak ada cocokkan dengan uang yang masuk.', 'Klik Setujui bila uangnya sudah diterima. Pembayaran tercatat otomatis.', 'Klik Tolak dan isi alasannya bila tidak sesuai. Siswa bisa mengirim ulang.'] },
-      { judul: 'Mencatat pembayaran langsung', untuk: PENAGIH, langkah: ['Cari tagihan, lalu klik ikon mata (Lihat rincian).', 'Klik Catat pembayaran, pilih cara bayarnya, lalu isi jumlahnya. Klik Isi sisa tagihan bila dibayar lunas.', 'Klik Simpan pembayaran, lalu konfirmasi jumlahnya. Kwitansinya langsung muncul di rincian.'] },
-      { judul: 'Melihat dan mencetak kwitansi', langkah: ['Buka tab Kwitansi, lalu cari nama siswa atau nomor kwitansinya.', 'Klik ikon kwitansi, lalu klik Cetak / simpan PDF.'] },
+      { judul: 'Mencatat pembayaran langsung', untuk: PENAGIH, langkah: ['Cari siswanya, lalu klik ikon mata (Lihat rincian) di tagihannya.', 'Klik Catat pembayaran, pilih cara bayarnya, lalu isi jumlahnya. Klik Isi sisa tagihan bila dibayar lunas.', 'Klik Simpan pembayaran, lalu konfirmasi jumlahnya. Kwitansinya langsung muncul di rincian.'] },
+      { judul: 'Membuka tagihan seorang siswa', untuk: PER_SISWA, langkah: ['Ketik nama atau nomor induk di Cari tagihan seorang siswa, lalu pilih siswanya.', 'Semua tagihannya tampil beserta sisa yang belum dibayar. Klik Ganti siswa untuk melayani siswa berikutnya.', 'Bila Anda tahu nomor tagihannya, ketik di kolom Cari di bagian atas portal.'] },
+      { judul: 'Melihat dan mencetak kwitansi', untuk: PER_SISWA, langkah: ['Buka tab Kwitansi. Yang tampil adalah pembayaran yang diterima atau dicatat hari ini.', 'Untuk kwitansi lama, cari dan pilih siswanya di bagian atas.', 'Klik ikon kwitansi, lalu klik Cetak / simpan PDF.'] },
+      { judul: 'Melihat dan mencetak kwitansi', untuk: DAFTAR_UANG, langkah: ['Buka tab Kwitansi, lalu cari nama siswa atau nomor kwitansinya.', 'Klik ikon kwitansi, lalu klik Cetak / simpan PDF.'] },
       { judul: 'Melihat dan mencetak kartu bayaran', langkah: ['Buka rincian tagihan siswa, lalu klik Kartu bayaran. Tombol yang sama ada di rincian siswa pada menu Siswa.', 'Hijau berarti lunas, kuning belum dibayar, merah terlambat, dan biru sedang diperiksa. Bulan cuti ditandai Cuti dan tidak ditagih. Tagihan paket mengisi semua bulannya.', 'Klik satu bulan untuk membuka tagihan dan kwitansinya. Klik panah untuk pindah tahun.', 'Klik Cetak / simpan PDF untuk mencetaknya. Kartu terisi sendiri dari pembayaran yang dicatat.'] },
       { judul: 'Mengubah tagihan', untuk: KERINGANAN, langkah: ['Buka rincian tagihan, lalu klik Ubah tagihan.', 'Ubah jatuh tempo atau nominalnya, isi alasannya, lalu klik Simpan perubahan.', 'Tagihan yang sudah ada pembayarannya tidak bisa diubah. Nominal paket mengikuti menu Tarif.'] },
       { judul: 'Menjual buku saja', untuk: PENAGIH, langkah: ['Klik Jual buku, ketik nama siswa, lalu pilih siswanya. Program, level, dan bukunya langsung tampil.', 'Centang buku yang dibeli dan isi jumlahnya. Untuk buku di luar level siswa, pakai Buku lain.', 'Pilih cara bayar, lalu klik Simpan dan catat lunas. Tagihan, pembayaran, dan kwitansi dibuat sekaligus, dan stok berkurang.', 'Bila belum dibayar, hapus centang Sudah dibayar lunas sekarang, lalu klik Buat tagihan.'] },
@@ -222,7 +233,7 @@ export const PANDUAN: Record<string, Panduan> = {
   '/pesan': {
     ringkas: 'Pengumuman ke kotak masuk siswa di web.',
     bagian: [
-      { judul: 'Membuat pesan', untuk: bisa('pesan', 'create'), langkah: ['Klik Buat pesan, lalu isi judul dan isi pesan.', 'Pilih target: semua siswa, per program, per level, atau siswa tertentu.', 'Klik Lihat jumlah penerima untuk memeriksa, lalu klik Ajukan untuk disetujui.', 'Koordinator dan guru hanya bisa mengirim ke siswa yang dipegangnya.'] },
+      { judul: 'Membuat pesan', untuk: bisa('pesan', 'create'), langkah: ['Klik Buat pesan, lalu isi judul dan isi pesan.', 'Pilih target: semua siswa, per program, per level, atau siswa tertentu.', 'Klik Lihat jumlah penerima atau Periksa penerima untuk memeriksa, lalu klik Ajukan untuk disetujui.', 'Koordinator dan guru hanya bisa mengirim ke siswa yang dipegangnya.'] },
       { judul: 'Menyetujui pesan', untuk: memutuskan('pesan'), langkah: ['Klik ikon mata (Lihat) pada pesan yang menunggu.', 'Klik Setujui & kirim lalu konfirmasi, atau klik Tolak dan isi alasannya.'] },
       { judul: 'Menyetujui semua pesan sekaligus', untuk: memutuskan('pesan'), langkah: ['Klik Setujui semua di atas daftar, lalu periksa judulnya di popup. Untuk membaca isinya dulu, tutup popup lalu klik ikon mata (Lihat).', 'Klik tombol Setujui di popup. Semuanya langsung terkirim ke siswa dan tidak bisa ditarik kembali.'] },
     ],
@@ -244,6 +255,8 @@ export const PANDUAN: Record<string, Panduan> = {
       { judul: 'Mendaftarkan siswa dari kantor', untuk: bisa('registrasi', 'create'), langkah: ['Klik Pendaftaran baru, lalu isi data siswa. Umur siswa harus 2 sampai 60 tahun. Data wali wajib untuk siswa di bawah 18 tahun.', 'Kelas di sekolah, kecamatan, tahu ECC dari mana, dan tujuan kursus boleh dikosongkan.', 'Pilih program dan levelnya. Placement Test hanya ada di Bahasa Inggris, untuk siswa yang belum tahu levelnya.', 'Pilih bulanan atau paket.', 'Centang buku yang dibeli. Buku yang tidak dicentang tidak ditagihkan.', 'Pilih cara bayar (wajib): tunai, QRIS, atau transfer. Unggah bukti QRIS atau transfer bila ada.', 'Bacakan teks Persetujuan data kepada siswa atau walinya, lalu centang Sudah disetujui secara lisan. Tanpa centang ini pendaftaran tidak bisa dikirim.', 'Tanyakan terpisah soal info promo. Boleh ditolak. Lalu klik Kirim pendaftaran.'] },
       { judul: 'Menyetujui pendaftaran', untuk: memutuskan('registrasi_siswa'), langkah: ['Klik baris pendaftar, lalu periksa data dan pembayarannya.', 'Bukti bayar tidak wajib. Bila tidak ada, pastikan uangnya sudah diterima, atau centang Bebaskan biaya registrasi (hanya Koordinator Program, Admin, dan SA).', 'Klik Lanjut: pilih jadwal, lalu pilih jadwalnya atau centang Tentukan nanti.', 'Klik Lanjut: periksa biaya, lalu periksa bukunya: beli, tidak beli, atau gratis. Gratis perlu alasan dan hanya bisa dipilih Koordinator Program, Admin, dan SA.', 'Isi jumlah uang yang diterima dan cara bayarnya, lalu klik Setujui dan buat tagihan. Akun siswa langsung aktif.'] },
       { judul: 'Meminta revisi atau menolak', untuk: memutuskan('registrasi_siswa'), langkah: ['Di langkah pertama, klik Minta revisi bila pembayarannya perlu diperbaiki, atau Tolak bila pendaftaran tidak diterima.', 'Isi alasannya. Pendaftar membacanya di halaman Cek status.'] },
+      { judul: 'Mencocokkan uang pendaftaran', untuk: ['HRKeuangan'], langkah: ['Cari dengan nama atau kode, lalu klik barisnya.', 'Anda melihat program, biaya, cara bayar, dan bukti bayarnya.'] },
+      { judul: 'Melengkapi bukti bayar', untuk: kecuali(bisa('registrasi', 'update'), ...LIHAT_UANG), langkah: ['Kolom Pembayaran menunjukkan Sudah ada bukti atau Belum ada bukti.', 'Bila belum ada, klik barisnya lalu unggah buktinya. Isi bukti dan biayanya diperiksa Front Office.'] },
     ],
     catatan: [{ teks: 'Bila uang yang diterima kurang, sisanya menjadi tagihan. Bila lebih, pendaftaran tidak bisa disetujui sampai jumlahnya sesuai.', untuk: memutuskan('registrasi_siswa') }, { teks: 'Pendaftaran yang Anda buat sendiri harus disetujui orang lain.', untuk: ['Staff', 'FrontOffice'] }, { teks: 'Anda melihat dan memutuskan pendaftaran untuk program Anda saja.', untuk: ['KoorProgram'] }],
   },
@@ -267,13 +280,13 @@ export const PANDUAN: Record<string, Panduan> = {
   '/access': {
     ringkas: 'Akun yang bisa masuk ke portal dan web, beserta perannya.',
     bagian: [
-      { judul: 'Membuat akun', langkah: ['Klik Tambah akun, isi nama, email, dan password, lalu pilih peran dan klik Simpan akun.', 'Untuk guru, pakai menu Guru supaya data dan akunnya dibuat sekaligus.'] },
+      { judul: 'Membuat akun', langkah: ['Klik Tambah akun, isi nama, email, dan password awal, lalu pilih peran dan klik Simpan akun.', 'Beri tahu password awal itu kepada orangnya. Ia diminta menggantinya saat pertama masuk.', 'Untuk guru, pakai menu Guru supaya data dan akunnya dibuat sekaligus.'] },
       { judul: 'Membuat akun koordinator', langkah: ['Pilih peran Koordinator Program, lalu centang program yang dipegangnya. Boleh lebih dari satu.', 'Untuk Koordinator Level, centang level yang dipegangnya.', 'Orang itu hanya bisa membuka data di program atau level yang dicentang. Ubah kapan saja lewat Ubah peran.'] },
       { judul: 'Mengubah peran', langkah: ['Klik ikon orang bergerigi (Ubah peran) di baris akunnya.', 'Centang peran yang sesuai, lalu klik Simpan peran.', 'Peran akun siswa tidak bisa diubah, jadi ikonnya tidak ada di baris siswa. Bila siswa juga bekerja sebagai guru atau staf, buat akun baru dengan email lain.'] },
       { judul: 'Membantu yang lupa password', langkah: ['Klik ikon kunci (Reset password) pada permintaan yang masuk atau di baris akunnya.', 'Pastikan yang meminta memang pemilik akun, lalu kirim tautannya lewat WhatsApp.', 'Setelah membuat password baru, pemilik akun masuk lagi dengan password itu.'] },
       { judul: 'Menonaktifkan akun', langkah: ['Cari akunnya, lalu klik ikon daya merah (Nonaktifkan) dan konfirmasi. Orang itu tidak bisa masuk sampai diaktifkan kembali.'] },
     ],
-    catatan: [{ teks: 'Akun SA hanya bisa diubah oleh SA, dan hanya SA yang bisa memberi peran SA.', untuk: ['Admin'] }],
+    catatan: [{ teks: 'Akun SA, Principal, dan HR & Keuangan hanya bisa dibuat, diubah, direset, dinonaktifkan, atau dihapus oleh SA. Hanya SA yang bisa memberi ketiga peran itu.', untuk: ['Admin'] }],
   },
   '/pengaturan': {
     ringkas: 'Biaya pendaftaran, cara pembayaran, dan nomor WhatsApp.',
