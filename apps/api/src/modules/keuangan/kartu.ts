@@ -45,7 +45,7 @@ export async function kartuBayaran(db: Db, siswaId: string, tahunDiminta?: numbe
       WHERE e.siswa_id = $1 AND ($2::int[] IS NULL OR e.program_id = ANY($2)) ORDER BY p.id, (e.status = 'active') DESC, e.created_at DESC`, [siswaId, programSaja]);
   const tagihan = await db.query<any>(
     `SELECT t.*, (SELECT x.bulan_dilewati::text[] FROM tagihan x WHERE x.id = t.id) AS bulan_dilewati, (t.created_at AT TIME ZONE 'Asia/Jakarta')::date::text AS dibuat,
-            (SELECT max(p.tanggal)::text FROM pembayaran p WHERE p.tagihan_id = t.id) AS bayar_terakhir, k.status AS klaim_status, k.alasan_tolak AS klaim_alasan
+            (SELECT max(p.tanggal)::text FROM pembayaran p WHERE p.tagihan_id = t.id AND p.jumlah > 0) AS bayar_terakhir, k.status AS klaim_status, k.alasan_tolak AS klaim_alasan
        FROM (${TAGIHAN_SQL}) t
        LEFT JOIN LATERAL (SELECT status, alasan_tolak FROM pembayaran_klaim WHERE tagihan_id = t.id ORDER BY created_at DESC LIMIT 1) k ON true
       WHERE t.siswa_id = $1 AND NOT t.batal ${bt ? `AND ${bt}` : ''} ORDER BY t.jatuh_tempo, t.nomor`, args);

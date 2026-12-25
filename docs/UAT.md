@@ -51,7 +51,13 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Setujui semua di Persetujuan, tab Ubah data siswa, Cuti, Data master, Pesan, Pengingat tagihan, dan Usulan tarif: popup menampilkan daftarnya termasuk buatan sendiri, yang gagal tetap menunggu dengan alasannya. Di tab Pendaftaran dan Pembayaran siswa tombolnya tidak ada.
 - [ ] Tambah guru (dengan password awal): akun muncul di Akun pengguna sebagai "Menunggu data guru disetujui", belum bisa masuk; setelah disetujui bisa masuk.
 - [ ] Angka di menu Persetujuan sama dengan jumlah di tab-tabnya; baris di Perlu dikerjakan dan kotak angka di Beranda bisa diklik.
-- [ ] Front Office: tombol Pendaftaran baru, Terima pembayaran, Jual buku, dan Cari siswa di Beranda langsung membuka halamannya.
+- [ ] Front Office: tombol Pendaftaran baru, Terima pembayaran, Jual buku, Cari siswa, dan Tutup buku di Beranda langsung membuka halamannya.
+- [ ] Staff mengajukan pengeluaran dengan foto nota. HR & Keuangan menyetujuinya di Persetujuan, lalu Front Office mencatat uang keluarnya. Sebelum disetujui, tombol Catat pembayaran tidak ada.
+- [ ] Pengeluaran mulai Rp 1.000.000 (batas di Pengaturan, tab Alert dan batas angka) hanya bisa disetujui Principal, Admin, atau SA.
+- [ ] HR & Keuangan mencatat Gaji bulanan: Principal atau SA menyetujui. Tombol setuju tidak ada untuk Admin dan untuk HR & Keuangan.
+- [ ] Front Office menutup buku: uang tunai dihitung dulu, jumlah menurut portal dan selisihnya baru tampil setelah ditutup. Selisih muncul di Persetujuan untuk HR & Keuangan.
+- [ ] Setelah buku ditutup, pembayaran baru masuk hari buku berikutnya, termasuk di laporan.
+- [ ] Koreksi pembayaran (jumlah, cara bayar, siswa, batal, uang dikembalikan) disetujui orang lain. Sisa tagihan berubah, dan kwitansi yang batal bertanda DIBATALKAN di portal dan web siswa.
 - [ ] Tolak/minta revisi tanpa alasan menampilkan "Wajib diisi" (tidak diam-diam batal).
 - [ ] Detail baris terbuka sebagai panel kanan (layar penuh di HP); Esc menutup.
 - [ ] Tabel di HP tampil sebagai kartu tanpa geser samping.

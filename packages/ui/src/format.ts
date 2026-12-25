@@ -20,4 +20,4 @@ export function ketTempo(iso: string): string {
   return n < 0 ? `lewat ${-n} hari` : n === 0 ? 'hari ini' : n <= 7 ? `${n} hari lagi` : '';
 }
 
-export const rupiah = (n: number): string => 'Rp ' + Math.round(n).toLocaleString('id-ID');
+export const rupiah = (n: number): string => (Math.round(n) < 0 ? '-' : '') + 'Rp ' + Math.abs(Math.round(n)).toLocaleString('id-ID');

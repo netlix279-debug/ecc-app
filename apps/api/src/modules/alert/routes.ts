@@ -76,7 +76,7 @@ export function alertRoutes(db: Db) {
     const b = z.object({
       absen_beruntun: angka('absen_beruntun'), nilai_turun: angka('nilai_turun'), hadir_min: angka('hadir_min'), tagih_min: angka('tagih_min'),
       pendapatan_turun: angka('pendapatan_turun'), kelas_sepi: angka('kelas_sepi'), kelas_penuh: angka('kelas_penuh'),
-      harian_beruntun: angka('harian_beruntun'), harian_sebulan: angka('harian_sebulan'),
+      harian_beruntun: angka('harian_beruntun'), harian_sebulan: angka('harian_sebulan'), pengeluaran_besar: angka('pengeluaran_besar'),
     }).parse(req.body);
     const jadi = { ...(await angkaDashboard(db)), ...b };
     if (jadi.kelas_sepi >= jadi.kelas_penuh) throw invalid('Batas kelas sepi harus lebih kecil daripada batas kelas hampir penuh.', 'kelas_sepi');

@@ -38,7 +38,7 @@ const tanpaCatatan = (d: string) => d.replace(/ \[[^\]]* karena cuti\]$/, '');
 export async function sesuaikanTagihan(db: Db, siswaId: string, cuti: ReadonlySet<string>, o: { simpan: boolean; otomatis?: boolean }): Promise<Dampak[]> {
   const rows = await db.query<Baris>(
     `SELECT t.id, t.nomor, t.enrollment_id, date_trunc('month', t.periode_mulai)::date::text AS mulai, t.periode_bulan AS bulan, t.bulan_dilewati::text[] AS lewat, t.deskripsi,
-            EXISTS (SELECT 1 FROM pembayaran p WHERE p.tagihan_id = t.id) AS dibayar,
+            COALESCE((SELECT sum(p.jumlah) FROM pembayaran p WHERE p.tagihan_id = t.id), 0) > 0 AS dibayar,
             EXISTS (SELECT 1 FROM pembayaran_klaim k WHERE k.tagihan_id = t.id AND k.status = 'pending') AS klaim
        FROM tagihan t WHERE t.siswa_id = $1 AND t.jenis = 'course_fee' AND NOT t.batal AND t.periode_mulai IS NOT NULL ORDER BY t.periode_mulai, t.created_at, t.id ${o.simpan ? 'FOR UPDATE' : ''}`, [siswaId]);
   const out: Dampak[] = [];

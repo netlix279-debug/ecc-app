@@ -414,15 +414,15 @@ tr.sorot td { background: #fff8e6; } tr.sorot td:first-child { box-shadow: inset
 .menu-lain { position: relative; } .menu-lain > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; }
 .menu-lain > .menu { top: calc(100% + 6px); min-width: 220px; z-index: 6; } .menu-lain > .menu[hidden] { display: none; }
 .kalimat { padding: 10px 14px 14px; display: grid; gap: 10px; margin: 0; } .kalimat legend { font-weight: 600; padding: 0 6px; }
-.kalimat label { display: block; margin: 0; line-height: 2.4; } .kalimat input { width: 76px; margin: 0 4px; text-align: center; } .kalimat input[aria-invalid=true] { border-color: var(--danger); }
+.kalimat label { display: block; margin: 0; line-height: 2.4; } .kalimat input { width: 76px; margin: 0 4px; text-align: center; } .kalimat input.rupiah { width: 140px; } .kalimat input[aria-invalid=true] { border-color: var(--danger); }
 @media (min-width: 801px) { .stats.rapat { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); } }
 a.stat { color: inherit; text-decoration: none; transition: border-color .15s; } a.stat:hover { border-color: var(--accent); }
 .perhatian a { color: inherit; }
-.pintasan { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.pintasan { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
 .pintasan a { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 10px 12px; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; } .pintasan a:hover { filter: brightness(1.07); }
 .alert-daftar li > div { display: flex; align-items: center; gap: 10px; padding: 10px 4px; } .alert-daftar li > * > :first-child { width: 34px; flex: none; }
 .alert-daftar .jumlah { display: grid; place-items: center; height: 24px; border-radius: 999px; background: #fff3d6; color: #7a5300; font-size: 13px; }
 .kelas-list.tautan li { padding: 0; } .kelas-list.tautan li > a { display: flex; flex: 1; align-items: center; gap: 12px; padding: 10px 4px; color: var(--ink); text-decoration: none; } .kelas-list.tautan a:hover { background: var(--bg); }
 .kelas-list.tautan a > div { flex: 1; min-width: 0; } .kelas-list.tautan a > div span { display: block; color: var(--muted); font-size: 14px; }
-@media screen and (max-width: 800px) { .pintasan { grid-template-columns: 1fr 1fr; gap: 8px; } .menu-lain > .menu { left: 0; right: 0; } }
+@media screen and (max-width: 800px) { .pintasan { grid-template-columns: 1fr 1fr; gap: 8px; } .pintasan a:last-child:nth-child(odd) { grid-column: 1 / -1; } .menu-lain > .menu { left: 0; right: 0; } }
 @media screen and (max-width: 800px) { table[data-kartu] tbody td[data-hp=judul] { flex-wrap: wrap; column-gap: 12px; row-gap: 0; } }

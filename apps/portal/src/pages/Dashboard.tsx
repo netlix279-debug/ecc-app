@@ -8,11 +8,12 @@ import Grafik, { bulanPendek, Peringkat, persen, Stat } from '../components/Graf
 import DashboardKoordinator from '../components/DashboardKoordinator';
 import LaporanPrincipal from '../components/LaporanPrincipal';
 import HariIni from '../components/HariIni';
+import { labelKategori } from './Pengeluaran';
 import { METODE_LABEL, type MetodeBayar } from '@ecc/shared';
 
 const KAT: [string, string][] = [['course_fee', 'Biaya kursus'], ['buku', 'Buku'], ['ujian', 'Ujian / try out'], ['registrasi', 'Registrasi'], ['lainnya', 'Lain-lain']];
 type Agg = Record<string, number>;
-interface Keu { bulan: string; bulan_ini: { akrual: Agg; kas: Agg }; seri: { bulan: string; akrual: number; kas: number }[]; piutang: { total: number; jumlah_tagihan: number; lewat_jatuh_tempo: { jumlah_tagihan: number; total: number } };
+interface Keu { bulan: string; bulan_ini: { akrual: Agg; kas: Agg }; seri: { bulan: string; akrual: number; kas: number; pengeluaran: number }[]; pengeluaran: { total: number; per_kategori: { kategori: string; total: number }[] }; piutang: { total: number; jumlah_tagihan: number; lewat_jatuh_tempo: { jumlah_tagihan: number; total: number } };
   per_metode: { metode: string; total: number; n: number }[]; per_program: { program: string | null; total: number }[]; umur_tunggakan: { label: string; total: number; tagihan: number }[]; tunggakan_teratas: { nama: string; no_induk: string; total: number; sejak: string }[] }
 interface Sis { siswa_aktif: number; siswa_cuti: number; per_program: { program: string; siswa: number }[]; absensi: { hadir: number; izin: number; sakit: number; alpa: number; total: number; persen_hadir: number | null }; nilai_per_level: { program: string; level: string; rata_rata: number; siswa: number }[]; sering_alpa: { nama: string; no_induk: string; alpa: number }[] }
 function Keuangan() {
@@ -31,16 +32,18 @@ function Keuangan() {
       <div className="stats">
         <Stat label="Pendapatan bulan ini" value={rp(akrual.total ?? 0)} hint="paket dibagi rata per bulan" />
         <Stat label="Uang diterima" ke={tagihan('tab=kwitansi')} value={rp(kas.total ?? 0)} hint="pembayaran yang tercatat bulan ini" />
+        <Stat label="Uang keluar" ke={allowed('pengeluaran', 'read') && '/pengeluaran'} value={rp(d.pengeluaran.total)} hint={`sisa ${rp((kas.total ?? 0) - d.pengeluaran.total)} dari uang diterima`} />
         <Stat label="Belum dibayar siswa" ke={tagihan('status=belum_lunas')} value={rp(d.piutang.total)} hint={`${d.piutang.jumlah_tagihan} tagihan belum lunas`} />
         <Stat label="Terlambat dibayar" ke={tagihan('status=terlambat')} value={rp(d.piutang.lewat_jatuh_tempo.total)} hint={`${d.piutang.lewat_jatuh_tempo.jumlah_tagihan} tagihan`} />
       </div>
       <div className="panel">
         <h3 style={{ marginTop: 0 }}>Enam bulan terakhir</h3>
-        <Grafik judul="Pendapatan dan uang diterima enam bulan terakhir" seri={[{ nama: 'Pendapatan', warna: '#2563eb' }, { nama: 'Uang diterima', warna: '#7fb0ff' }]} tulis={rp} data={d.seri.map((x) => ({ label: bulanPendek(x.bulan), nilai: [x.akrual, x.kas] }))} />
+        <Grafik judul="Pendapatan, uang diterima, dan uang keluar enam bulan terakhir" seri={[{ nama: 'Pendapatan', warna: '#2563eb' }, { nama: 'Uang diterima', warna: '#7fb0ff' }, { nama: 'Uang keluar', warna: '#eb6834' }]} tulis={rp} data={d.seri.map((x) => ({ label: bulanPendek(x.bulan), nilai: [x.akrual, x.kas, x.pengeluaran] }))} />
       </div>
       <div className="dua-kolom">
         <div className="panel stack"><h3 style={{ margin: 0 }}>Uang diterima menurut cara bayar</h3><Peringkat tulis={rp} kosong="Belum ada pembayaran bulan ini." data={d.per_metode.map((m) => ({ label: METODE_LABEL[m.metode as MetodeBayar] ?? m.metode, nilai: m.total, ket: `${m.n} pembayaran` }))} /></div>
         <div className="panel stack"><h3 style={{ margin: 0 }}>Uang diterima per program</h3><Peringkat tulis={rp} kosong="Belum ada pembayaran bulan ini." data={d.per_program.map((x) => ({ label: x.program ?? 'Registrasi dan umum', nilai: x.total }))} /></div>
+        <div className="panel stack"><h3 style={{ margin: 0 }}>Uang keluar per jenis</h3><Peringkat tulis={rp} kosong="Belum ada pengeluaran bulan ini." data={d.pengeluaran.per_kategori.map((x) => ({ label: labelKategori(x.kategori), nilai: x.total }))} /></div>
         <div className="panel stack"><h3 style={{ margin: 0 }}>Lama tunggakan</h3><Peringkat tulis={rp} kosong="Tidak ada tagihan yang terlambat." data={d.umur_tunggakan.map((x) => ({ label: x.label, nilai: x.total, ket: `${x.tagihan} tagihan` }))} /></div>
         <div className="panel stack"><h3 style={{ margin: 0 }}>Tunggakan terbesar</h3>{d.tunggakan_teratas.length ? <ul className="baris">{d.tunggakan_teratas.map((t) => <li key={t.no_induk}><span>{t.nama}<br /><small className="muted">{t.no_induk}, sejak {tgl(t.sejak)}</small></span><b>{rp(t.total)}</b></li>)}</ul> : <p className="muted" style={{ margin: 0 }}>Tidak ada tagihan yang terlambat.</p>}</div>
       </div>
@@ -53,7 +56,7 @@ function Keuangan() {
             <tr><td><strong>Total</strong></td><td className="nw"><strong>{rp(akrual.total ?? 0)}</strong></td><td className="nw"><strong>{rp(kas.total ?? 0)}</strong></td></tr>
           </tbody>
         </table>
-        <p className="muted">Pendapatan dihitung pada bulan kursusnya: paket 4 atau 6 bulan dibagi rata, buku saat dibeli, ujian pada bulan ujian. Tagihan batal dan diskon tidak dihitung. Uang diterima adalah pembayaran yang tercatat pada bulan itu, untuk tagihan bulan mana pun.</p>
+        <p className="muted">Pendapatan dihitung pada bulan kursusnya: paket 4 atau 6 bulan dibagi rata, buku saat dibeli, ujian pada bulan ujian. Tagihan batal dan diskon tidak dihitung. Uang diterima adalah pembayaran yang tercatat pada bulan itu, untuk tagihan bulan mana pun. Uang keluar adalah pengeluaran yang sudah dibayar. Uang yang dicatat setelah harinya ditutup masuk hari buku berikutnya.</p>
       </div>
     </section>
   );

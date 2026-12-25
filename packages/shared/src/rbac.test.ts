@@ -55,10 +55,10 @@ describe('invarian matriks', () => {
         expect(ok, `${role} ${g.module}:${g.action}`).toBe(true);
       }
   });
-  it('dashboard Principal hanya untuk Principal, Admin, dan SA; HR & Keuangan hanya membaca', () => {
+  it('dashboard Principal hanya untuk Principal, Admin, dan SA; HR & Keuangan hanya membaca, kecuali pengeluaran', () => {
     expect(ROLES.filter((r) => can([r], 'dashboard_principal', 'read'))).toEqual(['SA', 'Admin', 'Principal']);
     expect(ROLES.filter((r) => can([r], 'dashboard_keuangan', 'read'))).toEqual(['SA', 'Admin', 'Principal', 'HRKeuangan']);
-    expect(grantsOf('HRKeuangan').filter((g) => g.action !== 'read')).toEqual([]);
+    expect(grantsOf('HRKeuangan').filter((g) => g.action !== 'read').map((g) => `${g.module}:${g.action}`)).toEqual(['pengeluaran:create', 'bayar_pengeluaran:create']);
   });
   it('unduh daftar siswa hanya SA dan Admin; unduh tagihan tidak untuk Front Office dan Staff', () => {
     expect(ROLES.filter((r) => can([r], 'unduh_siswa', 'read'))).toEqual(['SA', 'Admin']);
@@ -92,7 +92,8 @@ describe('approval', () => {
   it('SA dan Admin boleh menyetujui item sendiri; peran lain tidak', () => {
     for (const o of Object.keys(APPROVAL_RULES) as ApprovalObject[]) {
       expect(canDecide(sa, o, 's1')).toEqual({ allowed: true });
-      expect(canDecide(admin, o, 'a1')).toEqual({ allowed: true });
+      // gaji tidak diputuskan Admin, walau peran lain bisa ia gantikan (keputusan pemilik)
+      expect(canDecide(admin, o, 'a1')).toEqual(o === 'pengeluaran_gaji' ? { allowed: false, reason: 'NOT_APPROVER' } : { allowed: true });
       expect(canDecide(staff, o, 'st1')).toEqual({ allowed: false, reason: 'SELF_APPROVAL' });
     }
   });

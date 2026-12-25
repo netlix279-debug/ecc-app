@@ -343,3 +343,16 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Status data memakai Aktif/Nonaktif (`STATUS_DATA`); Menunggu/Disetujui/Ditolak hanya untuk pengajuan.
 - Batas angka laporan disimpan di `settings` (`modules/alert/angka.ts`) dan diatur bersama alert. Batas kelas sepi harus lebih kecil daripada kelas hampir penuh.
 - Beranda "Hari ini" berurutan sama untuk semua peran: yang perlu dikerjakan (antrean, alert, dan yang menonjol di Laporan Principal dalam satu daftar), kelas hari ini, lalu angka penting. Grafik dan tabel panjang ada di tab `?tab=siswa`, `keuangan`, dan `laporan`. Principal kini juga mulai dari Hari ini.
+
+## Pengeluaran, tutup buku, dan koreksi (2026-12-25, migrasi 027)
+- Pilihan Claude yang menunggu tinjauan pemilik: batas pengeluaran besar Rp 1.000.000 (diatur di Pengaturan, "mulai dari"), pengeluaran disetujui sebelum dibayar, satu laci kas untuk seluruh Front Office, dan gaji dicatat satu angka per bulan.
+- Pengeluaran: diajukan, disetujui satu kali, lalu dibayar satu kali paling banyak sebesar yang disetujui. Yang sudah diajukan tidak bisa diubah, supaya yang disetujui sama dengan yang dibaca. Penyetuju menurut `objekPengeluaran`: biasa, besar, atau gaji.
+- Gaji di sini tanpa nama, keterangan bebas, dan lampiran. Diajukan HR & Keuangan, disetujui Principal atau SA; Admin tidak menyetujuinya. Rincian per orang milik Payroll nanti dan tidak boleh terbuka untuk Admin.
+- Pembelian buku yang dicatat sebagai pengeluaran belum mengubah stok.
+- `tanggal` adalah kapan uang dibayar, `tanggal_buku` adalah hari buku yang memuatnya. Trigger `isi_tanggal_buku` mendorong uang yang dicatat setelah harinya ditutup ke hari terbuka berikutnya, jadi tidak ada jalur yang bisa mengubah hari tertutup. Laporan uang dan tutup buku memakai `tanggal_buku`; kwitansi memakai `tanggal`.
+- `kas_kunci` satu baris. Mencatat uang menguncinya FOR SHARE, menutup dan membuka buku FOR UPDATE. Urutan kunci: tagihan atau pengeluaran dulu, lalu `kas_kunci`.
+- Tutup buku menghitung uang fisik dulu. Front Office tidak menerima angka sistem sebelum menutup, termasuk di Beranda, dan sesudah hari itu hanya melihat selisih serta statusnya. Hari yang terlewat ikut ditutup sekaligus.
+- Yang memeriksa selisih dan membuka lagi hari terakhir bukan yang menutupnya, kecuali Admin dan SA. Hari yang sudah punya koreksi atau bukan yang terakhir tidak bisa dibuka.
+- Baris pembayaran tidak pernah diubah atau dihapus. Salah catat: baris pembalik (`membalik`, jumlah negatif) lalu baris pengganti pada tanggal aslinya. Uang kembali: baris negatif hari ini. Untuk hari yang sudah ditutup, `hitung_tutup = false` dan `tutup_id` menunjuk tutup buku yang dijelaskannya; angka tutup bukunya tetap.
+- Query pembayaran yang menghitung banyaknya kwitansi harus menyaring `jumlah > 0`; penjumlahan uang tidak perlu disaring.
+- Alasan koreksi tidak dikirim ke siswa.

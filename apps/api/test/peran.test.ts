@@ -267,8 +267,11 @@ describe('uang: siapa boleh menerima, memberi keringanan, dan mengatur tarif', (
     await api('post', `/api/keuangan/klaim/${a}/decide`, 'kpi', { decision: 'approve' }).expect((r: any) => expect(r.status).toBeLessThan(300));
     await api('post', `/api/keuangan/klaim/${b}/decide`, 'staff', { decision: 'approve' }).expect(403);
     await api('post', `/api/keuangan/klaim/${b}/decide`, 'front', { decision: 'approve' }).expect((r: any) => expect(r.status).toBeLessThan(300));
-    const semua = (await api('get', '/api/dashboard/ringkasan', 'front')).body.uang_hari_ini;
-    expect(semua.total).toBe(12000);
+    // Front Office melihat uang hari ini setelah menghitung uang loket dan menutup buku
+    const uang = async () => (await api('get', '/api/dashboard/ringkasan', 'front')).body.uang_hari_ini;
+    expect(await uang()).toBeNull();
+    await api('post', '/api/tutup-buku', 'front', { kas_awal: 0, uang_fisik: 12000 }).expect(201);
+    expect((await uang()).total).toBe(12000);
   });
   it('tarif: koordinator mengusulkan untuk programnya, Principal menyetujui', async () => {
     const usul = (p: number, harga: number | null, w = 'kpi') => api('post', '/api/keuangan/tarif/usulan', w, { program_id: p, tipe: 'bulanan', harga });
