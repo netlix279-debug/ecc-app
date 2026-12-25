@@ -20,8 +20,9 @@ import { dariUrl, Pager, SearchBox, usePaged } from '../paging';
 import ExportButton from '../components/ExportButton';
 import { useLookups } from './Lookups';
 
+/** Guru dan Koordinator Level hanya menerima yang diperlukan untuk mengajar: nama, umur, kelas di sekolah, tujuan kursus, dan wali. Kolom lainnya tidak ada. */
 interface Siswa {
-  id: string; no_induk: string; nama: string; tgl_lahir: string; jenis_kelamin: 'L' | 'P' | null; alamat: string | null; hp: string | null; email: string;
+  umur: number | null;  id: string; no_induk: string; nama: string; tgl_lahir: string; jenis_kelamin: 'L' | 'P' | null; alamat: string | null; hp: string | null; email: string;
   sekolah: string | null; wali_nama: string | null; wali_hp: string | null; wali_hubungan: string | null;
   kelas_sekolah: string | null; kecamatan: string | null; asal_info: string | null; tujuan_kursus: string | null; setuju_promosi: boolean; status: 'active' | 'inactive'; punya_akun: boolean; cuti: boolean; perlu_daftar_ulang: boolean; program_aktif?: string | null;
 }
@@ -36,6 +37,7 @@ const FIELDS: [keyof Siswa, string, string][] = [
 const PILIHAN: Partial<Record<keyof Siswa, readonly string[]>> = { wali_hubungan: WALI_HUBUNGAN, asal_info: ASAL_INFO, tujuan_kursus: TUJUAN_KURSUS };
 const PANJANG: Partial<Record<keyof Siswa, number>> = { alamat: 300, kelas_sekolah: 60, kecamatan: 80 };
 
+const adaBiodata = (s: Siswa) => 'email' in s;
 const labelStatus = (s: Siswa) => (s.status !== 'active' ? 'Nonaktif' : s.cuti ? 'Cuti' : 'Aktif');
 const StatusSiswa = ({ s }: { s: Siswa }) => <span className={`status ${s.status !== 'active' ? 'inactive' : s.cuti ? 'pending' : 'approved'}`}>{labelStatus(s)}</span>;
 
@@ -98,7 +100,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
         </form>
       ) : (
         <>
-          <dl className="kv">{FIELDS.map(([k, label]) => <div key={k}><dt>{label}</dt><dd>{k === 'tgl_lahir' ? tgl(s.tgl_lahir) : (s[k] as string) || '-'}</dd></div>)}<div><dt>Akun login</dt><dd>{s.punya_akun ? 'Ada' : 'Belum ada'}</dd></div><div><dt>Info promo ECC</dt><dd>{s.setuju_promosi ? 'Bersedia' : 'Tidak bersedia'}</dd></div></dl>
+          <dl className="kv">{!adaBiodata(s) && <div><dt>Umur</dt><dd>{s.umur === null ? '-' : `${s.umur} tahun`}</dd></div>}{FIELDS.filter(([k]) => k !== 'nama' && k in s).map(([k, label]) => <div key={k}><dt>{label}</dt><dd>{k === 'tgl_lahir' ? tgl(s.tgl_lahir) : (s[k] as string) || '-'}</dd></div>)}{adaBiodata(s) && <><div><dt>Akun login</dt><dd>{s.punya_akun ? 'Ada' : 'Belum ada'}</dd></div><div><dt>Info promo ECC</dt><dd>{s.setuju_promosi ? 'Bersedia' : 'Tidak bersedia'}</dd></div></>}</dl>
           <div className="actions">
             {allowed('tagihan', 'read') && <button onClick={() => setKartu(true)}>Kartu bayaran</button>}
             {canEdit && <button onClick={() => setForm(Object.fromEntries(FIELDS.map(([k]) => [k, s[k] ?? ''])))}>Ubah data</button>}
@@ -145,14 +147,15 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
 }
 
 export default function SiswaPage() {
-  const { allowed } = useAuth();
+  const { allowed, cakupan } = useAuth();
+  const c = cakupan('siswa', 'read'), biodata = c === 'all' || c === 'program';
   const [status, setStatus] = useState('all');
   const list = usePaged<Siswa, { canWrite: boolean }>('/siswa', { status }, dariUrl('q'));
   const [open, setOpen] = useState<string | null>(null);
   return (
     <section className="stack">
       <div className="toolbar">
-        <SearchBox value={list.q} onChange={list.setQ} placeholder="Cari nama, no. induk, email, HP…" />
+        <SearchBox value={list.q} onChange={list.setQ} placeholder={biodata ? 'Cari nama, no. induk, email, HP…' : 'Cari nama, no. induk…'} />
         <div className="actions">
           <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="all">Semua status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option></select>
           {allowed('unduh_siswa', 'read') && <ExportButton<Pick<Siswa, 'no_induk' | 'nama' | 'status' | 'program_aktif'>> path="/siswa/unduh" params={{ status }} q={list.q} filename="siswa" columns={[
@@ -163,14 +166,14 @@ export default function SiswaPage() {
       {list.error && <p className="error" role="alert">{list.error}</p>}
       {open && <Drawer onClose={() => setOpen(null)}><Detail id={open} onChanged={list.reload} /></Drawer>}
       <div className="panel scroll"><table data-kartu="Nama,Program aktif,Status">
-        <thead><tr><th>No. induk</th><th>Nama</th><th>Program aktif</th><th>HP</th><th>Email</th><th>Status</th></tr></thead>
+        <thead><tr><th>No. induk</th><th>Nama</th><th>Program aktif</th>{biodata ? <><th>HP</th><th>Email</th></> : <><th>Umur</th><th>HP wali</th></>}<th>Status</th></tr></thead>
         <tbody>
           {list.data && list.items.length === 0 && (list.q
-            ? <BarisKosong kolom={6} judul="Tidak ada siswa yang cocok" tombol="Hapus pencarian" onClick={() => list.setQ('')}>Coba nama, nomor induk, email, atau nomor HP.</BarisKosong>
+            ? <BarisKosong kolom={6} judul="Tidak ada siswa yang cocok" tombol="Hapus pencarian" onClick={() => list.setQ('')}>{biodata ? 'Coba nama, nomor induk, email, atau nomor HP.' : 'Coba nama atau nomor induk.'}</BarisKosong>
             : <BarisKosong kolom={6} judul="Belum ada siswa" {...(list.data.canWrite ? { tombol: 'Buka Registrasi', ke: '/registrasi' } : {})}>Siswa muncul di sini setelah pendaftarannya disetujui.</BarisKosong>)}
           {list.items.map((s) => (
             <tr key={s.id} className="row-click" tabIndex={0} onClick={() => setOpen(s.id)} onKeyDown={(e) => e.key === 'Enter' && setOpen(s.id)}>
-              <td>{s.no_induk}</td><td>{s.nama}</td><td>{s.program_aktif ?? '-'}</td><td>{s.hp ?? '-'}</td><td>{s.email}</td>
+              <td>{s.no_induk}</td><td>{s.nama}</td><td>{s.program_aktif ?? '-'}</td>{biodata ? <><td>{s.hp ?? '-'}</td><td>{s.email ?? '-'}</td></> : <><td>{s.umur === null ? '-' : `${s.umur} tahun`}</td><td>{s.wali_hp ?? '-'}</td></>}
               <td><StatusSiswa s={s} /></td>
             </tr>
           ))}

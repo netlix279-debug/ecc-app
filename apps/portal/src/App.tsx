@@ -26,6 +26,7 @@ import Tagihan from './pages/Tagihan';
 import Tarif from './pages/Tarif';
 import PengaturanAlert from './pages/PengaturanAlert';
 import Approvals from './pages/Approvals';
+import GantiPasswordAwal from './pages/GantiPasswordAwal';
 import Placeholder from './pages/Placeholder';
 import Profile from './pages/Profile';
 import ResourcePage from './pages/Resource';
@@ -58,6 +59,7 @@ function Shell() {
         </div>
       </div>
     );
+  if (user.ganti_password) return <GantiPasswordAwal />;
   const item = (to: string) => MENU.flatMap((s) => s.items).find((i) => i.to === to)!;
   return (
     <Routes>

@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { can, type Action, type JenisUjian, type Module, type Role, type Scope } from '@ecc/shared';
 import { api, refreshSession, setToken } from './api';
 
-export interface User { id: string; name: string; email: string; roles: Role[]; /** program dan level yang dipegang; hanya berisi bagi koordinator */ program_ids?: number[]; level_ids?: string[]; /** jenis ujian di programnya, untuk nama menu */ jenis_ujian?: JenisUjian[] }
+export interface User { id: string; name: string; email: string; roles: Role[]; /** password masih buatan orang lain, harus diganti dulu */ ganti_password?: boolean; /** program dan level yang dipegang; hanya berisi bagi koordinator */ program_ids?: number[]; level_ids?: string[]; /** jenis ujian di programnya, untuk nama menu */ jenis_ujian?: JenisUjian[] }
 export interface AuthState {
   user: User | null;
   loading: boolean;

@@ -106,8 +106,10 @@ export function cutiRoutes(db: Db) {
         FROM cuti_siswa c`)} JOIN siswa s ON s.id = c.siswa_id LEFT JOIN users u ON u.id = c.decided_by WHERE ${w}
         ORDER BY (c.status = 'pending') DESC, c.tanggal_mulai DESC, c.created_at DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     const lengkapi = [];
-    for (const c of items) lengkapi.push({ ...lengkap(c), dampak: c.status === 'pending' && uang.length ? await dampakCuti(db, c) : [] });
-    res.json({ ...paged(lengkapi, n, pq), canDecide: isApprover(req.auth!.roles, 'cuti_siswa'), canManage: mengurus(req) });
+    // alasannya sering soal kesehatan atau keluarga, jadi hanya untuk yang memutuskan; yang lain cukup tanggalnya
+    const putus = isApprover(req.auth!.roles, 'cuti_siswa');
+    for (const c of items as (CutiSiswa & { alasan: string | null; reason: string | null; hp: string | null })[]) lengkapi.push({ ...lengkap(c), alasan: putus ? c.alasan : null, reason: putus ? c.reason : null, hp: mengurus(req) ? c.hp : null, dampak: c.status === 'pending' && uang.length ? await dampakCuti(db, c) : [] });
+    res.json({ ...paged(lengkapi, n, pq), canDecide: putus, canManage: mengurus(req) });
   }));
 
   /** Membatalkan dan mencatat masuk lagi atas nama siswa: yang mengurus data siswa. */
@@ -136,7 +138,7 @@ export function cutiRoutes(db: Db) {
         if (s!.status !== 'active') throw conflict('Siswa ini nonaktif.');
         await setujuiCuti(tx, c, a.userId);
       }
-      await audit(tx, { actorId: a.userId, action: `cuti_siswa_${b.decision}`, entity: 'siswa', entityId: c.siswa_id, meta: { tanggal_mulai: c.tanggal_mulai, bulan_mulai: c.bulan_mulai, lama: c.lama, alasan: b.reason }, ip: req.ip });
+      await audit(tx, { actorId: a.userId, action: `cuti_siswa_${b.decision}`, entity: 'siswa', entityId: c.siswa_id, meta: { tanggal_mulai: c.tanggal_mulai, bulan_mulai: c.bulan_mulai, lama: c.lama }, ip: req.ip });
     });
   }
 

@@ -92,11 +92,12 @@ describe('course fee', () => {
     expect(d.diskon).toBe(500000); expect(d.jumlah).toBe(0); expect(d.status).toBe('lunas'); expect(d.diskon_alasan).toBe('Gratis program');
   });
   it('generate bulanan: membuat untuk yang belum tertagih, melewati yang sudah', async () => {
-    const r = await api('post', '/api/keuangan/tagihan/generate-bulanan', 'front', { periode: '2027-01' }).expect(200);
+    const r = await api('post', '/api/keuangan/tagihan/generate-bulanan', 'admin', { periode: '2027-01' }).expect(200);
     // siswaB inggris dibuat; siswaA inggris & coding sudah tertagih
-    expect(r.body).toEqual({ dibuat: 1, dilewati: 2 });
-    const again = await api('post', '/api/keuangan/tagihan/generate-bulanan', 'front', { periode: '2027-01' }).expect(200);
+    expect(r.body).toEqual({ dibuat: 1, dilewati: 2, ada: true });
+    const again = await api('post', '/api/keuangan/tagihan/generate-bulanan', 'admin', { periode: '2027-01' }).expect(200);
     expect(again.body.dibuat).toBe(0);
+    expect((await api('post', '/api/keuangan/tagihan/generate-bulanan', 'front', { periode: '2027-01' }).expect(200)).body).toEqual({ dibuat: null, dilewati: null, ada: false });
     await api('post', '/api/keuangan/tagihan/generate-bulanan', 'principal', { periode: '2027-01' }).expect(403);
   });
   it('pembayaran: sebagian, lunas, tidak boleh melebihi sisa', async () => {
@@ -143,17 +144,17 @@ describe('buku & ujian', () => {
   it('mendaftarkan peserta ujian berbiaya otomatis membuat tagihan; keluar sebelum bayar membatalkannya', async () => {
     const uid = (await api('post', '/api/akademik/ujian', 'admin', { nama: 'Try Out A', jenis: 'ujian', program_id: progInggris, level_id: lvBeginner, tanggal: '2099-01-01', biaya: 75000 }).expect(201)).body.id;
     await api('post', `/api/akademik/ujian/${uid}/peserta`, 'admin', { siswa_ids: [siswaA, siswaB] }).expect(204);
-    const l = (await api('get', `/api/keuangan/tagihan?jenis=ujian`, 'front')).body;
+    const l = (await api('get', `/api/keuangan/tagihan?jenis=ujian`, 'admin')).body;
     expect(l.total).toBe(2);
     await api('post', `/api/akademik/ujian/${uid}/peserta`, 'admin', { siswa_ids: [siswaA] }).expect(204); // idempoten
-    expect((await api('get', `/api/keuangan/tagihan?jenis=ujian`, 'front')).body.total).toBe(2);
+    expect((await api('get', `/api/keuangan/tagihan?jenis=ujian`, 'admin')).body.total).toBe(2);
     await api('delete', `/api/akademik/ujian/${uid}/peserta/${siswaB}`, 'admin').expect(204);
-    expect((await api('get', `/api/keuangan/tagihan?jenis=ujian&status=batal`, 'front')).body.total).toBe(1);
+    expect((await api('get', `/api/keuangan/tagihan?jenis=ujian&status=batal`, 'admin')).body.total).toBe(1);
   });
   it('ujian gratis tidak membuat tagihan', async () => {
     const uid = (await api('post', '/api/akademik/ujian', 'admin', { nama: 'Quiz', jenis: 'ujian', program_id: progInggris, level_id: lvBeginner, tanggal: '2099-02-01', biaya: 0 }).expect(201)).body.id;
     await api('post', `/api/akademik/ujian/${uid}/peserta`, 'admin', { siswa_ids: [siswaA] }).expect(204);
-    expect((await api('get', `/api/keuangan/tagihan?jenis=ujian`, 'front')).body.total).toBe(2);
+    expect((await api('get', `/api/keuangan/tagihan?jenis=ujian`, 'admin')).body.total).toBe(2);
   });
 });
 
@@ -172,12 +173,12 @@ describe('akses & daftar', () => {
   it('principal read-only; paging 8 + pencarian + filter status + total sisa', async () => {
     const p = (await api('get', '/api/keuangan/tagihan', 'principal')).body;
     expect(p.pageSize).toBe(8); expect(p.items.length).toBeLessThanOrEqual(8); expect(p.canWrite).toBe(false);
-    const q = (await api('get', '/api/keuangan/tagihan?q=Murid%20ck', 'front')).body;
+    const q = (await api('get', '/api/keuangan/tagihan?q=Murid%20ck', 'principal')).body;
     expect(q.items.length).toBeGreaterThan(0); expect(q.items.every((x: any) => x.siswa_nama === 'Murid ck')).toBe(true);
-    const bl = (await api('get', '/api/keuangan/tagihan?status=belum_lunas', 'front')).body;
+    const bl = (await api('get', '/api/keuangan/tagihan?status=belum_lunas', 'principal')).body;
     expect(bl.items.every((x: any) => x.status === 'belum_bayar' || x.status === 'sebagian')).toBe(true);
-    // Front Office tidak melihat rekap uang semua siswa, kecuali saat membuka satu siswa
-    expect([bl.total_sisa, bl.telat_sisa]).toEqual([null, null]);
+    // Front Office membuka tagihan satu siswa, bukan daftar semua siswa
+    expect((await api('get', '/api/keuangan/tagihan?status=belum_lunas', 'front')).body).toMatchObject({ items: [], total_sisa: null, telat_sisa: null, pilih_siswa: true });
     expect((await api('get', `/api/keuangan/tagihan?status=belum_lunas&siswa_id=${bl.items[0].siswa_id}`, 'front')).body.total_sisa).toBeGreaterThan(0);
     expect((await api('get', '/api/keuangan/tagihan?status=belum_lunas', 'principal')).body.total_sisa).toBeGreaterThan(0);
     await api('get', '/api/keuangan/tagihan?q=%25', 'front').expect(200);

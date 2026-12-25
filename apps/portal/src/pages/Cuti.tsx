@@ -17,7 +17,7 @@ import { Pager, SearchBox, usePaged } from '../paging';
 interface Kelas { jadwal_id: string; tanggal: string; jam_mulai: string; jam_selesai: string; program: string; level: string; ruang: string; status: 'belum' | 'diganti' | 'ditiadakan'; pengganti: string | null }
 interface Pegawai { id: string; user_id: string; tanggal_mulai: string; tanggal_selesai: string; alasan: string | null; status: string; reason: string | null; created_at: string; nama: string; diputuskan_oleh: string | null; guru: boolean; kelas: Kelas[] }
 interface Siswa {
-  id: string; nama: string; no_induk: string; hp: string | null; wali_hp: string | null; program: string | null; bulan_mulai: string; lama: number; alasan: string; status: string; reason: string | null; created_at: string;
+  id: string; nama: string; no_induk: string; hp: string | null; wali_hp: string | null; program: string | null; bulan_mulai: string; lama: number; /** null = hanya untuk yang memutuskan */ alasan: string | null; status: string; reason: string | null; created_at: string;
   tanggal_mulai: string; tanggal_kembali: string | null; nonaktif: boolean; daftar_ulang: boolean; batas: string; pilihan_kembali: string[]; bisa_batal: boolean; /** null bila tidak boleh melihat tagihan */ belum_dibayar: number | null;
   dampak: { id: string; nomor: string; deskripsi: string; aksi: 'batal' | 'geser'; sampai: string | null }[];
 }
@@ -168,7 +168,7 @@ function CutiSiswa() {
           <dl className="kv" style={{ margin: 0 }}>
             <div><dt>Mulai cuti</dt><dd>{tgl(c.tanggal_mulai)}</dd></div>
             <div><dt>Bebas biaya kursus</dt><dd>{bulanCuti(c)}</dd></div>
-            <div><dt>Alasan</dt><dd>{c.alasan}</dd></div>
+            {c.alasan && <div><dt>Alasan</dt><dd>{c.alasan}</dd></div>}
             <div><dt>Program</dt><dd>{c.program ?? '-'}</dd></div>
             <div><dt>HP siswa / wali</dt><dd>{[c.hp, c.wali_hp].filter(Boolean).join(' / ') || '-'}</dd></div>
             {c.belum_dibayar !== null && <div><dt>Belum dibayar</dt><dd>{rupiah(c.belum_dibayar)}</dd></div>}

@@ -24,7 +24,7 @@ export async function requestReset(db: Db, email: string, ip?: string) {
 
 export interface ResetRequest { id: string; name: string; email: string; roles: Role[]; requested_at: Date }
 
-/** Permintaan yang boleh ditangani pelaku. Permintaan akun SA hanya terlihat oleh SA. */
+/** Permintaan yang boleh ditangani pelaku. Permintaan akun yang hanya dikelola SA tidak terlihat oleh Admin. */
 export async function listResetRequests(db: Db, actor: Actor): Promise<ResetRequest[]> {
   const rows = await db.query<ResetRequest>(
     `SELECT u.id, u.name, u.email, p.requested_at, array_agg(r.code ORDER BY r.id)::text[] AS roles
@@ -72,7 +72,7 @@ export async function completeReset(db: Db, token: string, password: string, ip?
       [sha256(token)],
     );
     if (!row) throw new AppError(400, 'RESET_INVALID', 'Tautan ini tidak berlaku, sudah dipakai, atau kedaluwarsa. Minta tautan baru.');
-    await tx.query('UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1', [row.user_id, await hashPassword(password)]);
+    await tx.query('UPDATE users SET password_hash = $2, ganti_password = false, updated_at = now() WHERE id = $1', [row.user_id, await hashPassword(password)]);
     await tx.query('UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [row.user_id]);
     await clearReset(tx, row.user_id);
     await audit(tx, { actorId: row.user_id, action: 'password_reset', entity: 'user', entityId: row.user_id, ip });

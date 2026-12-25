@@ -6,7 +6,7 @@ import { authenticate } from '../../core/authenticate';
 import type { Db } from '../../core/db';
 import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { h } from '../../core/http';
-import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
+import { likePattern, offsetOf, paged, pageQuery, pageQueryPanjang } from '../../core/paging';
 import { authorize, type AuthContext } from '../../core/rbac';
 import { batas, batasEnrollment, batasJadwal, batasSiswa, bolehProgram } from '../../core/scope';
 import { tanggalId } from '../../core/validators';
@@ -381,7 +381,7 @@ export function akademikRoutes(db: Db) {
   };
 
   r.get('/ujian', authorize('ujian', 'read'), h(async (req, res) => {
-    const pq = pageQuery.parse(req.query);
+    const pq = pageQueryPanjang.parse(req.query);
     const jenis = z.enum(['ujian', 'tryout', 'all']).default('all').parse(req.query.jenis);
     const programId = z.coerce.number().int().positive().optional().parse(req.query.program_id || undefined);
     const args: unknown[] = [];

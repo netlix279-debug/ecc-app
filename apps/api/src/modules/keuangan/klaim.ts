@@ -1,3 +1,4 @@
+import { scopesOf } from '@ecc/shared';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
@@ -67,6 +68,9 @@ export function klaimRoutes(db: Db, r: Router, loadOne: (req: Request, id: strin
     let q = '';
     const bt = batasTagihan(req.auth!, req.scopes!, args);
     if (bt) q = `AND ${bt}`;
+    // antreannya selalu lengkap; yang sudah diputuskan mengikuti aturan daftar kwitansi
+    const riwayat = f.status === 'pending' ? null : batasTagihan(req.auth!, scopesOf(req.auth!.roles, 'unduh_tagihan', 'read'), args);
+    if (riwayat) q += ` AND (${riwayat} OR (k.diputuskan_at AT TIME ZONE 'Asia/Jakarta')::date = (now() AT TIME ZONE 'Asia/Jakarta')::date)`;
     if (pq.q) { args.push(likePattern(pq.q)); q += ` AND (t.nomor ILIKE $${args.length} OR t.siswa_nama ILIKE $${args.length} OR t.no_induk ILIKE $${args.length})`; }
     const from = `FROM pembayaran_klaim k JOIN (${TAGIHAN_SQL}) t ON t.id = k.tagihan_id WHERE k.status = $1 ${q}`;
     const [c] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);

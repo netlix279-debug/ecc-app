@@ -11,9 +11,9 @@ export interface UserRow { id: string; name: string; email: string; status: stri
 /** Program dan level yang dipegang koordinator. */
 export interface Pegangan { program_ids?: number[]; level_ids?: string[] }
 
-/** Dipakai untuk peran akun yang dituju dan peran yang akan diberikan, supaya Admin tidak bisa menyentuh akun SA atau membuat SA baru. */
+/** Dipakai untuk peran akun yang dituju dan peran yang akan diberikan, supaya Admin tidak bisa mengambil alih akun yang dikelola SA atau memberi perannya kepada siapa pun. */
 export function assertManageable(actor: Actor, roles: readonly Role[]) {
-  if (!canManageAccount(actor.roles, roles)) throw forbidden('Akun dan peran SA hanya bisa dikelola oleh SA.');
+  if (!canManageAccount(actor.roles, roles)) throw forbidden('Akun dan peran Super Admin, Principal, serta HR & Keuangan hanya bisa dikelola oleh SA.');
 }
 
 const USER_SELECT = `
@@ -53,12 +53,12 @@ async function otherActiveSA(db: Db, excludeId: string): Promise<number> {
 const revokeSessions = (db: Db, userId: string) =>
   db.query('UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [userId]);
 
-export async function insertUser(db: Db, u: { name: string; email: string; password: string; roles: Role[]; status?: 'active' | 'pending' }): Promise<string> {
+export async function insertUser(db: Db, u: { name: string; email: string; password: string; roles: Role[]; status?: 'active' | 'pending'; /** password ditentukan orang lain, jadi wajib diganti saat pertama masuk */ gantiPassword?: boolean }): Promise<string> {
   const hash = await hashPassword(u.password);
   return db.transaction(async (tx) => {
     const [row] = await tx.query<{ id: string }>(
-      'INSERT INTO users (name, email, password_hash, status) VALUES ($1, $2, $3, $4) RETURNING id',
-      [u.name.trim(), u.email.trim().toLowerCase(), hash, u.status ?? 'active'],
+      'INSERT INTO users (name, email, password_hash, status, ganti_password) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+      [u.name.trim(), u.email.trim().toLowerCase(), hash, u.status ?? 'active', u.gantiPassword ?? false],
     );
     await tx.query('INSERT INTO user_roles (user_id, role_id) SELECT $1::uuid, id FROM roles WHERE code = ANY($2::text[])', [row!.id, u.roles]);
     return row!.id;
@@ -87,7 +87,7 @@ export async function createUser(db: Db, actor: Actor, input: { name: string; em
   if (input.roles.includes('Siswa') && input.roles.length > 1) throw invalid('Peran Siswa tidak bisa digabung dengan peran lain.', 'roles');
   const pegangan = await periksaPegangan(db, input.roles, input);
   return db.transaction(async (tx) => {
-    const id = await insertUser(tx, input);
+    const id = await insertUser(tx, { ...input, gantiPassword: true });
     await simpanPegangan(tx, id, pegangan);
     await audit(tx, { actorId: actor.userId, action: 'user_create', entity: 'user', entityId: id, meta: { roles: input.roles, ...pegangan }, ip });
     return id;
@@ -114,8 +114,8 @@ export async function updateUser(
   await db.transaction(async (tx) => {
     await tx.query(
       `UPDATE users SET name = COALESCE($2, name), status = COALESCE($3, status),
-              password_hash = COALESCE($4, password_hash), updated_at = now() WHERE id = $1`,
-      [id, patch.name?.trim() ?? null, patch.status ?? null, hash],
+              password_hash = COALESCE($4, password_hash), ganti_password = CASE WHEN $4::text IS NULL THEN ganti_password ELSE $5::boolean END, updated_at = now() WHERE id = $1`,
+      [id, patch.name?.trim() ?? null, patch.status ?? null, hash, id !== actor.userId],
     );
     if (patch.status === 'inactive' || hash) { await revokeSessions(tx, id); await clearReset(tx, id); }
     await audit(tx, { actorId: actor.userId, action: 'user_update', entity: 'user', entityId: id, meta: { fields: Object.keys(patch) }, ip });

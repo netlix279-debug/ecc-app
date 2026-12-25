@@ -5,13 +5,14 @@ import { authenticate } from '../../core/authenticate';
 import type { Db } from '../../core/db';
 import { h } from '../../core/http';
 import { likePattern } from '../../core/paging';
-import { batas, batasSiswa, batasTagihan } from '../../core/scope';
+import { batas, batasSiswa, batasTagihan, siswaLengkap } from '../../core/scope';
 import { batasUjian } from '../akademik/routes';
 import { listUsers } from '../access/service';
 import { listEntities } from '../approval/engine';
 import { ENTITIES } from '../approval/entities';
 import { AUDIENS_SQL, audiensUntuk, type Audiens } from '../kalender/routes';
 import { TAGIHAN_SQL } from '../keuangan/service';
+import { lihatBiodata } from '../siswa/registrasi';
 
 /** Hasil per jenis. `kunci` = teks yang bila diketik di pencarian halaman tujuan memunculkan baris ini. */
 interface Hasil { id: string; judul: string; sub: string; kunci: string }
@@ -49,7 +50,7 @@ export function cariRoutes(db: Db) {
       return db.query<Hasil>(
         `SELECT s.id, s.nama AS judul, s.no_induk || coalesce(', ' || (SELECT string_agg(p.name || ' - ' || l.nama, ', ' ORDER BY p.id) FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
                   WHERE e.siswa_id = s.id AND e.status = 'active' ${program ? `AND ${program}` : ''}), '') AS sub, s.no_induk AS kunci
-           FROM siswa s WHERE (s.nama ILIKE $1 OR s.no_induk ILIKE $1 OR s.email ILIKE $1 OR coalesce(s.hp, '') ILIKE $1) ${sc ? 'AND ' + sc : ''} ORDER BY s.nama, s.id LIMIT ${MAKS}`, args);
+           FROM siswa s WHERE (s.nama ILIKE $1 OR s.no_induk ILIKE $1 OR (${siswaLengkap(actor, scopes, 's', args)} AND (s.email ILIKE $1 OR coalesce(s.hp, '') ILIKE $1))) ${sc ? 'AND ' + sc : ''} ORDER BY s.nama, s.id LIMIT ${MAKS}`, args);
     };
     const registrasi = async (): Promise<Hasil[]> => {
       const scopes = scopesOf(roles, 'registrasi', 'read');
@@ -58,7 +59,7 @@ export function cariRoutes(db: Db) {
       const b = batas(actor, scopes, args, { program: 'rp.program_id' });
       return db.query<Hasil>(
         `SELECT id, nama AS judul, kode || ', ' || CASE status WHEN 'pending' THEN 'menunggu' WHEN 'approved' THEN 'disetujui' WHEN 'rejected' THEN 'ditolak' WHEN 'needs_revision' THEN 'perlu revisi' ELSE 'dibatalkan' END AS sub, kode AS kunci
-           FROM registrasi r WHERE (nama ILIKE $1 OR kode ILIKE $1 OR email ILIKE $1 OR coalesce(hp, '') ILIKE $1) ${b ? `AND EXISTS (SELECT 1 FROM registrasi_program rp WHERE rp.registrasi_id = r.id AND ${b})` : ''}
+           FROM registrasi r WHERE (nama ILIKE $1 OR kode ILIKE $1 ${lihatBiodata(roles) ? `OR email ILIKE $1 OR coalesce(hp, '') ILIKE $1` : ''}) ${b ? `AND EXISTS (SELECT 1 FROM registrasi_program rp WHERE rp.registrasi_id = r.id AND ${b})` : ''}
           ORDER BY (status = 'pending') DESC, created_at DESC LIMIT ${MAKS}`, args);
     };
     const tagihan = async (): Promise<Hasil[]> => {
@@ -108,7 +109,7 @@ export function cariRoutes(db: Db) {
       : []);
 
     const [s, rg, g, j, l, b, t, u, k, p, a] = await Promise.all([
-      siswa(), registrasi(), master('guru', (x) => ({ id: x.id, judul: x.nama, sub: x.email, kunci: x.email })), jadwal(),
+      siswa(), registrasi(), master('guru', (x) => ({ id: x.id, judul: x.nama, sub: x.email ?? '', kunci: x.email ?? x.nama })), jadwal(),
       master('level', async (x) => ({ id: x.id, judul: x.nama, sub: (await db.query<{ name: string }>('SELECT name FROM programs WHERE id = $1', [x.program_id]))[0]?.name ?? '', kunci: x.nama })),
       master('buku', (x) => ({ id: x.id, judul: x.judul, sub: x.penerbit, kunci: x.judul.slice(0, 100) })),
       tagihan(), ujian(), boleh('kalender') ? kegiatanCocok(db, pola, audiensUntuk(roles)) : [], inbox(), akun(),

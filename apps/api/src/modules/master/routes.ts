@@ -7,7 +7,7 @@ import type { Db } from '../../core/db';
 import { AppError, conflict, forbidden } from '../../core/errors';
 import { h } from '../../core/http';
 import { idMassal } from '../../core/massal';
-import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
+import { likePattern, offsetOf, paged, pageQuery, pageQueryPanjang } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import { insertUser } from '../access/service';
 import { ENTITIES, type EntityKey } from '../approval/entities';
@@ -37,7 +37,7 @@ export function masterRoutes(db: Db) {
     aktif: z.boolean().default(true),
   });
   r.get('/ruang', authorize('ruang', 'read'), h(async (req, res) => {
-    const pq = pageQuery.parse(req.query);
+    const pq = pageQueryPanjang.parse(req.query);
     const args: unknown[] = pq.q ? [likePattern(pq.q)] : [];
     const w = pq.q ? `WHERE kode ILIKE $1 OR coalesce(nama, '') ILIKE $1` : '';
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM ruang ${w}`, args);
@@ -65,19 +65,25 @@ export function masterRoutes(db: Db) {
     res.status(204).end();
   }));
 
+  /** Isi dropdown guru: hanya nama, karena daftar gurunya sendiri dibatasi per halaman. */
+  r.get('/guru/pilihan', authorize('guru', 'read'), h(async (req, res) => {
+    const { items } = await listEntities(db, ENTITIES.guru, actorOf(req), { q: '', page: 1, pageSize: 500 });
+    res.json({ items: items.map(({ id, nama, status }) => ({ id, nama, status })) });
+  }));
+
   /* ---------- level, buku, guru, jadwal ---------- */
   for (const key of Object.keys(ENTITIES) as EntityKey[]) {
     const def = ENTITIES[key];
     const base = `/${key}`;
     r.get(base, authorize(def.module, 'read'), h(async (req, res) => {
-      const out = await listEntities(db, def, actorOf(req), pageQuery.parse(req.query));
+      const out = await listEntities(db, def, actorOf(req), (key === 'level' || key === 'jadwal' ? pageQueryPanjang : pageQuery).parse(req.query));
       res.json({ ...out, canWrite: mayWrite(actorOf(req).roles, def) });
     }));
     r.get(`${base}/:id`, authorize(def.module, 'read'), h(async (req, res) => {
       const a = actorOf(req);
       const row = await lihatEntity(db, def, a, idSchema.parse(req.params.id));
       if (row.status !== 'approved' && !mayWrite(a.roles, def) && !isApprover(a.roles, def.type)) throw new AppError(404, 'NOT_FOUND', `${def.label} tidak ditemukan.`);
-      res.json({ item: sanitize(def, a.roles, row) });
+      res.json({ item: sanitize(def, a, row) });
     }));
     r.post(base, authorize(def.module, 'create'), h(async (req, res) => {
       const submit = req.query.submit === '1' || req.query.submit === 'true';
@@ -110,7 +116,7 @@ export function masterRoutes(db: Db) {
     if (g.status !== 'approved') throw conflict('Guru harus sudah disetujui.');
     if (g.user_id) throw conflict('Guru ini sudah punya akun.');
     const userId = await db.transaction(async (tx) => {
-      const uid = await insertUser(tx, { name: g.nama as string, email: g.email as string, password, roles: ['Guru'] });
+      const uid = await insertUser(tx, { name: g.nama as string, email: g.email as string, password, roles: ['Guru'], gantiPassword: true });
       await tx.query('UPDATE guru SET user_id = $2 WHERE id = $1', [g.id, uid]);
       await audit(tx, { actorId: a.userId, action: 'guru_account_create', entity: 'guru', entityId: g.id as string, ip: req.ip });
       return uid;

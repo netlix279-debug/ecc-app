@@ -20,8 +20,9 @@ describe('matriks izin per sel', () => {
     expect(can(['Publik'], 'level', 'read')).toBe('all');
     expect(can(['Publik'], 'siswa', 'read')).toBeNull();
   });
-  it('Akun pengguna hanya untuk SA dan Admin; akun SA hanya dikelola SA', () => {
-    for (const r of ['Admin', 'Guru', 'Staff', 'Principal', 'Siswa'] as const) expect(canManageAccount(['Admin'], [r])).toBe(true);
+  it('Akun pengguna hanya untuk SA dan Admin; akun SA, Principal, dan HR & Keuangan hanya dikelola SA', () => {
+    for (const r of ['Admin', 'Guru', 'Staff', 'FrontOffice', 'KoorProgram', 'Siswa'] as const) expect(canManageAccount(['Admin'], [r])).toBe(true);
+    for (const r of ['SA', 'Principal', 'HRKeuangan'] as const) { expect(canManageAccount(['Admin'], [r])).toBe(false); expect(canManageAccount(['SA'], [r])).toBe(true); }
     expect(canManageAccount(['Admin'], ['Guru', 'SA'])).toBe(false);
     expect(canManageAccount(['SA'], ['SA'])).toBe(true);
     expect(canManageAccount(['Staff'], ['Siswa'])).toBe(false);

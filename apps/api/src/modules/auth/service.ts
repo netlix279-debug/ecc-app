@@ -8,11 +8,13 @@ export interface AuthUser {
   id: string; name: string; email: string; roles: Role[];
   /** hanya berisi bila akun memegang peran koordinatornya */
   program_ids: number[]; level_ids: string[];
+  /** password masih buatan orang lain */
+  ganti_password: boolean;
 }
 
 export async function loadAuthUser(db: Db, id: string): Promise<AuthUser | null> {
   const rows = await db.query<AuthUser>(
-    `SELECT u.id, u.name, u.email, COALESCE(array_agg(r.code) FILTER (WHERE r.code IS NOT NULL), '{}')::text[] AS roles,
+    `SELECT u.id, u.name, u.email, u.ganti_password, COALESCE(array_agg(r.code) FILTER (WHERE r.code IS NOT NULL), '{}')::text[] AS roles,
             CASE WHEN bool_or(r.code = 'KoorProgram') THEN ARRAY(SELECT up.program_id::int FROM user_program up WHERE up.user_id = u.id ORDER BY 1) ELSE '{}'::int[] END AS program_ids,
             CASE WHEN bool_or(r.code = 'KoorLevel') THEN ARRAY(SELECT ul.level_id::text FROM user_level ul WHERE ul.user_id = u.id ORDER BY 1) ELSE '{}'::text[] END AS level_ids
        FROM users u
@@ -113,7 +115,7 @@ export async function changePassword(db: Db, userId: string, current: string, ne
   if (!u || !(await verifyPassword(current, u.password_hash))) return false;
   const hash = await hashPassword(next);
   await db.transaction(async (tx) => {
-    await tx.query('UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1', [userId, hash]);
+    await tx.query('UPDATE users SET password_hash = $2, ganti_password = false, updated_at = now() WHERE id = $1', [userId, hash]);
     await tx.query('UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [userId]);
     await clearReset(tx, userId);
     await audit(tx, { actorId: userId, action: 'password_change', entity: 'user', entityId: userId, ip });

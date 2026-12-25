@@ -15,7 +15,7 @@ export function useLookups(reload = 0): Lookups {
     Promise.all([
       safe(api<{ programs: { id: number; code: string; name: string }[] }>('/master/programs')),
       safe(api<{ items: { id: string; program_id: number; nama: string; status: string }[] }>('/master/level?pageSize=500')),
-      safe(api<{ items: { id: string; nama: string; status: string }[] }>('/master/guru?pageSize=500')),
+      safe(api<{ items: { id: string; nama: string; status: string }[] }>('/master/guru/pilihan')),
       safe(api<{ items: { id: string; kode: string; aktif: boolean }[] }>('/master/ruang?pageSize=500')),
     ]).then(([p, l, g, r]) =>
       setData({
