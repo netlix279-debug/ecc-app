@@ -13,20 +13,20 @@ let nomor = 0;
 async function daftar(level: string, extra: object = {}) {
   const n = ++nomor;
   const r = await request(app).post('/api/public/registrasi').send({
-    nama: `Murid ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', email: `b${n}@x.id`, password: PASSWORD, setuju: true, hp: '081200000000',
+    nama: `Murid ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', email: `b${n}@x.id`, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000',
     programs: [{ program_id: prog, level_id: level }], bukti: png, ...extra,
   });
   expect(r.status).toBe(201);
-  const reg = (await api('get', `/api/registrasi?q=b${n}@x.id`, 'staff')).body.items[0];
+  const reg = (await api('get', `/api/registrasi?q=b${n}@x.id`, 'front')).body.items[0];
   return { n, regId: reg.id as string, email: `b${n}@x.id` };
 }
 const siswaId = async (email: string) => (await api('get', `/api/siswa?q=${email}`, 'admin')).body.items[0].id as string;
-const tagihanOf = async (sid: string) => (await api('get', `/api/keuangan/tagihan?siswa_id=${sid}&pageSize=50`, 'staff')).body.items as any[];
+const tagihanOf = async (sid: string) => (await api('get', `/api/keuangan/tagihan?siswa_id=${sid}&pageSize=50`, 'front')).body.items as any[];
 
 beforeAll(async () => {
   ({ app, db } = await setup());
-  for (const [k, roles] of Object.entries({ admin: ['Admin'], staff: ['Staff'] })) await addUser(db, { email: `${k}@x.id`, roles: roles as any });
-  for (const k of ['admin', 'staff']) t[k] = (await loginAs(app, `${k}@x.id`)).token;
+  for (const [k, roles] of Object.entries({ admin: ['Admin'], front: ['FrontOffice'] })) await addUser(db, { email: `${k}@x.id`, roles: roles as any });
+  for (const k of ['admin', 'front']) t[k] = (await loginAs(app, `${k}@x.id`)).token;
   const pr = (await request(app).get('/api/public/info')).body;
   prog = pr.programs.find((p: any) => p.code === 'inggris').id;
   lvBeg = pr.levels.find((l: any) => l.nama === 'Beginner' && l.program_id === prog).id;
@@ -96,9 +96,9 @@ describe('persetujuan = satu pembayaran', () => {
     await api('post', `/api/registrasi/${d.regId}/decide`, 'admin', { decision: 'approve' }).expect(204);
     const sid = await siswaId(d.email);
     expect((await tagihanOf(sid)).map((x) => x.jenis)).toEqual(['registrasi']);
-    const biaya = (await api('get', `/api/keuangan/siswa/${sid}/biaya`, 'staff')).body.items[0];
+    const biaya = (await api('get', `/api/keuangan/siswa/${sid}/biaya`, 'front')).body.items[0];
     expect(biaya).toMatchObject({ placement: true, tarif: null });
-    const r = await api('post', `/api/keuangan/enrollment/${biaya.id}/level`, 'staff', { level_id: lvBeg, buku: [{ buku_id: bk['Buku Utama Beginner'], pilihan: 'beli' }, { buku_id: bk['Latihan Beginner'], pilihan: 'tidak' }] }).expect(200);
+    const r = await api('post', `/api/keuangan/enrollment/${biaya.id}/level`, 'front', { level_id: lvBeg, buku: [{ buku_id: bk['Buku Utama Beginner'], pilihan: 'beli' }, { buku_id: bk['Latihan Beginner'], pilihan: 'tidak' }] }).expect(200);
     expect(r.body.tagihan_baru).toBe(2);
     expect((await tagihanOf(sid)).map((x) => x.jenis).sort()).toEqual(['buku', 'course_fee', 'registrasi']);
   });
@@ -109,14 +109,14 @@ describe('diskon course fee per siswa dan naik level', () => {
     const d = await daftar(lvBeg);
     await api('post', `/api/registrasi/${d.regId}/decide`, 'admin', { decision: 'approve' }).expect(204);
     const sid = await siswaId(d.email);
-    const e = (await api('get', `/api/keuangan/siswa/${sid}/biaya`, 'staff')).body.items[0];
-    await api('put', `/api/keuangan/enrollment/${e.id}/biaya`, 'staff', { diskon: 50000, alasan: 'Saudara kandung' }).expect(403);
+    const e = (await api('get', `/api/keuangan/siswa/${sid}/biaya`, 'front')).body.items[0];
+    await api('put', `/api/keuangan/enrollment/${e.id}/biaya`, 'front', { diskon: 50000, alasan: 'Saudara kandung' }).expect(403);
     await api('put', `/api/keuangan/enrollment/${e.id}/biaya`, 'admin', { diskon: 50000 }).expect(400);
     await api('put', `/api/keuangan/enrollment/${e.id}/biaya`, 'admin', { diskon: 999999, alasan: 'x' }).expect(400);
     await api('put', `/api/keuangan/enrollment/${e.id}/biaya`, 'admin', { diskon: 50000, alasan: 'Saudara kandung' }).expect(204);
-    const b = (await api('get', `/api/keuangan/siswa/${sid}/biaya`, 'staff')).body.items[0];
+    const b = (await api('get', `/api/keuangan/siswa/${sid}/biaya`, 'front')).body.items[0];
     expect(b).toMatchObject({ diskon: 50000, alasan: 'Saudara kandung', bayar_per_bulan: 250000 });
-    await api('post', '/api/keuangan/tagihan', 'staff', { jenis: 'course_fee', siswa_id: sid, enrollment_id: e.id, tipe: 'bulanan', periode: '2030-01' }).expect(201);
+    await api('post', '/api/keuangan/tagihan', 'front', { jenis: 'course_fee', siswa_id: sid, enrollment_id: e.id, tipe: 'bulanan', periode: '2030-01' }).expect(201);
     const cf = (await tagihanOf(sid)).find((x) => x.periode_mulai === '2030-01-01');
     expect(cf).toMatchObject({ jumlah_kotor: 300000, diskon: 50000, jumlah: 250000, diskon_alasan: 'Saudara kandung' });
   });
@@ -125,22 +125,22 @@ describe('diskon course fee per siswa dan naik level', () => {
     const d = await daftar(lvBeg);
     await api('post', `/api/registrasi/${d.regId}/decide`, 'admin', { decision: 'approve', diskon: [{ program_id: prog, nominal: 25000, alasan: 'Promo' }] }).expect(204);
     const sid = await siswaId(d.email);
-    const e = (await api('get', `/api/keuangan/siswa/${sid}/biaya`, 'staff')).body.items[0];
+    const e = (await api('get', `/api/keuangan/siswa/${sid}/biaya`, 'front')).body.items[0];
     expect(e.diskon).toBe(25000);
     const url = `/api/keuangan/enrollment/${e.id}`, lain = bk['Buku Level Lain'];
     const buku = (pilihan: string, extra: object = {}) => ({ level_id: lvDasar, buku: [{ buku_id: lain, pilihan }], ...extra });
-    await api('post', `${url}/level`, 'staff', buku('gratis', { buku_alasan: 'Promo' })).expect(403);
+    await api('post', `${url}/level`, 'front', buku('gratis', { buku_alasan: 'Promo' })).expect(403);
     await api('post', `${url}/level`, 'admin', buku('gratis')).expect(400);
-    await api('post', `${url}/level`, 'staff', { level_id: lvDasar, buku: [{ buku_id: bk['Latihan Beginner'], pilihan: 'beli' }] }).expect(400);
-    expect((await api('get', `/api/keuangan/siswa/${sid}/biaya`, 'staff')).body.items[0].level_id).toBe(lvBeg);
-    expect((await api('post', `${url}/level`, 'staff', { level_id: lvDasar }).expect(200)).body.tagihan_baru).toBe(0);
-    expect((await api('get', `${url}/buku?level_id=${lvDasar}`, 'staff').expect(200)).body.items).toMatchObject([{ id: lain, harga: 70000, ditagih: false }]);
-    expect((await api('get', `${url}/buku?level_id=${lvPlace}`, 'staff').expect(200)).body.items).toEqual([]);
+    await api('post', `${url}/level`, 'front', { level_id: lvDasar, buku: [{ buku_id: bk['Latihan Beginner'], pilihan: 'beli' }] }).expect(400);
+    expect((await api('get', `/api/keuangan/siswa/${sid}/biaya`, 'front')).body.items[0].level_id).toBe(lvBeg);
+    expect((await api('post', `${url}/level`, 'front', { level_id: lvDasar }).expect(200)).body.tagihan_baru).toBe(0);
+    expect((await api('get', `${url}/buku?level_id=${lvDasar}`, 'front').expect(200)).body.items).toMatchObject([{ id: lain, harga: 70000, ditagih: false }]);
+    expect((await api('get', `${url}/buku?level_id=${lvPlace}`, 'front').expect(200)).body.items).toEqual([]);
     expect((await api('post', `${url}/level`, 'admin', buku('gratis', { buku_alasan: 'Promo' })).expect(200)).body.tagihan_baru).toBe(1);
     const tg = await tagihanOf(sid);
     expect(tg.find((x) => x.jenis === 'buku')).toMatchObject({ deskripsi: 'Buku: Buku Level Lain', jumlah: 0, diskon_alasan: 'Promo' });
-    expect((await api('get', `${url}/buku?level_id=${lvDasar}`, 'staff')).body.items[0].ditagih).toBe(true);
-    expect((await api('get', `/api/keuangan/siswa/${sid}/biaya`, 'staff')).body.items[0].diskon).toBe(25000);
-    await api('post', `/api/keuangan/enrollment/${e.id}/level`, 'staff', buku('beli')).expect(200).expect((x: any) => expect(x.body.tagihan_baru).toBe(0));
+    expect((await api('get', `${url}/buku?level_id=${lvDasar}`, 'front')).body.items[0].ditagih).toBe(true);
+    expect((await api('get', `/api/keuangan/siswa/${sid}/biaya`, 'front')).body.items[0].diskon).toBe(25000);
+    await api('post', `/api/keuangan/enrollment/${e.id}/level`, 'front', buku('beli')).expect(200).expect((x: any) => expect(x.body.tagihan_baru).toBe(0));
   });
 });

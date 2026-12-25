@@ -131,8 +131,7 @@ input:focus, select:focus, textarea:focus { outline: 0; border-color: var(--acce
 .btn-link.besar { min-height: 46px; padding: 8px 18px; font-size: 16px; }
 .depan-program { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 12px; }
 .depan-program article { display: flex; flex-direction: column; gap: 10px; align-items: stretch; } .depan-program h3 { margin: 0; font-size: 19px; } .depan-program p { margin: 0; }
-.depan-program .btn-link { margin-top: auto; justify-content: center; } .harga strong { font-size: 21px; } .harga small { display: block; }
-.depan-program summary { cursor: pointer; color: var(--accent); padding: 6px 0; } .depan-program details > div { padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; display: grid; gap: 4px; }
+.depan-program .btn-link { margin-top: auto; justify-content: center; }
 .depan-langkah { list-style: none; counter-reset: l; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 18px; }
 .depan-langkah li { counter-increment: l; display: grid; grid-template-columns: 34px 1fr; column-gap: 12px; } .depan-langkah li > * { grid-column: 2; } .depan-langkah li span { color: var(--muted); }
 .depan-langkah li::before { content: counter(l); grid-row: 1 / span 2; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #e3ecfd; color: #1e4fb5; font-weight: 700; }
@@ -168,3 +167,17 @@ input:focus, select:focus, textarea:focus { outline: 0; border-color: var(--acce
 .bill-rinci ul, .kw-daftar { list-style: none; margin: 0; padding: 0; } .bill-rinci li, .kw-daftar li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); } .kw-daftar li:first-child { border-top: 0; }
 .bill-rinci li span, .kw-daftar li span { display: grid; min-width: 0; } .bill-rinci li button, .kw-daftar li button { flex: none; }
 .bayar-box { display: grid; gap: 12px; } .bayar-box > p { margin: 0; } .bayar-box .bayar-total { display: block; }
+@media (max-width: 420px) { .tab-isi button { padding-inline: 9px; } } .kb-rinci { margin-top: 12px; }
+
+/* ---- cek status: tombol sebaris dengan isiannya, termasuk saat ada pesan salah di bawah isian ---- */
+.cek-form { display: grid; gap: 4px 16px; margin-bottom: 8px; } .cek-form > .error { grid-column: 1 / -1; margin: 0; }
+@media (min-width: 641px) {
+  .cek-form { grid-template-columns: 1fr 1fr auto; align-items: start; }
+  .cek-tombol { display: grid; gap: 4px; } .cek-tombol::before { content: "\00a0"; font-size: 14px; } .cek-tombol button { padding-block: 8px; border-color: transparent; }
+}
+.grid.satu-kolom { grid-template-columns: minmax(0, 420px); }
+
+.info-promo { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+/* empat menu harus muat di HP 360px */
+@media (max-width: 420px) { .site-nav .tabs { gap: 0; } .site-nav .tabs a { padding-inline: 6px; } }
+@media (max-width: 345px) { .site-nav .brand > span:last-child { display: none; } }

@@ -5,15 +5,13 @@ import { h } from '../../core/http';
 import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 
-/** SA melihat semua log; Admin hanya log aksi miliknya sendiri (batasan "terbatas" di matriks). */
+/** SA dan Admin melihat semua log. */
 export function auditRoutes(db: Db) {
   const r = Router();
   r.get('/', authenticate(db), authorize('audit', 'read'), h(async (req, res) => {
     const pq = pageQuery.parse(req.query);
-    const own = !req.auth!.roles.includes('SA');
     const args: unknown[] = [];
     const w: string[] = [];
-    if (own) { args.push(req.auth!.userId); w.push(`l.actor_id = $${args.length}`); }
     if (pq.q) { args.push(likePattern(pq.q)); w.push(`(l.action ILIKE $${args.length} OR l.entity ILIKE $${args.length} OR coalesce(u.name, '') ILIKE $${args.length})`); }
     const from = `FROM audit_logs l LEFT JOIN users u ON u.id = l.actor_id ${w.length ? 'WHERE ' + w.join(' AND ') : ''}`;
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);

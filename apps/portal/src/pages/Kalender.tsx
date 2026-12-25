@@ -49,7 +49,7 @@ export default function KalenderPage() {
 
   const aksi = (e: EntriKalender) => {
     if (e.tipe === 'kelas') return canAtur && e.jadwal_id && (!e.libur || e.pengecualian === 'ditiadakan') ? <div className="actions"><button onClick={() => setAtur(e)}>{e.pengecualian === 'diganti' ? 'Ubah guru pengganti' : e.pengecualian ? 'Ubah pertemuan' : 'Guru berhalangan'}</button></div> : null;
-    if (!canWrite) return null;
+    if (!canWrite || e.tipe === 'ujian' || e.tipe === 'tryout') return null; // ujian diatur di menunya sendiri
     const url = `/kalender/kegiatan/${e.id}`;
     return (
       <div className="actions">

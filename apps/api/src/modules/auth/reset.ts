@@ -1,16 +1,14 @@
-import type { Role } from '@ecc/shared';
+import { canManageAccount, PORTAL_ROLES, type Role } from '@ecc/shared';
 import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
-import { AppError, conflict, forbidden } from '../../core/errors';
+import { AppError, conflict } from '../../core/errors';
 import { periksaPassword } from '../../core/validators';
 import { hashPassword, newRefreshToken, sha256 } from '../../core/security';
-import { ADMIN_MANAGEABLE } from '@ecc/shared';
-import { getTarget, type Actor } from '../access/service';
+import { assertManageable, getTarget, type Actor } from '../access/service';
 import { clearReset } from './service';
 
 /** Tautan dikirim manual oleh Admin/SA (belum ada penyedia email), jadi masa berlakunya lebih longgar daripada tautan otomatis. */
 const LINK_TTL_HOURS = 24;
-const PORTAL_ROLES: readonly Role[] = ['SA', 'Admin', 'Guru', 'Staff', 'Principal'];
 
 /** Mencatat permintaan reset. Hasilnya sengaja tidak dikembalikan: pemanggil selalu memberi jawaban yang sama agar email terdaftar tidak bisa ditebak. */
 export async function requestReset(db: Db, email: string, ip?: string) {
@@ -27,7 +25,7 @@ export async function requestReset(db: Db, email: string, ip?: string) {
 
 export interface ResetRequest { id: string; name: string; email: string; roles: Role[]; requested_at: Date }
 
-/** Permintaan yang boleh ditangani pelaku: SA semua, Admin hanya akun Guru, Staff, dan Siswa. */
+/** Permintaan yang boleh ditangani pelaku. Permintaan akun yang hanya dikelola SA tidak terlihat oleh Admin. */
 export async function listResetRequests(db: Db, actor: Actor): Promise<ResetRequest[]> {
   const rows = await db.query<ResetRequest>(
     `SELECT u.id, u.name, u.email, p.requested_at, array_agg(r.code ORDER BY r.id)::text[] AS roles
@@ -36,21 +34,13 @@ export async function listResetRequests(db: Db, actor: Actor): Promise<ResetRequ
        JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
       WHERE p.requested_at IS NOT NULL
       GROUP BY u.id, p.requested_at ORDER BY p.requested_at`);
-  return rows.filter((r) => manageable(actor, r.roles));
-}
-
-const manageable = (actor: Actor, roles: readonly Role[]) =>
-  actor.roles.includes('SA') || (actor.roles.includes('Admin') && roles.every((r) => ADMIN_MANAGEABLE.includes(r)));
-
-async function assertManageable(db: Db, actor: Actor, id: string) {
-  const target = await getTarget(db, id);
-  if (!manageable(actor, target.roles)) throw forbidden('Admin hanya dapat mengelola akun Guru, Staff, dan Siswa.');
-  return target;
+  return rows.filter((r) => canManageAccount(actor.roles, r.roles));
 }
 
 /** Membuat token sekali pakai. Tautan sebelumnya untuk akun yang sama langsung tidak berlaku. Hanya hash token yang disimpan. */
 export async function createResetToken(db: Db, actor: Actor, id: string, ip?: string) {
-  const target = await assertManageable(db, actor, id);
+  const target = await getTarget(db, id);
+  assertManageable(actor, target.roles);
   if (target.status !== 'active') throw conflict('Akun nonaktif. Aktifkan dulu sebelum membuat tautan reset.');
   const token = newRefreshToken();
   const expiresAt = await db.transaction(async (tx) => {
@@ -67,7 +57,7 @@ export async function createResetToken(db: Db, actor: Actor, id: string, ip?: st
 }
 
 export async function dismissResetRequest(db: Db, actor: Actor, id: string, ip?: string) {
-  await assertManageable(db, actor, id);
+  assertManageable(actor, (await getTarget(db, id)).roles);
   await db.query('UPDATE password_reset SET requested_at = NULL WHERE user_id = $1', [id]);
   await audit(db, { actorId: actor.userId, action: 'password_reset_dismiss', entity: 'user', entityId: id, ip });
 }

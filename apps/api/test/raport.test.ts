@@ -12,7 +12,7 @@ const api = (m: 'get' | 'post' | 'patch' | 'delete', url: string, who: string, b
 };
 const png = { nama: 'b.png', tipe: 'image/png', data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString('base64') };
 async function daftar(n: number) {
-  await request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', email: `murid${n}@x.id`, password: PASSWORD, setuju: true, hp: '081200000000', programs: [{ program_id: progInggris, level_id: lvBeginner }], bukti: png }).expect(201);
+  await request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, tgl_lahir: '2000-01-01', email: `murid${n}@x.id`, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', programs: [{ program_id: progInggris, level_id: lvBeginner }], bukti: png }).expect(201);
   const list = (await api('get', `/api/registrasi?q=murid${n}@x.id`, 'staff')).body.items;
   await api('post', `/api/registrasi/${list[0].id}/decide`, 'admin', { decision: 'approve' }).expect(204);
   return (await api('get', `/api/siswa?q=murid${n}@x.id`, 'admin')).body.items[0].id as string;
@@ -20,8 +20,8 @@ async function daftar(n: number) {
 
 beforeAll(async () => {
   ({ app, db } = await setup());
-  for (const [k, roles] of Object.entries({ sa: ['SA'], admin: ['Admin'], staff: ['Staff'], principal: ['Principal'], guru: ['Guru'], guru2: ['Guru'] })) await addUser(db, { email: `${k}@x.id`, roles: roles as any });
-  for (const k of ['sa', 'admin', 'staff', 'principal', 'guru', 'guru2']) t[k] = (await loginAs(app, `${k}@x.id`)).token;
+  for (const [k, roles] of Object.entries({ sa: ['SA'], admin: ['Admin'], staff: ['Staff'], front: ['FrontOffice'], principal: ['Principal'], guru: ['Guru'], guru2: ['Guru'] })) await addUser(db, { email: `${k}@x.id`, roles: roles as any });
+  for (const k of ['sa', 'admin', 'staff', 'front', 'principal', 'guru', 'guru2']) t[k] = (await loginAs(app, `${k}@x.id`)).token;
   const pr = (await request(app).get('/api/public/info')).body;
   progInggris = pr.programs.find((p: any) => p.code === 'inggris').id;
   lvBeginner = pr.levels.find((l: any) => l.nama === 'Beginner').id;
@@ -75,10 +75,10 @@ describe('raport', () => {
     await api('get', `/api/raport/${raportA}`, 'siswaB').expect(404);
     await api('post', `/api/raport/${raportA}/refresh`, 'admin').expect(409);
   });
-  it('hanya SA yang menghapus draft', async () => {
+  it('hanya SA dan Admin yang menghapus draft', async () => {
     const id = (await api('get', '/api/raport?q=Murid ck', 'admin')).body.items[0].id;
-    await api('delete', `/api/raport/${id}`, 'admin').expect(403);
-    await api('delete', `/api/raport/${id}`, 'sa').expect(204);
+    await api('delete', `/api/raport/${id}`, 'staff').expect(403);
+    await api('delete', `/api/raport/${id}`, 'admin').expect(204);
   });
 });
 
@@ -92,17 +92,17 @@ describe('dashboard', () => {
   it('basis kas vs akrual berbeda, paket dibagi per bulan, batal dikecualikan', async () => {
     await api('post', '/api/keuangan/tarif', 'admin').catch(() => null);
     await request(app).put('/api/keuangan/tarif').set(bearer(t.admin!)).send({ program_id: progInggris, level_id: null, tipe: 'paket4', harga: 1200000 }).expect(204);
-    const enr = (await api('get', `/api/keuangan/siswa/${siswaA}/enrollment`, 'staff')).body.items[0].id;
+    const enr = (await api('get', `/api/keuangan/siswa/${siswaA}/enrollment`, 'front')).body.items[0].id;
     await db.query(`UPDATE registrasi SET created_at = '2025-12-01'`); // siswa lama, supaya bulan lampau boleh ditagih
-    const id = (await api('post', '/api/keuangan/tagihan', 'staff', { jenis: 'course_fee', siswa_id: siswaA, enrollment_id: enr, tipe: 'paket4', periode: '2026-10' })).body.id;
-    await api('post', `/api/keuangan/tagihan/${id}/pembayaran`, 'staff', { jumlah: 500000, metode: 'tunai', tanggal: '2026-11-05' }).expect(201);
+    const id = (await api('post', '/api/keuangan/tagihan', 'front', { jenis: 'course_fee', siswa_id: siswaA, enrollment_id: enr, tipe: 'paket4', periode: '2026-10' })).body.id;
+    await api('post', `/api/keuangan/tagihan/${id}/pembayaran`, 'front', { jumlah: 500000, metode: 'tunai', tanggal: '2026-11-05' }).expect(201);
     const okt = (await api('get', '/api/dashboard/keuangan?bulan=2026-10', 'admin')).body;
     expect(okt.bulan_ini.akrual.course_fee).toBe(300000); expect(okt.bulan_ini.kas.course_fee).toBe(0);
     const nov = (await api('get', '/api/dashboard/keuangan?bulan=2026-11', 'admin')).body;
     expect(nov.bulan_ini.akrual.course_fee).toBe(300000); expect(nov.bulan_ini.kas.course_fee).toBe(500000);
     expect(nov.seri).toHaveLength(6); expect(nov.seri[5].bulan).toBe('2026-11');
     expect(nov.piutang.total).toBe(700000);
-    await api('post', `/api/keuangan/tagihan/${id}/pembayaran`, 'staff', { jumlah: 700000, metode: 'qris' }).expect(201);
+    await api('post', `/api/keuangan/tagihan/${id}/pembayaran`, 'front', { jumlah: 700000, metode: 'qris' }).expect(201);
     expect((await api('get', '/api/dashboard/keuangan?bulan=2026-11', 'sa')).body.piutang.total).toBe(0);
   });
   it('registrasi berbayar dihitung di kas & akrual; dashboard siswa menurut scope', async () => {
@@ -118,7 +118,7 @@ describe('dashboard', () => {
 
 describe('ujian saya', () => {
   it('siswa melihat ujian yang diikutinya', async () => {
-    const uid = (await api('post' as any, '/api/akademik/ujian', 'staff', { nama: 'Quiz Saya', jenis: 'ujian', program_id: progInggris, level_id: lvBeginner, tanggal: '2099-05-01', biaya: 0 }).expect(201)).body.id;
+    const uid = (await api('post' as any, '/api/akademik/ujian', 'admin', { nama: 'Quiz Saya', jenis: 'ujian', program_id: progInggris, level_id: lvBeginner, tanggal: '2099-05-01', biaya: 0 }).expect(201)).body.id;
     await request(app).post(`/api/akademik/ujian/${uid}/peserta`).set(bearer(t.siswaA!)).send({}).expect(204);
     const r = await request(app).get('/api/akademik/ujian/saya').set(bearer(t.siswaA!)).expect(200);
     expect(r.body.items).toHaveLength(1); expect(r.body.items[0].nama).toBe('Quiz Saya');

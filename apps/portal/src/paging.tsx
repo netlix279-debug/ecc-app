@@ -4,7 +4,7 @@ import { api } from './api';
 import Loading from './components/Loading';
 import { useRealtime } from '@ecc/ui';
 
-export interface Paged<T> { items: T[]; total: number; page: number; pageSize: number }
+export interface Paged<T> { items: T[]; /** null = jumlah seluruhnya bukan untuk peran ini; lihat ada_lagi */ total: number | null; ada_lagi?: boolean; page: number; pageSize: number }
 
 /** Nilai awal dari alamat halaman (mis. `?q=` yang diisi pencarian di navbar). */
 export const dariUrl = (kunci: string, bawaan = '') => new URLSearchParams(window.location.search).get(kunci) ?? bawaan;
@@ -12,8 +12,8 @@ export const dariUrl = (kunci: string, bawaan = '') => new URLSearchParams(windo
 /** Daftar yang memuat ulang sendiri saat datanya berubah di server. Halaman yang sedang diisi (absensi, nilai, peserta ujian) sengaja tidak ada di sini. */
 const SEGAR: [RegExp, string[]][] = [
   [/^\/registrasi$/, ['registrasi']], [/^\/approvals$/, ['approvals', 'master']], [/^\/master\//, ['master', 'approvals']], [/^\/siswa-perubahan$/, ['siswa-perubahan']],
-  [/^\/siswa$/, ['siswa', 'registrasi', 'siswa-perubahan', 'keuangan']], [/^\/keuangan\/tagihan$/, ['keuangan', 'registrasi', 'ujian', 'siswa']], [/^\/pesan$/, ['pesan']],
-  [/^\/raport$/, ['raport']], [/^\/akademik\/ujian$/, ['ujian']], [/^\/access\/users$/, ['access', 'master', 'approvals', 'registrasi', 'siswa']],
+  [/^\/siswa$/, ['siswa', 'cuti', 'registrasi', 'siswa-perubahan', 'keuangan']], [/^\/keuangan\/tagihan$/, ['keuangan', 'cuti', 'registrasi', 'ujian', 'siswa']], [/^\/pesan$/, ['pesan']],
+  [/^\/cuti\//, ['cuti', 'pertemuan', 'keuangan']], [/^\/raport$/, ['raport']], [/^\/akademik\/ujian$/, ['ujian']], [/^\/access\/users$/, ['access', 'master', 'approvals', 'registrasi', 'siswa']],
 ];
 const topikDaftar = (path: string) => SEGAR.find(([re]) => re.test(path))?.[1] ?? [];
 
@@ -41,7 +41,7 @@ export function usePaged<T, X extends object = object>(path: string, extra?: Rec
       .then((d) => {
         if (id !== seq.current) return;
         // halaman terakhir terhapus (mis. data berkurang): mundur satu halaman
-        if (d.items.length === 0 && d.total > 0 && page > 1) setPage(Math.ceil(d.total / d.pageSize));
+        if (d.items.length === 0 && d.total !== 0 && page > 1) setPage(d.total === null ? page - 1 : Math.ceil(d.total / d.pageSize));
         else { setData(d); setError(''); }
       })
       .catch((e) => { if (id !== seq.current) return; setError(e.message); setData((d) => d ?? ({ items: [], total: 0, page: 1, pageSize: 8 } as Paged<T> & X)); });
@@ -64,17 +64,18 @@ export function SearchBox({ value, onChange, placeholder = 'Cari…' }: { value:
 
 export function Pager({ data, onPage }: { data: Paged<unknown> | null; onPage: (p: number) => void }) {
   if (!data) return <Loading />;
-  if (data.total === 0) return null;
-  const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
+  if (data.total === 0 || (data.total === null && data.page === 1 && !data.ada_lagi)) return null;
+  const tanpaJumlah = data.total === null, total = data.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / data.pageSize));
   const from = (data.page - 1) * data.pageSize + 1;
-  const to = Math.min(data.total, data.page * data.pageSize);
+  const to = Math.min(total, data.page * data.pageSize);
   return (
     <nav className="pager" aria-label="Halaman">
-      <span className="muted">{from}–{to} dari {data.total}</span>
+      <span className="muted">{!tanpaJumlah && `${from}–${to} dari ${total}`}</span>
       <div className="actions">
         <button className="icon-btn" disabled={data.page <= 1} onClick={() => onPage(data.page - 1)} aria-label="Halaman sebelumnya"><ChevronLeft size={18} /></button>
-        <span>Hal. {data.page} / {pages}</span>
-        <button className="icon-btn" disabled={data.page >= pages} onClick={() => onPage(data.page + 1)} aria-label="Halaman berikutnya"><ChevronRight size={18} /></button>
+        <span>Hal. {data.page}{!tanpaJumlah && ` / ${pages}`}</span>
+        <button className="icon-btn" disabled={tanpaJumlah ? !data.ada_lagi : data.page >= pages} onClick={() => onPage(data.page + 1)} aria-label="Halaman berikutnya"><ChevronRight size={18} /></button>
       </div>
     </nav>
   );

@@ -6,7 +6,7 @@ import { usePublicInfo, waLink } from '../contact';
 const UMUM: [string, ReactNode][] = [
   ['Bagaimana cara mendaftar?', <>Buka <Link to="/daftar">Daftar</Link>, isi tiga langkah formulirnya, lalu simpan kode pendaftaran yang muncul. Isian tersimpan di perangkat Anda, jadi bisa dilanjutkan nanti.</>],
   ['Ke mana saya membayar pendaftaran?', <>Pilih tunai, QRIS, atau transfer di formulir. Nomor rekening atau QRIS langsung tampil, dan bisa dibuka lagi di <Link to="/status">Cek status</Link>. Bila tunai, bayar di kantor ECC dan sebutkan kode pendaftaran.</>],
-  ['Kapan saya bisa masuk ke akun?', <>Setelah admin menyetujui pendaftaran. Masuk dengan email dan password yang Anda buat di formulir. Kami tidak mengirim email, jadi cek statusnya secara berkala.</>],
+  ['Kapan saya bisa masuk ke akun?', <>Setelah admin menyetujui pendaftaran. Masuk dengan email dan password yang Anda buat di formulir. Bila Anda didaftarkan di kantor dan passwordnya dibuatkan, Anda diminta membuat password sendiri saat pertama masuk. Kami tidak mengirim email, jadi cek statusnya secara berkala.</>],
   ['Saya kehilangan kode pendaftaran', <>Buka <Link to="/status">Cek status</Link> di perangkat yang dipakai mendaftar. Kodenya terisi otomatis. Bila tidak ada, hubungi admin.</>],
   ['Kenapa saya diminta membuat password baru?', <>Password akun Anda dibuatkan admin. Ganti dengan password sendiri (minimal 8 karakter) supaya hanya Anda yang tahu.</>],
   ['Saya lupa password', <>Hubungi admin. Admin mengirim tautan untuk membuat password baru.</>],
@@ -14,9 +14,12 @@ const UMUM: [string, ReactNode][] = [
 const SISWA: [string, ReactNode][] = [
   ['Bagaimana cara membayar tagihan?', <>Buka <Link to="/akun/tagihan">Tagihan</Link>, tekan Bayar, lalu pilih tunai, QRIS, atau transfer. Setelah membayar, tekan Saya sudah bayar. Bukti boleh dilampirkan supaya lebih cepat diperiksa. Status menjadi Lunas setelah admin memeriksanya.</>],
   ['Saya membayar tunai di kantor', <>Admin mencatat pembayarannya, jadi Anda tidak perlu mengirim apa pun. Bila belum tercatat, tekan Bayar di tagihannya, pilih Tunai, lalu Saya sudah bayar.</>],
+  ['Bulan mana saja yang sudah saya bayar?', <>Buka <Link to="/akun/tagihan?tab=kartu">Tagihan, tab Kartu</Link>. Hijau berarti lunas, kuning belum dibayar, dan merah terlambat. Ketuk bulannya untuk membayar atau melihat kwitansi. Kartunya bisa dicetak.</>],
   ['Di mana kwitansi saya?', <>Buka <Link to="/akun/tagihan?tab=kwitansi">Tagihan, tab Kwitansi</Link>. Setiap pembayaran punya kwitansi yang bisa dicetak atau disimpan sebagai PDF.</>],
-  ['Kapan kelas saya berikutnya?', <>Lihat di <Link to="/akun/beranda">Beranda</Link>, atau buka <Link to="/akun/kalender">Kalender</Link> untuk jadwal seminggu. Hari libur berwarna merah.</>],
-  ['Di mana saya melihat nilai?', <>Buka <Link to="/akun/raport">Raport</Link> untuk raport yang sudah terbit, dan <Link to="/akun/ujian">Ujian</Link> untuk hasil ujian.</>],
+  ['Kapan kelas saya berikutnya?', <>Lihat di <Link to="/akun/beranda">Beranda</Link>, atau buka <Link to="/akun/kalender">Kalender</Link> untuk jadwal seminggu. Ujian atau try out juga tampil di sana, lengkap dengan jam dan ruangnya. Hari libur berwarna merah.</>],
+  ['Di mana saya melihat nilai?', <>Buka <Link to="/akun/raport">Raport</Link> untuk raport yang sudah terbit, dan <Link to="/akun/ujian">Ujian atau Try Out</Link> untuk hasilnya.</>],
+  ['Bagaimana cara cuti?', <>Buka <Link to="/akun/cuti">Cuti</Link>, pilih tanggal mulai dan lamanya, lalu ajukan. Bila cuti mulai di tengah bulan, bulan itu tetap ditagih penuh. Bebas biaya kursus mulai tanggal 1 berikutnya, paling lama 2 bulan. Saat siap belajar lagi, tekan Masuk lagi di halaman yang sama.</>],
+  ['Apa yang terjadi bila cuti lebih dari 2 bulan?', <>Akun menjadi nonaktif. Hubungi admin dan bayar biaya pendaftaran lagi supaya akun aktif kembali.</>],
   ['Data saya salah', <>Buka <Link to="/akun/profil">Data saya</Link> dan ajukan perubahannya. Data berubah setelah disetujui admin.</>],
   ['Saya ingin mengganti password', <>Buka <Link to="/akun/profil">Data saya</Link>, lalu isi bagian Ganti password. Setelah itu Anda diarahkan ke halaman masuk untuk masuk dengan password baru.</>],
 ];

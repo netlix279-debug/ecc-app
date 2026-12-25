@@ -40,17 +40,17 @@ export default function Ruang() {
           <div className="actions"><button className="primary" disabled={fm.busy}>Simpan</button><button type="button" onClick={() => { fm.clear(); setCreating(false); }}>Batal</button></div>
         </form></Drawer>
       )}
-      <div className="toolbar"><SearchBox value={list.q} onChange={list.setQ} placeholder="Cari ruang…" />{allowed('jadwal', 'create') && <button className="primary" onClick={() => setCreating(true)}>Tambah ruang</button>}</div>
+      <div className="toolbar"><SearchBox value={list.q} onChange={list.setQ} placeholder="Cari ruang…" />{allowed('ruang', 'create') && <button className="primary" onClick={() => setCreating(true)}>Tambah ruang</button>}</div>
       <div className="panel"><table data-kartu="Ruang,Nama,Status">
         <thead><tr><th>Ruang</th><th>Nama</th><th>Kapasitas</th><th>Status</th><th className="kol-aksi">Aksi</th></tr></thead>
         <tbody>
           {list.data && rows.length === 0 && (list.q
             ? <BarisKosong kolom={5} judul="Tidak ada yang cocok" tombol="Hapus pencarian" onClick={() => list.setQ('')} />
-            : <BarisKosong kolom={5} judul="Belum ada ruang" {...(allowed('jadwal', 'create') ? { tombol: 'Tambah ruang', onClick: () => setCreating(true) } : {})}>Setiap jadwal memerlukan ruang. Kapasitasnya membatasi jumlah siswa per kelas.</BarisKosong>)}
+            : <BarisKosong kolom={5} judul="Belum ada ruang" {...(allowed('ruang', 'create') ? { tombol: 'Tambah ruang', onClick: () => setCreating(true) } : {})}>Setiap jadwal memerlukan ruang. Kapasitasnya membatasi jumlah siswa per kelas.</BarisKosong>)}
           {rows.map((r) => (
             <tr key={r.id} className={r.aktif ? '' : 'dim'}>
               <td>{r.kode}</td><td>{r.nama ?? '-'}</td><td>{r.kapasitas ?? '-'}</td><td><span className={`status ${r.aktif ? 'approved' : 'inactive'}`}>{r.aktif ? 'Aktif' : 'Nonaktif'}</span></td>
-              <td>{allowed('jadwal', 'update') && <div className="actions"><Aksi ikon={r.aktif ? PowerOff : Power} label={r.aktif ? 'Nonaktifkan' : 'Aktifkan'} bahaya={r.aktif} tanya={{ judul: `${r.aktif ? 'Nonaktifkan' : 'Aktifkan kembali'} ruang ${r.kode}?`, isi: r.aktif ? 'Ruang ini tidak bisa dipilih lagi untuk jadwal baru.' : 'Ruang ini bisa dipilih lagi untuk jadwal.' }} onClick={() => run(() => api(`/master/ruang/${r.id}`, { method: 'PATCH', body: JSON.stringify({ aktif: !r.aktif }) }))} /></div>}</td>
+              <td>{allowed('ruang', 'update') && <div className="actions"><Aksi ikon={r.aktif ? PowerOff : Power} label={r.aktif ? 'Nonaktifkan' : 'Aktifkan'} bahaya={r.aktif} tanya={{ judul: `${r.aktif ? 'Nonaktifkan' : 'Aktifkan kembali'} ruang ${r.kode}?`, isi: r.aktif ? 'Ruang ini tidak bisa dipilih lagi untuk jadwal baru.' : 'Ruang ini bisa dipilih lagi untuk jadwal.' }} onClick={() => run(() => api(`/master/ruang/${r.id}`, { method: 'PATCH', body: JSON.stringify({ aktif: !r.aktif }) }))} /></div>}</td>
             </tr>
           ))}
         </tbody>

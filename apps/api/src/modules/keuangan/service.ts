@@ -1,7 +1,9 @@
 import type { MetodeBayar } from '@ecc/shared';
 import { z } from 'zod';
+import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
 import { AppError, conflict, invalid } from '../../core/errors';
+import { bulanCuti, hitungLewat } from '../cuti/tagihan';
 
 export type TarifTipe = 'bulanan' | 'paket4' | 'paket6';
 export const BULAN: Record<TarifTipe, number> = { bulanan: 1, paket4: 4, paket6: 6 };
@@ -13,7 +15,9 @@ export const bulanLabel = (iso: string) => `${BULAN_ID[Number(iso.slice(5, 7)) -
 /** Tagihan lama tersimpan dengan awalan "Course fee"; dibaca sebagai "Biaya kursus" supaya istilahnya sama di semua halaman. */
 export const TAGIHAN_SQL = `SELECT t.id, t.nomor, t.siswa_id, t.jenis, t.enrollment_id, t.buku_id, t.ujian_id, t.qty, t.periode_mulai::text AS periode_mulai, t.periode_bulan,
     regexp_replace(t.deskripsi, '^Course fee', 'Biaya kursus') AS deskripsi, t.jumlah_kotor::float8 AS jumlah_kotor, t.diskon::float8 AS diskon, t.diskon_alasan, t.jumlah::float8 AS jumlah, t.jatuh_tempo::text AS jatuh_tempo,
-    t.batal, t.batal_alasan, t.created_at, COALESCE(p.total, 0)::float8 AS dibayar, (t.jumlah - COALESCE(p.total, 0))::float8 AS sisa,
+    t.batal, t.batal_alasan, t.created_at,
+    COALESCE(t.program_id, (SELECT et.program_id FROM enrollment et WHERE et.id = t.enrollment_id), (SELECT bt.program_id FROM buku bt WHERE bt.id = t.buku_id), (SELECT ut.program_id FROM ujian ut WHERE ut.id = t.ujian_id))::int AS program_id,
+    COALESCE(p.total, 0)::float8 AS dibayar, (t.jumlah - COALESCE(p.total, 0))::float8 AS sisa,
     CASE WHEN t.batal THEN 'batal' WHEN COALESCE(p.total, 0) >= t.jumlah THEN 'lunas' WHEN COALESCE(p.total, 0) > 0 THEN 'sebagian' ELSE 'belum_bayar' END AS status,
     s.nama AS siswa_nama, s.no_induk, s.user_id AS siswa_user_id
   FROM tagihan t JOIN siswa s ON s.id = t.siswa_id
@@ -62,16 +66,27 @@ const addMonths = (iso: string, n: number) => {
 export interface Enr { id: string; siswa_id: string; program_id: number; level_id: string; gratis: boolean; program: string; level: string }
 
 /** Membuat tagihan course fee untuk satu enrollment. Menolak periode yang sudah tertagih. Panggil di dalam transaksi. */
-export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TarifTipe; periode: string; actor: string | null; skipIfCovered?: boolean }): Promise<string | null> {
+export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TarifTipe; periode: string; actor: string | null; skipIfCovered?: boolean; lewatiSebelumDaftar?: boolean }): Promise<string | null> {
   const bulan = BULAN[o.tipe];
-  const start = `${o.periode.slice(0, 7)}-01`, end = addMonths(start, bulan);
+  const start = `${o.periode.slice(0, 7)}-01`;
   const daftar = await tanggalDaftar(db, o.enrollment.siswa_id);
-  if (start.slice(0, 7) < daftar.slice(0, 7)) throw invalid(`Bulan tagihan tidak boleh sebelum siswa mendaftar (${bulanLabel(daftar)}).`, 'periode');
+  if (start.slice(0, 7) < daftar.slice(0, 7)) {
+    if (o.lewatiSebelumDaftar) return null;
+    throw invalid(`Bulan tagihan tidak boleh sebelum siswa mendaftar (${bulanLabel(daftar)}).`, 'periode');
+  }
   // dikunci agar permintaan bersamaan (klik dua kali, dua staf) tidak membuat tagihan bulan yang sama dua kali
   await db.query('SELECT 1 FROM enrollment WHERE id = $1 FOR UPDATE', [o.enrollment.id]);
+  const cuti = await bulanCuti(db, o.enrollment.siswa_id);
+  if (cuti.has(start)) {
+    if (o.skipIfCovered) return null;
+    throw conflict(`Siswa cuti pada ${bulanLabel(start)}, jadi bulan itu tidak ditagihkan.`, 'periode');
+  }
+  // paket yang melewati bulan cuti berlaku lebih lama sebanyak bulan cutinya
+  const lewat = hitungLewat(start, bulan, cuti);
+  const end = addMonths(start, bulan + lewat.length);
   const [dup] = await db.query(
     `SELECT 1 FROM tagihan WHERE enrollment_id = $1 AND jenis = 'course_fee' AND NOT batal
-       AND periode_mulai < $3::date AND ($2::date) < (periode_mulai + make_interval(months => periode_bulan))::date LIMIT 1`, [o.enrollment.id, start, end]);
+       AND periode_mulai < $3::date AND ($2::date) < (periode_mulai + make_interval(months => periode_bulan + cardinality(bulan_dilewati)))::date LIMIT 1`, [o.enrollment.id, start, end]);
   if (dup) {
     if (o.skipIfCovered) return null;
     throw conflict('Periode ini sudah tertagih (atau tercakup paket) untuk program tersebut.', 'periode');
@@ -83,10 +98,11 @@ export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TarifT
   }
   const [dk] = await db.query<{ d: number; a: string | null }>(`SELECT diskon_cf::float8 AS d, diskon_cf_alasan AS a FROM enrollment WHERE id = $1`, [o.enrollment.id]);
   const isi = isiCourseFee(o.enrollment, o.tipe, start, harga, dk?.d ?? 0, dk?.a ?? null);
+  const catatan = lewat.length ? ` [berlaku s.d. ${bulanLabel(addMonths(end, -1))} karena cuti]` : '';
   const [row] = await db.query<{ id: string }>(
-    `INSERT INTO tagihan (nomor, siswa_id, jenis, enrollment_id, periode_mulai, periode_bulan, deskripsi, jumlah_kotor, diskon, diskon_alasan, jumlah, jatuh_tempo, created_by)
-     VALUES ($1,$2,'course_fee',$3,$4::date,$5,$6,$7::bigint,$8::bigint,$9,$7::bigint-$8::bigint,$11::date,$10) RETURNING id`,
-    [await nextNomor(db), o.enrollment.siswa_id, o.enrollment.id, start, bulan, isi.deskripsi, harga, isi.diskon, isi.diskon_alasan, o.actor, isi.jatuh_tempo]);
+    `INSERT INTO tagihan (nomor, siswa_id, jenis, enrollment_id, periode_mulai, periode_bulan, deskripsi, jumlah_kotor, diskon, diskon_alasan, jumlah, jatuh_tempo, created_by, bulan_dilewati)
+     VALUES ($1,$2,'course_fee',$3,$4::date,$5,$6,$7::bigint,$8::bigint,$9,$7::bigint-$8::bigint,$11::date,$10,$12::date[]) RETURNING id`,
+    [await nextNomor(db), o.enrollment.siswa_id, o.enrollment.id, start, bulan, isi.deskripsi + catatan, harga, isi.diskon, isi.diskon_alasan, o.actor, isi.jatuh_tempo, lewat]);
   return row!.id;
 }
 
@@ -104,13 +120,14 @@ function isiCourseFee(e: Pick<Enr, 'gratis' | 'program' | 'level'>, tipe: TarifT
 
 /**
  * Tagihan bulanan untuk semua enrollment aktif, dengan jumlah perintah database yang tetap berapa pun siswanya. Panggil di dalam transaksi.
- * Dilewati: bulan sebelum siswa mendaftar, periode yang sudah tertagih, tarif yang belum diatur, dan Placement Test.
+ * Dilewati: bulan sebelum siswa mendaftar, periode yang sudah tertagih, bulan cuti siswa, tarif yang belum diatur, dan Placement Test.
+ * `syarat` (diawali AND, parameternya `args` mulai $1) membatasi enrollment `e` yang boleh ditagih pengguna.
  */
-export async function createCourseFeeBulanan(db: Db, periode: string, actor: string | null): Promise<{ dibuat: number; dilewati: number }> {
-  const start = `${periode.slice(0, 7)}-01`;
+export async function createCourseFeeBulanan(db: Db, o: { periode: string; actor: string | null; syarat?: string; args?: unknown[] }): Promise<{ dibuat: number; dilewati: number }> {
+  const start = `${o.periode.slice(0, 7)}-01`;
   // dikunci dulu, baru dibaca di perintah berikutnya: tagihan dari permintaan lain yang baru selesai ikut terlihat
   const aktif = await db.query<{ id: string }>(
-    `SELECT e.id FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE e.status = 'active' AND s.status = 'active' ORDER BY e.id FOR UPDATE OF e`);
+    `SELECT e.id FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE e.status = 'active' AND s.status = 'active' ${o.syarat ?? ''} ORDER BY e.id FOR UPDATE OF e`, o.args ?? []);
   const rows = await db.query<Enr & { harga: number; diskon_cf: number; diskon_cf_alasan: string | null }>(
     `SELECT * FROM (
        SELECT e.id, e.siswa_id, e.gratis, p.name AS program, l.nama AS level, e.diskon_cf::float8 AS diskon_cf, e.diskon_cf_alasan, s.nama,
@@ -120,7 +137,9 @@ export async function createCourseFeeBulanan(db: Db, periode: string, actor: str
         WHERE e.id = ANY($1::uuid[]) AND l.nama <> 'Placement Test'
           AND date_trunc('month', COALESCE(r.masuk, s.created_at) AT TIME ZONE 'Asia/Jakarta')::date <= $2::date
           AND NOT EXISTS (SELECT 1 FROM tagihan t WHERE t.enrollment_id = e.id AND t.jenis = 'course_fee' AND NOT t.batal
-                AND t.periode_mulai < ($2::date + interval '1 month')::date AND $2::date < (t.periode_mulai + make_interval(months => t.periode_bulan))::date)
+                AND t.periode_mulai < ($2::date + interval '1 month')::date AND $2::date < (t.periode_mulai + make_interval(months => t.periode_bulan + cardinality(t.bulan_dilewati)))::date)
+          AND NOT EXISTS (SELECT 1 FROM cuti_siswa c WHERE c.siswa_id = e.siswa_id AND c.status = 'approved'
+                AND $2::date >= c.bulan_mulai AND $2::date < (c.bulan_mulai + make_interval(months => c.lama))::date)
      ) x WHERE harga IS NOT NULL ORDER BY nama, id`, [aktif.map((x) => x.id), start]);
   if (rows.length) {
     const baris = rows.map((e, urut) => ({ urut, siswa_id: e.siswa_id, enrollment_id: e.id, harga: e.harga, ...isiCourseFee(e, 'bulanan', start, e.harga, e.diskon_cf, e.diskon_cf_alasan) }));
@@ -130,9 +149,24 @@ export async function createCourseFeeBulanan(db: Db, periode: string, actor: str
               siswa_id, 'course_fee', enrollment_id, $2::date, 1, deskripsi, harga, diskon, diskon_alasan, harga - diskon, jatuh_tempo, $3
          FROM (SELECT nextval('tagihan_no_seq') AS n, x.* FROM (
                  SELECT * FROM jsonb_to_recordset($1::jsonb) AS b(urut int, siswa_id uuid, enrollment_id uuid, harga bigint, diskon bigint, diskon_alasan text, deskripsi text, jatuh_tempo date) ORDER BY urut) x) y`,
-      [JSON.stringify(baris), start, actor]);
+      [JSON.stringify(baris), start, o.actor]);
   }
   return { dibuat: rows.length, dilewati: aktif.length - rows.length };
+}
+
+/** Memasang diskon tagihan, mengganti diskon sebelumnya. 'gratis' = sebesar nilai tagihannya. Hak pengguna diperiksa pemanggilnya. */
+export async function aturDiskon(tx: Db, o: { id: string; diskon: number | 'gratis'; alasan: string; actor: string; ip?: string }) {
+  await kunciTagihan(tx, o.id);
+  const [t] = await tx.query<{ jumlah_kotor: number; dibayar: number; batal: boolean; periode_bulan: number | null }>(`SELECT t.jumlah_kotor, t.dibayar, t.batal, t.periode_bulan FROM (${TAGIHAN_SQL}) t WHERE t.id = $1`, [o.id]);
+  if (!t) throw new AppError(404, 'NOT_FOUND', 'Tagihan tidak ditemukan.');
+  if (t.batal) throw conflict('Tagihan sudah dibatalkan.');
+  const diskon = o.diskon === 'gratis' ? t.jumlah_kotor : o.diskon;
+  if (diskon > 0 && !o.alasan) throw invalid('Alasan diskon wajib diisi.', 'alasan');
+  if (diskon > 0 && (t.periode_bulan ?? 1) > 1) throw conflict('Tagihan paket tidak bisa diberi diskon manual; harga paket sudah termasuk diskon.', 'diskon');
+  if (diskon > t.jumlah_kotor) throw invalid('Diskon melebihi nilai tagihan.', 'diskon');
+  if (t.jumlah_kotor - diskon < t.dibayar) throw invalid(`Tagihan akan lebih kecil dari yang sudah dibayar (Rp ${t.dibayar.toLocaleString('id-ID')}).`, 'diskon');
+  await tx.query('UPDATE tagihan SET diskon = $2, diskon_alasan = $3, jumlah = jumlah_kotor - $2 WHERE id = $1', [o.id, diskon, diskon > 0 ? o.alasan : null]);
+  await audit(tx, { actorId: o.actor, action: 'tagihan_diskon', entity: 'tagihan', entityId: o.id, meta: { diskon, alasan: o.alasan }, ip: o.ip });
 }
 
 /** Tagihan ujian/tryout otomatis saat siswa terdaftar sebagai peserta (biaya > 0). Idempotent. */
@@ -209,6 +243,22 @@ export async function createBukuTagihan(db: Db, siswaId: string, b: BukuRow, act
     `INSERT INTO tagihan (nomor, siswa_id, jenis, buku_id, qty, deskripsi, jumlah_kotor, diskon, diskon_alasan, jumlah, jatuh_tempo, created_by)
      VALUES ($1,$2,'buku',$3,1,$4,$5::bigint,$7::bigint,$8,$5::bigint-$7::bigint,(now() AT TIME ZONE 'Asia/Jakarta')::date + 7,$6) RETURNING id`,
     [await nextNomor(db), siswaId, b.id, `Buku: ${b.judul}`, b.harga_jual, actor, gratis ? b.harga_jual : 0, gratis ?? null]);
+  return row!.id;
+}
+
+/** Penjualan buku oleh staf: boleh lebih dari satu eksemplar dan boleh membeli buku yang sama lagi. Stok langsung berkurang. */
+export async function jualBuku(db: Db, siswaId: string, o: { buku_id: string; qty: number }, actor: string | null): Promise<string> {
+  const [bk] = await db.query<{ judul: string; harga_jual: number }>(
+    `UPDATE buku SET stok = stok - $2 WHERE id = $1 AND status = 'approved' AND stok >= $2 RETURNING judul, harga_jual::float8 AS harga_jual`, [o.buku_id, o.qty]);
+  if (!bk) {
+    const [ex] = await db.query<{ judul: string; stok: number; status: string }>('SELECT judul, stok, status FROM buku WHERE id = $1', [o.buku_id]);
+    if (!ex || ex.status !== 'approved') throw invalid('Buku tidak tersedia.', 'buku_id');
+    throw conflict(`Stok ${ex.judul} tidak cukup (tersisa ${ex.stok}).`, 'qty');
+  }
+  const [row] = await db.query<{ id: string }>(
+    `INSERT INTO tagihan (nomor, siswa_id, jenis, buku_id, qty, deskripsi, jumlah_kotor, jumlah, jatuh_tempo, created_by)
+     VALUES ($1,$2,'buku',$3,$4,$5,$6,$6,(now() AT TIME ZONE 'Asia/Jakarta')::date + 7,$7) RETURNING id`,
+    [await nextNomor(db), siswaId, o.buku_id, o.qty, `Buku: ${bk.judul}${o.qty > 1 ? ` x${o.qty}` : ''}`, bk.harga_jual * o.qty, actor]);
   return row!.id;
 }
 

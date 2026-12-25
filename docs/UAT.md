@@ -4,8 +4,12 @@ Jalankan sekali di lokal (data dummy) dan sekali di server hasil deploy (databas
 Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di bawah untuk pengecekan manual oleh orang.
 
 ## Web publik (HP dan desktop)
+- [ ] Header: Home, Daftar, Cek status, dan Masuk untuk pengunjung; hanya Home untuk siswa yang sudah masuk, menuju beranda akunnya. Kartu program tanpa teks harga dan jadwal.
+- [ ] Persetujuan data dan info promo terpisah; info promo boleh kosong. Kelas di sekolah, kecamatan, tahu ECC dari mana, dan tujuan kursus boleh kosong.
 - [ ] Daftar dewasa: HP wajib; tanpa centang persetujuan ditolak; password minimal 8 karakter.
 - [ ] Daftar anak (< 18 tahun): data wali muncul dan wajib; sekolah muncul.
+- [ ] Isian formulir portal (Pendaftaran baru) sama dengan web publik; cara bayar wajib dipilih di keduanya.
+- [ ] Placement Test hanya muncul di Bahasa Inggris.
 - [ ] Pilih level "Placement Test"; tambah program kedua; program tidak bisa dipilih dua kali.
 - [ ] Daftar dengan cara bayar tunai, QRIS, dan transfer; tanpa bukti tetap terkirim dan bisa disetujui setelah jumlah diterima diisi.
 - [ ] Unggah foto bukti bayar besar (3-8 MB) dan tangkapan layar HP: otomatis dikecilkan, terkirim, dan tulisannya tetap terbaca.
@@ -17,15 +21,34 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 ## Portal per peran
 | Peran | Harus bisa | Tidak boleh |
 |---|---|---|
-| SA | Semua, termasuk Akun pengguna dan Riwayat perubahan | - |
-| Admin | Setujui/tolak pendaftaran dan approval, tarif, diskon, batalkan tagihan, terbitkan raport | Mengubah atau menonaktifkan akun SA, Admin lain, dan Principal; menyetujui perubahan buatannya sendiri |
-| Staff | Buat pendaftaran, buat tagihan, catat pembayaran | Dashboard keuangan, setujui apa pun, diskon |
-| Guru | Absensi, nilai, catatan raport untuk kelasnya | Data siswa kelas lain, blast tagihan |
-| Principal | Lihat semuanya (baca saja), dashboard | Mengubah data apa pun |
+| SA | Semua, termasuk Laporan Principal, Akun pengguna dan Riwayat perubahan | - |
+| Admin | Semua modul seperti SA, termasuk menyetujui buatannya sendiri dan Akun pengguna | Mengubah, mereset, atau menghapus akun SA; memberi peran SA |
+| Koordinator Program | Jadwal, guru pengganti, buku, ujian, raport, tagihan, dan persetujuan di programnya; mencatat pembayaran sebagai cadangan; mengusulkan tarif | Data program lain; menyetujui guru, level, buku baru, atau tarif buatannya sendiri |
+| Koordinator Level | Melihat siswa, nilai, absensi, dan raport levelnya; catatan raport; pesan ke siswanya | Data level lain, tagihan, mengisi absensi |
+| Front Office | Pendaftaran (setujui kecuali buatannya sendiri), tagihan, pembayaran, penjualan buku, pengingat tagihan | Diskon, pembatalan tagihan, nilai, raport |
+| HR & Keuangan | Dashboard keuangan, melihat tagihan dan pembayaran, memutuskan cuti pegawai | Mencatat pembayaran, data siswa, nilai |
+| Staff | Data master dan data siswa, absensi, buat pendaftaran, cadangan jadwal dan guru pengganti | Harga buku, tarif, tagihan, dashboard keuangan, menyetujui apa pun |
+| Guru | Absensi, nilai, catatan raport untuk kelasnya | Siswa, nilai, raport, dan hasil ujian kelas lain, termasuk kelas guru lain di level yang sama; blast tagihan |
+| Principal | Laporan Principal, lihat semuanya, setujui tarif, data master, pesan, dan cuti pegawai | Mengubah data langsung |
 | Siswa | Melihat tagihan, raport, ujian, pesan sendiri; ajukan ubah data | Portal, data siswa lain, pendaftaran orang lain |
 
-- [ ] SA mengubah level/buku/guru/jadwal lalu menyetujuinya sendiri: berhasil. Admin melakukan hal sama: tombol Setujui tidak ada. Berlaku juga untuk pendaftaran yang dibuat di portal.
-- [ ] Akun pengguna sebagai Admin: baris SA tidak punya tombol Nonaktifkan.
+- [ ] Masuk dengan akun contoh tiap peran (`docs/DEPLOY.md` 3b): menu, beranda, dan user manualnya sesuai perannya.
+- [ ] Koordinator Bahasa Inggris: siswa, buku, jadwal, tagihan, dan nilai Bimbel atau Coding tidak muncul di daftar maupun pencarian. Siswa yang ikut dua program muncul, tanpa tagihan program lain.
+- [ ] Menu ujian: bernama Ujian bagi pemegang Bahasa Inggris, Try Out bagi Bimbel, Ujian & Try Out bagi yang memegang semua, dan tidak ada bagi yang hanya Coding. Berlaku juga di akun siswa.
+- [ ] Ujian dengan jam dan ruang tampil di kalender guru kelasnya dan siswa levelnya. Ruang yang sudah dipakai pada jam itu ditolak.
+- [ ] Daftarkan peserta ujian berbiaya dengan diskon dan dengan gratis (alasan wajib): tagihan siswa menyesuaikan, alasannya tidak terlihat siswa.
+- [ ] Koordinator Program mengusulkan tarif; tarif lama tetap berlaku sampai Principal menyetujui.
+- [ ] Staff menambah buku tanpa harga; penyetuju tidak bisa menyetujui sebelum harganya diisi.
+- [ ] Laporan Principal: ganti bulan, cetak, dan unduh CSV. Admin juga melihat tabnya. Unduhannya tercatat di Riwayat perubahan.
+- [ ] Unduh CSV siswa hanya ada untuk SA dan Admin; unduh tagihan tidak ada untuk Front Office. Absensi tidak punya unduhan.
+- [ ] Pendaftaran baru di portal: tanpa centang "Sudah disetujui secara lisan" ditolak; rinciannya mencatat persetujuan dan petugasnya.
+- [ ] Tambah ujian: pilih level, lalu satu kelas. Hanya siswa dan guru kelas itu yang melihatnya; Daftarkan semua hanya memuat siswa kelas itu.
+- [ ] Pengaturan alert (SA, Admin): ubah batas stok buku, lalu lihat Beranda dan lonceng koordinator menyesuaikan. Matikan alert: barisnya hilang.
+- [ ] Beranda Koordinator Program dan Koordinator Level: jumlah dan persentase belum lunas tanpa nominal, siswa tidak masuk berturut-turut, dan nilai yang turun; hanya program atau levelnya.
+- [ ] Halaman Siswa di layar lebar: saringan status menempel di kanan.
+- [ ] SA mengubah level/buku/guru/jadwal lalu menyetujuinya sendiri: berhasil. Admin melakukan hal sama: berhasil. Berlaku juga untuk pendaftaran yang dibuat di portal.
+- [ ] Login sebagai Admin: Akun pengguna bisa membuat, mengubah peran, menonaktifkan, menghapus, dan mereset akun lain. Baris akun SA tidak punya tombol, dan pilihan peran SA tidak ada.
+- [ ] Setujui semua di Persetujuan, Ubah data siswa, Pesan, Pengingat tagihan, dan Cuti (dua tab): popup menampilkan daftarnya termasuk buatan sendiri, yang gagal tetap menunggu dengan alasannya. Di Registrasi dan pembayaran dari siswa (Tagihan) tombolnya tidak ada.
 - [ ] Tambah guru (dengan password awal): akun muncul di Akun pengguna sebagai "Menunggu data guru disetujui", belum bisa masuk; setelah disetujui bisa masuk.
 - [ ] Badge antrean di sidebar sesuai jumlah; kartu "Perlu tindakan" di Dashboard bisa diklik.
 - [ ] Tolak/minta revisi tanpa alasan menampilkan "Wajib diisi" (tidak diam-diam batal).
@@ -45,7 +68,7 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 
 ## Lupa password portal
 - [ ] Di halaman masuk, "Lupa password?" menerima email dan memberi jawaban yang sama untuk email terdaftar maupun tidak.
-- [ ] Permintaan akun Guru/Staff tampil bagi Admin dan SA; permintaan akun Admin hanya tampil bagi SA.
+- [ ] Permintaan reset tampil bagi Admin dan SA; permintaan akun SA hanya tampil bagi SA.
 - [ ] Tautan reset mengganti password satu kali; dibuka kedua kali ditolak; password lama tidak berlaku.
 
 ## Pencarian, kalender, dan user manual
@@ -62,6 +85,10 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 
 ## Absensi dan nilai
 - [ ] Guru membuka Absensi: kelas hari ini dan yang belum diisi tampil; satu klik membuka daftar siswa dengan semua bertanda hadir. Ubah satu siswa, simpan, dan kelasnya berubah menjadi "Absensi terisi".
-- [ ] Tanggal yang bukan hari kelas, belum terjadi, atau ditiadakan: tidak ada isian. Admin tidak bisa mengisi absensi yang belum pernah diisi.
+- [ ] Memilih tanggal hanya menampilkan kelas pada hari itu; tanggal setelah hari ini tidak bisa dipilih; pertemuan yang ditiadakan tidak punya tombol isi.
+- [ ] Absensi yang sudah diisi dibuka lagi lalu disimpan: tetap satu catatan per siswa, dan nama pengisi terakhir tampil.
+- [ ] Kelas yang sudah selesai tetapi absensinya belum disimpan menambah angka di lonceng guru dan Staff; setelah disimpan angkanya berkurang tanpa memuat ulang.
+- [ ] Laporan harian: siswa yang tidak masuk 2x berturut-turut atau 3x dalam 30 hari disorot; kelas yang belum diisi terhitung.
+- [ ] Admin bisa mengisi absensi dan nilai baru.
 - [ ] Meninggalkan absensi yang sudah diubah tanpa menyimpan memunculkan pertanyaan.
 - [ ] Nilai: level baru bisa dipilih setelah program; mengganti program mengosongkan level. Nilai di atas 100 tidak bisa disimpan.

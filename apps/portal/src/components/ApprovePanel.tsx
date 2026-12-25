@@ -17,8 +17,8 @@ const LANGKAH = ['Data dan pembayaran', 'Jadwal', 'Biaya'];
  * Staf bisa mengubah bulan biaya kursus pertama, memberi diskon per program, menentukan buku dibeli / gratis / tidak dibeli, dan mengisi jumlah yang benar-benar diterima.
  * Kurang bayar menjadi tagihan terbuka; lebih bayar ditolak server.
  */
-export default function ApprovePanel({ id, waive, adaBukti, tanpaBukti, metode: metodeAwal, periksa, tombolLain, onSubmit }: {
-  id: string; waive: boolean; adaBukti: boolean;
+export default function ApprovePanel({ id, canDiskon, waive, adaBukti, tanpaBukti, metode: metodeAwal, periksa, tombolLain, onSubmit }: {
+  id: string; /** boleh memberi diskon dan buku gratis */ canDiskon: boolean; waive: boolean; adaBukti: boolean;
   /** Biaya registrasi belum punya bukti dan belum dibebaskan, jadi jumlah yang diterima wajib diisi staf. */
   tanpaBukti: boolean;
   /** Cara bayar pilihan pendaftar. */
@@ -94,20 +94,20 @@ export default function ApprovePanel({ id, waive, adaBukti, tanpaBukti, metode: 
       ))}
       {step === 2 && <>
       <h3>Pastikan biayanya</h3>
-      <RingkasanBiaya key={`${registrasi}-${periode}`} picks={picks} loadBiaya={async () => ({ ...d, biaya_registrasi: registrasi, periode: periode ? `${periode}-01` : d.periode })} buku={buku} onBuku={(id, p) => setBuku({ ...buku, [id]: p })} bolehGratis />
+      <RingkasanBiaya key={`${registrasi}-${periode}`} picks={picks} loadBiaya={async () => ({ ...d, biaya_registrasi: registrasi, periode: periode ? `${periode}-01` : d.periode })} buku={buku} onBuku={(id, p) => setBuku({ ...buku, [id]: p })} bolehGratis={canDiskon} />
       {adaGratis && (
-        <Field label="Alasan buku digratiskan" name="buku_alasan"><input maxLength={200} required value={alasanBuku} onChange={(e) => setAlasanBuku(e.target.value)} /></Field>
+        <Field label="Alasan buku digratiskan" name="buku_alasan" hint="Hanya terlihat oleh staf, tidak oleh siswa."><input maxLength={200} required value={alasanBuku} onChange={(e) => setAlasanBuku(e.target.value)} /></Field>
       )}
       <Field label="Bulan biaya kursus pertama" name="periode" hint="Otomatis: lewat tanggal 25 berarti bulan depan. Ubah bila perlu.">
         <input type="month" required value={periode} onChange={(e) => setPeriode(e.target.value)} />
       </Field>
-      {d.items.some((i) => i.tipe !== 'bulanan') && <p className="muted">Harga paket sudah termasuk diskon, jadi tidak ada diskon manual.</p>}
-      {d.items.filter((i) => !i.placement && i.tipe === 'bulanan').map((i) => (
+      {canDiskon && d.items.some((i) => i.tipe !== 'bulanan') && <p className="muted">Harga paket sudah termasuk diskon, jadi tidak ada diskon manual.</p>}
+      {canDiskon && d.items.filter((i) => !i.placement && i.tipe === 'bulanan').map((i) => (
         <div key={i.program_id} className="grid2">
           <Field label={`Diskon biaya kursus ${i.program} (Rp per bulan)`} name={`diskon${i.program_id}`} hint="Berlaku untuk semua tagihan bulanan berikutnya, tidak untuk paket">
             <InputRupiah max={hargaCourseFee(i, i.tipe) ?? undefined} value={diskon[i.program_id]?.nominal ?? ''} onChange={(nominal) => setDiskon({ ...diskon, [i.program_id]: { nominal, alasan: diskon[i.program_id]?.alasan ?? '' } })} />
           </Field>
-          <Field label="Alasan diskon" name={`alasan${i.program_id}`}>
+          <Field label="Alasan diskon" name={`alasan${i.program_id}`} hint="Hanya terlihat oleh staf, tidak oleh siswa.">
             <input maxLength={200} required={Number(diskon[i.program_id]?.nominal) > 0} value={diskon[i.program_id]?.alasan ?? ''} onChange={(e) => setDiskon({ ...diskon, [i.program_id]: { nominal: diskon[i.program_id]?.nominal ?? '', alasan: e.target.value } })} />
           </Field>
         </div>

@@ -16,7 +16,7 @@ export const authenticate = (db: Db): RequestHandler => async (req, _res, next) 
     const user = t ? await loadAuthUser(db, t.userId, t.sesiId) : null;
     if (!user) return next(new AppError(401, 'UNAUTHENTICATED', 'Belum login atau sesi berakhir.'));
     if (user.ganti_password && req.baseUrl !== '/api/auth') return next(new AppError(403, 'GANTI_PASSWORD', 'Ganti password Anda dulu sebelum melanjutkan.'));
-    req.auth = { userId: user.id, roles: user.roles };
+    req.auth = { userId: user.id, roles: user.roles, program_ids: user.program_ids, level_ids: user.level_ids };
     next();
   } catch (e) {
     next(e);

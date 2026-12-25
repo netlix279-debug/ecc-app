@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { RegistrasiForm, type RegInfo, type BiayaResp, type JadwalPublik } from '@ecc/ui';
+import { RegistrasiForm, useDataPendaftaran } from '@ecc/ui';
 import { api } from '../api';
 import BayarPendaftaran from '../Bayar';
 import Loading from '../Loading';
@@ -10,16 +10,10 @@ export interface Saved { kode: string; email: string }
 export const loadSaved = (): Saved | null => { try { return JSON.parse(localStorage.getItem(SAVED_KEY) ?? 'null'); } catch { return null; } };
 
 export default function Daftar() {
-  const [info, setInfo] = useState<RegInfo | null>(null);
-  const [loadError, setLoadError] = useState('');
+  const { info, jadwal, loadBiaya, error: loadError, muat } = useDataPendaftaran(api);
   const [done, setDone] = useState<{ kode: string; total: number; email: string; metode: string; bukti: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
-  const [jadwal, setJadwal] = useState<JadwalPublik[]>();
   const [sp] = useSearchParams();
-  // tanpa jadwal pun formulir tetap bisa diisi, jadi kegagalannya diabaikan
-  useEffect(() => { api<{ programs: { jadwal: JadwalPublik[] }[] }>('/public/program').then((r) => setJadwal(r.programs.flatMap((p) => p.jadwal))).catch(() => {}); }, []);
-  const load = () => { setLoadError(''); api<RegInfo>('/public/info').then(setInfo).catch((e) => setLoadError(e.message)); };
-  useEffect(load, []);
 
   if (done) {
     const status = `/status?kode=${encodeURIComponent(done.kode)}&email=${encodeURIComponent(done.email)}`;
@@ -42,11 +36,11 @@ export default function Daftar() {
       </div>
     );
   }
-  if (!info) return <div className="card">{loadError ? <div className="alert-load"><p className="error" role="alert" style={{ margin: 0 }}>{loadError}</p><button className="primary" onClick={load}>Coba lagi</button></div> : <Loading />}</div>;
+  if (!info) return <div className="card">{loadError ? <div className="alert-load"><p className="error" role="alert" style={{ margin: 0 }}>{loadError}</p><button className="primary" onClick={muat}>Coba lagi</button></div> : <Loading />}</div>;
   return (
     <div className="card">
       <h2>Formulir pendaftaran siswa baru</h2>
-      <RegistrasiForm mode="publik" info={info} jadwal={jadwal} programAwal={Number(sp.get('program')) || undefined} draf="ecc.pendaftaran.draf" loadBiaya={(p) => api<BiayaResp>(`/public/biaya?picks=${p.map((x) => `${x.program_id}:${x.level_id}`).join(',')}`)} onSubmit={async (body) => {
+      <RegistrasiForm mode="publik" info={info} jadwal={jadwal} programAwal={Number(sp.get('program')) || undefined} draf="ecc.pendaftaran.draf" loadBiaya={loadBiaya} onSubmit={async (body) => {
         const r = await api<{ kode: string; biaya: number; total?: number }>('/public/registrasi', { method: 'POST', body: JSON.stringify(body) });
         const email = String(body.email ?? '');
         try { localStorage.setItem(SAVED_KEY, JSON.stringify({ kode: r.kode, email })); } catch { /* penyimpanan tidak tersedia */ }

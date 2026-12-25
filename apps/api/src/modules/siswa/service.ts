@@ -1,11 +1,12 @@
 import { randomBytes } from 'node:crypto';
-import { WALI_HUBUNGAN, checkTglLahir } from '@ecc/shared';
+import { ASAL_INFO, TUJUAN_KURSUS, WALI_HUBUNGAN, checkTglLahir } from '@ecc/shared';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
 import { AppError, conflict, invalid } from '../../core/errors';
 import { hashPassword } from '../../core/security';
 import { emailId, namaOrang, phoneId, tanggalId } from '../../core/validators';
+import { isPlacement } from '../keuangan/service';
 
 const phone = phoneId;
 const opt = (s: z.ZodTypeAny) => z.preprocess((v) => (v === '' ? null : v), s.nullable().default(null));
@@ -18,6 +19,10 @@ export const biodataShape = {
   hp: opt(phone),
   email: emailId,
   sekolah: opt(z.string().trim().max(120)),
+  kelas_sekolah: opt(z.string().trim().max(60)),
+  kecamatan: opt(z.string().trim().max(80)),
+  asal_info: z.preprocess((v) => (v === '' ? null : v), z.enum(ASAL_INFO).nullable().default(null)),
+  tujuan_kursus: z.preprocess((v) => (v === '' ? null : v), z.enum(TUJUAN_KURSUS).nullable().default(null)),
   wali_nama: opt(namaOrang('Nama wali')),
   wali_hp: opt(phone),
   wali_hubungan: z.preprocess((v) => (v === '' ? null : v), z.enum(WALI_HUBUNGAN).nullable().default(null)),
@@ -47,11 +52,13 @@ export function validateBiodata(b: Biodata, lahirTetap = false) {
 
 export const programPick = z.object({ program_id: z.number().int().positive(), level_id: z.guid() });
 
-export async function assertLevelsValid(db: Db, picks: { program_id: number; level_id: string }[]) {
+/** `sudahDaftar`: pendaftaran lama dengan Placement Test selain Bahasa Inggris (kini nonaktif) tetap bisa disetujui; levelnya lalu ditetapkan staf. */
+export async function assertLevelsValid(db: Db, picks: { program_id: number; level_id: string }[], sudahDaftar = false) {
   if (new Set(picks.map((p) => p.program_id)).size !== picks.length) throw invalid('Satu program hanya boleh dipilih sekali.', 'programs');
   for (const p of picks) {
-    const [l] = await db.query<{ program_id: number; status: string }>('SELECT program_id, status FROM levels WHERE id = $1', [p.level_id]);
-    if (!l || l.status !== 'approved' || l.program_id !== p.program_id) throw invalid('Program atau level tidak valid.', 'programs');
+    const [l] = await db.query<{ program_id: number; status: string; nama: string }>('SELECT program_id, status, nama FROM levels WHERE id = $1', [p.level_id]);
+    const buka = l?.status === 'approved' || (sudahDaftar && l?.status === 'inactive' && isPlacement(l.nama));
+    if (!l || !buka || l.program_id !== p.program_id) throw invalid('Program atau level tidak valid.', 'programs');
   }
 }
 
@@ -75,7 +82,7 @@ export const newKode = () => 'REG-' + randomBytes(5).toString('hex').toUpperCase
 /** Membuat siswa + (opsional) akun login Siswa + enrollment. Dipanggil saat registrasi disetujui. */
 export async function createSiswa(
   tx: Db, b: Biodata, picks: { program_id: number; level_id: string }[],
-  o: { passwordHash?: string | null; gantiPassword?: boolean; actorId: string | null; ip?: string },
+  o: { passwordHash?: string | null; gantiPassword?: boolean; actorId: string | null; ip?: string; promosi?: boolean },
 ): Promise<string> {
   const [dup] = await tx.query<{ n: number }>(
     `SELECT (SELECT count(*) FROM users WHERE lower(email) = $1 AND deleted_at IS NULL) + (SELECT count(*) FROM siswa WHERE lower(email) = $1) AS n`, [b.email]);
@@ -88,9 +95,11 @@ export async function createSiswa(
   }
   const noInduk = await nextNoInduk(tx);
   const [s] = await tx.query<{ id: string }>(
-    `INSERT INTO siswa (no_induk, user_id, nama, tgl_lahir, jenis_kelamin, alamat, hp, email, sekolah, wali_nama, wali_hp, wali_hubungan, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
-    [noInduk, userId, b.nama, b.tgl_lahir, b.jenis_kelamin, b.alamat, b.hp, b.email, b.sekolah, b.wali_nama, b.wali_hp, b.wali_hubungan, o.actorId],
+    `INSERT INTO siswa (no_induk, user_id, nama, tgl_lahir, jenis_kelamin, alamat, hp, email, sekolah, wali_nama, wali_hp, wali_hubungan, created_by,
+                        kelas_sekolah, kecamatan, asal_info, tujuan_kursus, setuju_promosi, setuju_promosi_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,CASE WHEN $18::boolean THEN now() END) RETURNING id`,
+    [noInduk, userId, b.nama, b.tgl_lahir, b.jenis_kelamin, b.alamat, b.hp, b.email, b.sekolah, b.wali_nama, b.wali_hp, b.wali_hubungan, o.actorId,
+     b.kelas_sekolah, b.kecamatan, b.asal_info, b.tujuan_kursus, !!o.promosi],
   );
   for (const p of picks) await tx.query('INSERT INTO enrollment (siswa_id, program_id, level_id) VALUES ($1,$2,$3)', [s!.id, p.program_id, p.level_id]);
   await audit(tx, { actorId: o.actorId, action: 'siswa_create', entity: 'siswa', entityId: s!.id, ip: o.ip });

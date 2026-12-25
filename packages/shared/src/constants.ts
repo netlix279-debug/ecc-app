@@ -2,6 +2,17 @@
 export const WALI_HUBUNGAN = ['Orang tua', 'Keluarga', 'Kerabat'] as const;
 export type WaliHubungan = (typeof WALI_HUBUNGAN)[number];
 
+/** Pertanyaan pendaftaran yang boleh dikosongkan. Pilihan tetap supaya jawabannya bisa dihitung. */
+export const ASAL_INFO = ['Teman atau keluarga', 'Media sosial', 'Pencarian internet', 'Brosur atau spanduk', 'Sekolah', 'Lewat depan ECC', 'Lainnya'] as const;
+export const TUJUAN_KURSUS = ['Nilai sekolah', 'Persiapan ujian atau seleksi', 'Kemampuan berbahasa', 'Pekerjaan', 'Minat pribadi', 'Lainnya'] as const;
+/** Teks yang disetujui pendaftar, sama di web dan yang dibacakan Front Office. */
+export const TEKS_SETUJU_DATA = 'Data ini dipakai ECC untuk proses pendaftaran, administrasi belajar, dan menghubungi siswa atau wali. Data yang salah bisa diperbaiki lewat admin.';
+
+/** Cuti siswa paling lama (bulan kalender). Lewat dari ini siswa dinonaktifkan dan membayar pendaftaran lagi. */
+export const CUTI_MAKS_BULAN = 2;
+/** Bulan pertama yang bebas biaya bila cuti mulai pada `tanggal` (YYYY-MM-DD). Bulan yang sudah berjalan tetap ditagih penuh, jadi hanya tanggal 1 yang langsung bebas. */
+export const bulanBebasCuti = (tanggal: string) => (tanggal.endsWith('-01') ? tanggal : new Date(Date.UTC(Number(tanggal.slice(0, 4)), Number(tanggal.slice(5, 7)), 1)).toISOString().slice(0, 10));
+
 /** Metode pembayaran (dipakai API, portal, dan web). Urutannya dipakai sebagai urutan pilihan. */
 export const METODE_BAYAR = ['tunai', 'qris', 'transfer'] as const;
 export type MetodeBayar = (typeof METODE_BAYAR)[number];

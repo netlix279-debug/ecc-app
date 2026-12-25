@@ -13,9 +13,9 @@ const bulan = (selisih: number) => { const [y, m] = todayJakarta().split('-').ma
 
 async function daftar(extra: object = {}) {
   const email = `aturan${++n}@x.id`;
-  const r = await request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghijklmnopqrstuvwxyz'[n]}`, tgl_lahir: '2000-01-01', email, password: PASSWORD, setuju: true, hp: '081200000000', programs: [{ program_id: prog, level_id: lv }], ...extra });
+  const r = await request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghijklmnopqrstuvwxyz'[n]}`, tgl_lahir: '2000-01-01', email, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', programs: [{ program_id: prog, level_id: lv }], ...extra });
   expect(r.status).toBe(201);
-  const reg = (await api('get', `/api/registrasi?q=${email}`, 'staff')).body.items[0];
+  const reg = (await api('get', `/api/registrasi?q=${email}`, 'front')).body.items[0];
   return { email, kode: r.body.kode as string, id: reg.id as string, reg };
 }
 const putus = (id: string, body: object = {}) => api('post', `/api/registrasi/${id}/decide`, 'admin', { decision: 'approve', ...body });
@@ -23,16 +23,16 @@ async function siswaBaru(body: object = {}) {
   const d = await daftar({ bukti: png });
   await putus(d.id, body).expect(204);
   const id = (await api('get', `/api/siswa?q=${d.email}`, 'admin')).body.items[0].id as string;
-  const enr = (await api('get', `/api/keuangan/siswa/${id}/enrollment`, 'staff')).body.items[0].id as string;
+  const enr = (await api('get', `/api/keuangan/siswa/${id}/enrollment`, 'front')).body.items[0].id as string;
   return { ...d, siswa: id, enr };
 }
-const tagihanOf = async (sid: string) => (await api('get', `/api/keuangan/tagihan?siswa_id=${sid}&pageSize=50`, 'staff')).body.items as any[];
+const tagihanOf = async (sid: string) => (await api('get', `/api/keuangan/tagihan?siswa_id=${sid}&pageSize=50`, 'front')).body.items as any[];
 const cf = (s: { siswa: string; enr: string }, periode: string, tipe = 'bulanan') => ({ jenis: 'course_fee', siswa_id: s.siswa, enrollment_id: s.enr, tipe, periode });
 
 beforeAll(async () => {
   ({ app, db } = await setup());
-  for (const [k, roles] of Object.entries({ admin: ['Admin'], staff: ['Staff'], principal: ['Principal'] })) await addUser(db, { email: `${k}@x.id`, roles: roles as any });
-  for (const k of ['admin', 'staff', 'principal']) t[k] = (await loginAs(app, `${k}@x.id`)).token;
+  for (const [k, roles] of Object.entries({ admin: ['Admin'], front: ['FrontOffice'], principal: ['Principal'] })) await addUser(db, { email: `${k}@x.id`, roles: roles as any });
+  for (const k of ['admin', 'front', 'principal']) t[k] = (await loginAs(app, `${k}@x.id`)).token;
   const pr = (await request(app).get('/api/public/info')).body;
   prog = pr.programs.find((p: any) => p.code === 'inggris').id;
   lv = pr.levels.find((l: any) => l.nama === 'Beginner' && l.program_id === prog).id;
@@ -82,8 +82,8 @@ describe('konfirmasi pembayaran siswa', () => {
     await api('post', url, 'siswa', { jumlah: 1000, metode: 'tunai', tanggal: '2026-02-31' }).expect(400);
     await api('post', url, 'siswa', { jumlah: 1000 }).expect(400);
     const id = (await api('post', url, 'siswa', { jumlah: 120000, metode: 'tunai' }).expect(201)).body.id;
-    await api('get', `/api/keuangan/klaim/${id}/bukti`, 'staff').expect(404);
-    await api('post', `/api/keuangan/klaim/${id}/decide`, 'staff', { decision: 'approve' }).expect(204);
+    await api('get', `/api/keuangan/klaim/${id}/bukti`, 'front').expect(404);
+    await api('post', `/api/keuangan/klaim/${id}/decide`, 'front', { decision: 'approve' }).expect(204);
     const k = (await api('get', '/api/keuangan/kwitansi', 'siswa')).body;
     expect(k.items.find((x: any) => x.tagihan_id === tg.id)).toMatchObject({ metode: 'tunai', jumlah: 120000, urut: 1, nomor: `${tg.nomor}-1`, sisa_setelah: 180000 });
   });
@@ -93,15 +93,33 @@ describe('konfirmasi pembayaran siswa', () => {
     expect(lain.length).toBeGreaterThan(0);
     expect(lain.every((x: any) => x.siswa_nama === lain[0].siswa_nama)).toBe(true);
     const tg = (await tagihanOf(a.siswa)).find((x) => x.jenis === 'course_fee');
-    const bayar = (b: object) => api('post', `/api/keuangan/tagihan/${tg.id}/pembayaran`, 'staff', { metode: 'tunai', ...b });
+    const bayar = (b: object) => api('post', `/api/keuangan/tagihan/${tg.id}/pembayaran`, 'front', { metode: 'tunai', ...b });
     await bayar({ jumlah: 1000, tanggal: geser(todayJakarta(), 1) }).expect(400);
     await bayar({ jumlah: 1000, tanggal: '2026-13-01' }).expect(400);
     await bayar({ jumlah: 100000 }).expect(201);
     await bayar({ jumlah: 50000, tanggal: geser(todayJakarta(), -3) }).expect(201);
-    const p = (await api('get', `/api/keuangan/tagihan/${tg.id}`, 'staff')).body.pembayaran;
+    const p = (await api('get', `/api/keuangan/tagihan/${tg.id}`, 'front')).body.pembayaran;
     expect(p.map((x: any) => [x.urut, x.jumlah, x.sisa_setelah])).toEqual([[1, 100000, 200000], [2, 50000, 150000]]);
     expect((await api('get', `/api/keuangan/kwitansi?q=${tg.nomor}-2`, 'principal')).body.items).toHaveLength(1);
-    expect((await api('get', '/api/keuangan/kwitansi?metode=qris', 'staff')).body.items.every((x: any) => x.metode === 'qris')).toBe(true);
+    expect((await api('get', '/api/keuangan/kwitansi?metode=qris', 'front')).body.items.every((x: any) => x.metode === 'qris')).toBe(true);
+  });
+});
+
+describe('catatan diskon', () => {
+  it('alasan diskon hanya terlihat staf; siswa tetap melihat potongannya', async () => {
+    const s = await siswaBaru();
+    const token = (await loginAs(app, s.email)).token;
+    const id = (await api('post', '/api/keuangan/tagihan', 'front', cf(s, bulan(1))).expect(201)).body.id as string;
+    await api('post', `/api/keuangan/tagihan/${id}/diskon`, 'admin', { diskon: 50000, alasan: 'Keluarga karyawan' }).expect(204);
+    for (const url of ['/api/keuangan/tagihan?pageSize=50', `/api/keuangan/tagihan/${id}`, '/api/keuangan/kwitansi']) {
+      const r = await request(app).get(url).set(bearer(token)).expect(200);
+      expect(r.text).not.toContain('Keluarga karyawan');
+      expect(r.text).not.toContain('diskon_alasan');
+    }
+    const lihat = (await request(app).get(`/api/keuangan/tagihan/${id}`).set(bearer(token)).expect(200)).body;
+    expect(lihat).toMatchObject({ diskon: 50000, jumlah: 250000, jumlah_kotor: 300000 });
+    expect((await api('get', `/api/keuangan/tagihan/${id}`, 'front')).body.diskon_alasan).toBe('Keluarga karyawan');
+    expect((await tagihanOf(s.siswa)).find((x) => x.id === id).diskon_alasan).toBe('Keluarga karyawan');
   });
 });
 
@@ -111,7 +129,7 @@ describe('tanggal tagihan tidak sebelum tanggal daftar', () => {
     const tg = await tagihanOf(s.siswa);
     expect(tg).toHaveLength(2);
     expect(tg.every((x) => x.jatuh_tempo >= todayJakarta())).toBe(true);
-    expect((await api('get', `/api/keuangan/tagihan/${tg[0].id}`, 'staff')).body.tanggal_daftar).toBe(todayJakarta());
+    expect((await api('get', `/api/keuangan/tagihan/${tg[0].id}`, 'front')).body.tanggal_daftar).toBe(todayJakarta());
   });
   it('jatuh tempo yang sudah lewat digeser 7 hari, yang belum lewat tetap', () => {
     expect(jatuhTempoWajar('2026-12-10', '2026-12-23')).toBe('2026-12-30');
@@ -123,9 +141,9 @@ describe('tanggal tagihan tidak sebelum tanggal daftar', () => {
     const r = await putus(d.id, { periode: bulan(-1) }).expect(400);
     expect(r.body.error.details.periode).toBeTruthy();
     const s = await siswaBaru();
-    for (const tipe of ['bulanan', 'paket4']) await api('post', '/api/keuangan/tagihan', 'staff', cf(s, bulan(-1), tipe)).expect(400);
-    await api('post', '/api/keuangan/tagihan', 'staff', cf(s, '2027-13')).expect(400);
-    await api('post', '/api/keuangan/tagihan', 'staff', cf(s, bulan(2))).expect(201);
+    for (const tipe of ['bulanan', 'paket4']) await api('post', '/api/keuangan/tagihan', 'front', cf(s, bulan(-1), tipe)).expect(400);
+    await api('post', '/api/keuangan/tagihan', 'front', cf(s, '2027-13')).expect(400);
+    await api('post', '/api/keuangan/tagihan', 'front', cf(s, bulan(2))).expect(201);
   });
   it('tagihan bulanan massal: diskon, gratis, dan nomor urut benar; paket, Placement Test, dan klik dua kali tidak menambah tagihan', async () => {
     const [biasa, diskon, gratis, paket, tes] = [await siswaBaru(), await siswaBaru(), await siswaBaru(), await siswaBaru(), await siswaBaru()];
@@ -133,8 +151,8 @@ describe('tanggal tagihan tidak sebelum tanggal daftar', () => {
     await db.query(`UPDATE enrollment SET diskon_cf = 50000, diskon_cf_alasan = 'Kakak adik' WHERE id = $1`, [diskon.enr]);
     await db.query(`UPDATE enrollment SET gratis = true WHERE id = $1`, [gratis.enr]);
     await db.query(`UPDATE enrollment SET level_id = (SELECT id FROM levels WHERE program_id = $2 AND nama = 'Placement Test') WHERE id = $1`, [tes.enr, prog]);
-    await api('post', '/api/keuangan/tagihan', 'staff', cf(paket, bulan(1), 'paket4')).expect(201);
-    const buat = () => api('post', '/api/keuangan/tagihan/generate-bulanan', 'staff', { periode: per }).expect(200);
+    await api('post', '/api/keuangan/tagihan', 'admin', cf(paket, bulan(1), 'paket4')).expect(201);
+    const buat = () => api('post', '/api/keuangan/tagihan/generate-bulanan', 'admin', { periode: per }).expect(200);
     const hasil = (await Promise.all([buat(), buat()])).map((x) => x.body.dibuat as number);
     expect(Math.min(...hasil)).toBe(0);
     const isi = async (s: { siswa: string }) => (await tagihanOf(s.siswa)).filter((x) => x.jenis === 'course_fee' && x.periode_mulai === `${per}-01`);
@@ -148,7 +166,7 @@ describe('tanggal tagihan tidak sebelum tanggal daftar', () => {
   it('tagihan bulanan massal melewati siswa yang belum mendaftar pada bulan itu', async () => {
     const s = await siswaBaru();
     await db.query(`UPDATE registrasi SET created_at = now() - interval '70 days' WHERE id = $1`, [s.id]);
-    const r = (await api('post', '/api/keuangan/tagihan/generate-bulanan', 'staff', { periode: bulan(-1) }).expect(200)).body;
+    const r = (await api('post', '/api/keuangan/tagihan/generate-bulanan', 'admin', { periode: bulan(-1) }).expect(200)).body;
     expect(r.dibuat).toBe(1);
     expect(r.dilewati).toBeGreaterThan(0);
   });
@@ -160,13 +178,13 @@ describe('ubah tagihan', () => {
     const tg = (await tagihanOf(s.siswa)).find((x) => x.jenis === 'course_fee');
     const ubah = (b: object, who = 'admin') => api('patch', `/api/keuangan/tagihan/${tg.id}`, who, b);
     const tempo = geser(todayJakarta(), 20);
-    await ubah({ jatuh_tempo: tempo, alasan: 'x' }, 'staff').expect(403);
+    await ubah({ jatuh_tempo: tempo, alasan: 'x' }, 'front').expect(403);
     await ubah({ jatuh_tempo: tempo }).expect(400);
     await ubah({ alasan: 'x' }).expect(400);
     await ubah({ jumlah_kotor: 0, alasan: 'x' }).expect(400);
     expect((await ubah({ jatuh_tempo: geser(todayJakarta(), -1), alasan: 'x' }).expect(400)).body.error.details.jatuh_tempo).toBeTruthy();
     await ubah({ jatuh_tempo: tempo, jumlah_kotor: 280000, alasan: 'Salah tarif' }).expect(204);
-    expect((await api('get', `/api/keuangan/tagihan/${tg.id}`, 'staff')).body).toMatchObject({ jatuh_tempo: tempo, jumlah: 280000, sisa: 280000 });
+    expect((await api('get', `/api/keuangan/tagihan/${tg.id}`, 'front')).body).toMatchObject({ jatuh_tempo: tempo, jumlah: 280000, sisa: 280000 });
     const [a] = await db.query<{ meta: any }>(`SELECT meta FROM audit_logs WHERE action = 'tagihan_ubah' AND entity_id = $1`, [tg.id]);
     expect(a!.meta).toMatchObject({ alasan: 'Salah tarif', sebelum: { nominal: 300000 }, sesudah: { nominal: 280000, jatuh_tempo: tempo } });
     await api('post', `/api/keuangan/tagihan/${tg.id}/diskon`, 'admin', { diskon: 100000, alasan: 'Promo' }).expect(204);
@@ -175,12 +193,12 @@ describe('ubah tagihan', () => {
     t.siswa2 = (await loginAs(app, s.email)).token;
     const id = (await api('post', `/api/keuangan/tagihan/${tg.id}/klaim`, 'siswa2', { jumlah: 1000, metode: 'qris' }).expect(201)).body.id;
     await ubah({ jumlah_kotor: 200000, alasan: 'x' }).expect(409);
-    await api('post', `/api/keuangan/klaim/${id}/decide`, 'staff', { decision: 'approve' }).expect(204);
+    await api('post', `/api/keuangan/klaim/${id}/decide`, 'front', { decision: 'approve' }).expect(204);
     await ubah({ jatuh_tempo: geser(todayJakarta(), 30), alasan: 'x' }).expect(409);
   });
   it('nominal paket terkunci, jatuh temponya boleh', async () => {
     const s = await siswaBaru();
-    const id = (await api('post', '/api/keuangan/tagihan', 'staff', cf(s, bulan(3), 'paket4')).expect(201)).body.id;
+    const id = (await api('post', '/api/keuangan/tagihan', 'front', cf(s, bulan(3), 'paket4')).expect(201)).body.id;
     await api('patch', `/api/keuangan/tagihan/${id}`, 'admin', { jumlah_kotor: 900000, alasan: 'x' }).expect(409);
     await api('patch', `/api/keuangan/tagihan/${id}`, 'admin', { jatuh_tempo: geser(todayJakarta(), 5), alasan: 'Permintaan wali' }).expect(204);
   });
@@ -190,7 +208,7 @@ describe('ringkasan daftar tagihan', () => {
   it('saringan terlambat dan totalnya', async () => {
     const s = await siswaBaru({ dibayar: 0 });
     await db.query(`UPDATE tagihan SET jatuh_tempo = $2::date WHERE siswa_id = $1 AND jenis = 'registrasi'`, [s.siswa, geser(todayJakarta(), -2)]);
-    const r = (await api('get', `/api/keuangan/tagihan?siswa_id=${s.siswa}&status=terlambat`, 'staff')).body;
+    const r = (await api('get', `/api/keuangan/tagihan?siswa_id=${s.siswa}&status=terlambat`, 'front')).body;
     expect(r).toMatchObject({ total: 1, telat_n: 1, telat_sisa: 100000 });
   });
 });
