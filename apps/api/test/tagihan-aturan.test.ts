@@ -145,6 +145,24 @@ describe('tanggal tagihan tidak sebelum tanggal daftar', () => {
     await api('post', '/api/keuangan/tagihan', 'front', cf(s, '2027-13')).expect(400);
     await api('post', '/api/keuangan/tagihan', 'front', cf(s, bulan(2))).expect(201);
   });
+  it('tagihan bulanan massal: diskon, gratis, dan nomor urut benar; paket, Placement Test, dan klik dua kali tidak menambah tagihan', async () => {
+    const [biasa, diskon, gratis, paket, tes] = [await siswaBaru(), await siswaBaru(), await siswaBaru(), await siswaBaru(), await siswaBaru()];
+    const per = bulan(3);
+    await db.query(`UPDATE enrollment SET diskon_cf = 50000, diskon_cf_alasan = 'Kakak adik' WHERE id = $1`, [diskon.enr]);
+    await db.query(`UPDATE enrollment SET gratis = true WHERE id = $1`, [gratis.enr]);
+    await db.query(`UPDATE enrollment SET level_id = (SELECT id FROM levels WHERE program_id = $2 AND nama = 'Placement Test') WHERE id = $1`, [tes.enr, prog]);
+    await api('post', '/api/keuangan/tagihan', 'admin', cf(paket, bulan(1), 'paket4')).expect(201);
+    const buat = () => api('post', '/api/keuangan/tagihan/generate-bulanan', 'admin', { periode: per }).expect(200);
+    const hasil = (await Promise.all([buat(), buat()])).map((x) => x.body.dibuat as number);
+    expect(Math.min(...hasil)).toBe(0);
+    const isi = async (s: { siswa: string }) => (await tagihanOf(s.siswa)).filter((x) => x.jenis === 'course_fee' && x.periode_mulai === `${per}-01`);
+    expect(await isi(biasa)).toMatchObject([{ jumlah_kotor: 300000, diskon: 0, diskon_alasan: null, jumlah: 300000, periode_bulan: 1, jatuh_tempo: `${per}-10`, status: 'belum_bayar' }]);
+    expect((await isi(biasa))[0].nomor).toMatch(/^INV-\d{4}-\d{6}$/);
+    expect(await isi(diskon)).toMatchObject([{ diskon: 50000, diskon_alasan: 'Kakak adik', jumlah: 250000 }]);
+    expect(await isi(gratis)).toMatchObject([{ diskon: 300000, diskon_alasan: 'Gratis program', jumlah: 0, status: 'lunas' }]);
+    expect(await isi(paket)).toEqual([]);
+    expect(await isi(tes)).toEqual([]);
+  });
   it('tagihan bulanan massal melewati siswa yang belum mendaftar pada bulan itu', async () => {
     const s = await siswaBaru();
     await db.query(`UPDATE registrasi SET created_at = now() - interval '70 days' WHERE id = $1`, [s.id]);

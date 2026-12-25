@@ -328,3 +328,8 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Program gratis memerlukan hak `keringanan` dan alasan (masuk audit log). Email siswa hanya diubah Admin/SA (keputusan pemilik).
 - Header keamanan ada di `apps/*/vercel.json`, kecuali `/api` yang mengatur sendiri. Skrip, font, atau gambar dari situs lain harus ditambahkan di sana dulu.
 - Workflow Database: secret hanya diberikan ke langkah yang memakainya, action dikunci ke commit tertentu, dan log tidak memuat password maupun alamat database.
+
+## Performa login, tagihan bulanan, dan bukti bayar (tanpa migrasi)
+- `BCRYPT_COST` bawaan 10 (sebelumnya 12), karena satu login di server 0,1 CPU memakan sekitar 4 detik. Hash lama diganti saat pemiliknya berhasil masuk, jadi login pertama tiap akun sesudah perubahan ini masih lambat. Bila `BCRYPT_COST` diisi di Render, nilai itu yang dipakai.
+- Tagihan bulanan massal (`createCourseFeeBulanan`) memakai jumlah perintah database yang tetap berapa pun siswanya. Aturan diskon, keterangan, dan jatuh tempo ada di `isiCourseFee`, dipakai juga oleh tagihan satuan. Placement Test dilewati, sesuai aturan bahwa level itu tidak ditagih.
+- Foto bukti di atas 300 KB dikecilkan di browser (`prepareBukti`). Yang dibatasi sisi pendeknya, supaya tangkapan layar HP yang tinggi tetap terbaca. PDF dan batas 2 MB di server tidak berubah.

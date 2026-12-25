@@ -14,7 +14,7 @@ const schema = z
     JWT_SECRET: z.string().min(32).default(DEV_SECRET),
     ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(14),
-    BCRYPT_COST: z.coerce.number().int().min(4).max(15).default(12),
+    BCRYPT_COST: z.coerce.number().int().min(4).max(15).default(10),
     COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
     // 0 = tanpa proxy; 1 atau lebih = API di belakang proxy (Render, Vercel), IP klien dibaca dari X-Forwarded-For
     TRUST_PROXY: z.coerce.number().int().min(0).max(5).optional(),

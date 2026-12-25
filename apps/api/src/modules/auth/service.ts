@@ -3,7 +3,7 @@ import { JENIS_UJIAN_PROGRAM, scopesOf, type JenisUjian, type Role } from '@ecc/
 import { env } from '../../config';
 import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
-import { hashPassword, newRefreshToken, sha256, signAccessToken, verifyPassword } from '../../core/security';
+import { hashPassword, newRefreshToken, perluHashUlang, sha256, signAccessToken, verifyPassword } from '../../core/security';
 
 export interface AuthUser {
   id: string; name: string; email: string; roles: Role[];
@@ -53,7 +53,8 @@ async function issueTokens(db: Db, userId: string, sesiId: string = randomUUID()
   return { refreshToken: token, accessToken: signAccessToken(userId, sesiId) };
 }
 
-let dummyHash: string | undefined;
+// dihitung saat server menyala, supaya login pertama tidak menunggu dua kali
+const dummyHash = hashPassword('dummy-password');
 
 export async function login(db: Db, email: string, password: string, ip?: string) {
   const [u] = await db.query<{ id: string; password_hash: string; status: string }>(
@@ -61,8 +62,7 @@ export async function login(db: Db, email: string, password: string, ip?: string
     [email],
   );
   // bandingkan hash palsu bila user tidak ada, agar waktu respons tidak membocorkan keberadaan akun
-  dummyHash ??= await hashPassword('dummy-password');
-  const valid = await verifyPassword(password, u?.password_hash ?? dummyHash);
+  const valid = await verifyPassword(password, u?.password_hash ?? (await dummyHash));
   if (!u || !valid || u.status !== 'active') {
     await audit(db, { action: 'login_failed', entity: 'user', entityId: u?.id, meta: { email }, ip });
     return null;
@@ -70,7 +70,9 @@ export async function login(db: Db, email: string, password: string, ip?: string
   const user = await loadProfil(db, u.id);
   if (!user) return null;
   const token = await issueTokens(db, u.id);
-  await db.query('UPDATE users SET last_login_at = now() WHERE id = $1', [u.id]);
+  // password lama diacak ulang dengan tingkat yang berlaku sekarang; tidak menimpa password yang baru saja diganti di tempat lain
+  const hashBaru = perluHashUlang(u.password_hash) ? await hashPassword(password) : null;
+  await db.query('UPDATE users SET last_login_at = now(), password_hash = CASE WHEN password_hash = $2 THEN COALESCE($3, password_hash) ELSE password_hash END WHERE id = $1', [u.id, u.password_hash, hashBaru]);
   await audit(db, { actorId: u.id, action: 'login', entity: 'user', entityId: u.id, ip });
   return { user, ...token };
 }

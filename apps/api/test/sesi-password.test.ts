@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
@@ -34,6 +35,19 @@ describe('sesi', () => {
 });
 
 describe('password', () => {
+  it('hash dengan tingkat pengacakan lama diganti saat pemiliknya berhasil masuk, bukan saat password salah', async () => {
+    await addUser(db, { email: 'lama@x.id', roles: ['Staff'] });
+    const lama = await bcrypt.hash(PASSWORD, env.BCRYPT_COST + 1);
+    await db.query(`UPDATE users SET password_hash = $1 WHERE email = 'lama@x.id'`, [lama]);
+    const hash = async () => (await db.query<{ password_hash: string }>(`SELECT password_hash FROM users WHERE email = 'lama@x.id'`))[0]!.password_hash;
+    await request(app).post('/api/auth/login').send({ email: 'lama@x.id', password: 'salah-sekali' }).expect(401);
+    expect(await hash()).toBe(lama);
+    await loginAs(app, 'lama@x.id');
+    const baru = await hash();
+    expect(bcrypt.getRounds(baru)).toBe(env.BCRYPT_COST);
+    await loginAs(app, 'lama@x.id');
+    expect(await hash()).toBe(baru);
+  });
   it('password buatan orang lain wajib diganti; hanya /auth yang terbuka sampai diganti', async () => {
     const sa = (await loginAs(app, 'sa@x.id')).token;
     const buat = (email: string, password: string, roles = ['Staff']) => request(app).post('/api/access/users').set(bearer(sa)).send({ name: 'Staf Baru', email, password, roles });
