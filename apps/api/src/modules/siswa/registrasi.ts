@@ -1,4 +1,4 @@
-import { approverPerProgram, canCreateRequest, canDecide, can, BULAN_TIPE, PRIVAT, TIPE_BAYAR, TIPE_DAFTAR, type MetodeBayar, type Role } from '@ecc/shared';
+import { approverPerProgram, canCreateRequest, canDecide, can, BULAN_TIPE, PRIVAT, TIPE_BAYAR, TIDAK_SEKOLAH, TIPE_DAFTAR, type MetodeBayar, type Role } from '@ecc/shared';
 import { Router, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
@@ -57,12 +57,14 @@ const createSchema = z.object({
 async function insertRegistrasi(db: Db, input: z.infer<typeof createSchema>, requestedBy: string | null, ip?: string) {
   const { programs, password, bukti, metode, buku_beli, setuju_promosi, ...bio } = input;
   validateBiodata(bio as Biodata);
+  if (!bio.kelas_sekolah) throw invalid('Pilih kelasnya, atau Lainnya bila tidak bersekolah.', 'kelas_sekolah');
+  if (!bio.sekolah && bio.kelas_sekolah !== TIDAK_SEKOLAH) throw invalid('Wajib diisi', 'sekolah');
   if (ageOn(bio.tgl_lahir) >= 18 && !bio.hp) throw invalid('Wajib diisi untuk pendaftar dewasa (agar admin bisa menghubungi).', 'hp');
   bio.sekolah = await namaResmi(db, bio.sekolah as string | null);
   await assertLevelsValid(db, programs);
   const rincian = await ringkasanBiaya(db, programs);
   for (const [i, p] of programs.entries())
-    if (p.tipe !== 'bulanan' && !rincian.items[i]!.opsi.some((o) => o.tipe === p.tipe)) throw invalid(`${TIPE_LABEL[p.tipe]} tidak tersedia untuk program ini.`, 'programs');
+    if (p.tipe !== 'bulanan' && hargaTipe(rincian.items[i]!, p.tipe) === null) throw invalid(`${TIPE_LABEL[p.tipe]} tidak tersedia untuk program ini.`, 'programs');
   const pilihan = new Map<string, PilihanBuku>(rincian.items.flatMap((i) => i.buku).map((b) => [b.id, buku_beli?.includes(b.id) ? 'beli' : 'tidak']));
   const biaya = Number(await getSetting(db, 'biaya_registrasi')) || 0;
   const kode = newKode();
@@ -104,9 +106,10 @@ const bacaPilihanBuku = async (db: Db, regId: string) =>
 const bacaPicks = (db: Db, regId: string) =>
   db.query<{ program_id: number; level_id: string; tipe: TarifTipe }>('SELECT program_id, level_id, tipe FROM registrasi_program WHERE registrasi_id = $1 ORDER BY program_id', [regId]);
 
+const hargaTipe = (i: { opsi: { tipe: TarifTipe; harga: number }[]; privat: number | null }, tipe: TarifTipe) => (tipe === PRIVAT ? i.privat : i.opsi.find((o) => o.tipe === tipe)?.harga ?? null);
 /** Total yang harus dibayar pendaftar: registrasi + course fee sesuai paket + buku yang dibeli. */
 function totalPendaftaran(r: Awaited<ReturnType<typeof ringkasanBiaya>>, pilihan: Map<string, PilihanBuku>, registrasi = r.biaya_registrasi) {
-  return r.items.reduce((t, i) => t + (i.opsi.find((o) => o.tipe === i.tipe)?.harga ?? 0)
+  return r.items.reduce((t, i) => t + (hargaTipe(i, i.tipe) ?? 0)
     + i.buku.reduce((s, b) => s + (pilihanBuku(b, pilihan) === 'beli' ? b.harga : 0), 0), registrasi);
 }
 
@@ -126,11 +129,10 @@ export async function ringkasanBiaya(db: Db, picks: { program_id: number; level_
       const harga = await findTarif(db, p.program_id, p.level_id, tipe);
       if (harga !== null) opsi.push({ tipe, bulan: BULAN_TIPE[tipe], harga });
     }
-    // bulan 0 = tidak dihitung per bulan
+    // terpisah dari opsi, karena opsi hanya berisi pilihan jumlah bulan
     const privat = placement ? null : await findTarif(db, p.program_id, p.level_id, PRIVAT);
-    if (privat !== null) opsi.push({ tipe: PRIVAT, bulan: 0, harga: privat });
     items.push({
-      ...p, tipe: p.tipe ?? 'bulanan', opsi, program: row.program, level: row.level, placement, dapat_coding: row.dapat_coding, pertemuan_gratis: gratis,
+      ...p, tipe: p.tipe ?? 'bulanan', opsi, privat, program: row.program, level: row.level, placement, dapat_coding: row.dapat_coding, pertemuan_gratis: gratis,
       course_fee: opsi.find((o) => o.tipe === 'bulanan')?.harga ?? null,
       buku: placement ? [] : (await bukuUntuk(db, p.program_id, p.level_id)).map(({ id, judul, harga_jual }) => ({ id, judul, harga: harga_jual })),
       buku_tanpa_harga: placement ? [] : await bukuTanpaHarga(db, p.program_id, p.level_id),

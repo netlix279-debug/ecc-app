@@ -17,7 +17,7 @@ const LALU = hari(-7);
 const jadwalBaru = async (o: { hari: string; mulai: string; selesai: string; guru: string; ruang: string; privat: boolean; level?: string }) => (await one(
   `INSERT INTO jadwal (program_id, level_id, guru_id, ruang_id, hari, jam_mulai, jam_selesai, tanggal_mulai, tanggal_selesai, status, privat) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'approved',$10) RETURNING id`,
   [prog, o.level ?? level, guru[o.guru], ruang[o.ruang], isodow(o.hari), o.mulai, o.selesai, hari(-60), hari(120), o.privat])).id as string;
-const daftar = (email: string, tipe: string, extra: object = {}) => ({ nama: 'Murid Privat', tgl_lahir: '2000-01-01', hp: '081234567890', email, metode: 'tunai', password: PASSWORD, programs: [{ program_id: prog, level_id: level, tipe }], setuju: true, ...extra });
+const daftar = (email: string, tipe: string, extra: object = {}) => ({ nama: 'Murid Privat', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', hp: '081234567890', email, metode: 'tunai', password: PASSWORD, programs: [{ program_id: prog, level_id: level, tipe }], setuju: true, ...extra });
 /** Mendaftar dan menyetujui; hasilnya siswa dan enrollment-nya. */
 async function terima(email: string, body: object) {
   await request(app).post('/api/public/registrasi').send(daftar(email, 'privat8')).expect(201);

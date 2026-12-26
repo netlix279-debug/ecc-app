@@ -449,3 +449,11 @@ Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan 
 - Bukti pendaftaran disimpan dengan syarat statusnya masih menunggu atau perlu revisi, dalam satu UPDATE (`simpanBukti`), jadi pendaftaran yang sudah diputuskan tidak bisa terbuka lagi.
 - Menyimpan absensi dan mengubah pertemuan (guru pengganti, ditiadakan, jadwal ulang) memakai kunci yang sama per pertemuan (`kunciPertemuan`). Kode baru yang mengubah `pertemuan` atau `absensi` harus memakainya juga.
 - Pilihan Claude: hasil ujian baru bisa diisi mulai tanggal ujiannya, dan bulan tagihan paling jauh 12 bulan ke depan.
+
+## Formulir pendaftaran lebih singkat dan pilihan bulan (2026-12-26, tanpa migrasi)
+- Keputusan pemilik: kelas dan sekolah wajib di langkah pertama untuk semua program, di portal dan web. Pilihan "Sudah tidak sekolah" bernama "Lainnya" dan tidak meminta nama sekolah. API menolak pendaftaran tanpa keduanya; mengubah data siswa lama tetap boleh.
+- Level Bimbel mengikuti kelas (`levelBimbel` di `packages/shared/src/sekolah.ts`), dicocokkan dari nama level: "SMP 8" untuk Kelas 8. TK menjadi Calistung. Kelas 12 dan Lainnya masih memilih. Kuliah tidak punya level Bimbel. Level Bimbel baru harus mengikuti pola nama ini.
+- Keterangan kelas di level Bahasa Inggris (`umumLevel`) berasal dari dokumen harga resmi dan dicocokkan dengan nama level. Level yang diganti namanya kehilangan keterangannya sampai daftar itu disesuaikan.
+- Dihapus dari formulir: jenis kelamin, bukti pembayaran, dan ringkasan. Bukti diunggah di halaman setelah kirim (web) atau rincian pendaftaran (portal). Level pertama Coding langsung terpilih.
+- Jumlah bulan dipilih lewat kotak nama bulan (`PilihBulan`, aturannya `klikBulan` di `packages/shared/src/bulan.ts`): berurutan, paling banyak 6, bulan pertama sudah terpilih. Dipakai di pendaftaran dan Buat tagihan. Di pendaftaran bulan pertama tetap; di Buat tagihan bisa diganti, dan bulan yang sudah ditagih atau cuti tidak bisa dipilih.
+- `/public/biaya`: `opsi` hanya berisi pilihan jumlah bulan. Harga kelas privat ada di `privat`. Sebelumnya privat ikut di `opsi` dengan bulan 0, dan halaman lama menampilkannya sebagai "Paket 0 bulan".

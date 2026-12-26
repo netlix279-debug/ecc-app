@@ -292,7 +292,7 @@ describe('uang: siapa boleh menerima, memberi keringanan, dan mengatur tarif', (
 describe('pendaftaran', () => {
   const reg: Record<string, string> = {};
   const pilih = (l: Lv, k: string) => ({ program_id: l.program_id, jadwal_ids: [j[k]] });
-  const isi = (n: string, programs: Lv[]) => ({ nama: `Calon ${n}`, tgl_lahir: '2000-01-01', email: `calon${n}@x.id`, password: 'Passw0rd!xyz', setuju: true, metode: 'tunai', hp: '081200000000', programs: programs.map((l) => ({ program_id: l.program_id, level_id: l.id })) });
+  const isi = (n: string, programs: Lv[]) => ({ nama: `Calon ${n}`, kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', email: `calon${n}@x.id`, password: 'Passw0rd!xyz', setuju: true, metode: 'tunai', hp: '081200000000', programs: programs.map((l) => ({ program_id: l.program_id, level_id: l.id })) });
   beforeAll(async () => {
     for (const [k, p] of [['ing', [ing]], ['cod', [cod]], ['dua', [ing, cod]]] as const) {
       await request(ctx.app).post('/api/public/registrasi').send(isi(k, [...p])).expect(201);

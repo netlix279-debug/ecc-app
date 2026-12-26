@@ -13,7 +13,8 @@ import { ruteSetujuiSemua } from '../../core/massal';
 import { metodeBayar, tanggalBayar, tanggalId } from '../../core/validators';
 import { koreksiRoutes } from '../kas/koreksi';
 import { klaimRoutes } from './klaim';
-import { kartuBayaran } from './kartu';
+import { cakupan, kartuBayaran } from './kartu';
+import { bulanCuti } from '../cuti/tagihan';
 import { BULAN, bukuUntuk, cekTarifPrivat, createPaketPrivat, jualBuku, KWITANSI_SQL, createCourseFee, createCourseFeeBulanan, defaultPeriode, findTarif, gantiLevel, hadirSejakMulai, isPlacement, masihGratis, aturDiskon, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, privatDibeli, privatSisa, privatTerpakai, TAGIHAN_SEDIKIT_SQL, TAGIHAN_SQL, tanggalDaftar, TIPE_LABEL, type Enr } from './service';
 import { assertLevelsValid } from '../siswa/service';
 
@@ -653,10 +654,21 @@ export function keuanganRoutes(db: Db) {
     const id = idSchema.parse(req.params.id);
     await cekSiswa(db, req, id);
     const args: unknown[] = [id];
-    const items = await db.query(
-      `SELECT e.id, e.program_id, e.gratis, e.privat, p.name AS program, l.nama AS level FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
+    const rows = await db.query<any>(
+      `SELECT e.id, e.program_id, e.level_id, e.gratis, e.privat, e.diskon_cf::float8 AS diskon, p.name AS program, l.nama AS level FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
         WHERE e.siswa_id = $1 AND e.status = 'active' ${enrDitagih(req, args)} ORDER BY p.id`, args);
-    res.json({ items, tanggal_daftar: await tanggalDaftar(db, id) });
+    const items = [];
+    for (const { level_id, ...e } of rows) {
+      const opsi: { tipe: string; bulan: number; harga: number }[] = [];
+      if (!e.privat && !isPlacement(e.level)) for (const tipe of TIPE_BAYAR) {
+        const harga = await findTarif(db, e.program_id, level_id, tipe);
+        if (harga !== null) opsi.push({ tipe, bulan: BULAN[tipe], harga });
+      }
+      const tertagih = await db.query<{ periode_mulai: string; periode_bulan: number; bulan_dilewati: string[] | null }>(
+        `SELECT periode_mulai::text AS periode_mulai, periode_bulan, bulan_dilewati::text[] AS bulan_dilewati FROM tagihan WHERE enrollment_id = $1 AND jenis = 'course_fee' AND NOT batal AND periode_mulai IS NOT NULL`, [e.id]);
+      items.push({ ...e, opsi, tertagih: tertagih.flatMap(cakupan) });
+    }
+    res.json({ items, tanggal_daftar: await tanggalDaftar(db, id), cuti: [...await bulanCuti(db, id)].map((b) => b.slice(0, 7)) });
   }));
 
   return r;

@@ -21,6 +21,7 @@ export { default as InputTanggal } from './InputTanggal';
 export { default as InputRupiah } from './InputRupiah';
 export { default as KartuBayaran } from './KartuBayaran';
 export type { DataKartu } from './KartuBayaran';
+export { default as PilihBulan } from './PilihBulan';
 export { default as PilihMetode } from './PilihMetode';
 export { mulaiRealtime, useRealtime, satuPerSatu } from './realtime';
 export type { Kabar } from './realtime';

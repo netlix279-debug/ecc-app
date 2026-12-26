@@ -1,6 +1,6 @@
-import { PRIVAT, TIPE_BAYAR, TIPE_LABEL } from '@ecc/shared';
+import { bulanSingkat, geserBulan, isiRentang, PRIVAT, TIPE_LABEL, type RentangBulan } from '@ecc/shared';
 import { useEffect, useRef, useState } from 'react';
-import { bukaKwitansi, hariIniWib, InputRupiah, PilihMetode, rupiah as rp, tgl } from '@ecc/ui';
+import { bukaKwitansi, hariIniWib, InputRupiah, PilihBulan, PilihMetode, rupiah as rp, tgl } from '@ecc/ui';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { useForm } from '../form';
@@ -66,10 +66,14 @@ export default function BuatTagihan({ awal, onDone, onChanged, onClose }: { awal
   const fm = useForm();
   const [siswa, setSiswa] = useState<SiswaHit | null>(null);
   const [jenis, setJenis] = useState<JenisTagihan>(awal);
-  const [f, setF] = useState({ enrollment_id: '', tipe: 'bulanan', periode: hariIniWib().slice(0, 7), ujian_id: '', keterangan: '', jumlah: '', jatuh_tempo: '', program_id: '' });
+  const [f, setF] = useState({ enrollment_id: '', ujian_id: '', keterangan: '', jumlah: '', jatuh_tempo: '', program_id: '' });
   // koordinator hanya menagih programnya, jadi tagihannya selalu milik satu program
   const satuProgram = useAuth().cakupan('tagihan', 'create') === 'program';
-  const [enr, setEnr] = useState<{ id: string; program_id: number; program: string; level: string; gratis: boolean; privat: boolean }[]>([]);
+  const [enr, setEnr] = useState<{ id: string; program_id: number; program: string; level: string; gratis: boolean; privat: boolean; diskon: number; opsi: { tipe: string; bulan: number; harga: number }[]; /** Bulan (YYYY-MM) yang sudah ditagih. */ tertagih: string[] }[]>([]);
+  const [cuti, setCuti] = useState<string[]>([]);
+  /** Bulan yang dipilih; null = bulan pertama yang belum ditagih. */
+  const [rentang, setRentang] = useState<RentangBulan | null>(null);
+  const [tahun, setTahun] = useState<number | null>(null);
   const [buku, setBuku] = useState<BukuSiswa | null>(null);
   const [pilih, setPilih] = useState<Record<string, string>>({});
   const [ujians, setUjians] = useState<{ id: string; nama: string; biaya: number }[]>([]);
@@ -77,6 +81,7 @@ export default function BuatTagihan({ awal, onDone, onChanged, onClose }: { awal
   const [byr, setByr] = useState({ metode: '', tanggal: hariIniWib() });
   const [gagal, setGagal] = useState('');
   const [selesai, setSelesai] = useState<Kwitansi[] | null>(null);
+  const pilihProgram = (id: string) => { setF((x) => ({ ...x, enrollment_id: id })); setRentang(null); setTahun(null); fm.clear(); };
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
   useEffect(() => { api<{ items: typeof ujians }>('/akademik/ujian?pageSize=500').then((d) => setUjians(d.items.filter((u) => u.biaya > 0))).catch(() => {}); }, []);
@@ -85,13 +90,22 @@ export default function BuatTagihan({ awal, onDone, onChanged, onClose }: { awal
   const pilihSiswa = (s: SiswaHit) => {
     kini.current = s.id; setSiswa(s); setEnr([]); setBuku(null); setPilih({}); setGagal(''); fm.clear();
     Promise.all([
-      api<{ items: typeof enr; tanggal_daftar: string }>(`/keuangan/siswa/${s.id}/enrollment`).then((d) => { if (kini.current !== s.id) return; setEnr(d.items); setSiswa({ ...s, daftar: d.tanggal_daftar }); setF((x) => ({ ...x, enrollment_id: d.items[0]?.id ?? '', program_id: '' })); }),
+      api<{ items: typeof enr; tanggal_daftar: string; cuti: string[] }>(`/keuangan/siswa/${s.id}/enrollment`).then((d) => { if (kini.current !== s.id) return; setEnr(d.items); setCuti(d.cuti); setRentang(null); setTahun(null); setSiswa({ ...s, daftar: d.tanggal_daftar }); setF((x) => ({ ...x, enrollment_id: d.items[0]?.id ?? '', program_id: '' })); }),
       muatBuku(s.id),
     ]).catch((e) => setGagal(e.message));
   };
   const lagi = () => { setSelesai(null); setSiswa(null); setPilih({}); setF({ ...f, keterangan: '', jumlah: '', jatuh_tempo: '', ujian_id: '' }); setByr({ metode: '', tanggal: hariIniWib() }); fm.clear(); };
 
-  const privat = !!enr.find((e) => e.id === f.enrollment_id)?.privat;
+  const prog = enr.find((e) => e.id === f.enrollment_id), privat = !!prog?.privat;
+  const bulanIni = hariIniWib().slice(0, 7), akhir = geserBulan(bulanIni, 12), daftar = siswa?.daftar?.slice(0, 7) ?? bulanIni;
+  const alasanMati = (b: string) => (b < daftar || b > akhir ? '-' : prog?.tertagih.includes(b) ? 'Sudah ditagih' : cuti.includes(b) ? 'Cuti' : undefined);
+  const bebas = Array.from({ length: 13 }, (_, i) => geserBulan(bulanIni, i)).find((b) => !alasanMati(b));
+  const pilihan: RentangBulan | null = rentang ?? (bebas ? { mulai: bebas, jumlah: 1 } : null);
+  const opsi = prog?.opsi.find((o) => o.bulan === pilihan?.jumlah);
+  const thn = tahun ?? Number((pilihan?.mulai ?? bulanIni).slice(0, 4));
+  const bulanThn = Array.from({ length: 12 }, (_, i) => `${thn}-${String(i + 1).padStart(2, '0')}`);
+  // aturannya sama dengan server: diskon siswa hanya memotong tagihan satu bulan
+  const totalKursus = !opsi ? null : prog!.gratis ? 0 : opsi.bulan === 1 ? Math.max(0, opsi.harga - prog!.diskon) : opsi.harga;
   const semuaBuku = buku ? [...buku.program.flatMap((p) => p.buku), ...buku.lain] : [];
   const harga = new Map(semuaBuku.map((b) => [b.id, b.harga]));
   const total = jenis === 'buku' ? Object.entries(pilih).reduce((n, [id, q]) => n + (harga.get(id) ?? 0) * (Number(q) || 0), 0)
@@ -111,8 +125,10 @@ export default function BuatTagihan({ awal, onDone, onChanged, onClose }: { awal
   return (
     <form className="panel stack" noValidate onSubmit={fm.submit(async () => {
       if (!siswa) return fm.setErrors({ siswa_id: 'Pilih siswa terlebih dahulu' });
+      if (jenis === 'course_fee' && !privat && !f.enrollment_id) return fm.setErrors({ enrollment_id: 'Pilih program' });
+      if (jenis === 'course_fee' && !privat && (!pilihan || !opsi)) return fm.setErrors({ periode: pilihan ? 'Tarif untuk jumlah bulan ini belum diatur' : 'Pilih bulannya' });
       if (jenis === 'buku' && !Object.keys(pilih).length) return fm.setErrors({ items: 'Pilih minimal satu buku' });
-      const isi = jenis === 'course_fee' ? privat ? { enrollment_id: f.enrollment_id, tipe: PRIVAT } : { enrollment_id: f.enrollment_id, tipe: f.tipe, periode: f.periode }
+      const isi = jenis === 'course_fee' ? privat ? { enrollment_id: f.enrollment_id, tipe: PRIVAT } : { enrollment_id: f.enrollment_id, tipe: opsi?.tipe, periode: pilihan?.mulai }
         : jenis === 'buku' ? { items: Object.entries(pilih).map(([buku_id, qty]) => ({ buku_id, qty: Number(qty) })) }
         : jenis === 'ujian' ? { ujian_id: f.ujian_id }
         : { keterangan: f.keterangan, jumlah: Number(f.jumlah), jatuh_tempo: (!bayar && f.jatuh_tempo) || undefined, program_id: f.program_id ? Number(f.program_id) : undefined };
@@ -128,10 +144,18 @@ export default function BuatTagihan({ awal, onDone, onChanged, onClose }: { awal
         {gagal && <p className="error" role="alert">{gagal}</p>}
         {awal !== 'buku' && <Field label="Jenis *" name="jenis"><select value={jenis} onChange={(e) => { fm.clear(); setJenis(e.target.value as JenisTagihan); }}>{JENIS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>}
         {jenis === 'course_fee' && <div className="grid2">
-          <Field label="Program *" name="enrollment_id" error={fm.errors.enrollment_id}><select required value={f.enrollment_id} onChange={set('enrollment_id')}><option value="">Pilih program</option>{enr.map((e) => <option key={e.id} value={e.id}>{e.program} - {e.level}{e.privat ? ' (privat)' : ''}{e.gratis ? ' (gratis)' : ''}</option>)}</select></Field>
-          {privat ? <p className="muted">Paket berikutnya: {TIPE_LABEL[PRIVAT]}, sesuai tarif privat levelnya.{fm.errors.tipe && <span className="field-error" role="alert" style={{ display: 'block' }}>{fm.errors.tipe}</span>}</p> : <>
-          <Field label="Paket *" name="tipe" error={fm.errors.tipe}><select value={f.tipe} onChange={set('tipe')}>{TIPE_BAYAR.map((t) => <option key={t} value={t}>{TIPE_LABEL[t]}</option>)}</select></Field>
-          <Field label="Mulai bulan *" name="periode" hint={siswa.daftar ? `Siswa mendaftar ${tgl(siswa.daftar)}` : undefined} error={fm.errors.periode}><input type="month" required min={siswa.daftar?.slice(0, 7)} value={f.periode} onChange={set('periode')} /></Field></>}
+          <Field label="Program *" name="enrollment_id" error={fm.errors.enrollment_id}><select required value={f.enrollment_id} onChange={(e) => pilihProgram(e.target.value)}><option value="">Pilih program</option>{enr.map((e) => <option key={e.id} value={e.id}>{e.program} - {e.level}{e.privat ? ' (privat)' : ''}{e.gratis ? ' (gratis)' : ''}</option>)}</select></Field>
+          {privat ? <p className="muted">Paket berikutnya: {TIPE_LABEL[PRIVAT]}, sesuai tarif privat levelnya.{fm.errors.tipe && <span className="field-error" role="alert" style={{ display: 'block' }}>{fm.errors.tipe}</span>}</p> : null}
+        </div>}
+        {jenis === 'course_fee' && prog && !privat && <div className="card-lite stack">
+          <div className="toolbar"><strong>Pilih bulan yang ditagih</strong>
+            <div className="kb-tahun"><button type="button" aria-label="Tahun sebelumnya" disabled={thn <= Number(daftar.slice(0, 4))} onClick={() => setTahun(thn - 1)}>‹</button><strong aria-live="polite">{thn}</strong>
+              <button type="button" aria-label="Tahun berikutnya" disabled={thn >= Number(akhir.slice(0, 4))} onClick={() => setTahun(thn + 1)}>›</button></div></div>
+          <PilihBulan label="Bulan yang ditagih" bulan={bulanThn} maks={Math.max(1, ...prog.opsi.map((o) => o.bulan))} value={pilihan ?? { mulai: bulanIni, jumlah: 0 }} onChange={(r) => { setRentang(r); fm.clear(); }}
+            mati={Object.fromEntries([...bulanThn, ...(pilihan ? isiRentang({ mulai: geserBulan(pilihan.mulai, -12), jumlah: 30 }) : [])].flatMap((b) => { const x = alasanMati(b); return x ? [[b, x]] : []; }))} error={fm.errors.periode ?? fm.errors.tipe} />
+          <small className="muted">Bulannya harus berurutan.{siswa.daftar && ` Siswa mendaftar ${tgl(siswa.daftar)}.`}</small>
+          {pilihan && <div className="toolbar"><span>{bulanSingkat(pilihan.mulai)}{pilihan.jumlah > 1 && ` s.d. ${bulanSingkat(geserBulan(pilihan.mulai, pilihan.jumlah - 1))}`}{opsi && opsi.bulan > 1 && <><br /><small className="muted">{opsi.bulan} bulan x {rp(opsi.harga / opsi.bulan)}</small></>}{opsi?.bulan === 1 && !prog.gratis && prog.diskon > 0 && <><br /><small className="muted">Sudah dikurangi diskon {rp(prog.diskon)}</small></>}</span>
+            <strong style={{ fontSize: 20, flex: 'none', marginLeft: 'auto' }}>{totalKursus === null ? 'Tarif belum diatur' : rp(totalKursus)}</strong></div>}
         </div>}
         {jenis === 'buku' && (buku ? <PilihBuku data={buku} pilih={pilih} onPilih={setPilih} error={fm.errors.items ?? fm.errors.qty ?? fm.errors.buku_id} /> : !gagal && <Loading />)}
         {jenis === 'ujian' && <Field label="Ujian / try out *" name="ujian_id" hint="Siswa harus terdaftar sebagai peserta" error={fm.errors.ujian_id}><select required value={f.ujian_id} onChange={set('ujian_id')}><option value="">Pilih</option>{ujians.map((u) => <option key={u.id} value={u.id}>{u.nama} - {rp(u.biaya)}</option>)}</select></Field>}

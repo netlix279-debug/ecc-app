@@ -14,7 +14,7 @@ const bulan = (selisih: number) => { const [y, m] = todayJakarta().split('-').ma
 
 async function daftar(extra: object = {}) {
   const email = `aturan${++n}@x.id`;
-  const r = await request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghijklmnopqrstuvwxyz'[n]}`, tgl_lahir: '2000-01-01', email, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', programs: [{ program_id: prog, level_id: lv }], ...extra });
+  const r = await request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghijklmnopqrstuvwxyz'[n]}`, kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', email, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', programs: [{ program_id: prog, level_id: lv }], ...extra });
   expect(r.status).toBe(201);
   const reg = (await api('get', `/api/registrasi?q=${email}`, 'front')).body.items[0];
   return { email, kode: r.body.kode as string, id: reg.id as string, reg };
@@ -49,7 +49,7 @@ describe('metode bayar pendaftaran, bukti opsional', () => {
     await putus(d.id, { dibayar: 400000 }).expect(204);
     const m = await db.query<{ metode: string }>(`SELECT DISTINCT p.metode FROM pembayaran p JOIN tagihan x ON x.id = p.tagihan_id JOIN registrasi r ON r.siswa_id = x.siswa_id WHERE r.id = $1`, [d.id]);
     expect(m).toEqual([{ metode: 'qris' }]);
-    await request(app).post('/api/public/registrasi').send({ nama: 'Murid Salah', tgl_lahir: '2000-01-01', email: 'salah@x.id', password: PASSWORD, setuju: true, hp: '081200000000', programs: [{ program_id: prog, level_id: lv }], metode: 'cek' }).expect(400);
+    await request(app).post('/api/public/registrasi').send({ nama: 'Murid Salah', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', email: 'salah@x.id', password: PASSWORD, setuju: true, hp: '081200000000', programs: [{ program_id: prog, level_id: lv }], metode: 'cek' }).expect(400);
   });
   it('tanpa bukti: jumlah diterima wajib dan minimal biaya registrasi; staf bisa mengoreksi metode', async () => {
     const d = await daftar({ metode: 'transfer' });
