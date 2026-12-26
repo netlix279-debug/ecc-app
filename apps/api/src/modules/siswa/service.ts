@@ -80,7 +80,7 @@ export const newKode = () => 'REG-' + randomBytes(5).toString('hex').toUpperCase
 
 /** Membuat siswa + (opsional) akun login Siswa + enrollment. Dipanggil saat registrasi disetujui. */
 export async function createSiswa(
-  tx: Db, b: Biodata, picks: { program_id: number; level_id: string }[],
+  tx: Db, b: Biodata, picks: { program_id: number; level_id: string; privat?: boolean }[],
   o: { passwordHash?: string | null; gantiPassword?: boolean; actorId: string | null; ip?: string; promosi?: boolean },
 ): Promise<string> {
   const [dup] = await tx.query<{ n: number }>(
@@ -101,7 +101,7 @@ export async function createSiswa(
      b.kelas_sekolah, b.asal_info, b.tujuan_kursus, !!o.promosi],
   );
   for (const p of picks)
-    await tx.query('INSERT INTO enrollment (siswa_id, program_id, level_id, pertemuan_gratis) VALUES ($1,$2,$3,$4)', [s!.id, p.program_id, p.level_id, await jatahGratis(tx, p.level_id, picks.map((x) => x.level_id))]);
+    await tx.query('INSERT INTO enrollment (siswa_id, program_id, level_id, pertemuan_gratis, privat) VALUES ($1,$2,$3,$4,$5)', [s!.id, p.program_id, p.level_id, p.privat ? null : await jatahGratis(tx, p.level_id, picks.map((x) => x.level_id)), !!p.privat]);
   await audit(tx, { actorId: o.actorId, action: 'siswa_create', entity: 'siswa', entityId: s!.id, ip: o.ip });
   return s!.id;
 }

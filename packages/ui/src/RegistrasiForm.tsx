@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type InputHTMLAttributes } from 'react';
-import { type PilihanSekolah, ASAL_INFO, PASSWORD_MIN_SISWA, TEKS_SETUJU_DATA, TUJUAN_KURSUS, WALI_HUBUNGAN, batasLahir, isMinor } from '@ecc/shared';
+import { type PilihanSekolah, type TipeDaftar, ASAL_INFO, PASSWORD_MIN_SISWA, PRIVAT, PRIVAT_MAKS_SISWA, PRIVAT_PERTEMUAN, TEKS_SETUJU_DATA, TUJUAN_KURSUS, WALI_HUBUNGAN, batasLahir, isMinor } from '@ecc/shared';
 import { prepareBukti, type Upload } from './image';
 import Field from './Field';
 import IsianSekolah from './IsianSekolah';
 import { collectErrors } from './validate';
 import JadwalLevel, { type JadwalPublik } from './JadwalLevel';
 import PilihMetode from './PilihMetode';
-import RingkasanBiaya, { type BiayaResp, type Pick, type PilihanBuku, type TipeBayar } from './RingkasanBiaya';
+import RingkasanBiaya, { type BiayaResp, type Pick, type PilihanBuku } from './RingkasanBiaya';
 
 export interface RegInfo {
   programs: { id: number; name: string }[];
-  levels: { id: string; program_id: number; nama: string }[];
+  levels: { id: string; program_id: number; nama: string; /** Tarif kelas privatnya ada, jadi kelas privat bisa dipilih. */ privat?: boolean }[];
   biaya_registrasi?: number;
   info_pembayaran?: string;
 }
@@ -40,7 +40,7 @@ const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
 const STEPS = ['Data diri', 'Program', 'Akun & pembayaran'];
 const STEP_OF = (name: string) => (/^(program|level|programs)/.test(name) ? 1 : /^(email|password|metode|bukti|setuju)$/.test(name) ? 2 : 0);
 
-type PickForm = { program_id: string; level_id: string; tipe: TipeBayar };
+type PickForm = { program_id: string; level_id: string; tipe: TipeDaftar };
 interface Draf { waktu: number; step: number; f: Record<string, string>; picks: PickForm[]; buku: Record<string, PilihanBuku> }
 const UMUR_DRAF = 7 * 864e5;
 /** Draf yang masih berlaku. Program dan level yang sudah tidak dibuka dibuang supaya pilihannya diisi ulang. */
@@ -50,7 +50,10 @@ function bacaDraf(kunci: string | undefined, info: RegInfo): Draf | null {
     const d = JSON.parse(localStorage.getItem(kunci) ?? 'null') as Draf | null;
     if (!d || Date.now() - d.waktu > UMUR_DRAF) { localStorage.removeItem(kunci); return null; }
     const picks = d.picks.filter((p) => !p.program_id || info.programs.some((x) => String(x.id) === p.program_id))
-      .map((p) => (info.levels.some((l) => l.id === p.level_id) ? p : { ...p, level_id: '' }));
+      .map((p) => {
+        const l = info.levels.find((x) => x.id === p.level_id);
+        return !l ? { ...p, level_id: '', tipe: 'bulanan' as const } : p.tipe === PRIVAT && !l.privat ? { ...p, tipe: 'bulanan' as const } : p;
+      });
     const lengkap = picks.length === d.picks.length && picks.every((p) => p.program_id && p.level_id);
     return { ...d, picks: picks.length ? picks : [KOSONG], step: lengkap ? d.step : Math.min(d.step, 1) };
   } catch { return null; }
@@ -225,7 +228,14 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
                   {info.levels.filter((l) => l.program_id === Number(p.program_id)).map((l) => <option key={l.id} value={l.id}>{l.nama}</option>)}
                 </select>
               </Field>
-              {jadwal && p.level_id && !/^placement/i.test(lvl(p.level_id)) && (() => {
+              {info.levels.find((l) => l.id === p.level_id)?.privat && (
+                <Field label="Jenis kelas" name={`jenis_kelas_${i}`} hint={p.tipe === PRIVAT ? `Dibayar di muka untuk ${PRIVAT_PERTEMUAN} pertemuan. Hari dan jamnya disepakati dengan admin.` : undefined}>
+                  <select value={p.tipe === PRIVAT ? 'privat' : 'biasa'} onChange={(e) => setPicks(picks.map((x, k) => (k === i ? { ...x, tipe: e.target.value === 'privat' ? PRIVAT : 'bulanan' } : x)))}>
+                    <option value="biasa">Kelas biasa</option><option value="privat">Kelas privat, 1-{PRIVAT_MAKS_SISWA} siswa</option>
+                  </select>
+                </Field>
+              )}
+              {jadwal && p.level_id && p.tipe !== PRIVAT && !/^placement/i.test(lvl(p.level_id)) && (() => {
                 const j = jadwal.filter((x) => x.level_id === p.level_id);
                 return <div className="rf-jadwal"><strong>Pilihan jadwal {lvl(p.level_id)}</strong>{j.length ? <><JadwalLevel jadwal={j} /><small className="hint">Jadwal dipilihkan admin saat pendaftaran disetujui.</small></> : <small className="hint">Jadwal kelas ini belum dibuka. Jadwalnya ditentukan admin nanti.</small>}</div>;
               })()}
@@ -266,7 +276,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
           <fieldset><legend>Ringkasan</legend>
             <dl className="rf-sum">
               <div><dt>Nama</dt><dd>{f.nama || '-'}</dd></div>
-              <div><dt>Program</dt><dd>{picks.map((p) => `${prog(p.program_id)} - ${lvl(p.level_id)}`).join(', ')}</dd></div>
+              <div><dt>Program</dt><dd>{picks.map((p) => `${prog(p.program_id)} - ${lvl(p.level_id)}${p.tipe === PRIVAT ? ' (privat)' : ''}`).join(', ')}</dd></div>
               {!loadBiaya && <div><dt>Biaya registrasi</dt><dd>{biaya > 0 ? rp(biaya) : 'Gratis'}</dd></div>}
             </dl>
           </fieldset>

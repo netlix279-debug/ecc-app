@@ -93,7 +93,7 @@ export async function listEntities(db: Db, def: EntityDef, actor: Actor, pq: Pag
     // pencarian tidak boleh menebak email atau HP guru yang tidak ditampilkan
     where.push(`${def.type === 'guru' && guruTersembunyi(actor.roles).includes('email') ? 't.nama' : 't._s'} ILIKE $${params.length}`);
   }
-  const from = `FROM (SELECT ${def.select}, created_at AS _c, (${def.search}) AS _s FROM ${def.table}) t ${where.length ? 'WHERE ' + where.join(' AND ') : ''}`;
+  const from = `FROM (SELECT ${def.select}, created_at AS _c, (${def.search}) AS _s FROM ${def.table}${def.tampil ? ` WHERE ${def.tampil}` : ''}) t ${where.length ? 'WHERE ' + where.join(' AND ') : ''}`;
   const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, params);
   const rows = await db.query<Data>(
     `SELECT t.*, EXISTS (SELECT 1 FROM approval_requests a WHERE a.entity_type = '${def.type}' AND a.entity_id = t.id AND a.status = 'pending') AS has_pending

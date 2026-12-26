@@ -10,7 +10,7 @@ import { likePattern, offsetOf, paged, pageQuery, pageQueryPanjang } from '../..
 import { authorize, type AuthContext } from '../../core/rbac';
 import { batas, batasEnrollment, batasJadwal, batasSiswa, bolehProgram } from '../../core/scope';
 import { tanggalId } from '../../core/validators';
-import { aturDiskon, cancelUjianTagihan, createUjianTagihan } from '../keuangan/service';
+import { aturDiskon, cancelUjianTagihan, createUjianTagihan, privatSisa } from '../keuangan/service';
 import { angkaDashboard } from '../alert/angka';
 import { cekGuruPertemuan, hariIniWib, pertemuanAntara, pertemuanDi, pertemuanTerakhir, siswaTidakMasuk } from '../pertemuan/service';
 import { cekPetugas, pengujiUjian, petugasRoutes, tetapkanPenguji } from './petugas';
@@ -43,9 +43,9 @@ export function batasUjian(auth: AuthContext, scopes: readonly Scope[], args: un
 /** Jadwal approved untuk absensi satu tanggal, sesuai cakupan `req.scopes`. Guru: hanya pertemuan yang ia ajar, termasuk sebagai guru pengganti. */
 async function loadJadwal(db: Db, req: Request, id: string, tanggal: string) {
   const a = actorOf(req), scopes = req.scopes!;
-  const [j] = await db.query<{ id: string; program_id: number; level_id: string; hari: number; mulai: string; selesai: string; program: string; level: string; ruang: string; jam_mulai: string; jam_selesai: string }>(
+  const [j] = await db.query<{ id: string; program_id: number; level_id: string; hari: number; mulai: string; selesai: string; privat: boolean; program: string; level: string; ruang: string; jam_mulai: string; jam_selesai: string }>(
     `SELECT j.id, j.program_id, j.level_id, j.hari, j.tanggal_mulai::text AS mulai, j.tanggal_selesai::text AS selesai,
-            p.name AS program, l.nama AS level, r.kode AS ruang, left(j.jam_mulai::text, 5) AS jam_mulai, left(j.jam_selesai::text, 5) AS jam_selesai
+            j.privat, p.name AS program, l.nama || CASE WHEN j.privat THEN ' privat' ELSE '' END AS level, r.kode AS ruang, left(j.jam_mulai::text, 5) AS jam_mulai, left(j.jam_selesai::text, 5) AS jam_selesai
        FROM jadwal j JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id JOIN ruang r ON r.id = j.ruang_id WHERE j.id = $1 AND j.status = 'approved'`, [id]);
   if (!j) throw new AppError(404, 'NOT_FOUND', 'Jadwal tidak ditemukan.');
   if (scopes.includes('all') || (scopes.includes('program') && a.program_ids.includes(j.program_id)) || (scopes.includes('level') && a.level_ids.includes(j.level_id))) return j;
@@ -125,7 +125,7 @@ export function akademikRoutes(db: Db) {
       pertemuanDi(db, q.jadwal_id, q.tanggal),
       db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args) as Promise<[{ n: number }]>,
       db.query(
-        `SELECT s.id AS siswa_id, s.nama, s.no_induk, a.status, a.catatan, e.mulai > $4::date AS baru, CASE WHEN a.id IS NULL THEN ${kelasLain('$3', '$4')} END AS kelas_lain ${from}
+        `SELECT s.id AS siswa_id, s.nama, s.no_induk, a.status, a.catatan, e.mulai > $4::date AS baru, CASE WHEN a.id IS NULL THEN ${kelasLain('$3', '$4')} END AS kelas_lain, CASE WHEN e.privat THEN ${privatSisa('e')} END AS sisa_privat ${from}
           ORDER BY s.nama, s.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args),
       db.query<{ oleh: string; pada: string }>(`SELECT u.name AS oleh, a.updated_at AS pada FROM absensi a JOIN users u ON u.id = a.input_by WHERE a.jadwal_id = $1 AND a.tanggal = $2 ORDER BY a.updated_at DESC LIMIT 1`, [q.jadwal_id, q.tanggal]),
     ]);
@@ -504,7 +504,7 @@ export function akademikRoutes(db: Db) {
       `SELECT min(j.id::text) AS kunci, json_agg(j.id ORDER BY j.hari) AS jadwal_ids, json_agg(j.hari ORDER BY j.hari) AS hari, g.nama AS guru, left(j.jam_mulai::text, 5) AS jam_mulai, left(j.jam_selesai::text, 5) AS jam_selesai,
               (SELECT count(DISTINCT e.siswa_id)::int FROM enrollment e JOIN siswa s ON s.id = e.siswa_id AND s.status = 'active' JOIN jadwal jj ON jj.id = ANY(array_agg(j.id)) WHERE e.status = 'active' AND e.level_id = $1 AND ${terdaftarDiJadwal('jj.id', TODAY)}) AS siswa
          FROM jadwal j JOIN guru g ON g.id = j.guru_id
-        WHERE j.level_id = $1 AND ((j.status = 'approved' AND j.tanggal_selesai >= ${TODAY}) OR j.id IN (SELECT jadwal_id FROM ujian_jadwal WHERE ujian_id = $2::uuid))
+        WHERE j.level_id = $1 AND j.pengganti_jadwal IS NULL AND ((j.status = 'approved' AND j.tanggal_selesai >= ${TODAY}) OR j.id IN (SELECT jadwal_id FROM ujian_jadwal WHERE ujian_id = $2::uuid))
         GROUP BY j.guru_id, g.nama, j.jam_mulai, j.jam_selesai ORDER BY g.nama, j.jam_mulai`, [q.level_id, q.ujian_id ?? null]);
     res.json({ items });
   }));

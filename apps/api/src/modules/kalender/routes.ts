@@ -37,6 +37,8 @@ export interface EntriKalender {
   kunci?: string; program?: { kode: string; nama: string }; level?: string; guru?: string; ruang?: string;
   /** hanya untuk kelas: jadwalnya, dan keterangan guru pengganti sesuai siapa yang melihat */
   jadwal_id?: string; catatan?: string | null; pengecualian?: 'diganti' | 'ditiadakan' | null;
+  /** kelas privat 1-2 siswa; `dipindah` = tanggal pertemuan penggantinya, `pengganti_dari` = tanggal pertemuan yang digantikan */
+  privat?: boolean; dipindah?: string | null; pengganti_dari?: string | null;
   /** hanya untuk ujian dan try out di akun siswa: sudah terdaftar atau belum */
   terdaftar?: boolean | null;
 }
@@ -79,14 +81,16 @@ export function kalenderRoutes(db: Db) {
               CASE WHEN pt.id IS NULL THEN NULL WHEN $4::boolean OR j.program_id = ANY($6::int[]) THEN coalesce('Digantikan ' || gp.nama || '. ', '') || 'Alasan: ' || pt.alasan
                    WHEN gp.id IS NULL THEN NULL WHEN $5::boolean THEN 'Guru pengganti: ' || gp.nama
                    WHEN gp.user_id = $3::uuid THEN 'Menggantikan ' || g.nama ELSE 'Digantikan ' || gp.nama END AS catatan,
-              j.id || ':' || d.tgl::date::text AS id, 'kelas' AS tipe, d.tgl::date::text AS tanggal, d.tgl::date::text AS selesai, p.name || ' - ' || l.nama AS judul,
+              j.id || ':' || d.tgl::date::text AS id, 'kelas' AS tipe, d.tgl::date::text AS tanggal, d.tgl::date::text AS selesai, p.name || ' - ' || l.nama || CASE WHEN j.privat THEN ' (privat)' ELSE '' END AS judul,
+              j.privat, ju.tanggal_mulai::text AS dipindah, j.pengganti_tanggal::text AS pengganti_dari,
               'Guru ' || g.nama || ', ruang ' || r.kode AS keterangan, left(j.jam_mulai::text, 5) || '-' || left(j.jam_selesai::text, 5) AS jam,
-              concat_ws(':', j.level_id, j.guru_id, j.jam_mulai, j.jam_selesai) AS kunci, json_build_object('kode', p.code, 'nama', p.name) AS program, l.nama AS level, g.nama AS guru, r.kode AS ruang,
+              concat_ws(':', j.level_id, j.guru_id, j.jam_mulai, j.jam_selesai, CASE WHEN j.privat THEN 'privat' END) AS kunci, json_build_object('kode', p.code, 'nama', p.name) AS program, l.nama AS level, g.nama AS guru, r.kode AS ruang,
               coalesce((SELECT string_agg(k.judul, ', ' ORDER BY k.tanggal_mulai, k.judul) FROM kegiatan k WHERE k.jenis = 'libur' AND k.aktif AND d.tgl::date BETWEEN k.tanggal_mulai AND k.tanggal_selesai),
-                CASE WHEN pt.id IS NOT NULL AND gp.id IS NULL THEN 'pertemuan ditiadakan' END) AS libur
+                CASE WHEN pt.id IS NOT NULL AND gp.id IS NULL THEN coalesce('dipindah ke ' || to_char(ju.tanggal_mulai, 'DD/MM/YYYY') || ' jam ' || to_char(ju.jam_mulai, 'HH24.MI'), 'pertemuan ditiadakan') END) AS libur
          FROM jadwal j JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id JOIN guru g ON g.id = j.guru_id JOIN ruang r ON r.id = j.ruang_id
          CROSS JOIN LATERAL generate_series(greatest(j.tanggal_mulai, $1::date)::timestamp, least(j.tanggal_selesai, $2::date)::timestamp, interval '1 day') AS d(tgl)
          LEFT JOIN pertemuan pt ON pt.jadwal_id = j.id AND pt.tanggal = d.tgl::date LEFT JOIN guru gp ON gp.id = pt.guru_pengganti_id
+         LEFT JOIN jadwal ju ON ju.pengganti_jadwal = j.id AND ju.pengganti_tanggal = d.tgl::date AND ju.status = 'approved'
         WHERE j.status = 'approved' AND extract(isodow FROM d.tgl) = j.hari ${w} ORDER BY d.tgl, j.jam_mulai, g.nama`, args);
   }
 
