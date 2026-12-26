@@ -1,4 +1,4 @@
-import { TIPE_BAYAR, TIPE_LABEL } from '@ecc/shared';
+import { PRIVAT, TIPE_BAYAR, TIPE_LABEL } from '@ecc/shared';
 import { useEffect, useRef, useState } from 'react';
 import { bukaKwitansi, hariIniWib, InputRupiah, PilihMetode, rupiah as rp, tgl } from '@ecc/ui';
 import { api } from '../api';
@@ -69,7 +69,7 @@ export default function BuatTagihan({ awal, onDone, onChanged, onClose }: { awal
   const [f, setF] = useState({ enrollment_id: '', tipe: 'bulanan', periode: hariIniWib().slice(0, 7), ujian_id: '', keterangan: '', jumlah: '', jatuh_tempo: '', program_id: '' });
   // koordinator hanya menagih programnya, jadi tagihannya selalu milik satu program
   const satuProgram = useAuth().cakupan('tagihan', 'create') === 'program';
-  const [enr, setEnr] = useState<{ id: string; program_id: number; program: string; level: string; gratis: boolean }[]>([]);
+  const [enr, setEnr] = useState<{ id: string; program_id: number; program: string; level: string; gratis: boolean; privat: boolean }[]>([]);
   const [buku, setBuku] = useState<BukuSiswa | null>(null);
   const [pilih, setPilih] = useState<Record<string, string>>({});
   const [ujians, setUjians] = useState<{ id: string; nama: string; biaya: number }[]>([]);
@@ -91,6 +91,7 @@ export default function BuatTagihan({ awal, onDone, onChanged, onClose }: { awal
   };
   const lagi = () => { setSelesai(null); setSiswa(null); setPilih({}); setF({ ...f, keterangan: '', jumlah: '', jatuh_tempo: '', ujian_id: '' }); setByr({ metode: '', tanggal: hariIniWib() }); fm.clear(); };
 
+  const privat = !!enr.find((e) => e.id === f.enrollment_id)?.privat;
   const semuaBuku = buku ? [...buku.program.flatMap((p) => p.buku), ...buku.lain] : [];
   const harga = new Map(semuaBuku.map((b) => [b.id, b.harga]));
   const total = jenis === 'buku' ? Object.entries(pilih).reduce((n, [id, q]) => n + (harga.get(id) ?? 0) * (Number(q) || 0), 0)
@@ -111,7 +112,7 @@ export default function BuatTagihan({ awal, onDone, onChanged, onClose }: { awal
     <form className="panel stack" noValidate onSubmit={fm.submit(async () => {
       if (!siswa) return fm.setErrors({ siswa_id: 'Pilih siswa terlebih dahulu' });
       if (jenis === 'buku' && !Object.keys(pilih).length) return fm.setErrors({ items: 'Pilih minimal satu buku' });
-      const isi = jenis === 'course_fee' ? { enrollment_id: f.enrollment_id, tipe: f.tipe, periode: f.periode }
+      const isi = jenis === 'course_fee' ? privat ? { enrollment_id: f.enrollment_id, tipe: PRIVAT } : { enrollment_id: f.enrollment_id, tipe: f.tipe, periode: f.periode }
         : jenis === 'buku' ? { items: Object.entries(pilih).map(([buku_id, qty]) => ({ buku_id, qty: Number(qty) })) }
         : jenis === 'ujian' ? { ujian_id: f.ujian_id }
         : { keterangan: f.keterangan, jumlah: Number(f.jumlah), jatuh_tempo: (!bayar && f.jatuh_tempo) || undefined, program_id: f.program_id ? Number(f.program_id) : undefined };
@@ -127,9 +128,10 @@ export default function BuatTagihan({ awal, onDone, onChanged, onClose }: { awal
         {gagal && <p className="error" role="alert">{gagal}</p>}
         {awal !== 'buku' && <Field label="Jenis *" name="jenis"><select value={jenis} onChange={(e) => { fm.clear(); setJenis(e.target.value as JenisTagihan); }}>{JENIS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>}
         {jenis === 'course_fee' && <div className="grid2">
-          <Field label="Program *" name="enrollment_id" error={fm.errors.enrollment_id}><select required value={f.enrollment_id} onChange={set('enrollment_id')}><option value="">Pilih program</option>{enr.map((e) => <option key={e.id} value={e.id}>{e.program} - {e.level}{e.gratis ? ' (gratis)' : ''}</option>)}</select></Field>
+          <Field label="Program *" name="enrollment_id" error={fm.errors.enrollment_id}><select required value={f.enrollment_id} onChange={set('enrollment_id')}><option value="">Pilih program</option>{enr.map((e) => <option key={e.id} value={e.id}>{e.program} - {e.level}{e.privat ? ' (privat)' : ''}{e.gratis ? ' (gratis)' : ''}</option>)}</select></Field>
+          {privat ? <p className="muted">Paket berikutnya: {TIPE_LABEL[PRIVAT]}, sesuai tarif privat levelnya.{fm.errors.tipe && <span className="field-error" role="alert" style={{ display: 'block' }}>{fm.errors.tipe}</span>}</p> : <>
           <Field label="Paket *" name="tipe" error={fm.errors.tipe}><select value={f.tipe} onChange={set('tipe')}>{TIPE_BAYAR.map((t) => <option key={t} value={t}>{TIPE_LABEL[t]}</option>)}</select></Field>
-          <Field label="Mulai bulan *" name="periode" hint={siswa.daftar ? `Siswa mendaftar ${tgl(siswa.daftar)}` : undefined} error={fm.errors.periode}><input type="month" required min={siswa.daftar?.slice(0, 7)} value={f.periode} onChange={set('periode')} /></Field>
+          <Field label="Mulai bulan *" name="periode" hint={siswa.daftar ? `Siswa mendaftar ${tgl(siswa.daftar)}` : undefined} error={fm.errors.periode}><input type="month" required min={siswa.daftar?.slice(0, 7)} value={f.periode} onChange={set('periode')} /></Field></>}
         </div>}
         {jenis === 'buku' && (buku ? <PilihBuku data={buku} pilih={pilih} onPilih={setPilih} error={fm.errors.items ?? fm.errors.qty ?? fm.errors.buku_id} /> : !gagal && <Loading />)}
         {jenis === 'ujian' && <Field label="Ujian / try out *" name="ujian_id" hint="Siswa harus terdaftar sebagai peserta" error={fm.errors.ujian_id}><select required value={f.ujian_id} onChange={set('ujian_id')}><option value="">Pilih</option>{ujians.map((u) => <option key={u.id} value={u.id}>{u.nama} - {rp(u.biaya)}</option>)}</select></Field>}

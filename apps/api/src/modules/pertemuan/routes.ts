@@ -10,7 +10,7 @@ import { authorize } from '../../core/rbac';
 import { batas, bolehProgram } from '../../core/scope';
 import { tanggalId } from '../../core/validators';
 import { ENTITIES } from '../approval/entities';
-import { guruSibuk, pertemuanDi, pertemuanSekelas } from './service';
+import { batalJadwalUlang, guruSibuk, jadwalUlang, kunciPertemuan, pertemuanDi, pertemuanSekelas } from './service';
 
 const idSchema = z.guid();
 const dateStr = tanggalId;
@@ -63,6 +63,8 @@ export function pertemuanRoutes(db: Db) {
     }).parse(req.body);
     const userId = req.auth!.userId;
     await db.transaction(async (tx) => {
+      // urutan kuncinya tetap, supaya dua perubahan bersamaan tidak saling menunggu
+      for (const k of [...b.pertemuan].sort((x, y) => (x.jadwal_id + x.tanggal < y.jadwal_id + y.tanggal ? -1 : 1))) await kunciPertemuan(tx, k.jadwal_id, k.tanggal);
       if (b.guru_id) {
         // baris guru dikunci supaya dua penunjukan bersamaan tidak sama-sama lolos cek bentrok
         const args: unknown[] = [b.guru_id];
@@ -87,12 +89,46 @@ export function pertemuanRoutes(db: Db) {
     res.status(204).end();
   }));
 
-  /** Mengembalikan pertemuan ke guru asli. */
+  /** Data formulir jadwal ulang: pertemuan lama, lalu guru dan ruang yang bisa dipilih. */
+  r.get('/jadwal-ulang', authorize('jadwal', 'update'), h(async (req, res) => {
+    const q = kunci.parse(req.query);
+    await cekJadwal(db, req, q.jadwal_id);
+    const m = await pertemuanDi(db, q.jadwal_id, q.tanggal);
+    if (!m) throw new AppError(404, 'NOT_FOUND', 'Pertemuan tidak ditemukan.');
+    const args: unknown[] = [];
+    const [guru, ruang, [asal]] = await Promise.all([
+      db.query(`SELECT t.id, t.nama FROM guru t WHERE t.status = 'approved' AND ${guruBoleh(req, args)} ORDER BY t.nama`, args),
+      db.query('SELECT id, kode FROM ruang WHERE aktif ORDER BY lower(kode)'),
+      db.query<{ ruang_id: string }>('SELECT ruang_id FROM jadwal WHERE id = $1', [q.jadwal_id]),
+    ]);
+    res.json({ jam_mulai: m.jam_mulai, jam_selesai: m.jam_selesai, guru_id: m.guru_id, ruang_id: asal!.ruang_id, ada_absensi: m.ada_absensi, guru, ruang });
+  }));
+  r.post('/jadwal-ulang', authorize('jadwal', 'update'), h(async (req, res) => {
+    const jam = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Format jam HH:MM');
+    const b = kunci.extend({ tanggal_baru: dateStr, jam_mulai: jam, jam_selesai: jam, guru_id: idSchema, ruang_id: idSchema, alasan: z.string().trim().min(3, 'Minimal 3 karakter').max(200) }).parse(req.body);
+    const id = await db.transaction(async (tx) => {
+      await cekJadwal(tx, req, b.jadwal_id);
+      const args: unknown[] = [b.guru_id];
+      const [g] = await tx.query(`SELECT 1 FROM guru t WHERE t.id = $1 AND t.status = 'approved' AND ${guruBoleh(req, args)}`, args);
+      if (!g) throw invalid('Guru tidak ditemukan atau tidak aktif.', 'guru_id');
+      const baru = await jadwalUlang(tx, b, req.auth!.userId);
+      await audit(tx, { actorId: req.auth!.userId, action: 'pertemuan_jadwal_ulang', entity: 'jadwal', entityId: b.jadwal_id, meta: { tanggal: b.tanggal, tanggal_baru: b.tanggal_baru, jam: `${b.jam_mulai}-${b.jam_selesai}`, alasan: b.alasan }, ip: req.ip });
+      return baru;
+    });
+    res.status(201).json({ id });
+  }));
+
+  /** Mengembalikan pertemuan ke guru asli, atau membatalkan jadwal ulangnya. */
   r.delete('/:jadwal_id/:tanggal', authorize('jadwal', 'update'), h(async (req, res) => {
     const k = kunci.parse(req.params);
     await db.transaction(async (tx) => {
       await cekJadwal(tx, req, k.jadwal_id);
+      await kunciPertemuan(tx, k.jadwal_id, k.tanggal);
       const m = await pertemuanDi(tx, k.jadwal_id, k.tanggal);
+      const ulang = !!m && await batalJadwalUlang(tx, k.jadwal_id, k.tanggal);
+      if (ulang) await audit(tx, { actorId: req.auth!.userId, action: 'pertemuan_batal_jadwal_ulang', entity: 'jadwal', entityId: k.jadwal_id, meta: { tanggal: k.tanggal }, ip: req.ip });
+      // absensi lama sudah terisi, jadi pertemuan lamanya memang tidak pernah ditiadakan
+      if (ulang && !m.status) return;
       if (!m?.status) throw new AppError(404, 'NOT_FOUND', 'Pertemuan ini tidak sedang digantikan atau ditiadakan.');
       if (m.status === 'diganti' && m.ada_absensi) throw conflict('Absensi sudah diisi atas nama guru pengganti, jadi tidak bisa dikembalikan.');
       await tx.query('SELECT 1 FROM guru WHERE id = $1 FOR UPDATE', [m.guru_id]);

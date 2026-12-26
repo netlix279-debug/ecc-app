@@ -1,20 +1,24 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { usePublicInfo, waLink } from '../contact';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { MessageCircle, Bell, CalendarOff, CalendarRange, FileText, Receipt, UserRound, ClipboardList, LogOut, House, CircleHelp, Ellipsis } from 'lucide-react';
 import { namaJenisUjian } from '@ecc/shared';
-import { mulaiRealtime, useRealtime } from '@ecc/ui';
+import { halaman, mulaiRealtime, siapkanHalaman, useRealtime } from '@ecc/ui';
 import { api, setToken } from '../api';
+import Loading from '../Loading';
 import type { InfoMasuk, Me } from '../App';
-import Bantuan from './Bantuan';
 import Beranda from './Beranda';
-import Tagihan from './Tagihan';
-import Raport from './Raport';
-import Kalender from './Kalender';
-import Ujian from './Ujian';
-import Cuti from './Cuti';
-import Pesan from './Pesan';
-import Profil from './Profil';
+
+const Bantuan = halaman(() => import('./Bantuan'));
+const Tagihan = halaman(() => import('./Tagihan'));
+const Raport = halaman(() => import('./Raport'));
+const Kalender = halaman(() => import('./Kalender'));
+const Ujian = halaman(() => import('./Ujian'));
+const Cuti = halaman(() => import('./Cuti'));
+const Pesan = halaman(() => import('./Pesan'));
+const Profil = halaman(() => import('./Profil'));
+const HALAMAN: Record<string, { muat: () => Promise<void> }> = { tagihan: Tagihan, kalender: Kalender, pesan: Pesan, raport: Raport, ujian: Ujian, cuti: Cuti, profil: Profil, bantuan: Bantuan };
+void HALAMAN[window.location.pathname.split('/')[2] ?? '']?.muat();
 
 const PORTAL_URL = (import.meta as unknown as { env: Record<string, string | undefined> }).env.VITE_PORTAL_URL;
 
@@ -34,6 +38,7 @@ export default function Akun({ me, siswa, onKeluar }: { me: Me; siswa: boolean; 
   // tagihan, pesan, dan hasil persetujuan muncul tanpa memuat ulang halaman
   useEffect(() => (siswa ? mulaiRealtime((path, signal) => api(path, { signal, diam: true })) : undefined), [siswa]);
   useRealtime(['keuangan', 'cuti', 'pesan', 'ujian', 'siswa'], muatBadge);
+  useEffect(() => (siswa ? siapkanHalaman(Object.values(HALAMAN)) : undefined), [siswa]);
   const info = usePublicInfo();
   const wa = info?.kontak_wa ? waLink(info.kontak_wa, `Halo admin ECC, saya ${me.name}. `) : '';
   async function logout(info?: InfoMasuk) { await api('/auth/logout', { method: 'POST' }).catch(() => {}); setToken(null); onKeluar(info); nav('/masuk'); }
@@ -49,7 +54,7 @@ export default function Akun({ me, siswa, onKeluar }: { me: Me; siswa: boolean; 
   // menu ujian mengikuti program siswa, dan tidak ada bila programnya belum memakainya
   // di HP empat menu pertama tampil di bawah, sisanya di halaman Lainnya
   const items: [string, string, typeof Receipt, number][] = [
-    ['beranda', 'Beranda', House, 0], ['tagihan', 'Tagihan', Receipt, badge.tagihan], ['kalender', 'Kalender', CalendarRange, 0], ['pesan', 'Pesan', Bell, badge.pesan],
+    ['beranda', 'Home', House, 0], ['tagihan', 'Tagihan', Receipt, badge.tagihan], ['kalender', 'Kalender', CalendarRange, 0], ['pesan', 'Pesan', Bell, badge.pesan],
     ['raport', 'Raport', FileText, 0], ...(me.jenis_ujian?.length ? [['ujian', namaJenisUjian(me.jenis_ujian), ClipboardList, 0] as [string, string, typeof Receipt, number]] : []), ['cuti', 'Cuti', CalendarOff, 0], ['profil', 'Data saya', UserRound, 0], ['bantuan', 'Bantuan', CircleHelp, 0],
   ];
   const lain = items.slice(4);
@@ -70,7 +75,7 @@ export default function Akun({ me, siswa, onKeluar }: { me: Me; siswa: boolean; 
       <div>
         <div className="akun-top"><span>Halo, <strong>{me.name}</strong></span>{wa && <a className="btn-link" href={wa} target="_blank" rel="noreferrer"><MessageCircle size={16} />Admin</a>}<button onClick={() => logout()}><LogOut size={16} /> Keluar</button></div>
       <div className="card akun-body">
-        <Routes>
+        <Suspense fallback={<Loading />}><Routes>
           <Route index element={<Navigate to="beranda" replace />} />
           <Route path="beranda" element={<Beranda />} />
           <Route path="bantuan" element={<Bantuan siswa />} />
@@ -83,7 +88,7 @@ export default function Akun({ me, siswa, onKeluar }: { me: Me; siswa: boolean; 
           <Route path="pesan" element={<Pesan />} />
           <Route path="profil" element={<Profil onPasswordDiganti={() => logout({ info: 'Password sudah diganti. Masuk lagi dengan password baru.', email: me.email })} />} />
           <Route path="*" element={<Navigate to="beranda" replace />} />
-        </Routes>
+        </Routes></Suspense>
       </div>
       </div>
     </div>

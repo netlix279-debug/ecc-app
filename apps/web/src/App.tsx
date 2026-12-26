@@ -1,19 +1,24 @@
 import Loading from './Loading';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { GraduationCap } from 'lucide-react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import type { JenisUjian } from '@ecc/shared';
+import { halaman, siapkanHalaman } from '@ecc/ui';
 import { api, refreshSession, setToken } from './api';
-import Bantuan from './pages/Bantuan';
-import Daftar from './pages/Daftar';
-import Depan from './pages/Depan';
-import Status from './pages/Status';
-import Masuk from './pages/Masuk';
 import CariWeb from './CariWeb';
-import Akun from './pages/Akun';
-import { GantiPassword } from './pages/Profil';
 import './styles.css';
 import '@ecc/ui/ui.css';
+
+const Bantuan = halaman(() => import('./pages/Bantuan'));
+const Daftar = halaman(() => import('./pages/Daftar'));
+const Depan = halaman(() => import('./pages/Depan'));
+const Status = halaman(() => import('./pages/Status'));
+const Masuk = halaman(() => import('./pages/Masuk'));
+const Akun = halaman(() => import('./pages/Akun'));
+const GantiPassword = halaman(() => import('./pages/Profil').then((m) => ({ default: m.GantiPassword })));
+
+// halaman pertama diunduh bersamaan dengan pemeriksaan sesi, supaya tidak menunggu giliran
+void ({ '': Depan, daftar: Daftar, status: Status, masuk: Masuk, akun: Akun, bantuan: Bantuan } as Record<string, { muat: () => Promise<void> }>)[window.location.pathname.split('/')[1] ?? '']?.muat();
 
 export interface Me { id: string; name: string; email: string; roles: string[]; /** password dibuatkan kantor dan harus diganti dulu */ ganti_password?: boolean; jenis_ujian?: JenisUjian[] }
 
@@ -34,10 +39,13 @@ export default function App() {
       .finally(() => setReady(true));
   }, []);
 
-  if (!ready) return <div className="wrap"><Loading /></div>;
   const siswa = !!me?.roles.includes('Siswa');
+  // pengunjung biasanya lanjut ke pendaftaran atau halaman masuk; halaman siswa disiapkan di Akun
+  useEffect(() => (ready && !siswa ? siapkanHalaman([Daftar, Masuk]) : undefined), [ready, siswa]);
+
+  if (!ready) return <div className="wrap"><Loading /></div>;
   const routes = (
-    <Routes>
+    <Suspense fallback={<Loading />}><Routes>
       {!siswa && <Route path="/" element={<Depan />} />}
       <Route path="/bantuan" element={siswa ? <Navigate to="/akun/bantuan" replace /> : <div className="card"><Bantuan /></div>} />
       {!siswa && <Route path="/daftar" element={<Daftar />} />}
@@ -46,7 +54,7 @@ export default function App() {
       <Route path="/masuk" element={me ? <Navigate to="/akun" replace /> : <Masuk dari={infoMasuk} setMe={(m) => { setInfoMasuk(null); setMe(m); }} />} />
       <Route path="/akun/*" element={me && siswa && me.ganti_password ? <GantiPassword awal onSelesai={async (user) => setMe(user)} onKeluar={async () => { await api('/auth/logout', { method: 'POST' }).catch(() => {}); setToken(null); setMe(null); }} /> : me ? <Akun me={me} siswa={siswa} onKeluar={(info) => { setInfoMasuk(info ?? null); setMe(null); }} /> : <Navigate to="/masuk" replace />} />
       <Route path="*" element={<Navigate to={siswa ? '/akun' : '/'} replace />} />
-    </Routes>
+    </Routes></Suspense>
   );
   // halaman masuk tampil layar penuh (split-screen) seperti portal
   if (!me && pathname === '/masuk') return routes;
@@ -61,6 +69,7 @@ export default function App() {
           {!siswa && <>
             <NavLink to="/daftar">Daftar</NavLink>
             <NavLink to="/status">Cek status</NavLink>
+            <NavLink to="/bantuan">Bantuan</NavLink>
             {me ? <NavLink to="/akun">Akun saya</NavLink> : <NavLink to="/masuk">Masuk</NavLink>}
           </>}
         </nav>

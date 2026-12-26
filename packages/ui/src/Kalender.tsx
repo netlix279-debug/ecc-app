@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import InputTanggal from './InputTanggal';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 export type TipeKalender = 'libur' | 'kegiatan' | 'kelas' | 'ujian' | 'tryout';
@@ -13,6 +14,8 @@ export interface EntriKalender {
   kunci?: string; program?: { kode: string; nama: string }; level?: string; guru?: string; ruang?: string;
   /** khusus kelas: jadwalnya, dan keterangan guru pengganti sesuai siapa yang melihat */
   jadwal_id?: string; catatan?: string | null; pengecualian?: 'diganti' | 'ditiadakan' | null;
+  /** khusus kelas privat: tanggal penggantinya bila dijadwal ulang, atau tanggal lama yang digantikan pertemuan ini */
+  privat?: boolean; dipindah?: string | null; pengganti_dari?: string | null;
   /** khusus ujian dan try out di akun siswa */
   terdaftar?: boolean | null;
 }
@@ -32,12 +35,18 @@ const daftarKata = (x: string[]) => (x.length < 2 ? x.join('') : `${x.slice(0, -
 const labelLibur = (judul: string) => (/^libur/i.test(judul) ? judul : `Libur: ${judul}`);
 const unik = (x: (string | undefined)[]) => [...new Set(x.filter((v): v is string => !!v))];
 
+const namaLevel = (e: EntriKalender) => `${e.level}${e.privat ? ' (privat)' : ''}`;
+/** Keterangan jadwal ulang; pertemuan lama yang ditiadakan sudah dijelaskan oleh `libur`. */
+const ketUlang = (e: EntriKalender) => (e.pengganti_dari ? `Pengganti ${HARI[hariKe(e.pengganti_dari)]} ${pendek(e.pengganti_dari)}` : e.dipindah && !e.libur ? `Yang tidak hadir diganti ${HARI[hariKe(e.dipindah)]} ${pendek(e.dipindah)}` : '');
+
 /**
  * Kalender mingguan: kolom = hari, baris = jam kelas, warna = program. Klik satu kelas untuk menyalakan semua pertemuannya.
  * `perKelas` menambah tombol ke tampilan satu baris per kelas; `aksi` menambah tombol pada libur, kegiatan (mis. Ubah), dan pertemuan kelas yang dipilih.
  */
-export default function Kalender({ muat, awal, versi = 0, perKelas = false, aksi, onTanggal }: {
+export default function Kalender({ muat, awal, versi = 0, perKelas = false, bukaKelas = false, aksi, onTanggal }: {
   muat: (dari: string, sampai: string) => Promise<EntriKalender[]>; awal?: string | null; versi?: number; perKelas?: boolean;
+  /** di HP, yang hanya menampilkan satu hari, langsung membuka hari terdekat yang ada kelasnya */
+  bukaKelas?: boolean;
   aksi?: (e: EntriKalender) => ReactNode; onTanggal?: (iso: string) => void;
 }) {
   const hariIni = hariIniWib();
@@ -49,6 +58,7 @@ export default function Kalender({ muat, awal, versi = 0, perKelas = false, aksi
   const [guru, setGuru] = useState('');
   const [terpilih, setTerpilih] = useState('');
   const [mode, setMode] = useState<'papan' | 'kelas'>('papan');
+  const dibuka = useRef(false);
   const muatRef = useRef(muat); muatRef.current = muat;
 
   const senin = geser(tgl, -hariKe(tgl));
@@ -57,7 +67,14 @@ export default function Kalender({ muat, awal, versi = 0, perKelas = false, aksi
   useEffect(() => {
     let hidup = true;
     setError('');
-    muatRef.current(senin, sampai).then((x) => hidup && setItems(x)).catch((e) => { if (hidup) { setItems([]); setError(e instanceof Error ? e.message : 'Kalender gagal dimuat.'); } });
+    muatRef.current(senin, sampai).then((x) => {
+      if (!hidup) return;
+      setItems(x);
+      const cari = bukaKelas && !dibuka.current && !isTanggal(awal) && window.matchMedia('(max-width: 800px)').matches;
+      dibuka.current = true;
+      const dekat = cari ? x.filter((e) => e.tipe === 'kelas' && !e.libur && e.tanggal >= hariIni).map((e) => e.tanggal).sort()[0] : undefined;
+      if (dekat) setTgl(dekat);
+    }).catch((e) => { if (hidup) { setItems([]); setError(e instanceof Error ? e.message : 'Kalender gagal dimuat.'); } });
     return () => { hidup = false; };
   }, [senin, sampai, versi, ulang]);
   useEffect(() => { onTanggal?.(tgl); }, [tgl]);
@@ -87,9 +104,9 @@ export default function Kalender({ muat, awal, versi = 0, perKelas = false, aksi
 
   const kartu = (e: EntriKalender, diTabel = false) => (
     <button type="button" key={e.id} className={`kal-kartu p-${e.program?.kode}${e.libur ? ' batal' : ''}`} aria-pressed={!!terpilih && e.kunci === terpilih} onClick={() => klik(e)}
-      aria-label={`${e.level}, ${e.program?.nama}, ${e.guru}, ${HARI[hariKe(e.tanggal)]} ${pendek(e.tanggal)}, ${e.jam}, ruang ${e.ruang}${e.libur ? `, tidak masuk: ${e.libur}` : ''}${e.catatan ? `, ${e.catatan}` : ''}`}>
-      {diTabel ? <><span className="kal-hp">{HARI[hariKe(e.tanggal)]} {pendek(e.tanggal)}</span><strong>{e.jam}</strong><span>Ruang {e.ruang}</span></> : <><strong>{e.level}</strong><span>{e.guru}, <span className="kal-ruang">{e.ruang}</span></span></>}
-      {e.libur ? <span className="kal-cat">Tidak masuk</span> : e.pengecualian === 'diganti' && e.catatan && <span className="kal-ganti">{e.catatan}</span>}
+      aria-label={`${namaLevel(e)}, ${e.program?.nama}, ${e.guru}, ${HARI[hariKe(e.tanggal)]} ${pendek(e.tanggal)}, ${e.jam}, ruang ${e.ruang}${e.libur ? `, tidak masuk: ${e.libur}` : ''}${e.catatan ? `, ${e.catatan}` : ''}${ketUlang(e) ? `, ${ketUlang(e)}` : ''}`}>
+      {diTabel ? <><span className="kal-hp">{HARI[hariKe(e.tanggal)]} {pendek(e.tanggal)}</span><strong>{e.jam}</strong><span>Ruang {e.ruang}</span></> : <><strong>{namaLevel(e)}</strong><span>{e.guru}, <span className="kal-ruang">{e.ruang}</span></span></>}
+      {e.libur ? <span className="kal-cat">{e.dipindah ? 'Dijadwal ulang' : 'Tidak masuk'}</span> : e.pengganti_dari ? <span className="kal-ganti">{ketUlang(e)}</span> : e.pengecualian === 'diganti' && e.catatan && <span className="kal-ganti">{e.catatan}</span>}
     </button>
   );
   const kepala = (kiri: string) => (
@@ -133,7 +150,7 @@ export default function Kalender({ muat, awal, versi = 0, perKelas = false, aksi
             <div className="kal-grup">{nama}</div>
             {baris.filter((b) => b.program?.kode === kode).map((b) => (
               <div key={b.kunci} className="kal-baris kal-isi">
-                <div className="kal-nama"><strong>{b.level}</strong>{b.guru}</div>
+                <div className="kal-nama"><strong>{namaLevel(b)}</strong>{b.guru}</div>
                 {hari.map((h) => { const es = kelas.filter((e) => e.kunci === b.kunci && e.tanggal === h.d); return <div key={h.d} className={'kal-sel' + (es.length ? '' : ' kosong') + (h.libur ? ' libur' : '')}>{es.map((e) => kartu(e, true))}</div>; })}
               </div>
             ))}
@@ -153,7 +170,7 @@ export default function Kalender({ muat, awal, versi = 0, perKelas = false, aksi
           <button type="button" className="icon-btn" aria-label="Minggu berikutnya" onClick={() => setTgl(geser(tgl, 7))}><ChevronRight size={20} /></button>
         </div>
         <div className="kal-ke">
-          <input type="date" aria-label="Buka tanggal" value={tgl} onChange={(e) => isTanggal(e.target.value) && e.target.value >= '2000-01-01' && setTgl(e.target.value)} />
+          <InputTanggal aria-label="Buka tanggal" value={tgl} onChange={(e) => isTanggal(e.target.value) && e.target.value >= '2000-01-01' && setTgl(e.target.value)} />
           <button type="button" onClick={() => setTgl(hariIni)}>Hari ini</button>
         </div>
       </div>
@@ -168,9 +185,9 @@ export default function Kalender({ muat, awal, versi = 0, perKelas = false, aksi
       {kelas.length > 0 && (
         <div className={`kal-pilih p-${pil?.program?.kode}`} aria-live="polite">
           {pil ? <>
-            <strong>{pil.level}</strong><span>{pil.program?.nama}</span><span>{pil.guru}</span><b>{daftarKata(unik(pertemuan.map((e) => HARI[hariKe(e.tanggal)])))}, {pil.jam}</b>
+            <strong>{namaLevel(pil)}</strong><span>{pil.program?.nama}</span><span>{pil.guru}</span><b>{daftarKata(unik(pertemuan.map((e) => HARI[hariKe(e.tanggal)])))}, {pil.jam}</b>
             <button type="button" onClick={() => setTerpilih('')}>Tutup</button>
-            <ul>{pertemuan.map((e) => <li key={e.id}><span>{HARI[hariKe(e.tanggal)]} {pendek(e.tanggal)}, ruang {e.ruang}</span>{e.libur && <span className="kal-cat">Tidak masuk: {e.libur}</span>}{e.catatan && <span className="kal-ganti">{e.catatan}</span>}{aksi?.(e)}</li>)}</ul>
+            <ul>{pertemuan.map((e) => <li key={e.id}><span>{HARI[hariKe(e.tanggal)]} {pendek(e.tanggal)}, ruang {e.ruang}</span>{e.libur && <span className="kal-cat">Tidak masuk: {e.libur}</span>}{ketUlang(e) && <span className="kal-ganti">{ketUlang(e)}</span>}{e.catatan && <span className="kal-ganti">{e.catatan}</span>}{aksi?.(e)}</li>)}</ul>
           </>
             : <span className="muted">Klik satu kelas untuk melihat semua pertemuannya dalam minggu ini.</span>}
         </div>

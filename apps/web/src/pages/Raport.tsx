@@ -24,11 +24,10 @@ export default function Raport() {
         <h3>Raport {d.program} - {d.level}</h3>
         <p className="muted">{d.periode}</p>
         <p>Rata-rata nilai: <strong>{d.rata_rata ?? '-'}</strong></p>
-        <ul className="bills">
-          {s.komponen.map((k) => <li className="bill" key={k.nama}><div className="bill-head"><strong>{k.nama}</strong><span>{k.nilai ?? '-'}</span></div><div className="bill-meta"><span>Bobot {k.bobot}%</span></div></li>)}
-        </ul>
+        <table className="nilai"><thead><tr><th>Komponen</th><th>Bobot</th><th>Nilai</th></tr></thead>
+          <tbody>{s.komponen.map((k) => <tr key={k.nama}><td>{k.nama}</td><td>{k.bobot}%</td><td>{k.nilai ?? '-'}</td></tr>)}</tbody></table>
         <p>Kehadiran: <strong>{s.absensi.persen === null ? '-' : s.absensi.persen + '%'}</strong> <span className="muted">(hadir {s.absensi.hadir}, izin {s.absensi.izin}, sakit {s.absensi.sakit}, alpa {s.absensi.alpa})</span></p>
-        {s.ujian.length > 0 && <><h4>Ujian / try out</h4><ul className="bills">{s.ujian.map((u) => <li className="bill" key={u.nama + u.tanggal}><div className="bill-head"><strong>{u.nama}</strong><span>{u.nilai}</span></div><div className="bill-meta"><span>{tgl(u.tanggal)}</span></div></li>)}</ul></>}
+        {s.ujian.length > 0 && <><h4>Ujian / try out</h4><table className="nilai"><thead><tr><th>Nama</th><th>Tanggal</th><th>Hasil</th></tr></thead><tbody>{s.ujian.map((u) => <tr key={u.nama + u.tanggal}><td>{u.nama}</td><td>{tgl(u.tanggal)}</td><td>{u.nilai}</td></tr>)}</tbody></table></>}
         {d.catatan && <p><strong>Catatan guru:</strong> {d.catatan}</p>}
       </section>
     );

@@ -3,11 +3,9 @@ import { useEffect, useRef } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { Role } from '@ecc/shared';
 import { useAuth } from '../auth';
+import { alamatPanduan } from '../alamatPanduan';
 import { visibleMenu } from '../menu';
 import { PANDUAN, PANDUAN_UMUM } from '../panduan';
-
-/** Alamat panduan untuk sebuah halaman: /siswa -> /panduan/siswa, / -> /panduan/dashboard. */
-export const alamatPanduan = (to: string) => `/panduan/${to === '/' ? 'dashboard' : to.slice(1)}`;
 
 /** User manual per modul. Hanya modul dan langkah yang sesuai peran pengguna yang ditampilkan. */
 export default function PanduanPage() {

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Module } from '@ecc/shared';
 import { api } from '../api';
-import { labelKategori } from '../pages/Pengeluaran';
+import { labelKategori } from '../kas';
 import { useAuth } from '../auth';
 import { HARI } from '../resources';
 import Grafik, { bulanPendek, Peringkat, persen, Stat } from './Grafik';

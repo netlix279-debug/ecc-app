@@ -11,7 +11,7 @@ import { likePattern, offsetOf, paged, pageQuery, pageQueryPanjang } from '../..
 import { authorize } from '../../core/rbac';
 import { parseSebagian, passwordBaru, periksaPassword } from '../../core/validators';
 import { insertUser } from '../access/service';
-import { ENTITIES, type EntityKey } from '../approval/entities';
+import { BUKAN_PENGGANTI_LAMA, ENTITIES, type EntityKey } from '../approval/entities';
 import {
   approveMany, cancelRequest, createEntity, decide, getEntity, lihatEntity, listApprovable, listEntities, listRequests, mayWrite, sanitize, submitEntity, toggleActive, updateEntity,
 } from '../approval/engine';
@@ -57,7 +57,7 @@ export function masterRoutes(db: Db) {
     const cols = Object.keys(d);
     if (!cols.length) throw new AppError(400, 'VALIDATION', 'Tidak ada perubahan.');
     if (d.aktif === false) {
-      const [n] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM jadwal WHERE ruang_id = $1 AND status IN ('approved','pending')`, [id]);
+      const [n] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM jadwal WHERE ruang_id = $1 AND status IN ('approved','pending') AND ${BUKAN_PENGGANTI_LAMA}`, [id]);
       if (n!.n > 0) throw conflict('Ruang masih dipakai jadwal aktif.');
     }
     const rows = await db.query(`UPDATE ruang SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1 RETURNING id`, [id, ...cols.map((c) => (d as any)[c])]);

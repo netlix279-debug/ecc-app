@@ -9,7 +9,7 @@ import { ruteSetujuiSemua } from '../../core/massal';
 import { offsetOf, paged, pageQuery } from '../../core/paging';
 import { batasTagihan } from '../../core/scope';
 import { hariIni } from '../../core/validators';
-import { kunciTagihan, KWITANSI_SQL, TAGIHAN_SQL } from '../keuangan/service';
+import { kunciTagihan, KWITANSI_SQL, TAGIHAN_SEDIKIT_SQL } from '../keuangan/service';
 import { batasPengeluaran } from './pengeluaran';
 import { rp, tutupSampai } from './service';
 
@@ -69,7 +69,7 @@ export function koreksiRoutes(db: Db, r: Router) {
       return;
     }
     if (k.jumlah === 0) return;
-    const [t] = await d.query<{ sisa: number; batal: boolean }>(`SELECT t.sisa, t.batal FROM (${TAGIHAN_SQL}) t WHERE t.id = $1`, [tujuan]);
+    const [t] = await d.query<{ sisa: number; batal: boolean }>(`SELECT t.sisa, t.batal FROM (${TAGIHAN_SEDIKIT_SQL}) t WHERE t.id = $1`, [tujuan]);
     if (!t || t.batal) throw invalid('Tagihan tujuannya tidak ada atau sudah dibatalkan.', 'tagihan_id');
     const muat = t.sisa + (tujuan === p.induk ? p.jumlah : 0);
     if (k.jumlah > muat) throw invalid(`Melebihi sisa tagihannya (${rp(Math.max(0, muat))}).`, 'jumlah');
@@ -89,7 +89,7 @@ export function koreksiRoutes(db: Db, r: Router) {
     // yang di luar cakupannya dianggap tidak ada
     const args: unknown[] = [k.pembayaran_id ? [p.induk, ...(k.tagihan_id ? [k.tagihan_id] : [])] : p.induk];
     const terlihat = k.pembayaran_id
-      ? await db.query(`SELECT 1 FROM (${TAGIHAN_SQL}) t WHERE t.id = ANY($1::uuid[]) AND ${batasTagihan(a, scopesOf(a.roles, 'pembayaran', 'read'), args) ?? 'true'}`, args)
+      ? await db.query(`SELECT 1 FROM (${TAGIHAN_SEDIKIT_SQL}) t WHERE t.id = ANY($1::uuid[]) AND ${batasTagihan(a, scopesOf(a.roles, 'pembayaran', 'read'), args) ?? 'true'}`, args)
       : await db.query(`SELECT 1 FROM pengeluaran p WHERE p.id = $1 AND ${batasPengeluaran(a, args)}`, args);
     if (terlihat.length < (k.pembayaran_id && k.tagihan_id && k.tagihan_id !== p.induk ? 2 : 1)) throw new AppError(404, 'NOT_FOUND', 'Pembayaran atau tagihan tidak ditemukan.');
     await periksa(db, k, p);

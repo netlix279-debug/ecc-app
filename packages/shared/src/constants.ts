@@ -8,6 +8,9 @@ export const TUJUAN_KURSUS = ['Nilai sekolah', 'Persiapan ujian atau seleksi', '
 /** Teks yang disetujui pendaftar, sama di web dan yang dibacakan Front Office. */
 export const TEKS_SETUJU_DATA = 'Data ini dipakai ECC untuk proses pendaftaran, administrasi belajar, dan menghubungi siswa atau wali. Data yang salah bisa diperbaiki lewat admin.';
 
+/** Data pribadi dan bukti bayar pendaftar yang ditolak atau dibatalkan dihapus otomatis setelah sekian hari. */
+export const SIMPAN_PENDAFTAR_HARI = 90;
+
 /** Cuti siswa paling lama (bulan kalender). Lewat dari ini siswa dinonaktifkan dan membayar pendaftaran lagi. */
 export const CUTI_MAKS_BULAN = 2;
 /** Bulan pertama yang bebas biaya bila cuti mulai pada `tanggal` (YYYY-MM-DD). Bulan yang sudah berjalan tetap ditagih penuh, jadi hanya tanggal 1 yang langsung bebas. */
@@ -21,12 +24,17 @@ export const METODE_LABEL: Record<MetodeBayar, string> = { tunai: 'Tunai (cash)'
 /** Jenis pengeluaran. Gaji dicatat satu angka per bulan tanpa nama, jadi tidak ada di pilihan formulir biasa. */
 export const KATEGORI_PENGELUARAN = {
   operasional: 'Listrik, air, internet, sewa', perlengkapan: 'Alat tulis dan perlengkapan', buku: 'Pembelian buku', aset: 'Aset dan inventaris', perawatan: 'Perbaikan dan perawatan',
-  promosi: 'Promosi', konsumsi: 'Konsumsi', transport: 'Transportasi', acara: 'Ujian dan acara', gaji: 'Gaji dan honor', lainnya: 'Lain-lain',
+  promosi: 'Promosi', konsumsi: 'Konsumsi', transport: 'Transportasi', acara: 'Ujian dan acara', gaji: 'Gaji dan honor', thr: 'THR', lainnya: 'Lain-lain',
 } as const;
 export type KategoriPengeluaran = keyof typeof KATEGORI_PENGELUARAN;
+/** Jenis yang hanya masuk otomatis dari Payroll, sebagai satu jumlah tanpa nama. */
+export const dariPayroll = (kategori: string) => kategori === 'gaji' || kategori === 'thr';
 /** Dari mana uangnya keluar. Hanya kas loket yang ikut dihitung saat tutup buku. */
 export const SUMBER_KAS = { loket: 'Kas loket', kas_kantor: 'Kas kantor', rekening: 'Rekening bank' } as const;
 export type SumberKas = keyof typeof SUMBER_KAS;
+
+/** Alasan selisih stock opname yang sering dipakai; selain ini diketik sendiri. */
+export const ALASAN_SELISIH = ['Stok awal', 'Hilang', 'Rusak', 'Dipakai guru atau contoh', 'Salah catat sebelumnya'] as const;
 
 /** Tugas di satu ujian atau try out. */
 export const TUGAS_UJIAN = { soal: 'Pembuat soal', penguji: 'Penguji', pengawas: 'Pengawas' } as const;
@@ -42,5 +50,11 @@ export type JenisTarifGaji = keyof typeof TARIF_GAJI;
 /** Baris yang ditambahkan HR & Keuangan sendiri di slip. Koreksi bisa menambah atau mengurangi. */
 export const BARIS_GAJI = { tunjangan: 'Tunjangan', bonus: 'Bonus', koreksi: 'Koreksi bulan lalu', pajak: 'Pajak (PPh)', potongan: 'Potongan lain' } as const;
 export type JenisBarisGaji = keyof typeof BARIS_GAJI;
+/** Hari raya keagamaan yang disebut Permenaker 6/2016. */
+export const HARI_RAYA = { idul_fitri: 'Idul Fitri', natal: 'Natal', nyepi: 'Nyepi', waisak: 'Waisak', imlek: 'Imlek' } as const;
+export type HariRaya = keyof typeof HARI_RAYA;
+/** Baris yang ditambahkan HR & Keuangan sendiri di slip THR. */
+export const BARIS_THR = { tambahan: 'Tambahan THR', pajak: 'Pajak (PPh)', potongan: 'Potongan lain' } as const;
+export type JenisBarisThr = keyof typeof BARIS_THR;
 /** Potongan paling banyak sekian persen dari gaji bulan itu (PP 36/2021). */
 export const MAKS_POTONGAN_PERSEN = 50;

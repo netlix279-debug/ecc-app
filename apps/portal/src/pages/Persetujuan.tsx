@@ -13,6 +13,7 @@ import PerubahanSiswa from './PerubahanSiswa';
 import Pesan from './Pesan';
 import Registrasi from './Registrasi';
 import { KlaimQueue } from './Tagihan';
+import { OpnameMenunggu } from './StockOpname';
 import { UsulanMenunggu } from './Tarif';
 import { SelisihMenunggu } from './TutupBuku';
 
@@ -26,6 +27,7 @@ const ISI: Record<JenisSetuju, () => ReactNode> = {
   siswa: () => <PerubahanSiswa />,
   cuti: () => <CutiMenunggu />,
   master: () => <Approvals />,
+  opname: () => <OpnameMenunggu />,
   pesan: () => <Pesan jenis="umum" menunggu />,
   pengingat: () => <Pesan jenis="tagihan" menunggu />,
   tarif: () => <UsulanMenunggu />,

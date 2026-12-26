@@ -306,6 +306,9 @@ describe('ujian / try out', () => {
     expect((await api('get', `/api/akademik/ujian/${ujianId}/peserta`, 's51')).body.total).toBe(1);
   });
   it('hasil diisi guru kelasnya; guru lain ditolak; peserta ber-hasil tidak bisa dihapus', async () => {
+    // ujiannya belum berlangsung
+    await api('put', `/api/akademik/ujian/${ujianId}/hasil`, 'guru', { rows: [{ siswa_id: sid, nilai: 88 }] }).expect(400);
+    await db.query(`UPDATE ujian SET tanggal = (now() AT TIME ZONE 'Asia/Jakarta')::date WHERE id = $1`, [ujianId]);
     await api('put', `/api/akademik/ujian/${ujianId}/hasil`, 'guru2', { rows: [{ siswa_id: sid, nilai: 88 }] }).expect(400);
     await api('put', `/api/akademik/ujian/${ujianId}/hasil`, 'guru', { rows: [{ siswa_id: sid, nilai: 88 }] }).expect(204);
     expect((await api('get', `/api/akademik/ujian/${ujianId}/peserta`, 'principal')).body.items[0].nilai).toBe(88);

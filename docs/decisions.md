@@ -86,7 +86,7 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Panduan lengkap + checklist uji: `docs/DEPLOY.md`.
 
 ## Paket 7: Rapikan UI (review UI/UX)
-- Form registrasi disatukan: komponen `RegistrasiForm` di paket baru `packages/ui` dipakai web publik (mode `publik`: 3 langkah, persetujuan data, password wajib) dan portal (mode `staf`: satu halaman, password boleh menyusul). Aturan "di bawah 18 tahun" ada di `packages/shared/src/age.ts`.
+- Form registrasi disatukan: komponen `RegistrasiForm` di paket baru `packages/ui` dipakai web publik (mode `publik`: 3 langkah, persetujuan data, password wajib) dan portal (mode `staf`: password boleh menyusul; sejak paket C juga 3 langkah). Aturan "di bawah 18 tahun" ada di `packages/shared/src/age.ts`.
 - Aturan baru API: pendaftar dewasa wajib mengisi HP (admin tidak punya kanal lain karena WA/email ditunda); pendaftaran publik wajib `setuju: true` (persetujuan data pribadi). Jenis kelamin dan alamat tidak ada di form publik; siswa mengisinya di "Data saya" (lewat pengajuan ubah data).
 - Migrasi `010_placement_level.sql`: level "Placement Test" (urutan 0, approved) untuk tiap program. Calon siswa yang belum tahu levelnya memilihnya; setelah tes, Admin memindahkan level siswa.
 - Portal: dialog (`ui.confirm`/`ui.ask`) menggantikan `window.prompt/confirm`; toast; panel detail menjadi drawer kanan; badge antrean di sidebar dan kartu "Perlu tindakan" dari `GET /api/dashboard/antrean`; menu "Pendaftaran & Approval" dan "Kirim Tagihan" (nama baru Blast Tagihan, in-app saja).
@@ -221,11 +221,11 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Kwitansi satu per pembayaran (`GET /keuangan/kwitansi`), bernomor menurut urutan pencatatan supaya nomornya tidak berubah. Tampil di atas halaman (`bukaKwitansi`), bukan di tab baru.
 
 ## Kabar langsung, login, dan formulir (tanpa migrasi)
-- Kabar langsung (`core/realtime.ts`, `packages/ui/src/realtime.ts`): browser menahan satu permintaan `GET /api/realtime` (long polling, maks. 25 detik). Server menjawab begitu ada data yang berubah, hanya dengan nama topiknya, lalu layar memuat ulang datanya lewat endpoint biasa. Dipilih daripada SSE/WebSocket karena melewati rewrite Vercel tanpa masalah buffering. Catatannya di memori satu proses; bila API dijalankan lebih dari satu instance, kabar perlu lewat database. Pembaruan tiap 60 detik tetap ada sebagai cadangan.
+- Kabar langsung (`core/realtime.ts`, `packages/ui/src/realtime.ts`): browser menahan satu permintaan `GET /api/realtime` (long polling, maks. 25 detik). Server menjawab begitu ada data yang berubah, hanya dengan nama topiknya, lalu layar memuat ulang datanya lewat endpoint biasa. Sejak 2026-12-26 siswa hanya menerima kabar tentang datanya sendiri (lihat bagian Performa). Dipilih daripada SSE/WebSocket karena melewati rewrite Vercel tanpa masalah buffering. Catatannya di memori satu proses; bila API dijalankan lebih dari satu instance, kabar perlu lewat database. Pembaruan tiap 60 detik tetap ada sebagai cadangan.
 - Endpoint baru yang mengubah data: pastikan awalan alamatnya ada di `topikDari`. Daftar baru yang perlu segar sendiri: tambah di `SEGAR` (`paging.tsx`). Halaman yang sedang diisi (absensi, nilai, peserta ujian) sengaja tidak dimuat ulang.
 - Halaman Cek status (tanpa login) memeriksa ulang tiap 20 detik selama menunggu. Batas percobaannya hanya menghitung kode atau email yang salah.
 - Siswa yang mengganti password dikeluarkan dan diarahkan ke halaman masuk. Setelah memakai tautan reset, siswa mendapat tautan ke halaman masuk web; alamatnya diambil dari `CORS_ORIGINS` (asal selain portal), dan tidak ditampilkan bila isinya bukan tepat dua alamat.
-- Web memperbarui sesi yang habis (15 menit) sendiri, seperti portal. Pembaruan sesi antar-tab bergantian (`satuPerSatu`), karena token lama yang dipakai dua kali mengakhiri semua sesi.
+- Web memperbarui sesi yang habis (15 menit) sendiri, seperti portal. Pembaruan sesi antar-tab bergantian (`satuPerSatu`), karena token lama yang dipakai dua kali mengakhiri semua sesi. Kecuali token itu baru dirotasi kurang dari 30 detik dan sesinya masih berjalan (`JEDA_ROTASI_DETIK`), misalnya halaman dimuat ulang sebelum jawabannya sampai.
 - Tanggal lahir: umur 2 sampai 60 tahun menurut tanggal WIB, tepat di batasnya boleh (`checkTglLahir` di `packages/shared`, dipakai API dan form). Data lama di luar batas tetap bisa diubah isian lainnya.
 - Level diurutkan menurut program lalu `urutan` di semua daftar dan dropdown.
 - Peran akun siswa tidak bisa diubah dan tidak bisa digabung; akun lain tidak bisa menjadi Siswa. Akun siswa yang terlanjur berubah perannya bisa dikembalikan dari Akun pengguna.
@@ -286,7 +286,7 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Aturan pemilik: Koordinator Program tidak bisa mengakses di luar programnya dan Koordinator Level tidak di luar levelnya. Ditegakkan di API lewat `scopesOf` dan `core/scope.ts`; data di luar batas dijawab 404 atau tidak ikut di daftar.
 - Buku menempel pada level dan level pada program, jadi buku baru wajib punya level. Kalender libur dan kegiatan terbuka untuk semua. Siswa di dua program terlihat oleh kedua koordinatornya, tetapi tagihan, absensi, dan nilai hanya dari program masing-masing; cuti dan ubah datanya cukup diputuskan salah satu.
 - Uang dicatat Front Office. Koordinator Program boleh mencatat dan memeriksa pembayaran di programnya sebagai cadangan, selalu terbuka; nama penerima tercatat di setiap pembayaran.
-- Koordinator Program boleh menyetujui buatannya sendiri untuk jadwal, stok buku, dan pengingat tagihan (`canApproveOwn`). Selain itu tetap orang lain.
+- Koordinator Program boleh menyetujui buatannya sendiri untuk jadwal, stok buku (kini lewat stock opname), dan pengingat tagihan (`canApproveOwn`). Selain itu tetap orang lain.
 - Tarif dari Koordinator Program berupa usulan (`tarif_usulan`), berlaku setelah disetujui Principal, Admin, atau SA.
 - Staff menginput data master tanpa data uang: buku diajukan tanpa harga, dan harga diisi penyetuju. Staff tidak mengganti level siswa karena itu membuat tagihan.
 - Laporan Principal semula hanya untuk Principal dan SA; sejak migrasi 025 Admin juga boleh. Dashboard keuangan untuk HR & Keuangan, Admin, Principal, dan SA. Batas di "Perlu diputuskan" (80%, 50%, 90%) dan stok 5 adalah pilihan Claude.
@@ -348,7 +348,7 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Pilihan Claude yang menunggu tinjauan pemilik: batas pengeluaran besar Rp 1.000.000 (diatur di Pengaturan, "mulai dari"), pengeluaran disetujui sebelum dibayar, satu laci kas untuk seluruh Front Office, dan gaji dicatat satu angka per bulan.
 - Pengeluaran: diajukan, disetujui satu kali, lalu dibayar satu kali paling banyak sebesar yang disetujui. Yang sudah diajukan tidak bisa diubah, supaya yang disetujui sama dengan yang dibaca. Penyetuju menurut `objekPengeluaran`: biasa, besar, atau gaji.
 - Gaji di sini satu angka per bulan tanpa nama dan lampiran, dan hanya datang dari Payroll. Rincian per orang tidak terbuka untuk Admin.
-- Pembelian buku yang dicatat sebagai pengeluaran belum mengubah stok.
+- Pembelian buku hanya datang dari menu Buku; lihat "Stock opname dan pembelian buku".
 - `tanggal` adalah kapan uang dibayar, `tanggal_buku` adalah hari buku yang memuatnya. Trigger `isi_tanggal_buku` mendorong uang yang dicatat setelah harinya ditutup ke hari terbuka berikutnya, jadi tidak ada jalur yang bisa mengubah hari tertutup. Laporan uang dan tutup buku memakai `tanggal_buku`; kwitansi memakai `tanggal`.
 - `kas_kunci` satu baris. Mencatat uang menguncinya FOR SHARE, menutup dan membuka buku FOR UPDATE. Urutan kunci: tagihan atau pengeluaran dulu, lalu `kas_kunci`.
 - Tutup buku menghitung uang fisik dulu. Front Office tidak menerima angka sistem sebelum menutup, termasuk di Beranda, dan sesudah hari itu hanya melihat selisih serta statusnya. Hari yang terlewat ikut ditutup sekaligus.
@@ -366,10 +366,10 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Buku tanpa harga jual tampil sebagai "Belum diisi" di menu Buku dan disebut di rincian biaya, tetapi tidak bisa dipilih, dijual, atau ditagihkan, dan tidak masuk alert stok. Harga yang sudah ada tidak bisa dikosongkan lagi.
 - Keputusan pemilik: Coding Level 1 gratis 5 pertemuan bagi siswa level yang di dokumen bertanda "free Coding Lv 1", bukunya tetap berbayar. `levels.dapat_coding` menandai level pemberinya, `levels.pertemuan_gratis` jumlahnya, dan `enrollment.pertemuan_gratis` jatah siswanya.
 - Pilihan Claude: hanya pertemuan yang dihadiri yang mengurangi jatah, satu siswa mendapatkannya sekali, dan biaya kursus baru ditagih setelah staf memilih "Lanjut berbayar" (`berbayar_sejak`) atau levelnya berganti. Tidak ada tagihan yang muncul sendiri.
-- Belum ada: kelas privat per 8 pertemuan, dan satu siswa di dua level dalam program yang sama.
+- Kelas privat per 8 pertemuan: lihat bagian "Kelas privat". Belum ada: satu siswa di dua level dalam program yang sama.
 
 ## Payroll, slip gaji, dan petugas ujian (2026-12-26, migrasi 028)
-- Disetujui pemilik sesuai dokumen usulan. Semua nominal diisi HR & Keuangan di portal; tidak ada tarif bawaan di kode. THR dan pajak otomatis menyusul.
+- Disetujui pemilik sesuai dokumen usulan. Semua nominal diisi HR & Keuangan di portal; tidak ada tarif bawaan di kode. THR ada di bagian berikutnya; pajak otomatis menyusul.
 - Akses: matriks `payroll` untuk SA, HRKeuangan, dan Principal (baca). Admin sengaja tidak punya, dan hanya melihat total di Pengeluaran. Slip sendiri lewat `/payroll/saya`, tanpa matriks, selalu disaring dengan akun yang masuk.
 - Data gaji menempel pada akun (`payroll_pegawai.user_id`), karena pegawai non-guru hanya ada di sana. `payroll_tarif` memakai bulan mulai; tarif untuk bulan yang sudah diajukan tidak bisa diubah.
 - Honor = pertemuan yang absensinya terisi, tidak libur, dan tidak ditiadakan. `absensi.guru_id` dan `menit` disimpan saat absensi pertama dicatat, jadi jadwal yang pindah guru atau jam tidak mengubah honor lama. `payroll_jam` berkunci (jadwal, tanggal): satu pertemuan hanya dibayar sekali. Yang diisi terlambat ikut bulan berikutnya sebagai susulan.
@@ -382,9 +382,70 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Potongan paling banyak 50% (PP 36/2021). PPh diisi manual karena status pajak pengajar perlu jawaban konsultan. Persen BPJS ada di pengaturan Payroll.
 - Petugas ujian ditunjuk Koordinator Program, Admin, atau SA. Insentif: naskah yang ditandai selesai, siswa yang nilainya terisi, dan kehadiran pengawas yang ditandai. Mengawas kelas sendiri pada jamnya hanya dibayar honor. Penguji kelas sendiri diperbolehkan dengan tanda. Nominal tidak pernah dikirim ke menu Ujian, dan naskah soal tidak disimpan di portal.
 
+## THR dan slip THR (2026-12-26, migrasi 033)
+Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan UU 27/2026 sampai peraturan pelaksana barunya terbit (paling lambat 28 Oktober 2027). Periksa lagi setiap tahun sebelum THR disiapkan.
+- Aturan: masa kerja 12 bulan atau lebih = satu bulan upah; 1 sampai 11 bulan = masa kerja / 12 x satu bulan upah; belum sebulan = tidak ada. Masa kerja dihitung dalam bulan penuh sampai tanggal hari raya. Dibayar paling lambat 7 hari sebelumnya.
+- Upah sebulan = gaji pokok + tunjangan tetap yang berlaku pada hari raya. Tanpa gaji pokok = rata-rata honor, insentif, dan tunjangan tetap di paling banyak 12 payroll terakhir yang disetujui, sejak bulan ia bekerja. Bonus, tambahan, dan koreksi yang ditulis HR tidak ikut.
+- PILIHAN CLAUDE, menunggu tinjauan pemilik: semua orang ikut THR yang sama (biasanya Idul Fitri) dan yang memilih hari raya sendiri dikeluarkan HR; guru bergaji pokok yang juga berhonor hanya dihitung dari gaji pokok dan tunjangan tetap (bertanda bagi pemeriksa); kasbon dan BPJS tidak dipotong dari THR; pajak diisi manual.
+- Agama pegawai sengaja tidak disimpan. HR & Keuangan cukup memilih Tidak ikut dengan alasan.
+- `thr_slip.ikut_manual` dan `upah_manual` menggantikan hitungan portal, wajib beralasan, bertahan saat dihitung ulang, dan terlihat Principal serta SA. Alasannya tidak dikirim ke pegawai. Upah manual dipakai untuk guru yang riwayat upahnya sebagian ada sebelum Payroll dipakai.
+- Satu orang menerima THR sekali setahun: yang sudah menerima dalam jarak kurang dari 300 hari otomatis tidak ikut. Dua Lebaran dalam satu tahun kalender (2030) tetap dibayar dua-duanya. Hanya satu THR yang boleh berjalan.
+- Persetujuan, hak akses, kunci slip, dan riwayat sama dengan payroll. Totalnya masuk Pengeluaran dengan jenis `thr`, yang diperlakukan sama dengan `gaji` (`dariPayroll` di packages/shared).
+- Slip terbit dijaga trigger `jaga_thr_terbit`. Kekurangan THR ditambahkan sebagai Tunjangan di payroll berikutnya.
+
 ## Kolom sekolah yang bisa dicari (2026-12-26, migrasi 031)
 - Disetujui pemilik: kelas dipilih dulu, sekolah dicari dengan mengetik, ada "Sekolah lain", dan staf merapikan nama belakangan. Kelas dan sekolah memakai satu komponen (`IsianSekolah`) di formulir portal, web, data siswa, dan profil siswa.
 - Siswa dan pendaftaran tetap menyimpan nama sekolah sebagai teks, bukan id. Nama yang sama menurut `sekolah_kunci` disimpan dengan ejaan daftar. Mengubah atau menggabungkan sekolah menulis ulang nama itu di siswa, pendaftaran, dan pengajuan yang menunggu. `sekolah_kunci` (SQL) dan `kunciSekolah` (shared) harus selalu sama.
 - Kelas berupa pilihan tetap (`KELAS_SEKOLAH`); API tetap menerima teks supaya tulisan lama tidak menghalangi perubahan data lain.
 - Pilihan Claude: menu Sekolah dikelola SA, Admin, Front Office, dan Staff tanpa persetujuan; Principal hanya melihat. Koordinator Program tidak, karena penggabungan mengubah siswa semua program. Jumlah siswa per sekolah hanya untuk peran yang menerima rekap siswa.
 - Isian kecamatan dihapus dari semua halaman dan API (keputusan pemilik). Kolom databasenya dibiarkan supaya data lama tidak hilang.
+
+## Tampilan per halaman, paket C (2026-12-26, tanpa migrasi)
+- Rincian siswa memakai tab. Kehadiran dan nilai datang dari `/akademik/siswa/:id/belajar`; tiap bagian mengikuti hak modul absensi dan nilai, jadi yang tidak berhak menerima `null`.
+- Riwayat perubahan ditampilkan sebagai kalimat (`packages/shared/src/riwayat.ts`). Aksi audit baru sebaiknya menambah kalimatnya di sana, dan jenis data baru menambah namanya di `modules/audit/objek.ts`. Yang belum ditambahkan tetap terbaca.
+- Isian tanggal di dalam `Field` otomatis memakai `InputTanggal`, yang menampilkan "25 Des 2026" apa pun bahasa browsernya. Urutan browser hanya terlihat saat mengetik.
+- Tabel kecil yang harus tetap satu baris per isi di HP memakai kelas `ringkas`.
+- Formulir pendaftaran di portal dan web sama-sama tiga langkah. Isian opsional ada di langkah terakhir, sesudah pembayaran. Isian baru yang bukan di langkah pertama harus didaftarkan di `STEP_OF` supaya pesan kesalahannya membuka langkah yang benar.
+- Web siswa: "Beranda" kini bernama Home. Kalender di HP membuka hari terdekat yang ada kelasnya.
+
+## Perbaikan kecil keamanan (2026-12-26, tanpa migrasi)
+- Data pribadi dan bukti bayar pendaftar yang ditolak atau dibatalkan dihapus setelah `SIMPAN_PENDAFTAR_HARI` (`modules/siswa/retensi.ts`, saat API menyala dan tiap jam). Barisnya tetap ada tanpa nama, kontak, dan bukti, supaya jumlah di laporan tidak berubah. Email kosong berarti sudah dihapus.
+- Nama akun siswa hanya berubah lewat pengajuan ubah data.
+- Permintaan yang rusak (alamat, encoding, karakter kosong, angka terlalu besar) dijawab 4xx, bukan 500.
+- Login yang gagal selalu memeriksa password dua kali, supaya lama jawabannya sama untuk semua email.
+
+## Kelas privat (2026-12-26, migrasi 034)
+- Keputusan pemilik: satu kelas privat berisi 1-2 siswa, dan pertemuan yang tidak dihadiri tidak hangus tetapi dijadwal ulang. Harga dari dokumen resmi: registrasi seperti biasa dan Rp 1.200.000 per 8 pertemuan, dibayar di muka, untuk Bahasa Inggris dan Bimbel. Dokumen tidak menyebut Coding, jadi tarifnya tidak diisi.
+- `enrollment.privat` menandai siswanya, `jadwal.privat` menandai jadwalnya; keduanya hanya boleh berpasangan. Satu program bagi satu siswa berarti kelas biasa atau privat, tidak keduanya. Siswa privat hanya masuk daftar hadir jadwal yang dipilihkan untuknya.
+- Sisa pertemuan tidak disimpan, melainkan dihitung: jumlah `tagihan.pertemuan` yang tidak batal dikurangi absensi `hadir` di jadwal privat program itu. Jadi koreksi absensi atau pembatalan tagihan langsung mengubah sisanya.
+- Pertemuan pengganti adalah satu baris `jadwal` untuk satu tanggal (`pengganti_jadwal`, `pengganti_tanggal`), supaya bentrok guru dan ruang, absensi, kalender, dan honor memakai aturan yang sudah ada. Baris ini tidak tampil di menu Jadwal.
+- Pilihan Claude, bisa dikoreksi pemilik: setiap siswa membayar paket penuh walau berdua; pengingat dan tombol beli muncul saat sisanya 2 atau kurang; paket berikutnya baru bisa ditagihkan setelah yang sebelumnya lunas; paket yang belum lunas tetap dihitung di sisa pertemuan; tidak ada diskon manual; pendapatannya diakui di bulan penagihan; pertemuan privat tanpa siswa yang hadir tidak dibayar honornya, karena penggantinya yang dibayar.
+## Stock opname dan pembelian buku (2026-12-26, migrasi 032)
+- Keduanya tab di menu Buku. Stok buku yang sudah disetujui hanya berubah lewat penjualan (tagihan), buku datang, dan stock opname; isian Stok hanya ada saat buku dibuat. Pengajuan stok lama yang masih menunggu tetap bisa diputuskan.
+- Stock opname dihitung per program, satu yang berjalan per program. Setiap judul tersimpan sendiri bersama stok di aplikasi pada saat itu (`stok_sistem`), dan yang diterapkan saat disetujui adalah selisihnya, jadi penjualan sebelum atau sesudah menghitung tidak menjadi selisih palsu. Judul yang tidak dihitung tidak berubah. Stok di aplikasi baru tampil setelah hitungannya diisi.
+- Setiap selisih wajib beralasan. Semua cocok berarti langsung selesai tanpa persetujuan. Persetujuan (`APPROVAL_RULES.stok_opname`) mengikuti aturan stok yang lama: Koordinator Program boleh menyetujui hitungannya sendiri. Dikembalikan berarti kembali ke tahap menghitung.
+- Pembelian: uang, nomor, persetujuan, nota, dan pembayarannya adalah satu baris `pengeluaran` berjenis buku; `pembelian_buku` hanya memuat judul, jumlah, dan harganya. Jadi disetujui satu kali dan total bulanan tidak dobel. Jenis buku tidak bisa lagi diajukan langsung dari Pengeluaran.
+- Status pembelian dihitung dari status pengeluaran dan jumlah yang datang, tidak disimpan. Buku boleh datang sebelum dibayar dan boleh sebagian, tetapi tidak sebelum disetujui dan tidak melebihi pesanan. Pembelian yang bukunya sudah masuk stok tidak bisa dibatalkan dari Pengeluaran.
+- Buku datang memperbarui `buku.harga_beli` dengan harga pembelian itu. Harga jual tidak ikut berubah.
+- Catatan buku datang yang salah dibatalkan oleh yang boleh memesan, kecuali judulnya sudah dihitung di stock opname sesudahnya, supaya stok tidak berkurang dua kali.
+- Pilihan Claude: Staff mencatat buku datang dan menghitung stok tanpa melihat harga beli; memesan hanya Koordinator Program (programnya), Admin, dan SA; HR & Keuangan dan Principal membaca.
+
+## Perbaikan temuan UAT per role (2026-12-26, tanpa migrasi)
+- Formulir Tambah akun tidak lagi memilih peran Staff sejak awal; tombol Simpan baru aktif setelah satu peran dipilih.
+- Daftar buku membawa `level_nama`, supaya peran tanpa akses menu Level (HR & Keuangan) tetap membaca levelnya. Buku nonaktif diurutkan paling bawah.
+- `useLookups` tidak meminta level dan ruang bila perannya tidak boleh membacanya.
+- Kalender bisa dibaca semua peran staf, termasuk kelas dan ujian (keputusan pemilik, 2026-12-26). HR & Keuangan, yang tidak punya menu Jadwal dan Ujian, melihat kelas dan ujian semua program hanya untuk dibaca (`scopesKalender`), tanpa alasan guru berhalangan dan tanpa data siswa. Cakupan peran lain tidak berubah: koordinator program atau levelnya, guru kelasnya sendiri.
+- Daftar Ujian: guru tetap melihat ujian semua program (keputusan pemilik, 2026-12-26).
+
+## Performa: daftar besar, kabar langsung, dan pemecahan halaman (2026-12-26, migrasi 035)
+- Sisa tagihan punya dua bentuk SQL di `keuangan/service.ts`. `TAGIHAN_SQL` menjumlahkan semua pembayaran sekali, untuk laporan yang membaca banyak baris. `TAGIHAN_SEDIKIT_SQL` menjumlahkan per tagihan, untuk satu tagihan, satu siswa, atau satu halaman. Isinya harus selalu sama; perubahan aturan ditulis di `tagihanSql`.
+- Daftar tagihan dan kwitansi mencari id untuk satu halaman lebih dulu, baru membaca rinciannya untuk id itu saja.
+- `pertemuanAntara` menghitung peserta per level sekali, bukan per pertemuan. Aturan pesertanya harus sama dengan `pesertaJadwal` di `siswa/jadwal.ts`.
+- Kabar langsung untuk siswa hanya dikirim ke siswa yang datanya berubah. Daftarnya di `core/penerima.ts`. Ini hanya mengurangi pemuatan ulang, bukan hak akses. Rute yang belum didaftarkan di sana tetap dikabarkan ke semua siswa, jadi rute baru tidak pernah terlewat, hanya kurang hemat.
+- Perubahan untuk banyak siswa sekaligus (tagihan bulanan, API baru dinyalakan) membawa tanda `luas`; browser menunggu waktu acak sampai 5 detik sebelum memuat ulang. Akun yang hanya Guru tidak dikabari soal keuangan, pengeluaran, dan tutup buku.
+- Kode tiap halaman diunduh saat dibuka lewat `halaman()` di `packages/ui`, dan halaman lain disiapkan saat browser menganggur. Bila berkasnya sudah diganti rilis baru, tab memuat ulang sendiri satu kali. Halaman baru didaftarkan di `App.tsx` dengan cara yang sama, dan komponen lain tidak mengimpor dari berkas halaman hanya untuk satu fungsi kecil, karena seluruh halamannya ikut terunduh.
+
+## Perbaikan dari tes negatif (2026-12-26, tanpa migrasi)
+- Bukti pendaftaran disimpan dengan syarat statusnya masih menunggu atau perlu revisi, dalam satu UPDATE (`simpanBukti`), jadi pendaftaran yang sudah diputuskan tidak bisa terbuka lagi.
+- Menyimpan absensi dan mengubah pertemuan (guru pengganti, ditiadakan, jadwal ulang) memakai kunci yang sama per pertemuan (`kunciPertemuan`). Kode baru yang mengubah `pertemuan` atau `absensi` harus memakainya juga.
+- Pilihan Claude: hasil ujian baru bisa diisi mulai tanggal ujiannya, dan bulan tagihan paling jauh 12 bulan ke depan.

@@ -16,6 +16,7 @@ import { Drawer, ui } from '../components/Ui';
 import { useForm } from '../form';
 import { Pager, SearchBox, usePaged } from '../paging';
 import { useLookups } from './Lookups';
+import HitunganThr, { RincianThr, type ThrRingkas } from './Thr';
 
 type Status = 'disiapkan' | 'diajukan' | 'disetujui';
 interface PB { id: string; bulan: string; status: Status; catatan: string | null; diajukan_nama: string | null; diajukan_at: string | null; umum_nama: string | null; umum_at: string | null; principal_nama: string | null; principal_at: string | null; pengeluaran_id: string | null; status_bayar: string | null; nomor_pengeluaran: string | null; pegawai: number }
@@ -168,7 +169,7 @@ function Bulanan() {
   const siapkan = async (bulan: string) => { setBusy(true); try { lihat((await api<{ id: string }>('/payroll', { method: 'POST', body: JSON.stringify({ bulan }) })).id); } catch (e) { ui.toast((e as Error).message, 'error'); list.reload(); } finally { setBusy(false); } };
   return (
     <div className="stack">
-      <AdaPersetujuan jenis="payroll" isi="payroll" />
+      <AdaPersetujuan jenis="payroll" isi="payroll atau THR" />
       {list.error && <p className="error" role="alert">{list.error}</p>}
       {!d ? !list.error && <Loading /> : d.pertama ? d.canWrite ? <BukaPertama onDone={lihat} /> : <div className="panel"><Kosong judul="Belum ada payroll">Disiapkan HR & Keuangan setiap bulan, lalu masuk ke menu Persetujuan.</Kosong></div> : <>
         {d.bisa_dibuka && <div className="jenis-bar ada-setuju"><span>Payroll {bulanLabel(`${d.bisa_dibuka}-01`)} belum disiapkan.</span><button className="primary" disabled={busy} onClick={() => siapkan(d.bisa_dibuka!)}>Siapkan sekarang</button></div>}
@@ -181,13 +182,13 @@ function Bulanan() {
   );
 }
 
-/** Isi tab Payroll di halaman Persetujuan. Bulan dibuka berurutan, jadi paling banyak satu yang menunggu. */
+/** Isi tab Payroll di halaman Persetujuan. Paling banyak satu bulan dan satu THR yang menunggu. */
 export function PayrollMenunggu() {
-  const list = usePaged<PB>('/payroll');
-  const p = list.items.find((x) => x.status === 'diajukan');
-  if (!list.data) return <Loading />;
-  if (list.error) return <p className="error" role="alert">{list.error}</p>;
-  return p ? <RincianPayroll key={p.id} id={p.id} onChanged={list.reload} /> : <div className="panel"><Kosong judul="Tidak ada payroll yang menunggu">HR & Keuangan mengajukannya setelah bulannya berakhir.</Kosong></div>;
+  const list = usePaged<PB>('/payroll'), thr = usePaged<ThrRingkas>('/payroll/thr');
+  const p = list.items.find((x) => x.status === 'diajukan'), t = thr.items.find((x) => x.status === 'diajukan'), error = list.error || thr.error;
+  if (error) return <p className="error" role="alert">{error}</p>;
+  if (!list.data || !thr.data) return <Loading />;
+  return p || t ? <div className="stack">{p && <RincianPayroll key={p.id} id={p.id} onChanged={list.reload} />}{t && <RincianThr key={t.id} id={t.id} onChanged={thr.reload} />}</div> : <div className="panel"><Kosong judul="Tidak ada payroll yang menunggu">Gaji diajukan HR & Keuangan setelah bulannya berakhir, dan THR sebelum hari raya.</Kosong></div>;
 }
 
 /* ===================== DATA GAJI ===================== */
@@ -380,14 +381,14 @@ function PengaturanGaji() {
   );
 }
 
-const TAB: [string, string][] = [['bulanan', 'Bulanan'], ['data', 'Data gaji'], ['pengaturan', 'Pengaturan']];
+const TAB: [string, string][] = [['bulanan', 'Bulanan'], ['thr', 'THR'], ['data', 'Data gaji'], ['pengaturan', 'Pengaturan']];
 export default function Payroll() {
   const [sp, setSp] = useSearchParams();
   const tab = TAB.some(([k]) => k === sp.get('tab')) ? sp.get('tab')! : 'bulanan';
   return (
     <section className="stack">
       <div className="tabs" role="tablist" aria-label="Payroll">{TAB.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setSp(k === 'bulanan' ? {} : { tab: k })}>{l}</button>)}</div>
-      {tab === 'data' ? <DataGaji /> : tab === 'pengaturan' ? <PengaturanGaji /> : <Bulanan />}
+      {tab === 'thr' ? <HitunganThr /> : tab === 'data' ? <DataGaji /> : tab === 'pengaturan' ? <PengaturanGaji /> : <Bulanan />}
     </section>
   );
 }

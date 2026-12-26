@@ -12,7 +12,7 @@ import AdaPersetujuan from '../components/AdaPersetujuan';
 import { bolehKoreksi, DaftarKoreksi, FormKoreksi, LABEL_KOREKSI } from '../components/Koreksi';
 import MenuLain from '../components/MenuLain';
 import { alamatSetuju } from '../persetujuan';
-import { ketBuku } from './Pengeluaran';
+import { ketBuku } from '../kas';
 import Pesan from './Pesan';
 import { api, apiBlob } from '../api';
 import { useAuth } from '../auth';

@@ -11,7 +11,7 @@ import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import type { AuthContext } from '../../core/rbac';
 import { batasSiswa, batasTagihan } from '../../core/scope';
 import { tanggalId } from '../../core/validators';
-import { TAGIHAN_SQL, todayJakarta } from '../keuangan/service';
+import { TAGIHAN_SEDIKIT_SQL, todayJakarta } from '../keuangan/service';
 import { batalkanCuti, batasCuti, CUTI_SQL, dampakCuti, kelasTerdampak, kunciSiswa, masukLagi, periksaMulai, pilihanKembali, setujuiCuti, type CutiSiswa } from './service';
 import { tambahBulan } from './tagihan';
 
@@ -98,7 +98,7 @@ export function cutiRoutes(db: Db) {
     // tunggakan hanya untuk yang boleh melihat tagihan; koordinator hanya tagihan programnya
     const uang = scopesOf(req.auth!.roles, 'tagihan', 'read');
     const bt = uang.length ? batasTagihan(req.auth!, uang, args) : null;
-    const tunggakan = uang.length ? `(SELECT coalesce(sum(t.sisa), 0)::float8 FROM (${TAGIHAN_SQL}) t WHERE t.siswa_id = s.id AND NOT t.batal ${bt ? `AND ${bt}` : ''})` : 'NULL::float8';
+    const tunggakan = uang.length ? `(SELECT coalesce(sum(t.sisa), 0)::float8 FROM (${TAGIHAN_SEDIKIT_SQL}) t WHERE t.siswa_id = s.id AND NOT t.batal ${bt ? `AND ${bt}` : ''})` : 'NULL::float8';
     const items = await db.query<CutiSiswa>(
       `${DETAIL_SQL.replace(' FROM cuti_siswa c', `, s.nama, s.no_induk, s.hp, s.wali_hp, u.name AS diputuskan_oleh,
           (SELECT string_agg(p.name || ' - ' || l.nama, ', ' ORDER BY p.id) FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id WHERE e.siswa_id = s.id AND e.status = 'active') AS program,

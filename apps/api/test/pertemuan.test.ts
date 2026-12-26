@@ -91,6 +91,14 @@ describe('guru pengganti', () => {
     await api('put', '/api/akademik/absensi', 'x', isi).expect(204);
     await ganti('staff', 'xSen', lalu, null).expect(409); // absensi sudah ada
   });
+  it('ditiadakan dan absensi yang disimpan bersamaan: hanya satu yang berlaku', async () => {
+    for (const n of [-21, -28, -35]) {
+      const d = geser(LALU, n);
+      const isi = { jadwal_id: j.xSen, tanggal: d, rows: [{ siswa_id: siswa, status: 'hadir' }] };
+      const rs = await Promise.all([ganti('staff', 'xSen', d, null), api('put', '/api/akademik/absensi', 'x', isi)]);
+      expect(rs.map((r) => r.status).sort()).toEqual([204, 409]);
+    }
+  });
   it('absensi diisi guru pengganti, hanya untuk tanggal itu; nilai tetap guru asli', async () => {
     await ganti('staff', 'xSen', LALU, 'y').expect(204);
     const isi = (tanggal: string) => ({ jadwal_id: j.xSen, tanggal, rows: [{ siswa_id: siswa, status: 'izin' }] });

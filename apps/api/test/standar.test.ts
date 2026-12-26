@@ -38,7 +38,7 @@ describe('mengisi dokumen harga 2026-2027', () => {
     expect(await harga('Kinder')).toEqual({ bulanan: 185000, paket23: 180000, paket4plus: 175000, ujian: 85000 });
     expect(await harga('SMA 12')).toEqual({ bulanan: 310000, paket23: 300000, paket4plus: 290000, ujian: 55000 });
     const opsi = (await request(ctx.app).get(`/api/public/biaya?picks=${lv.Kinder!.program_id}:${lv.Kinder!.id}`)).body.items[0].opsi;
-    expect(opsi.map((o: any) => [o.bulan, o.harga])).toEqual([[1, 185000], [2, 360000], [3, 540000], [4, 700000], [5, 875000], [6, 1050000]]);
+    expect(opsi.map((o: any) => [o.bulan, o.harga])).toEqual([[1, 185000], [2, 360000], [3, 540000], [4, 700000], [5, 875000], [6, 1050000], [0, 1200000]]);
     expect(await harga('Kelas UTBK')).toEqual({ bulanan: 410000 });
     expect(await harga('Coding Level 2')).toEqual({ bulanan: 135000, ujian: 65000 });
     expect((await request(ctx.app).get('/api/public/info')).body.biaya_registrasi).toBe(95000);
@@ -48,7 +48,7 @@ describe('mengisi dokumen harga 2026-2027', () => {
       expect(b.every((x) => x.harga_jual === null)).toBe(true);
     }
   });
-  it('buku tanpa harga tidak bisa dipilih atau ditagih; stoknya bisa diubah, dan bisa ditagih setelah harganya diisi', async () => {
+  it('buku tanpa harga tidak bisa dipilih atau ditagih, dan bisa ditagih setelah harganya diisi', async () => {
     const l = lv['Beginner Writing']!;
     const biaya = async () => (await request(ctx.app).get(`/api/public/biaya?picks=${l.program_id}:${l.id}`).expect(200)).body.items[0];
     expect(await biaya()).toMatchObject({ buku: [], buku_tanpa_harga: ['Stream 1'] });
@@ -59,7 +59,7 @@ describe('mengisi dokumen harga 2026-2027', () => {
       const [r] = await ctx.db.query<{ id: string }>(`SELECT id FROM approval_requests WHERE entity_id = $1 AND status = 'pending'`, [b!.id]);
       await api('post', `/api/approvals/${r!.id}/decide`, { decision: 'approve' }, 'sa').expect(204);
     };
-    await ubah({ stok: 5 });
+    await ctx.db.query('UPDATE buku SET stok = 5 WHERE id = $1', [b!.id]);
     const jual = () => api('post', '/api/keuangan/tagihan', { jenis: 'buku', siswa_id: s!.id, items: [{ buku_id: b!.id, qty: 1 }] }, 'front');
     const tolak = await jual();
     expect(tolak.status).toBe(409);

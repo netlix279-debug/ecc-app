@@ -4,13 +4,13 @@ import { z } from 'zod';
 import { env } from '../../config';
 import { authenticate } from '../../core/authenticate';
 import type { Db } from '../../core/db';
-import { AppError, invalid } from '../../core/errors';
+import { AppError, forbidden, invalid } from '../../core/errors';
 import { h } from '../../core/http';
 import { batasi } from '../../core/limit';
 import { newRefreshToken, sha256, signPerangkat, verifyPassword, verifyPerangkat } from '../../core/security';
 import { emailId, passwordBaru, periksaPassword } from '../../core/validators';
 import { completeReset, requestReset } from './reset';
-import { changePassword, loadProfil, login, logout, refresh, startSession, updateProfile } from './service';
+import { changePassword, dummyHash, loadProfil, login, logout, refresh, startSession, updateProfile } from './service';
 
 const COOKIE = 'ecc_rt';
 const cookieOptions = () => ({
@@ -58,14 +58,16 @@ export function authRoutes(db: Db) {
       // sehingga email orang lain tidak bisa ditebak statusnya.
       const [reg] = await db.query<{ status: string; password_hash: string | null }>(
         `SELECT status, password_hash FROM registrasi WHERE lower(email) = lower($1) AND status IN ('pending','needs_revision','rejected') AND password_hash IS NOT NULL ORDER BY created_at DESC LIMIT 1`, [email]);
-      if (reg && (await verifyPassword(password, reg.password_hash!))) {
-        if (reg.status === 'rejected') throw new AppError(403, 'REGISTRATION_REJECTED', 'Pendaftaran Anda tidak disetujui, jadi akun belum dibuat. Silakan hubungi admin.');
-        throw new AppError(403, 'REGISTRATION_PENDING', 'Pendaftaran Anda belum disetujui. Anda bisa masuk setelah admin menyetujui pendaftaran. Cek perkembangannya di halaman Cek status.');
-      }
       const [cuti] = await db.query<{ password_hash: string }>(
         `SELECT u.password_hash FROM users u JOIN siswa s ON s.user_id = u.id JOIN cuti_siswa c ON c.siswa_id = s.id AND c.nonaktif_at IS NOT NULL AND c.daftar_ulang_at IS NULL
           WHERE lower(u.email) = lower($1) AND u.deleted_at IS NULL AND u.status = 'inactive' LIMIT 1`, [email]);
-      if (cuti && (await verifyPassword(password, cuti.password_hash)))
+      // selalu satu pemeriksaan password lagi, supaya lama jawabannya tidak membedakan email yang sedang mendaftar atau cuti
+      const cocok = await verifyPassword(password, reg?.password_hash ?? cuti?.password_hash ?? (await dummyHash));
+      if (reg && cocok) {
+        if (reg.status === 'rejected') throw new AppError(403, 'REGISTRATION_REJECTED', 'Pendaftaran Anda tidak disetujui, jadi akun belum dibuat. Silakan hubungi admin.');
+        throw new AppError(403, 'REGISTRATION_PENDING', 'Pendaftaran Anda belum disetujui. Anda bisa masuk setelah admin menyetujui pendaftaran. Cek perkembangannya di halaman Cek status.');
+      }
+      if (cuti && !reg && cocok)
         throw new AppError(403, 'CUTI_LEWAT', `Akun Anda nonaktif karena cuti lebih dari ${CUTI_MAKS_BULAN} bulan. Hubungi admin untuk membayar pendaftaran lagi, lalu akun ini aktif kembali.`);
       throw new AppError(401, 'INVALID_CREDENTIALS', 'Email atau password salah.');
     }
@@ -112,6 +114,8 @@ export function authRoutes(db: Db) {
   }));
 
   r.patch('/me', authenticate(db), h(async (req, res) => {
+    // nama siswa mengikuti data siswanya, yang berubah lewat pengajuan
+    if (req.auth!.roles.includes('Siswa')) throw forbidden('Ajukan perubahan nama lewat Data saya.');
     const { name } = z.object({ name: z.string().trim().min(1).max(120) }).strict().parse(req.body);
     await updateProfile(db, req.auth!.userId, name, req.ip);
     res.json({ user: await loadProfil(db, req.auth!.userId) });

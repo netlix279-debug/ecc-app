@@ -26,7 +26,7 @@ export function RaportView({ d }: { d: Det }) {
         <div><dt>Periode</dt><dd>{d.periode}</dd></div>
         <div><dt>Rata-rata nilai</dt><dd><strong>{d.rata_rata ?? 'Belum lengkap'}</strong></dd></div>
       </dl>
-      <table>
+      <table className="ringkas">
         <thead><tr><th>Komponen</th><th>Bobot</th><th>Nilai</th></tr></thead>
         <tbody>
           {s.komponen.length === 0 && <tr><td colSpan={3} className="muted">Komponen nilai level ini belum diatur.</td></tr>}
@@ -35,7 +35,7 @@ export function RaportView({ d }: { d: Det }) {
       </table>
       <p style={{ margin: 0 }}>Kehadiran: <strong>{s.absensi.persen === null ? '-' : s.absensi.persen + '%'}</strong> <span className="muted">(hadir {s.absensi.hadir}, izin {s.absensi.izin}, sakit {s.absensi.sakit}, alpa {s.absensi.alpa}; {s.absensi.total} pertemuan)</span></p>
       {s.ujian.length > 0 && (
-        <table>
+        <table className="ringkas">
           <thead><tr><th>Ujian / try out</th><th>Tanggal</th><th>Hasil</th></tr></thead>
           <tbody>{s.ujian.map((u) => <tr key={u.nama + u.tanggal}><td>{u.nama}</td><td>{tgl(u.tanggal)}</td><td>{u.nilai}</td></tr>)}</tbody>
         </table>
