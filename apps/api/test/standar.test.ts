@@ -48,7 +48,7 @@ describe('mengisi dokumen harga 2026-2027', () => {
       expect(b.every((x) => x.harga_jual === null)).toBe(true);
     }
   });
-  it('buku tanpa harga tidak bisa dipilih atau ditagih; stoknya bisa diubah, dan bisa ditagih setelah harganya diisi', async () => {
+  it('buku tanpa harga tidak bisa dipilih atau ditagih, dan bisa ditagih setelah harganya diisi', async () => {
     const l = lv['Beginner Writing']!;
     const biaya = async () => (await request(ctx.app).get(`/api/public/biaya?picks=${l.program_id}:${l.id}`).expect(200)).body.items[0];
     expect(await biaya()).toMatchObject({ buku: [], buku_tanpa_harga: ['Stream 1'] });
@@ -59,7 +59,7 @@ describe('mengisi dokumen harga 2026-2027', () => {
       const [r] = await ctx.db.query<{ id: string }>(`SELECT id FROM approval_requests WHERE entity_id = $1 AND status = 'pending'`, [b!.id]);
       await api('post', `/api/approvals/${r!.id}/decide`, { decision: 'approve' }, 'sa').expect(204);
     };
-    await ubah({ stok: 5 });
+    await ctx.db.query('UPDATE buku SET stok = 5 WHERE id = $1', [b!.id]);
     const jual = () => api('post', '/api/keuangan/tagihan', { jenis: 'buku', siswa_id: s!.id, items: [{ buku_id: b!.id, qty: 1 }] }, 'front');
     const tolak = await jual();
     expect(tolak.status).toBe(409);

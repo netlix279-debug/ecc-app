@@ -45,6 +45,10 @@ export const MATRIX = {
   buku: { ...PENUH, Principal: 'R', KoorProgram: 'CRU@program', KoorLevel: 'R@level', Guru: 'R', FrontOffice: 'R', HRKeuangan: 'R', Staff: 'CRU', Siswa: 'R' },
   // harga jual dan harga beli; yang hanya boleh membaca melihat harga jual saja, kecuali Principal
   harga_buku: { ...PENUH, Principal: 'R', KoorProgram: 'CRU@program', FrontOffice: 'R', HRKeuangan: 'R', Siswa: 'R' },
+  // menghitung buku di rak; memutuskan selisihnya mengikuti APPROVAL_RULES.stok_opname
+  stok_opname: { ...PENUH, Principal: 'R', KoorProgram: 'CRU@program', Staff: 'CRU' },
+  // create = memesan (uangnya disetujui sebagai pengeluaran), update = mencatat buku yang datang. Staff tidak menerima harganya
+  pembelian_buku: { ...PENUH, Principal: 'R', KoorProgram: 'CRU@program', HRKeuangan: 'R', Staff: 'RU' },
   jadwal: { ...PENUH, Principal: 'R', KoorProgram: 'CRU@program', KoorLevel: 'R@level', Guru: 'R@own', FrontOffice: 'R', Staff: 'CRU', Siswa: 'R@own' },
   ruang: { ...PENUH, Principal: 'R', KoorProgram: 'R', KoorLevel: 'R', Guru: 'R', FrontOffice: 'R', Staff: 'CRU' },
   // daftar sekolah asal siswa; menggabungkan nama mengubah data semua siswa, jadi hanya peran yang mengurus semua program
@@ -141,6 +145,8 @@ export const APPROVAL_RULES = {
   guru: { creators: ['Staff', 'KoorProgram', 'Admin'], approvers: ['KoorProgram', 'Principal', 'Admin', 'SA'] },
   level: { creators: ['Staff', 'KoorProgram', 'Admin'], approvers: ['KoorProgram', 'Principal', 'Admin', 'SA'] },
   buku: { creators: ['Staff', 'KoorProgram', 'Admin'], approvers: ['KoorProgram', 'Principal', 'Admin', 'SA'] },
+  // selisih hitungan fisik yang mengubah stok
+  stok_opname: { creators: ['Staff', 'KoorProgram', 'Admin'], approvers: ['KoorProgram', 'Principal', 'Admin', 'SA'] },
   jadwal: { creators: ['Staff', 'KoorProgram', 'Admin'], approvers: ['KoorProgram', 'Principal', 'Admin', 'SA'] },
   tarif: { creators: ['KoorProgram', 'Admin'], approvers: ['Principal', 'Admin', 'SA'] },
   pesan: { creators: ['Guru', 'KoorLevel', 'KoorProgram', 'FrontOffice', 'Principal', 'Admin'], approvers: ['KoorProgram', 'Principal', 'Admin', 'SA'] },
@@ -183,7 +189,7 @@ export const approverPerProgram = (roles: readonly Role[], objek: ApprovalObject
 
 const SELF_APPROVERS: readonly Role[] = ['SA', 'Admin'];
 /** Pekerjaan harian yang boleh disetujui Koordinator Program walau buatannya sendiri (keputusan pemilik). Untuk buku hanya perubahan stok, lihat `hanyaStok`. */
-const HARIAN: readonly ApprovalObject[] = ['jadwal', 'blast_tagihan', 'buku'];
+const HARIAN: readonly ApprovalObject[] = ['jadwal', 'blast_tagihan', 'buku', 'stok_opname'];
 export const canApproveOwn = (roles: readonly Role[], objek?: ApprovalObject, hanyaStok = false): boolean =>
   roles.some((r) => SELF_APPROVERS.includes(r)) || (roles.includes('KoorProgram') && !!objek && HARIAN.includes(objek) && (objek !== 'buku' || hanyaStok));
 

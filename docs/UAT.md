@@ -66,6 +66,9 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Tarif program/level; buat tagihan course fee; pembayaran sebagian lalu lunas; status ikut berubah.
 - [ ] Ubah jatuh tempo dan nominal hanya Admin/SA dan sebelum ada pembayaran; bulan atau jatuh tempo sebelum tanggal daftar ditolak.
 - [ ] Diskon dan pembatalan hanya Admin/SA; tagihan buku mengurangi stok.
+- [ ] Buku, tab Stock opname: mulai untuk satu program, isi beberapa jumlah, jual satu buku selagi menunggu, lalu setujui. Stok akhir = hasil hitung dikurangi yang terjual. Selisih tanpa alasan ditolak.
+- [ ] Buku, tab Pembelian (Koordinator Program): ajukan, setujui sebagai HR & Keuangan di tab Pengeluaran, catat datang sebagian sebagai Staff (tanpa harga). Stok bertambah, sisanya tetap ditunggu.
+- [ ] Formulir ubah buku tidak punya isian Stok untuk buku aktif.
 - [ ] Ganti level atau tetapkan level Placement Test: dialog menampilkan buku level baru; hanya buku yang dipilih Beli atau Gratis yang ditagihkan. Staff tidak melihat pilihan Gratis.
 - [ ] Dashboard: akrual dan kas bulan berjalan masuk akal; piutang cocok dengan daftar tagihan.
 

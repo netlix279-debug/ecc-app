@@ -12,7 +12,8 @@ import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize, type AuthContext } from '../../core/rbac';
 import { hariIni, tanggalBayar } from '../../core/validators';
 import { angkaDashboard } from '../alert/angka';
-import { rp } from './service';
+import { isiPembelian, sudahDiterima } from '../buku/pembelian';
+import { buatPengeluaran, rp } from './service';
 
 const idSchema = z.guid();
 const kategori = z.enum(Object.keys(KATEGORI_PENGELUARAN) as [KategoriPengeluaran, ...KategoriPengeluaran[]], { error: 'Pilih jenis pengeluaran' });
@@ -26,7 +27,8 @@ const PENGELUARAN_SQL = `SELECT p.id, p.nomor, p.kategori, p.program_id, pr.name
     p.requested_by, ru.name AS requested_by_name, p.created_at, du.name AS decided_by_name, p.decided_at,
     (SELECT sum(b.jumlah)::float8 FROM pengeluaran_bayar b WHERE b.pengeluaran_id = p.id) AS dibayar,
     (SELECT max(b.tanggal)::text FROM pengeluaran_bayar b WHERE b.pengeluaran_id = p.id AND b.jumlah > 0) AS tanggal_bayar,
-    (SELECT count(*)::int FROM pengeluaran_bukti b WHERE b.pengeluaran_id = p.id) AS lampiran, EXISTS (SELECT 1 FROM payroll y WHERE y.pengeluaran_id = p.id) OR EXISTS (SELECT 1 FROM thr y WHERE y.pengeluaran_id = p.id) AS dari_payroll
+    (SELECT count(*)::int FROM pengeluaran_bukti b WHERE b.pengeluaran_id = p.id) AS lampiran, EXISTS (SELECT 1 FROM payroll y WHERE y.pengeluaran_id = p.id) OR EXISTS (SELECT 1 FROM thr y WHERE y.pengeluaran_id = p.id) AS dari_payroll,
+    (SELECT x.id FROM pembelian_buku x WHERE x.pengeluaran_id = p.id) AS pembelian_id
   FROM pengeluaran p LEFT JOIN programs pr ON pr.id = p.program_id LEFT JOIN users ru ON ru.id = p.requested_by LEFT JOIN users du ON du.id = p.decided_by`;
 
 /** Pengeluaran `p` yang boleh dilihat akun ini. Yang membayar dari loket juga melihat yang menunggu dibayar dari loket dan yang pernah ia bayar. */
@@ -58,7 +60,7 @@ export async function antreanPengeluaran(db: Db, a: AuthContext) {
   };
 }
 
-interface Baris { id: string; nomor: string; kategori: string; keterangan: string; jumlah: number; sumber: SumberKas; status: string; requested_by: string | null; dibayar: number | null; dari_payroll: boolean }
+interface Baris { id: string; nomor: string; kategori: string; keterangan: string; jumlah: number; sumber: SumberKas; status: string; requested_by: string | null; dibayar: number | null; dari_payroll: boolean; pembelian_id: string | null }
 
 /** Pengeluaran: diajukan, disetujui sekali, lalu dibayar. Yang sudah diajukan tidak bisa diubah; batalkan lalu ajukan lagi. */
 export function pengeluaranRoutes(db: Db) {
@@ -152,17 +154,11 @@ export function pengeluaranRoutes(db: Db) {
     }).parse(req.body);
     // totalnya dibuat otomatis begitu Payroll disetujui, supaya gaji tidak tercatat dua kali
     if (dariPayroll(b.kategori)) throw invalid('Gaji dan THR masuk ke sini otomatis setelah disetujui di Payroll.', 'kategori');
+    if (b.kategori === 'buku') throw invalid('Pembelian buku diajukan di menu Buku, tab Pembelian, supaya stoknya ikut bertambah.', 'kategori');
     if (b.keterangan.length < 3) throw invalid('Minimal 3 karakter', 'keterangan');
     if (req.scope === 'program' && !(b.program_id && a.program_ids.includes(b.program_id))) throw invalid('Pilih program yang Anda pegang', 'program_id');
     if (b.program_id && !(await db.query('SELECT 1 FROM programs WHERE id = $1', [b.program_id])).length) throw invalid('Program tidak ditemukan.', 'program_id');
-    const id = await db.transaction(async (tx) => {
-      const [row] = await tx.query<{ id: string; nomor: string }>(
-        `INSERT INTO pengeluaran (nomor, kategori, program_id, keterangan, penerima, jumlah, sumber, requested_by)
-         VALUES ('EXP-' || to_char(now() AT TIME ZONE 'Asia/Jakarta', 'YYYY') || '-' || lpad(nextval('pengeluaran_no_seq')::text, 6, '0'), $1,$2,$3,$4,$5,$6,$7) RETURNING id, nomor`,
-        [b.kategori, b.program_id ?? null, b.keterangan, b.penerima || null, b.jumlah, b.sumber, a.userId]);
-      await audit(tx, { actorId: a.userId, action: 'pengeluaran_ajukan', entity: 'pengeluaran', entityId: row!.id, meta: { nomor: row!.nomor, kategori: b.kategori, jumlah: b.jumlah }, ip: req.ip });
-      return row!.id;
-    });
+    const id = await db.transaction((tx) => buatPengeluaran(tx, { ...b, program_id: b.program_id ?? null, penerima: b.penerima || null }, a.userId, req.ip));
     res.status(201).json({ id });
   }));
 
@@ -175,7 +171,7 @@ export function pengeluaranRoutes(db: Db) {
         FROM pengeluaran_bayar b LEFT JOIN users u ON u.id = b.dicatat_oleh LEFT JOIN koreksi_kas k ON k.id = b.koreksi_id WHERE b.pengeluaran_id = $1 ORDER BY b.created_at, b.id`, [x.id]),
       db.query('SELECT b.id, b.nama, b.tipe, u.name AS oleh, b.created_at FROM pengeluaran_bukti b LEFT JOIN users u ON u.id = b.diunggah_oleh WHERE b.pengeluaran_id = $1 ORDER BY b.created_at', [x.id]),
     ]);
-    res.json({ ...untukPembaca(x, a, (await angkaDashboard(db)).pengeluaran_besar), bayar, bukti, boleh_koreksi: a.roles.includes('SA') || canCreateRequest(a.roles, 'koreksi_kas') });
+    res.json({ ...untukPembaca(x, a, (await angkaDashboard(db)).pengeluaran_besar), bayar, bukti, pembelian: x.pembelian_id ? await isiPembelian(db, a, x.pembelian_id) : null, boleh_koreksi: a.roles.includes('SA') || canCreateRequest(a.roles, 'koreksi_kas') });
   }));
 
   r.post('/:id/decide', penyetuju, h(async (req, res) => {
@@ -191,6 +187,7 @@ export function pengeluaranRoutes(db: Db) {
       const x = await kunci(tx, a, id);
       if (!['pending', 'approved'].includes(x.status)) throw conflict('Pengeluaran ini sudah tidak bisa dibatalkan.');
       if (x.dari_payroll) throw conflict('Pengeluaran ini berasal dari Payroll yang sudah disetujui, jadi tidak bisa dibatalkan di sini.');
+      if (x.pembelian_id && await sudahDiterima(tx, x.pembelian_id)) throw conflict('Bukunya sudah datang dan masuk stok, jadi pembelian ini tidak bisa dibatalkan.');
       if (!untukPembaca(x, a, (await angkaDashboard(tx)).pengeluaran_besar).boleh_batal) throw forbidden('Pengeluaran ini hanya bisa dibatalkan oleh pengajunya.');
       if (x.requested_by !== a.userId && !b.alasan) throw invalid('Alasan wajib diisi.', 'alasan');
       await tx.query(`UPDATE pengeluaran SET status = 'cancelled', alasan = $2 WHERE id = $1`, [id, b.alasan || null]);

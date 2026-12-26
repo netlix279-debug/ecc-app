@@ -8,6 +8,7 @@ import Aksi from '../components/Aksi';
 import Field from '../components/Field';
 import { bulanPendek, Peringkat, Stat } from '../components/Grafik';
 import { FormKoreksi, LABEL_KOREKSI } from '../components/Koreksi';
+import IsiPembelian, { type IsiBeli } from '../components/IsiPembelian';
 import Kosong, { BarisKosong } from '../components/Kosong';
 import Loading from '../components/Loading';
 import SetujuiSemua from '../components/SetujuiSemua';
@@ -19,7 +20,7 @@ import { useLookups } from './Lookups';
 
 interface P { id: string; nomor: string; kategori: KategoriPengeluaran; program_id: number | null; program: string | null; keterangan: string; penerima: string | null; jumlah: number; sumber: SumberKas; status: string; alasan: string | null; requested_by_name: string | null; created_at: string; decided_by_name: string | null; decided_at: string | null; dibayar: number | null; tanggal_bayar: string | null; lampiran: number; milik: boolean; besar: boolean; boleh_putus: boolean; boleh_bayar: boolean; boleh_batal: boolean; boleh_lampir: boolean }
 interface Bayar { id: string; jumlah: number; sumber: SumberKas; tanggal: string; tanggal_buku: string; catatan: string | null; dicatat_oleh: string | null; jenis_koreksi: string | null; dibatalkan: boolean; menunggu_koreksi: boolean }
-interface Rinci extends P { bayar: Bayar[]; bukti: { id: string; nama: string; oleh: string | null }[]; boleh_koreksi: boolean }
+interface Rinci extends P { bayar: Bayar[]; bukti: { id: string; nama: string; oleh: string | null }[]; boleh_koreksi: boolean; pembelian: { items: IsiBeli[]; biaya_lain?: number } | null }
 interface Hak { batas: number; canCreate: boolean; canRingkas: boolean; wajib_program: boolean }
 type Isian = { kategori: string; jumlah: string; sumber: string; keterangan: string; penerima: string; program_id: string };
 
@@ -32,7 +33,7 @@ export const labelKategori = (k: string) => KATEGORI_PENGELUARAN[k as KategoriPe
 export const ketBuku = (x: { tanggal: string; tanggal_buku: string }) => (x.tanggal_buku !== x.tanggal ? ` Hari itu sudah ditutup, jadi masuk buku ${tgl(x.tanggal_buku)}.` : '');
 
 /** Mengirim lampiran setelah pengeluarannya tersimpan. Gagal mengirim lampiran tidak membatalkan pengeluarannya. */
-async function kirimLampiran(id: string, file: File) {
+export async function kirimLampiran(id: string, file: File) {
   await api(`/pengeluaran/${id}/bukti`, { method: 'POST', body: JSON.stringify({ bukti: await prepareBukti(file) }) });
 }
 
@@ -53,7 +54,7 @@ function FormPengeluaran({ awal, hak, onDone, onBatal }: { awal?: Isian; hak: Ha
       <Field label="Untuk apa *" name="keterangan" error={fm.errors.keterangan}><input required minLength={3} maxLength={200} placeholder="mis. Tagihan listrik Desember" value={f.keterangan} onChange={set('keterangan')} /></Field>
       <div className="grid2">
         <Field label="Jumlah (Rp) *" name="jumlah" hint={Number(f.jumlah) >= hak.batas ? `Mulai ${rp(hak.batas)} disetujui Principal, Admin, atau SA` : undefined} error={fm.errors.jumlah}><InputRupiah min={1} required value={f.jumlah} onChange={(jumlah) => setF({ ...f, jumlah })} /></Field>
-        <Field label="Jenis *" name="kategori" hint="Gaji dan THR tidak diajukan di sini, tetapi masuk sendiri dari Payroll" error={fm.errors.kategori}><select required value={f.kategori} onChange={set('kategori')}><option value="">Pilih jenis</option>{KATEGORI.filter(([k]) => !dariPayroll(k)).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+        <Field label="Jenis *" name="kategori" hint="Gaji dan THR masuk sendiri dari Payroll. Pembelian buku diajukan di menu Buku" error={fm.errors.kategori}><select required value={f.kategori} onChange={set('kategori')}><option value="">Pilih jenis</option>{KATEGORI.filter(([k]) => !dariPayroll(k) && k !== 'buku').map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
         <Field label="Uangnya dari *" name="sumber" hint={f.sumber === 'loket' ? 'Ikut dihitung saat tutup buku' : undefined} error={fm.errors.sumber}><select required value={f.sumber} onChange={set('sumber')}><option value="">Pilih asal uang</option>{SUMBER.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
         <Field label={hak.wajib_program ? 'Program *' : 'Program'} name="program_id" error={fm.errors.program_id}><select required={hak.wajib_program} value={f.program_id} onChange={set('program_id')}><option value="">{hak.wajib_program ? 'Pilih program' : 'Umum, semua program'}</option>{lk.programs.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}</select></Field>
         <Field label="Dibayar kepada" name="penerima" error={fm.errors.penerima}><input maxLength={100} placeholder="mis. Toko Sinar" value={f.penerima} onChange={set('penerima')} /></Field>
@@ -148,10 +149,11 @@ export function RincianPengeluaran({ id, onChanged, onUlang }: { id: string; onC
       <div className="actions">
         {d.boleh_putus && <><button className="primary" disabled={busy} onClick={setuju}>Setujui</button><button className="danger" disabled={busy} onClick={tolak}>Tolak</button></>}
         {d.boleh_bayar && <button className="primary" aria-expanded={buka === 'bayar'} onClick={() => setBuka(buka === 'bayar' ? null : 'bayar')}>Catat pembayaran</button>}
-        {onUlang && d.milik && !dariPayroll(d.kategori) && ['rejected', 'cancelled'].includes(d.status) && <button onClick={() => onUlang({ kategori: d.kategori, jumlah: String(d.jumlah), sumber: d.sumber, keterangan: d.keterangan, penerima: d.penerima ?? '', program_id: String(d.program_id ?? '') })}>Ajukan lagi</button>}
+        {onUlang && d.milik && !dariPayroll(d.kategori) && d.kategori !== 'buku' && ['rejected', 'cancelled'].includes(d.status) && <button onClick={() => onUlang({ kategori: d.kategori, jumlah: String(d.jumlah), sumber: d.sumber, keterangan: d.keterangan, penerima: d.penerima ?? '', program_id: String(d.program_id ?? '') })}>Ajukan lagi</button>}
         {d.boleh_batal && <button className="danger" disabled={busy} onClick={batal}>Batalkan</button>}
       </div>
       {buka === 'bayar' && d.boleh_bayar && <FormBayar d={d} onDone={segar} onBatal={() => setBuka(null)} />}
+      {d.pembelian && <IsiPembelian {...d.pembelian} />}
       {d.bayar.length > 0 && <>
         <h3 style={{ margin: 0 }}>Uang keluar</h3>
         {d.bayar.map((b) => <div key={b.id} className="klaim-row"><div className="toolbar"><span>{b.dibatalkan ? <s>{rp(b.jumlah)}</s> : <strong>{rp(b.jumlah)}</strong>}, {SUMBER_KAS[b.sumber]}, {tgl(b.tanggal)} {b.dibatalkan && <span className="status cancelled">Dikoreksi</span>}{b.menunggu_koreksi && <span className="status pending">Koreksi menunggu</span>}<br />

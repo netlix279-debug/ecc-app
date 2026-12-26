@@ -229,6 +229,7 @@ export function dashboardRoutes(db: Db) {
     const out = {
       ...(await antreanPengeluaran(db, a)),
       ...(await antreanPayroll(db, a)),
+      stok_opname: await hitung('stok_opname', (args) => `SELECT count(*)::int AS n FROM opname_buku o WHERE o.status = 'pending' ${bukanSendiri('stok_opname', 'o.diajukan_oleh', args)} ${approverPerProgram(a.roles, 'stok_opname') ? `AND o.program_id = ANY(${milikProgram(args)})` : ''}`),
       petugas_ujian: await petugasBelumDitandai(db, a),
       koreksi_kas: await hitung('koreksi_kas', (args) => `SELECT count(*)::int AS n FROM koreksi_kas WHERE status = 'pending' ${bukanSendiri('koreksi_kas', 'requested_by', args)}`),
       selisih_kas: await hitung('selisih_kas', (args) => `SELECT count(*)::int AS n FROM tutup_buku WHERE status = 'perlu_diperiksa' ${bukanSendiri('selisih_kas', 'ditutup_oleh', args)}`),
