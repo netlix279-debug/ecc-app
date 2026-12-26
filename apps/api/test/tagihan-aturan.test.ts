@@ -107,7 +107,7 @@ describe('konfirmasi pembayaran siswa', () => {
 
 describe('catatan diskon', () => {
   it('alasan diskon hanya terlihat staf; siswa tetap melihat potongannya', async () => {
-    const s = await siswaBaru();
+    const s = await siswaBaru({ periode: bulan(0) });
     const token = (await loginAs(app, s.email)).token;
     const id = (await api('post', '/api/keuangan/tagihan', 'front', cf(s, bulan(1))).expect(201)).body.id as string;
     await api('post', `/api/keuangan/tagihan/${id}/diskon`, 'admin', { diskon: 50000, alasan: 'Keluarga karyawan' }).expect(204);
@@ -146,7 +146,7 @@ describe('tanggal tagihan tidak sebelum tanggal daftar', () => {
     await api('post', '/api/keuangan/tagihan', 'front', cf(s, bulan(2))).expect(201);
   });
   it('tagihan bulanan massal: diskon, gratis, dan nomor urut benar; paket, Placement Test, dan klik dua kali tidak menambah tagihan', async () => {
-    const [biasa, diskon, gratis, paket, tes] = [await siswaBaru(), await siswaBaru(), await siswaBaru(), await siswaBaru(), await siswaBaru()];
+    const [biasa, diskon, gratis, paket, tes] = [await siswaBaru(), await siswaBaru(), await siswaBaru(), await siswaBaru({ periode: bulan(0) }), await siswaBaru()];
     const per = bulan(3);
     await db.query(`UPDATE enrollment SET diskon_cf = 50000, diskon_cf_alasan = 'Kakak adik' WHERE id = $1`, [diskon.enr]);
     await db.query(`UPDATE enrollment SET gratis = true WHERE id = $1`, [gratis.enr]);

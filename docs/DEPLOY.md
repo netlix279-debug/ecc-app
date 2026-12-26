@@ -57,6 +57,8 @@ Menjalankan: tab Actions → **Database** → Run workflow → pilih branch dan 
 - **Isi data dummy master**: guru beserta akun login, ruang, buku, jadwal, tarif. Berhenti tanpa mengubah apa pun bila data dummy sudah ada.
 - **Isi akun contoh per role**: satu akun contoh untuk Koordinator Program (Bahasa Inggris, serta Bimbel dan Coding), Koordinator Level, Front Office, HR & Keuangan, Staff, dan Principal, dan menyesuaikan data dummy lama. Akun yang sudah ada tidak diubah. Butuh migrasi 023. Akun Admin contoh hanya dibuat di percobaan lokal. Sebelum database dipakai untuk data nyata, nonaktifkan semua akun @dummy.ecc.id.
 - **Jalankan migrasi**: menerapkan migrasi di branch yang dipilih yang belum ada di database. Jalankan dari branch PR **sebelum** PR itu di-merge.
+- **Periksa level, buku, dan tarif**: hanya membaca, mencetak jumlah data yang terhubung ke tiap level.
+- **Coba isi harga 2026-2027**: menunjukkan apa yang akan berubah, tanpa menyimpan. **Isi harga 2026-2027**: mengganti level, tarif, dan buku sesuai dokumen harga. Perlu migrasi 029, dan hanya bisa sekali.
 
 ## 4. Uji sesudah deploy (checklist)
 Uji otomatis alur utama (daftar, verifikasi, login siswa, hak akses). Membuat satu siswa uji lalu menonaktifkannya:

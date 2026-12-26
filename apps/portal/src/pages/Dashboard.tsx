@@ -56,7 +56,7 @@ function Keuangan() {
             <tr><td><strong>Total</strong></td><td className="nw"><strong>{rp(akrual.total ?? 0)}</strong></td><td className="nw"><strong>{rp(kas.total ?? 0)}</strong></td></tr>
           </tbody>
         </table>
-        <p className="muted">Pendapatan dihitung pada bulan kursusnya: paket 4 atau 6 bulan dibagi rata, buku saat dibeli, ujian pada bulan ujian. Tagihan batal dan diskon tidak dihitung. Uang diterima adalah pembayaran yang tercatat pada bulan itu, untuk tagihan bulan mana pun. Uang keluar adalah pengeluaran yang sudah dibayar. Uang yang dicatat setelah harinya ditutup masuk hari buku berikutnya.</p>
+        <p className="muted">Pendapatan dihitung pada bulan kursusnya: paket dibagi rata ke bulan-bulannya, buku saat dibeli, ujian pada bulan ujian. Tagihan batal dan diskon tidak dihitung. Uang diterima adalah pembayaran yang tercatat pada bulan itu, untuk tagihan bulan mana pun. Uang keluar adalah pengeluaran yang sudah dibayar. Uang yang dicatat setelah harinya ditutup masuk hari buku berikutnya.</p>
       </div>
     </section>
   );

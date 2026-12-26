@@ -13,6 +13,8 @@ on:
           - Isi akun contoh per role
           - Jalankan migrasi
           - Periksa level, buku, dan tarif
+          - Coba isi harga 2026-2027 (tidak disimpan)
+          - Isi harga 2026-2027
 permissions:
   contents: read
 concurrency:
@@ -61,3 +63,13 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: npm run db:periksa-master -w @ecc/api
+      - name: Coba isi harga 2026-2027 (tidak disimpan)
+        if: inputs.tugas == 'Coba isi harga 2026-2027 (tidak disimpan)'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run db:isi-standar -w @ecc/api -- --coba
+      - name: Isi harga 2026-2027
+        if: inputs.tugas == 'Isi harga 2026-2027'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run db:isi-standar -w @ecc/api

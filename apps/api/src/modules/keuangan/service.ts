@@ -1,13 +1,12 @@
-import type { MetodeBayar } from '@ecc/shared';
+import { BULAN_TIPE, TIPE_LABEL, type JenisTarif, type MetodeBayar, type TipeBayar } from '@ecc/shared';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
 import { AppError, conflict, invalid } from '../../core/errors';
 import { bulanCuti, hitungLewat } from '../cuti/tagihan';
 
-export type TarifTipe = 'bulanan' | 'paket4' | 'paket6';
-export const BULAN: Record<TarifTipe, number> = { bulanan: 1, paket4: 4, paket6: 6 };
-export const TIPE_LABEL: Record<TarifTipe, string> = { bulanan: 'Bulanan', paket4: 'Paket 4 bulan', paket6: 'Paket 6 bulan' };
+export type TarifTipe = TipeBayar;
+export { BULAN_TIPE as BULAN, TIPE_LABEL };
 const BULAN_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 export const bulanLabel = (iso: string) => `${BULAN_ID[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 
@@ -45,10 +44,27 @@ export async function nextNomor(db: Db) {
 }
 
 /** Tarif level spesifik didahulukan, lalu tarif umum program (level kosong). */
-export async function findTarif(db: Db, programId: number, levelId: string, tipe: TarifTipe): Promise<number | null> {
+export async function findTarif(db: Db, programId: number, levelId: string, tipe: JenisTarif): Promise<number | null> {
   const [t] = await db.query<{ harga: number }>(
     `SELECT harga::float8 AS harga FROM tarif WHERE program_id = $1 AND tipe = $3 AND (level_id = $2 OR level_id IS NULL) ORDER BY level_id NULLS LAST LIMIT 1`, [programId, levelId, tipe]);
   return t ? t.harga : null;
+}
+
+/** Enrollment `e` masih memakai pertemuan gratis, jadi biaya kursusnya belum ditagih. */
+export const masihGratis = (e: string) => `(${e}.pertemuan_gratis IS NOT NULL AND ${e}.berbayar_sejak IS NULL)`;
+/** Pertemuan yang sudah dihadiri siswa di program enrollment `e` sejak mulai. Izin, sakit, dan alpa tidak mengurangi jatah. */
+export const hadirSejakMulai = (e: string) => `(SELECT count(*)::int FROM absensi ab JOIN jadwal ja ON ja.id = ab.jadwal_id WHERE ab.siswa_id = ${e}.siswa_id AND ja.program_id = ${e}.program_id AND ab.status = 'hadir' AND ab.tanggal >= ${e}.mulai)`;
+
+/**
+ * Jatah pertemuan gratis di `levelId`: ada bila siswa juga ikut level yang mendapatkannya (`levelLain`) di program lain.
+ * Satu siswa hanya mendapatkannya sekali. null = tidak ada jatah.
+ */
+export async function jatahGratis(db: Db, levelId: string, levelLain: string[], siswaId?: string): Promise<number | null> {
+  const [r] = await db.query<{ n: number }>(
+    `SELECT l.pertemuan_gratis AS n FROM levels l WHERE l.id = $1 AND l.pertemuan_gratis > 0
+        AND EXISTS (SELECT 1 FROM levels a WHERE a.id = ANY($2::uuid[]) AND a.dapat_coding AND a.program_id <> l.program_id)
+        AND NOT EXISTS (SELECT 1 FROM enrollment e WHERE e.siswa_id = $3::uuid AND e.program_id = l.program_id)`, [levelId, levelLain, siswaId ?? null]);
+  return r?.n ?? null;
 }
 
 /** Tanggal daftar siswa (WIB): saat formulir pendaftaran masuk, atau saat data siswa dibuat bila tanpa pendaftaran. */
@@ -70,7 +86,7 @@ export interface Enr { id: string; siswa_id: string; program_id: number; level_i
 
 /** Membuat tagihan course fee untuk satu enrollment. Menolak periode yang sudah tertagih. Panggil di dalam transaksi. */
 export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TarifTipe; periode: string; actor: string | null; skipIfCovered?: boolean; lewatiSebelumDaftar?: boolean }): Promise<string | null> {
-  const bulan = BULAN[o.tipe];
+  const bulan = BULAN_TIPE[o.tipe];
   const start = `${o.periode.slice(0, 7)}-01`;
   const daftar = await tanggalDaftar(db, o.enrollment.siswa_id);
   if (start.slice(0, 7) < daftar.slice(0, 7)) {
@@ -78,7 +94,11 @@ export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TarifT
     throw invalid(`Bulan tagihan tidak boleh sebelum siswa mendaftar (${bulanLabel(daftar)}).`, 'periode');
   }
   // dikunci agar permintaan bersamaan (klik dua kali, dua staf) tidak membuat tagihan bulan yang sama dua kali
-  await db.query('SELECT 1 FROM enrollment WHERE id = $1 FOR UPDATE', [o.enrollment.id]);
+  const [kunci] = await db.query<{ gratis: boolean }>(`SELECT ${masihGratis('e')} AS gratis FROM enrollment e WHERE id = $1 FOR UPDATE`, [o.enrollment.id]);
+  if (kunci?.gratis) {
+    if (o.skipIfCovered) return null;
+    throw conflict('Siswa masih memakai pertemuan gratis di program ini. Pilih "Lanjut berbayar" di Biaya siswa lebih dulu.', 'enrollment_id');
+  }
   const cuti = await bulanCuti(db, o.enrollment.siswa_id);
   if (cuti.has(start)) {
     if (o.skipIfCovered) return null;
@@ -111,7 +131,7 @@ export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TarifT
 
 /** Aturan diskon, keterangan, dan jatuh tempo satu tagihan course fee; dipakai pembuatan satuan dan massal. */
 function isiCourseFee(e: Pick<Enr, 'gratis' | 'program' | 'level'>, tipe: TarifTipe, start: string, harga: number, diskonCf: number, diskonAlasan: string | null) {
-  const bulan = BULAN[tipe];
+  const bulan = BULAN_TIPE[tipe];
   // harga paket sudah termasuk diskon, jadi diskon per siswa hanya memotong tagihan bulanan
   const diskon = e.gratis ? harga : bulan > 1 ? 0 : Math.min(harga, diskonCf);
   const label = bulan === 1 ? bulanLabel(start) : `${bulanLabel(start)} s.d. ${bulanLabel(addMonths(start, bulan - 1))}`;
@@ -123,7 +143,7 @@ function isiCourseFee(e: Pick<Enr, 'gratis' | 'program' | 'level'>, tipe: TarifT
 
 /**
  * Tagihan bulanan untuk semua enrollment aktif, dengan jumlah perintah database yang tetap berapa pun siswanya. Panggil di dalam transaksi.
- * Dilewati: bulan sebelum siswa mendaftar, periode yang sudah tertagih, bulan cuti siswa, tarif yang belum diatur, dan Placement Test.
+ * Dilewati: program yang masih memakai pertemuan gratis, bulan sebelum siswa mendaftar, periode yang sudah tertagih, bulan cuti siswa, tarif yang belum diatur, dan Placement Test.
  * `syarat` (diawali AND, parameternya `args` mulai $1) membatasi enrollment `e` yang boleh ditagih pengguna.
  */
 export async function createCourseFeeBulanan(db: Db, o: { periode: string; actor: string | null; syarat?: string; args?: unknown[] }): Promise<{ dibuat: number; dilewati: number }> {
@@ -137,7 +157,7 @@ export async function createCourseFeeBulanan(db: Db, o: { periode: string; actor
               (SELECT t.harga::float8 FROM tarif t WHERE t.program_id = e.program_id AND t.tipe = 'bulanan' AND (t.level_id = e.level_id OR t.level_id IS NULL) ORDER BY t.level_id NULLS LAST LIMIT 1) AS harga
          FROM enrollment e JOIN siswa s ON s.id = e.siswa_id JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
          LEFT JOIN (SELECT siswa_id, min(created_at) AS masuk FROM registrasi GROUP BY siswa_id) r ON r.siswa_id = s.id
-        WHERE e.id = ANY($1::uuid[]) AND l.nama <> 'Placement Test'
+        WHERE e.id = ANY($1::uuid[]) AND l.nama <> 'Placement Test' AND NOT (${masihGratis('e')})
           AND date_trunc('month', COALESCE(r.masuk, s.created_at) AT TIME ZONE 'Asia/Jakarta')::date <= $2::date
           AND NOT EXISTS (SELECT 1 FROM tagihan t WHERE t.enrollment_id = e.id AND t.jenis = 'course_fee' AND NOT t.batal
                 AND t.periode_mulai < ($2::date + interval '1 month')::date AND $2::date < (t.periode_mulai + make_interval(months => t.periode_bulan + cardinality(t.bulan_dilewati)))::date)
@@ -207,12 +227,15 @@ export const isPlacement = (levelNama: string) => levelNama === 'Placement Test'
 
 export interface BukuRow { id: string; judul: string; harga_jual: number; stok: number }
 
-/** Buku yang berlaku untuk program + level: level sama, atau buku program tanpa level. Hanya yang disetujui. */
+/** Buku yang bisa ditagihkan untuk program + level: level sama, atau buku program tanpa level. Hanya yang disetujui dan harganya sudah diisi. */
 export async function bukuUntuk(db: Db, programId: number, levelId: string): Promise<BukuRow[]> {
   return db.query<BukuRow>(
     `SELECT id, judul, harga_jual::float8 AS harga_jual, stok FROM buku
-      WHERE status = 'approved' AND program_id = $1 AND (level_id = $2 OR level_id IS NULL) ORDER BY judul`, [programId, levelId]);
+      WHERE status = 'approved' AND harga_jual IS NOT NULL AND program_id = $1 AND (level_id = $2 OR level_id IS NULL) ORDER BY judul`, [programId, levelId]);
 }
+/** Judul buku level itu yang harganya belum diisi: diberitahukan di rincian biaya, tetapi belum bisa dipilih. */
+export const bukuTanpaHarga = async (db: Db, programId: number, levelId: string) =>
+  (await db.query<{ judul: string }>(`SELECT judul FROM buku WHERE status = 'approved' AND harga_jual IS NULL AND program_id = $1 AND (level_id = $2 OR level_id IS NULL) ORDER BY judul`, [programId, levelId])).map((b) => b.judul);
 
 /** Pilihan buku dari staf: hanya buku level itu, dan buku gratis perlu alasan. */
 export function periksaPilihanBuku(tersedia: { id: string }[], pilihan: { buku_id: string; pilihan: PilihanBuku }[], alasan?: string): Map<string, PilihanBuku> {
@@ -252,10 +275,11 @@ export async function createBukuTagihan(db: Db, siswaId: string, b: BukuRow, act
 /** Penjualan buku oleh staf: boleh lebih dari satu eksemplar dan boleh membeli buku yang sama lagi. Stok langsung berkurang. */
 export async function jualBuku(db: Db, siswaId: string, o: { buku_id: string; qty: number }, actor: string | null): Promise<string> {
   const [bk] = await db.query<{ judul: string; harga_jual: number }>(
-    `UPDATE buku SET stok = stok - $2 WHERE id = $1 AND status = 'approved' AND stok >= $2 RETURNING judul, harga_jual::float8 AS harga_jual`, [o.buku_id, o.qty]);
+    `UPDATE buku SET stok = stok - $2 WHERE id = $1 AND status = 'approved' AND harga_jual IS NOT NULL AND stok >= $2 RETURNING judul, harga_jual::float8 AS harga_jual`, [o.buku_id, o.qty]);
   if (!bk) {
-    const [ex] = await db.query<{ judul: string; stok: number; status: string }>('SELECT judul, stok, status FROM buku WHERE id = $1', [o.buku_id]);
+    const [ex] = await db.query<{ judul: string; stok: number; status: string; berharga: boolean }>('SELECT judul, stok, status, harga_jual IS NOT NULL AS berharga FROM buku WHERE id = $1', [o.buku_id]);
     if (!ex || ex.status !== 'approved') throw invalid('Buku tidak tersedia.', 'buku_id');
+    if (!ex.berharga) throw conflict(`Harga ${ex.judul} belum diisi. Isi harga jualnya di menu Buku lebih dulu.`, 'buku_id');
     throw conflict(`Stok ${ex.judul} tidak cukup (tersisa ${ex.stok}).`, 'qty');
   }
   const [row] = await db.query<{ id: string }>(
@@ -316,7 +340,8 @@ export async function alokasiPembayaran(db: Db, ids: string[], jumlah: number, o
  * setelah itu tagihan bulanan memakai tarif level baru (dikurangi diskon enrollment) lewat generate bulanan.
  */
 export async function gantiLevel(db: Db, eid: string, levelId: string, o: { actor: string | null; periode?: string; buku?: Map<string, PilihanBuku>; alasanGratis?: string }): Promise<{ tagihan_baru: number; peringatan: string[] }> {
-  await db.query('UPDATE enrollment SET level_id = $2 WHERE id = $1', [eid, levelId]);
+  // pertemuan gratis hanya untuk level asalnya
+  await db.query(`UPDATE enrollment SET level_id = $2, berbayar_sejak = CASE WHEN pertemuan_gratis IS NOT NULL THEN COALESCE(berbayar_sejak, (now() AT TIME ZONE 'Asia/Jakarta')::date) END WHERE id = $1`, [eid, levelId]);
   const [e] = await db.query<Enr>(
     `SELECT e.id, e.siswa_id, e.program_id, e.level_id, e.gratis, p.name AS program, l.nama AS level FROM enrollment e
        JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id WHERE e.id = $1`, [eid]);

@@ -71,8 +71,7 @@ export async function rapikanDummy(db: Db) {
     guru: await n(`UPDATE guru g SET program_ids = x.ids FROM (SELECT guru_id, array_agg(DISTINCT program_id ORDER BY program_id) AS ids FROM jadwal GROUP BY guru_id) x
       WHERE x.guru_id = g.id AND g.email LIKE '%${DUMMY_DOMAIN}' AND g.program_ids = '{}' RETURNING g.id`),
     ujian: await n(`UPDATE ujian u SET jenis = CASE p.code WHEN 'inggris' THEN 'ujian' ELSE 'tryout' END FROM programs p
-      WHERE p.id = u.program_id AND u.created_by IS NULL AND ((p.code = 'inggris' AND u.jenis = 'tryout') OR (p.code = 'bimbel' AND u.jenis = 'ujian')) RETURNING u.id`)
-      + await n(`UPDATE ujian u SET aktif = false FROM programs p WHERE p.id = u.program_id AND p.code = 'coding' AND u.created_by IS NULL AND u.aktif RETURNING u.id`),
+      WHERE p.id = u.program_id AND u.created_by IS NULL AND ((p.code = 'inggris' AND u.jenis = 'tryout') OR (p.code <> 'inggris' AND u.jenis = 'ujian')) RETURNING u.id`),
   };
 }
 

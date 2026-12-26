@@ -42,7 +42,7 @@ const CARI: Record<JenisAlert, Pencari> = {
   async stok_buku(db, a, p) {
     const args: unknown[] = [a.batas];
     const b = dan(batas(p.auth, cakupan(p, 'buku'), args, { program: 'b.program_id', level: 'b.level_id' }));
-    const rows = await db.query<{ id: string; judul: string; stok: number }>(`SELECT b.id, b.judul, b.stok FROM buku b WHERE b.status = 'approved' AND b.stok < $1::int ${b} ORDER BY b.stok, b.judul LIMIT 100`, args);
+    const rows = await db.query<{ id: string; judul: string; stok: number }>(`SELECT b.id, b.judul, b.stok FROM buku b WHERE b.status = 'approved' AND b.harga_jual IS NOT NULL AND b.stok < $1::int ${b} ORDER BY b.stok, b.judul LIMIT 100`, args);
     return rows.map((x) => ({ jenis: a.jenis, kunci: `buku:${x.id}`, ke: '/buku', teks: x.stok > 0 ? `Stok buku tinggal ${x.stok}: ${x.judul}.` : `Stok buku habis: ${x.judul}.` }));
   },
 
