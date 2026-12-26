@@ -25,7 +25,7 @@ describe('mengisi dokumen harga 2026-2027', () => {
   it('mengganti level, tarif, dan buku tanpa menghapus data siswa', async () => {
     const bukuDitagih = await ctx.db.query('SELECT id FROM tagihan WHERE buku_id IS NOT NULL');
     const h = (await ctx.db.transaction((tx) => isiStandar(tx)))!;
-    expect(h).toMatchObject({ level_diganti_nama: 5 + 12 + 3, level_baru: 13 + 1 + 1, buku_baru: 36 });
+    expect(h).toMatchObject({ level_diganti_nama: 5 + 12 + 3, level_baru: 13 + 1 + 1, buku_baru: 36 + 13 + 1 });
     for (const x of TETAP) expect(await jumlah(x), x).toBe(sebelum[x]);
     expect((await ctx.db.query('SELECT id FROM tagihan WHERE buku_id IS NOT NULL')).length).toBe(bukuDitagih.length);
     const aktif = await ctx.db.query<{ code: string; nama: string; id: string; program_id: number }>(`SELECT p.code, l.nama, l.id, l.program_id FROM levels l JOIN programs p ON p.id = l.program_id WHERE l.status = 'approved' ORDER BY p.id, l.urutan`);
