@@ -36,6 +36,6 @@ export async function denganObjek<T extends Catatan>(db: Db, rows: T[]): Promise
   const teks = (v: unknown) => (typeof v === 'string' && v ? v : null);
   return rows.map((r) => {
     const m = r.meta ?? {};
-    return { ...r, objek: nama.get(`${r.entity}:${r.entity_id}`) ?? teks(m.nama) ?? teks(m.judul) ?? teks(m.nomor) ?? teks(m.bulan) };
+    return { ...r, objek: nama.get(`${r.entity}:${r.entity_id}`) ?? teks(m.nama) ?? teks(m.judul) ?? teks(m.nomor) ?? teks(m.bulan) ?? teks(m.thr) ?? teks(m.program) };
   });
 }
