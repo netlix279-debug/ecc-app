@@ -111,3 +111,11 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] SA mencentang Principal dan Guru sekaligus di Ubah peran: muncul peringatan.
 - [ ] Koordinator Program menunjuk pembuat soal, penguji, dan pengawas. Orang yang mengajar pada jam itu tidak bisa dipilih sebagai pengawas. Tidak ada nominal di menu Ujian.
 - [ ] Penguji dari luar kelas bisa mengisi nilai. Setelah tugas ditandai, insentifnya ada di payroll bulan itu.
+
+## THR
+- [ ] HR & Keuangan membuka Payroll, tab THR, lalu menyiapkan THR Idul Fitri. Batas bayarnya 7 hari sebelum tanggal yang diisi.
+- [ ] Pegawai bergaji pokok yang sudah setahun mendapat gaji pokok ditambah tunjangan tetap. Yang baru 7 bulan mendapat 7/12-nya. Yang belum sebulan ada di daftar Tidak ikut.
+- [ ] Guru yang hanya dibayar honor memakai rata-rata payroll yang sudah disetujui. Mengganti Upah sebulan tanpa alasan ditolak.
+- [ ] Yang ditandai Tidak ikut hilang dari total, dan Principal melihat alasannya.
+- [ ] Setelah Principal dan SA menyetujui, total muncul di Pengeluaran dengan jenis THR, dan slip THR terbuka di menu Slip gaji masing-masing. Admin tidak melihat nama atau rinciannya.
+- [ ] THR untuk hari raya kedua di tahun yang sama hanya berisi yang belum menerima.

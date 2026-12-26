@@ -29,9 +29,9 @@ const IURAN_LABEL = { kesehatan: 'BPJS Kesehatan', jht: 'BPJS Jaminan Hari Tua',
 const persenTeks = (n: number) => `${n.toLocaleString('id-ID')}%`;
 
 /* ===================== TARIF ===================== */
-interface Tarif { pegawai_id: string; jenis: JenisTarifGaji; program_id: number | null; nominal: number; berlaku: string }
+export interface Tarif { pegawai_id: string; jenis: JenisTarifGaji; program_id: number | null; nominal: number; berlaku: string }
 /** Nominal yang berlaku pada bulan tanggal itu. Tarif khusus program didahulukan daripada tarif umum. */
-function tarifPada(t: Tarif[], jenis: JenisTarifGaji, tanggal: string, programId?: number): number | null {
+export function tarifPada(t: Tarif[], jenis: JenisTarifGaji, tanggal: string, programId?: number): number | null {
   const cocok = (p: number | null) => t.filter((x) => x.jenis === jenis && x.program_id === p && x.berlaku <= tanggal).sort((a, b) => (a.berlaku < b.berlaku ? 1 : -1))[0]?.nominal;
   return (programId === undefined ? undefined : cocok(programId)) ?? cocok(null) ?? null;
 }

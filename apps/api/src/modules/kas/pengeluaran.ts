@@ -1,4 +1,4 @@
-import { can, canApproveOwn, canCreateRequest, canDecide, isApprover, KATEGORI_PENGELUARAN, objekPengeluaran, scopesOf, SUMBER_KAS, type ApprovalObject, type KategoriPengeluaran, type SumberKas } from '@ecc/shared';
+import { can, canApproveOwn, canCreateRequest, canDecide, dariPayroll, isApprover, KATEGORI_PENGELUARAN, objekPengeluaran, scopesOf, SUMBER_KAS, type ApprovalObject, type KategoriPengeluaran, type SumberKas } from '@ecc/shared';
 import { Router, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
@@ -26,7 +26,7 @@ const PENGELUARAN_SQL = `SELECT p.id, p.nomor, p.kategori, p.program_id, pr.name
     p.requested_by, ru.name AS requested_by_name, p.created_at, du.name AS decided_by_name, p.decided_at,
     (SELECT sum(b.jumlah)::float8 FROM pengeluaran_bayar b WHERE b.pengeluaran_id = p.id) AS dibayar,
     (SELECT max(b.tanggal)::text FROM pengeluaran_bayar b WHERE b.pengeluaran_id = p.id AND b.jumlah > 0) AS tanggal_bayar,
-    (SELECT count(*)::int FROM pengeluaran_bukti b WHERE b.pengeluaran_id = p.id) AS lampiran, EXISTS (SELECT 1 FROM payroll y WHERE y.pengeluaran_id = p.id) AS dari_payroll
+    (SELECT count(*)::int FROM pengeluaran_bukti b WHERE b.pengeluaran_id = p.id) AS lampiran, EXISTS (SELECT 1 FROM payroll y WHERE y.pengeluaran_id = p.id) OR EXISTS (SELECT 1 FROM thr y WHERE y.pengeluaran_id = p.id) AS dari_payroll
   FROM pengeluaran p LEFT JOIN programs pr ON pr.id = p.program_id LEFT JOIN users ru ON ru.id = p.requested_by LEFT JOIN users du ON du.id = p.decided_by`;
 
 /** Pengeluaran `p` yang boleh dilihat akun ini. Yang membayar dari loket juga melihat yang menunggu dibayar dari loket dan yang pernah ia bayar. */
@@ -43,7 +43,7 @@ export function batasPengeluaran(a: AuthContext, args: unknown[]): string {
 /** Pengeluaran `p` yang boleh diputuskan akun ini, sama aturannya dengan `canDecide`. */
 function bisaDiputuskan(a: AuthContext, batas: number, args: unknown[]): string {
   const b = `$${args.push(batas)}::bigint`, saya = `$${args.push(a.userId)}::uuid`;
-  const syarat: Partial<Record<ApprovalObject, string>> = { pengeluaran: `p.kategori <> 'gaji' AND p.jumlah < ${b}`, pengeluaran_besar: `p.kategori <> 'gaji' AND p.jumlah >= ${b}`, pengeluaran_gaji: `p.kategori = 'gaji'` };
+  const syarat: Partial<Record<ApprovalObject, string>> = { pengeluaran: `p.kategori NOT IN ('gaji','thr') AND p.jumlah < ${b}`, pengeluaran_besar: `p.kategori NOT IN ('gaji','thr') AND p.jumlah >= ${b}`, pengeluaran_gaji: `p.kategori IN ('gaji','thr')` };
   const boleh = OBJEK.filter((o) => isApprover(a.roles, o)).map((o) => `(${syarat[o]}${canApproveOwn(a.roles, o) ? '' : ` AND p.requested_by IS DISTINCT FROM ${saya}`})`);
   // kedua parameter selalu dipakai, supaya jumlahnya tetap sama walau tidak ada yang boleh
   return `(${boleh.join(' OR ') || 'false'}) AND ${b} IS NOT NULL AND ${saya} IS NOT NULL`;
@@ -74,7 +74,7 @@ export function pengeluaranRoutes(db: Db) {
       ...x, milik, besar: objekPengeluaran(x.kategori, x.jumlah, batas) === 'pengeluaran_besar',
       boleh_putus: x.status === 'pending' && putus, boleh_bayar: x.status === 'approved' && bolehBayar(a, x.sumber),
       boleh_batal: !x.dari_payroll && ((['pending', 'approved'].includes(x.status) && milik) || (x.status === 'approved' && putus)),
-      boleh_lampir: x.kategori !== 'gaji' && ['pending', 'approved', 'paid'].includes(x.status) && (milik || bolehBayar(a, x.sumber)),
+      boleh_lampir: !dariPayroll(x.kategori) && ['pending', 'approved', 'paid'].includes(x.status) && (milik || bolehBayar(a, x.sumber)),
     };
   }
   async function muatSatu(d: Db, a: AuthContext, id: string) {
@@ -129,7 +129,7 @@ export function pengeluaranRoutes(db: Db) {
       if (x.status !== 'pending') throw conflict('Pengeluaran ini sudah diproses.');
       const batas = (await angkaDashboard(tx)).pengeluaran_besar;
       const chk = putusan(a, x, batas);
-      if (!chk.allowed) throw forbidden(chk.reason === 'SELF_APPROVAL' ? 'Anda tidak boleh menyetujui pengajuan sendiri.' : x.kategori === 'gaji' ? 'Gaji disetujui Principal atau SA.' : `Pengeluaran mulai ${rp(batas)} disetujui Principal, Admin, atau SA.`);
+      if (!chk.allowed) throw forbidden(chk.reason === 'SELF_APPROVAL' ? 'Anda tidak boleh menyetujui pengajuan sendiri.' : dariPayroll(x.kategori) ? 'Gaji dan THR disetujui Principal atau SA.' : `Pengeluaran mulai ${rp(batas)} disetujui Principal, Admin, atau SA.`);
       await tx.query('UPDATE pengeluaran SET status = $2, alasan = $3, decided_by = $4, decided_at = now() WHERE id = $1', [id, b.decision === 'approve' ? 'approved' : 'rejected', b.reason || null, a.userId]);
       await audit(tx, { actorId: a.userId, action: `pengeluaran_${b.decision}`, entity: 'pengeluaran', entityId: id, meta: { nomor: x.nomor, jumlah: x.jumlah, alasan: b.reason }, ip: req.ip });
     });
@@ -151,7 +151,7 @@ export function pengeluaranRoutes(db: Db) {
       program_id: z.number().int().positive().nullable().optional(),
     }).parse(req.body);
     // totalnya dibuat otomatis begitu Payroll disetujui, supaya gaji tidak tercatat dua kali
-    if (b.kategori === 'gaji') throw invalid('Gaji masuk ke sini otomatis setelah Payroll disetujui.', 'kategori');
+    if (dariPayroll(b.kategori)) throw invalid('Gaji dan THR masuk ke sini otomatis setelah disetujui di Payroll.', 'kategori');
     if (b.keterangan.length < 3) throw invalid('Minimal 3 karakter', 'keterangan');
     if (req.scope === 'program' && !(b.program_id && a.program_ids.includes(b.program_id))) throw invalid('Pilih program yang Anda pegang', 'program_id');
     if (b.program_id && !(await db.query('SELECT 1 FROM programs WHERE id = $1', [b.program_id])).length) throw invalid('Program tidak ditemukan.', 'program_id');
@@ -190,7 +190,7 @@ export function pengeluaranRoutes(db: Db) {
     await db.transaction(async (tx) => {
       const x = await kunci(tx, a, id);
       if (!['pending', 'approved'].includes(x.status)) throw conflict('Pengeluaran ini sudah tidak bisa dibatalkan.');
-      if (x.dari_payroll) throw conflict('Gaji ini berasal dari Payroll yang sudah disetujui, jadi tidak bisa dibatalkan di sini.');
+      if (x.dari_payroll) throw conflict('Pengeluaran ini berasal dari Payroll yang sudah disetujui, jadi tidak bisa dibatalkan di sini.');
       if (!untukPembaca(x, a, (await angkaDashboard(tx)).pengeluaran_besar).boleh_batal) throw forbidden('Pengeluaran ini hanya bisa dibatalkan oleh pengajunya.');
       if (x.requested_by !== a.userId && !b.alasan) throw invalid('Alasan wajib diisi.', 'alasan');
       await tx.query(`UPDATE pengeluaran SET status = 'cancelled', alasan = $2 WHERE id = $1`, [id, b.alasan || null]);
@@ -209,7 +209,7 @@ export function pengeluaranRoutes(db: Db) {
       if (x.status !== 'approved') throw conflict('Pengeluaran ini belum disetujui.');
       const dari = b.sumber ?? x.sumber;
       if (!bolehBayar(a, dari) || !bolehBayar(a, x.sumber)) throw forbidden('Front Office hanya membayar dari kas loket.');
-      if (x.kategori === 'gaji' && dari === 'loket') throw invalid('Gaji tidak dibayar dari kas loket.', 'sumber');
+      if (dariPayroll(x.kategori) && dari === 'loket') throw invalid('Gaji dan THR tidak dibayar dari kas loket.', 'sumber');
       if (b.jumlah > x.jumlah) throw invalid(`Melebihi yang disetujui (${rp(x.jumlah)}). Ajukan pengeluaran baru untuk kekurangannya.`, 'jumlah');
       const [p] = await tx.query<{ buku: string }>(
         'INSERT INTO pengeluaran_bayar (pengeluaran_id, jumlah, sumber, tanggal, catatan, dicatat_oleh) VALUES ($1,$2,$3,$4,$5,$6) RETURNING tanggal_buku::text AS buku', [id, b.jumlah, dari, b.tanggal, b.catatan || null, a.userId]);
@@ -226,7 +226,7 @@ export function pengeluaranRoutes(db: Db) {
     const buf = decodeBukti(b);
     await db.transaction(async (tx) => {
       const x = await kunci(tx, a, id);
-      if (!untukPembaca(x, a, 1).boleh_lampir) throw forbidden(x.kategori === 'gaji' ? 'Gaji tidak memakai lampiran, supaya gaji perorangan tidak terbuka di sini.' : 'Lampiran tidak bisa ditambahkan di sini.');
+      if (!untukPembaca(x, a, 1).boleh_lampir) throw forbidden(dariPayroll(x.kategori) ? 'Gaji dan THR tidak memakai lampiran, supaya gaji perorangan tidak terbuka di sini.' : 'Lampiran tidak bisa ditambahkan di sini.');
       const [c] = await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM pengeluaran_bukti WHERE pengeluaran_id = $1', [id]);
       if (c!.n >= MAKS_LAMPIRAN) throw conflict(`Maksimal ${MAKS_LAMPIRAN} lampiran.`);
       await tx.query('INSERT INTO pengeluaran_bukti (pengeluaran_id, nama, tipe, data, diunggah_oleh) VALUES ($1,$2,$3,$4,$5)', [id, b.nama, b.tipe, buf, a.userId]);
