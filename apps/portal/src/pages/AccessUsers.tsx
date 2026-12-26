@@ -63,7 +63,7 @@ export default function AccessUsers() {
   const [error, setError] = useState('');
   const [creating, setCreating] = useState(false);
   const [role, setRole] = useState<Row | null>(null);
-  const [form, setForm] = useState({ name: '', email: '', password: '', roles: ['Staff'] as Role[], program_ids: [] as number[], level_ids: [] as string[] });
+  const [form, setForm] = useState({ name: '', email: '', password: '', roles: [] as Role[], program_ids: [] as number[], level_ids: [] as string[] });
   const lk = useLookups();
   /** Program dan level yang dipegang, dibaca di tabel. */
   const pegangan = (r: Row) => [...r.program_ids.map((x) => lk.programs.find((p) => p.value === x)?.label), ...r.level_ids.map((x) => { const l = lk.levels.find((y) => y.value === x); return l && `${lk.programs.find((p) => p.value === l.group)?.label ?? ''} ${l.label}`; })].filter(Boolean).join(', ');
@@ -82,7 +82,7 @@ export default function AccessUsers() {
     const kurang = peganganKurang(form.roles, form);
     if (kurang) return fm.setErrors({ roles: kurang });
     await api('/access/users', { method: 'POST', body: JSON.stringify(form) });
-    setForm({ name: '', email: '', password: '', roles: ['Staff'], program_ids: [], level_ids: [] });
+    setForm({ name: '', email: '', password: '', roles: [], program_ids: [], level_ids: [] });
     setCreating(false); ui.toast('Akun dibuat.');
     list.reload();
   });

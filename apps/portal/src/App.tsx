@@ -26,6 +26,7 @@ const Ujian = halaman(() => import('./pages/Ujian'));
 const Raport = halaman(() => import('./pages/Raport'));
 const Pesan = halaman(() => import('./pages/Pesan'));
 const Cuti = halaman(() => import('./pages/Cuti'));
+const Buku = halaman(() => import('./pages/Buku'));
 const Tagihan = halaman(() => import('./pages/Tagihan'));
 const Tarif = halaman(() => import('./pages/Tarif'));
 const Pengeluaran = halaman(() => import('./pages/Pengeluaran'));
@@ -44,7 +45,7 @@ const LupaPassword = halaman(() => import('./pages/LupaPassword').then((m) => ({
 
 /** Halaman per alamat, diunduh lebih dulu saat portal dibuka langsung di alamat itu. */
 const AWAL: Record<string, { muat: () => Promise<void> }> = {
-  '': Dashboard, access: AccessUsers, audit: Audit, guru: ResourcePage, level: ResourcePage, buku: ResourcePage, jadwal: ResourcePage, siswa: Siswa, registrasi: Registrasi, absensi: Absensi, nilai: Nilai,
+  '': Dashboard, access: AccessUsers, audit: Audit, guru: ResourcePage, level: ResourcePage, buku: Buku, jadwal: ResourcePage, siswa: Siswa, registrasi: Registrasi, absensi: Absensi, nilai: Nilai,
   ujian: Ujian, raport: Raport, cuti: Cuti, tagihan: Tagihan, tarif: Tarif, pengeluaran: Pengeluaran, 'tutup-buku': TutupBuku, payroll: Payroll, 'slip-gaji': SlipGaji, pengaturan: Pengaturan, kalender: Kalender,
   pesan: Pesan, sekolah: Sekolah, ruang: Ruang, approval: Persetujuan, panduan: Panduan, profile: Profile, 'atur-password': AturPassword, 'lupa-password': LupaPassword,
 };
@@ -87,10 +88,10 @@ function Shell() {
         <Route index element={<Guarded visible={item('/').visible(auth)}><Dashboard /></Guarded>} />
         <Route path="access" element={<Guarded visible={item('/access').visible(auth)}><AccessUsers /></Guarded>} />
         <Route path="audit" element={<Guarded visible={item('/audit').visible(auth)}><Audit /></Guarded>} />
-        {(['guru', 'level', 'buku', 'jadwal'] as const).map((k) => (
+        {(['guru', 'level', 'jadwal'] as const).map((k) => (
           <Route key={k} path={k} element={<Guarded visible={item('/' + k).visible(auth)}><ResourcePage resource={k} /></Guarded>} />
         ))}
-        {([['siswa', Siswa], ['registrasi', Registrasi], ['absensi', Absensi], ['nilai', Nilai], ['ujian', Ujian], ['raport', Raport], ['cuti', Cuti], ['tagihan', Tagihan], ['tarif', Tarif], ['pengeluaran', Pengeluaran], ['tutup-buku', TutupBuku], ['payroll', Payroll], ['slip-gaji', SlipGaji], ['pengaturan', Pengaturan]] as const).map(([k, Page]) => (
+        {([['siswa', Siswa], ['buku', Buku], ['registrasi', Registrasi], ['absensi', Absensi], ['nilai', Nilai], ['ujian', Ujian], ['raport', Raport], ['cuti', Cuti], ['tagihan', Tagihan], ['tarif', Tarif], ['pengeluaran', Pengeluaran], ['tutup-buku', TutupBuku], ['payroll', Payroll], ['slip-gaji', SlipGaji], ['pengaturan', Pengaturan]] as const).map(([k, Page]) => (
           <Route key={k} path={k} element={<Guarded visible={item('/' + k).visible(auth)}><Page /></Guarded>} />
         ))}
         <Route path="kalender" element={<Guarded visible={item('/kalender').visible(auth)}><Kalender /></Guarded>} />

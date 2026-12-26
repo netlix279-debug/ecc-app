@@ -60,6 +60,8 @@ const tarifLevel = (l: LevelStandar) => [['bulanan', l.cf[0]], ['paket23', l.cf[
 
 /** Biaya registrasi untuk semua level (keputusan pemilik). Pendaftaran yang sudah masuk tetap memakai biaya saat mereka mendaftar. */
 export const BIAYA_REGISTRASI = 95000;
+/** Per 8 pertemuan. */
+const HARGA_PRIVAT = 1_200_000;
 const SUDAH = 'standar_2026_2027';
 export type HasilStandar = Record<'level_diganti_nama' | 'level_baru' | 'level_dihapus' | 'level_dinonaktifkan' | 'tarif_dihapus' | 'tarif_baru' | 'usulan_tarif_dibatalkan' | 'buku_dihapus' | 'buku_dinonaktifkan' | 'buku_baru' | 'pengajuan_dibatalkan', number>;
 
@@ -109,6 +111,8 @@ export async function isiStandar(tx: Db): Promise<HasilStandar | null> {
       }
     }
   }
+  // privat: satu harga untuk semua level Bahasa Inggris dan Bimbel; Coding tidak disebut di dokumen
+  for (const kode of ['inggris', 'bimbel']) h.tarif_baru += await n(`INSERT INTO tarif (program_id, level_id, tipe, harga) SELECT id, NULL, 'privat8', ${HARGA_PRIVAT} FROM programs WHERE code = $1 RETURNING id`, [kode]);
   const sisa = await tx.query<{ id: string; terpakai: boolean }>(
     `SELECT l.id, (EXISTS (SELECT 1 FROM enrollment x WHERE x.level_id = l.id) OR EXISTS (SELECT 1 FROM registrasi_program x WHERE x.level_id = l.id) OR EXISTS (SELECT 1 FROM jadwal x WHERE x.level_id = l.id)
         OR EXISTS (SELECT 1 FROM ujian x WHERE x.level_id = l.id) OR EXISTS (SELECT 1 FROM raport x WHERE x.level_id = l.id) OR EXISTS (SELECT 1 FROM buku x WHERE x.level_id = l.id)

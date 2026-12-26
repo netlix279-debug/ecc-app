@@ -70,7 +70,7 @@ describe('invarian matriks', () => {
   });
   it('Koordinator Program menyetujui buatannya sendiri hanya untuk jadwal, stok buku, dan pengingat tagihan', () => {
     const a = { id: '1', roles: ['KoorProgram'] as const };
-    expect(canDecide(a, 'jadwal', '1').allowed).toBe(true); expect(canDecide(a, 'blast_tagihan', '1').allowed).toBe(true); expect(canDecide(a, 'buku', '1', true).allowed).toBe(true);
+    expect(canDecide(a, 'jadwal', '1').allowed).toBe(true); expect(canDecide(a, 'blast_tagihan', '1').allowed).toBe(true); expect(canDecide(a, 'buku', '1', true).allowed).toBe(true); expect(canDecide(a, 'stok_opname', '1').allowed).toBe(true);
     for (const o of ['buku', 'level', 'guru', 'pesan', 'registrasi_siswa'] as const) expect(canDecide(a, o, '1').allowed).toBe(false);
     expect(canDecide(a, 'tarif', '2').allowed).toBe(false);
   });

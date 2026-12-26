@@ -64,7 +64,7 @@ describe('peran akun siswa', () => {
   const peran = async (k: string) => (await ctx.db.query(`SELECT r.code FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = $1`, [id[k]])).map((x) => x.code);
   it('siswa tidak bisa menaikkan perannya lewat permintaan langsung', async () => {
     await ubah('siswa', 'siswa', ['SA']).expect(403);
-    await request(ctx.app).patch('/api/auth/me').set(bearer(tok.siswa!)).send({ name: 'Murid', roles: ['SA'] }).expect(400);
+    await request(ctx.app).patch('/api/auth/me').set(bearer(tok.siswa!)).send({ name: 'Murid', roles: ['SA'] }).expect(403);
     await request(ctx.app).post('/api/siswa-perubahan').set(bearer(tok.siswa!)).send({ sekolah: 'X', roles: ['SA'] }).expect(400);
     await request(ctx.app).post('/api/access/users').set(bearer(tok.siswa!)).send({ name: 'Penyusup', email: 'p@x.id', password: PASSWORD, roles: ['SA'] }).expect(403);
     await daftar('2000-01-01', { roles: ['SA'], role: 'SA' });

@@ -17,7 +17,7 @@ import { rp } from './Tagihan';
 
 interface Row { id: string; program_id: number; program: string; level_id: string | null; level: string | null; tipe: string; harga: number }
 type Harga = Record<JenisTarif, string>;
-const KOSONG: Harga = { bulanan: '', paket23: '', paket4plus: '', ujian: '' };
+const KOSONG: Harga = { bulanan: '', paket23: '', paket4plus: '', privat8: '', ujian: '' };
 /** Satu baris per level: harga per bulan menurut lamanya, dan biaya ujian. */
 interface Baris { kunci: string; program_id: number; program: string; level_id: string | null; level: string | null; harga: Partial<Record<JenisTarif, number>> }
 function perLevel(rows: Row[]): Baris[] {
@@ -117,7 +117,7 @@ export default function Tarif() {
   return (
     <div className="stack">
       {msg && <p className="notice" role="status">{msg}</p>}
-      <p className="muted" style={{ margin: 0 }}>Harga biaya kursus adalah harga per bulan. Untuk pembayaran 2 sampai 6 bulan, totalnya dihitung sendiri: harga per bulan dikali jumlah bulannya. Tarif level didahulukan; jika tidak ada dipakai tarif umum program.</p>
+      <p className="muted" style={{ margin: 0 }}>Harga biaya kursus adalah harga per bulan. Untuk pembayaran 2 sampai 6 bulan, totalnya dihitung sendiri: harga per bulan dikali jumlah bulannya. Kelas privat dibayar per 8 pertemuan; kelas privat hanya bisa dipilih bila tarifnya diisi. Tarif level didahulukan; jika tidak ada dipakai tarif umum program.</p>
       <AdaPersetujuan jenis="tarif" isi="usulan tarif" />
       {(canDecide || canPropose) && <DaftarUsulan tick={tick} onChanged={() => setTick((t) => t + 1)} />}
       {(canWrite || canPropose) && (
@@ -129,7 +129,7 @@ export default function Tarif() {
             <Field label="Level" name="level_id" hint="Kosongkan untuk semua level" error={fm.errors.level_id}><select value={f.level_id} onChange={(e) => pilih(f.program_id, e.target.value)}><option value="">Semua level</option>{levels.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select></Field>
           </div>
           <div className="grid2 empat">
-            {JENIS_TARIF.map((j) => <Field key={j} label={`${JENIS_TARIF_LABEL[j]} (Rp)`} name={j} hint={j === 'ujian' ? 'Sekali ikut, terisi saat ujian baru dibuat' : 'Per bulan'} error={fm.errors[j]}><InputRupiah value={isi[j]} onChange={(v) => setIsi({ ...isi, [j]: v })} /></Field>)}
+            {JENIS_TARIF.map((j) => <Field key={j} label={`${JENIS_TARIF_LABEL[j]} (Rp)`} name={j} hint={j === 'ujian' ? 'Sekali ikut, terisi saat ujian baru dibuat' : j === 'privat8' ? 'Sekali bayar untuk 8 pertemuan' : 'Per bulan'} error={fm.errors[j]}><InputRupiah value={isi[j]} onChange={(v) => setIsi({ ...isi, [j]: v })} /></Field>)}
           </div>
           {fm.error && <p className="error" role="alert">{fm.error}</p>}
           <div><button className="primary" disabled={fm.busy || !rows}>{canWrite ? 'Simpan tarif' : 'Kirim usulan'}</button></div>
@@ -139,8 +139,8 @@ export default function Tarif() {
         <table data-kartu="Program,Level,1 bulan">
           <thead><tr><th>Program</th><th>Level</th>{JENIS_TARIF.map((j) => <th key={j}>{JENIS_TARIF_LABEL[j]}</th>)}{(canWrite || canPropose) && <th className="kol-aksi">Aksi</th>}</tr></thead>
           <tbody>
-            {baris && baris.length === 0 && <BarisKosong kolom={7} judul="Belum ada tarif">Tagihan biaya kursus baru bisa dibuat setelah tarifnya ada.{canWrite && ' Isi formulir Atur tarif di atas.'}{canPropose && ' Kirim usulannya di atas.'}</BarisKosong>}
-            {!baris && <tr><td colSpan={7} className="muted">Memuat…</td></tr>}
+            {baris && baris.length === 0 && <BarisKosong kolom={8} judul="Belum ada tarif">Tagihan biaya kursus baru bisa dibuat setelah tarifnya ada.{canWrite && ' Isi formulir Atur tarif di atas.'}{canPropose && ' Kirim usulannya di atas.'}</BarisKosong>}
+            {!baris && <tr><td colSpan={8} className="muted">Memuat…</td></tr>}
             {baris?.map((r) => (
               <tr key={r.kunci}><td>{r.program}</td><td>{r.level ?? 'Semua level'}</td>{JENIS_TARIF.map((j) => <td key={j} className="nw">{r.harga[j] === undefined ? '-' : rp(r.harga[j])}</td>)}
                 {(canWrite || canPropose) && <td><div className="actions"><Aksi ikon={Pencil} label={canWrite ? 'Ubah' : 'Usulkan perubahan'} onClick={() => { pilih(String(r.program_id), r.level_id ?? ''); form.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} /></div></td>}</tr>

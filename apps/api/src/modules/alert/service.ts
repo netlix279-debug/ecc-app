@@ -66,11 +66,11 @@ const CARI: Record<JenisAlert, Pencari> = {
     const args: unknown[] = [a.batas];
     const b = dan(batas(p.auth, cakupan(p, 'jadwal'), args, { program: 'j.program_id', level: 'j.level_id' }));
     const rows = await db.query<{ kunci: string; kelas: string; guru: string; jam: string; tanggal: string }>(
-      `SELECT concat_ws(':', j.level_id, j.guru_id, j.jam_mulai) AS kunci, p.name || ' ' || l.nama AS kelas, g.nama AS guru, left(j.jam_mulai::text, 5) AS jam, max(j.tanggal_selesai)::text AS tanggal
+      `SELECT concat_ws(':', j.level_id, j.guru_id, j.jam_mulai, CASE WHEN j.privat THEN 'privat' END) AS kunci, p.name || ' ' || l.nama || CASE WHEN j.privat THEN ' privat' ELSE '' END AS kelas, g.nama AS guru, left(j.jam_mulai::text, 5) AS jam, max(j.tanggal_selesai)::text AS tanggal
          FROM jadwal j JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id JOIN guru g ON g.id = j.guru_id
-        WHERE j.status = 'approved' AND j.tanggal_selesai BETWEEN ${WIB} AND ${WIB} + $1::int
-          AND NOT EXISTS (SELECT 1 FROM jadwal y WHERE y.status IN ('approved', 'pending') AND y.level_id = j.level_id AND y.guru_id = j.guru_id AND y.tanggal_selesai > ${WIB} + $1::int) ${b}
-        GROUP BY j.level_id, j.guru_id, j.jam_mulai, p.name, l.nama, g.nama ORDER BY 5, 2`, args);
+        WHERE j.status = 'approved' AND j.pengganti_jadwal IS NULL AND j.tanggal_selesai BETWEEN ${WIB} AND ${WIB} + $1::int
+          AND NOT EXISTS (SELECT 1 FROM jadwal y WHERE y.status IN ('approved', 'pending') AND y.level_id = j.level_id AND y.guru_id = j.guru_id AND y.privat = j.privat AND y.pengganti_jadwal IS NULL AND y.tanggal_selesai > ${WIB} + $1::int) ${b}
+        GROUP BY j.level_id, j.guru_id, j.jam_mulai, j.privat, p.name, l.nama, g.nama ORDER BY 5, 2`, args);
     return rows.map((x) => ({ jenis: a.jenis, kunci: `jadwal:${x.kunci}`, ke: '/jadwal', teks: `Kelas ${x.kelas} jam ${x.jam} (${x.guru}) berakhir ${tgl(x.tanggal)} dan belum ada jadwal lanjutannya.` }));
   },
 

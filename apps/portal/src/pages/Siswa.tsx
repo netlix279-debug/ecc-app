@@ -1,5 +1,6 @@
 import { CircleStop, Gift } from 'lucide-react';
 import Aksi from '../components/Aksi';
+import BelajarSiswa from '../components/BelajarSiswa';
 import BiayaSiswa from '../components/BiayaSiswa';
 import GantiLevel, { type TujuanLevel } from '../components/GantiLevel';
 import DaftarUlang from '../components/DaftarUlang';
@@ -26,7 +27,7 @@ interface Siswa {
   sekolah: string | null; wali_nama: string | null; wali_hp: string | null; wali_hubungan: string | null;
   kelas_sekolah: string | null; asal_info: string | null; tujuan_kursus: string | null; setuju_promosi: boolean; status: 'active' | 'inactive'; punya_akun: boolean; cuti: boolean; perlu_daftar_ulang: boolean; program_aktif?: string | null;
 }
-interface Enr { id: string; program_id: number; program: string; level_id: string; level: string; status: string; gratis: boolean; masa_gratis: boolean; mulai: string }
+interface Enr { id: string; program_id: number; program: string; level_id: string; level: string; status: string; gratis: boolean; masa_gratis: boolean; privat: boolean; mulai: string }
 
 const ENR_STATUS: Record<string, string> = { active: 'Aktif', berhenti: 'Berhenti', selesai: 'Selesai' };
 const FIELDS: [keyof Siswa, string, string][] = [
@@ -41,6 +42,10 @@ const adaBiodata = (s: Siswa) => 'email' in s;
 const labelStatus = (s: Siswa) => (s.status !== 'active' ? 'Nonaktif' : s.cuti ? 'Cuti' : 'Aktif');
 const StatusSiswa = ({ s }: { s: Siswa }) => <span className={`status ${s.status !== 'active' ? 'inactive' : s.cuti ? 'pending' : 'approved'}`}>{labelStatus(s)}</span>;
 
+/** Judul daftar kosong menurut saringan statusnya. */
+const KOSONG: Record<string, string> = { active: 'Tidak ada siswa aktif', inactive: 'Tidak ada siswa nonaktif', gratis_habis: 'Tidak ada siswa yang pertemuan gratisnya habis', privat_habis: 'Tidak ada paket privat yang hampir habis' };
+type Tab = 'program' | 'tagihan' | 'belajar' | 'biodata';
+
 function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
   const auth = useAuth();
   const { hasRole, allowed } = auth;
@@ -48,10 +53,11 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
   const [form, setForm] = useState<Record<string, any> | null>(null);
   const [error, setError] = useState('');
   const fm = useForm();
-  const [add, setAdd] = useState({ program_id: '', level_id: '' });
+  const [add, setAdd] = useState({ program_id: '', level_id: '', privat: false });
   const [ver, setVer] = useState(0);
   const [ganti, setGanti] = useState<TujuanLevel | null>(null);
   const [kartu, setKartu] = useState(false);
+  const [tab, setTab] = useState<Tab>('program');
   const [daftarUlang, setDaftarUlang] = useState(false);
   const lk = useLookups();
   const sekolah = useSekolah(api);
@@ -90,42 +96,28 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
       run(() => api(`/siswa/${id}/promosi`, { method: 'PUT', body: JSON.stringify({ setuju: ya }) }));
   };
   const levels = lk.levels.filter((l) => l.group === Number(add.program_id));
+  const tabs = ([
+    ['program', 'Program dan jadwal', true],
+    ['tagihan', 'Tagihan', allowed('tagihan', 'read')],
+    ['belajar', allowed('nilai', 'read') ? 'Kehadiran dan nilai' : 'Kehadiran', allowed('absensi', 'read')],
+    ['biodata', 'Biodata', true],
+  ] as [Tab, string, boolean][]).filter(([, , boleh]) => boleh);
   return (
     <div className="panel stack">
       <div className="toolbar"><h2 style={{ margin: 0 }}>{s.nama} <span className="badge">{s.no_induk}</span> <StatusSiswa s={s} /></h2></div>
       {error && <p className="error" role="alert">{error}</p>}
       {s.perlu_daftar_ulang && <p className="muted" style={{ margin: 0 }}>Nonaktif karena cuti lebih dari {CUTI_MAKS_BULAN} bulan. Biaya registrasi harus dibayar lagi sebelum diaktifkan.</p>}
       {daftarUlang && <DaftarUlang id={id} nama={s.nama} onClose={() => setDaftarUlang(false)} onDone={() => run(async () => setDaftarUlang(false))} />}
-      {form ? (
-        <form onSubmit={save} className="stack" noValidate>
-          <div className="grid2">{FIELDS.map(([k, label, type]) => k === 'sekolah' ? null : k === 'kelas_sekolah'
-            ? <IsianSekolah key={k} kelas={form.kelas_sekolah ?? ''} sekolah={form.sekolah ?? ''} daftar={sekolah} errors={fm.errors} onChange={(v) => setForm({ ...form, ...v })} />
-            : <Field key={k} label={label} name={k} hint={k === 'email' && !isAdmin ? 'Dipakai siswa untuk masuk. Hanya Admin atau SA yang dapat mengubahnya.' : undefined} error={fm.errors[k]}>{type === 'pilih'
-            ? <select value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })}><option value="">—</option>{PILIHAN[k]!.map((h) => <option key={h} value={h}>{h}</option>)}</select>
-            : <input type={type} disabled={k === 'email' && !isAdmin} {...(k === 'tgl_lahir' ? batasLahir() : {})} required={k === 'tgl_lahir'} data-kind={k === 'tgl_lahir' && form[k] !== s.tgl_lahir ? 'lahir' : k === 'nama' || k === 'wali_nama' ? 'nama' : undefined} data-label={k === 'wali_nama' ? 'Nama wali' : undefined} maxLength={PANJANG[k] ?? 120} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />}</Field>)}</div>
-          {fm.error && <p className="error" role="alert">{fm.error}</p>}
-          <div className="actions"><button className="primary" disabled={fm.busy}>Simpan</button><button type="button" onClick={() => { fm.clear(); setForm(null); }}>Batal</button></div>
-        </form>
-      ) : (
-        <>
-          <dl className="kv">{!adaBiodata(s) && <div><dt>Umur</dt><dd>{s.umur === null ? '-' : `${s.umur} tahun`}</dd></div>}{FIELDS.filter(([k]) => k !== 'nama' && k in s).map(([k, label]) => <div key={k}><dt>{label}</dt><dd>{k === 'tgl_lahir' ? tgl(s.tgl_lahir) : (s[k] as string) || '-'}</dd></div>)}{adaBiodata(s) && <><div><dt>Akun login</dt><dd>{s.punya_akun ? 'Ada' : 'Belum ada'}</dd></div><div><dt>Info promo ECC</dt><dd>{s.setuju_promosi ? 'Bersedia' : 'Tidak bersedia'}</dd></div></>}</dl>
-          <div className="actions">
-            {allowed('tagihan', 'read') && <button onClick={() => setKartu(true)}>Kartu bayaran</button>}
-            {canEdit && <button onClick={() => setForm(Object.fromEntries(FIELDS.map(([k]) => [k, s[k] ?? ''])))}>Ubah data</button>}
-            {canEdit && <button onClick={ubahPromosi}>{s.setuju_promosi ? 'Hentikan info promo' : 'Izinkan info promo'}</button>}
-            {isAdmin && <button className={s.status === 'active' ? 'danger' : ''} onClick={ubahStatus}>{s.status === 'active' ? 'Nonaktifkan' : 'Aktifkan'}</button>}
-          </div>
-        </>
-      )}
+      <div className="tabs" role="tablist" aria-label="Detail siswa">{tabs.map(([k, label]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{label}</button>)}</div>
       {ganti && <GantiLevel {...ganti} onClose={() => setGanti(null)} onDone={() => run(async () => setGanti(null))} />}
-      <h3>Program</h3>
+      {tab === 'program' && <>
       <table>
         <thead><tr><th>Program</th><th>Level</th><th>Mulai</th><th>Status</th><th>Gratis</th>{canEdit && <th className="kol-aksi">Aksi</th>}</tr></thead>
         <tbody>
           {d.enrollments.length === 0 && <tr><td colSpan={6} className="muted">Belum ada program.</td></tr>}
           {d.enrollments.map((e) => (
             <tr key={e.id} className={e.status === 'active' ? '' : 'dim'}>
-              <td>{e.program}</td>
+              <td>{e.program}{e.privat && <span className="badge">privat</span>}</td>
               <td>{canTagih && e.status === 'active'
                 ? <select aria-label={`Level ${e.program}`} value={e.level_id} onChange={(ev) => setGanti({ enrollmentId: e.id, levelId: ev.target.value, levelNama: ev.target.selectedOptions[0]!.text })}>
                     {!lk.levels.some((l) => l.value === e.level_id) && <option value={e.level_id}>{e.level}</option>}
@@ -141,15 +133,41 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
         </tbody>
       </table>
       {canEdit && d.enrollments.some((e) => e.status === 'active') && <h3>Jadwal siswa</h3>}
-      {canEdit && d.enrollments.filter((e) => e.status === 'active').map((e) => <JadwalSiswa key={e.id} enrollmentId={e.id} judul={`${e.program} - ${e.level}`} version={ver} />)}
-      {canTagih && <BiayaSiswa siswaId={id} version={ver} onChanged={() => run(async () => {})} />}
+      {canEdit && d.enrollments.filter((e) => e.status === 'active').map((e) => <JadwalSiswa key={e.id} enrollmentId={e.id} judul={`${e.program} - ${e.level}${e.privat ? ' (privat)' : ''}`} version={ver} />)}
       {canEdit && (
         <div className="actions">
-          <select value={add.program_id} onChange={(e) => setAdd({ program_id: e.target.value, level_id: '' })}><option value="">Program…</option>{lk.programs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select>
+          <select value={add.program_id} onChange={(e) => setAdd({ ...add, program_id: e.target.value, level_id: '' })}><option value="">Program…</option>{lk.programs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select>
           <select value={add.level_id} onChange={(e) => setAdd({ ...add, level_id: e.target.value })} disabled={!add.program_id}><option value="">Level…</option>{levels.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select>
-          <button disabled={!add.level_id} onClick={() => run(async () => { await api(`/siswa/${id}/enrollments`, { method: 'POST', body: JSON.stringify({ program_id: Number(add.program_id), level_id: add.level_id }) }); setAdd({ program_id: '', level_id: '' }); })}>Tambah program</button>
+          <select aria-label="Jenis kelas" value={add.privat ? 'privat' : 'biasa'} disabled={!add.program_id} onChange={(e) => setAdd({ ...add, privat: e.target.value === 'privat' })}><option value="biasa">Kelas biasa</option><option value="privat">Kelas privat</option></select>
+          <button disabled={!add.level_id} onClick={() => run(async () => { await api(`/siswa/${id}/enrollments`, { method: 'POST', body: JSON.stringify({ program_id: Number(add.program_id), level_id: add.level_id, privat: add.privat }) }); setAdd({ program_id: '', level_id: '', privat: false }); })}>Tambah program</button>
         </div>
       )}
+      </>}
+      {tab === 'tagihan' && <>
+        <div className="actions"><button onClick={() => setKartu(true)}>Kartu bayaran</button></div>
+      {canTagih && <BiayaSiswa siswaId={id} version={ver} onChanged={() => run(async () => {})} />}
+      </>}
+      {tab === 'belajar' && <BelajarSiswa siswaId={id} />}
+      {tab === 'biodata' && (form ? (
+        <form onSubmit={save} className="stack" noValidate>
+          <div className="grid2">{FIELDS.map(([k, label, type]) => k === 'sekolah' ? null : k === 'kelas_sekolah'
+            ? <IsianSekolah key={k} kelas={form.kelas_sekolah ?? ''} sekolah={form.sekolah ?? ''} daftar={sekolah} errors={fm.errors} onChange={(v) => setForm({ ...form, ...v })} />
+            : <Field key={k} label={label} name={k} hint={k === 'email' && !isAdmin ? 'Dipakai siswa untuk masuk. Hanya Admin atau SA yang dapat mengubahnya.' : undefined} error={fm.errors[k]}>{type === 'pilih'
+            ? <select value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })}><option value="">—</option>{PILIHAN[k]!.map((h) => <option key={h} value={h}>{h}</option>)}</select>
+            : <input type={type} disabled={k === 'email' && !isAdmin} {...(k === 'tgl_lahir' ? batasLahir() : {})} required={k === 'tgl_lahir'} data-kind={k === 'tgl_lahir' && form[k] !== s.tgl_lahir ? 'lahir' : k === 'nama' || k === 'wali_nama' ? 'nama' : undefined} data-label={k === 'wali_nama' ? 'Nama wali' : undefined} maxLength={PANJANG[k] ?? 120} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />}</Field>)}</div>
+          {fm.error && <p className="error" role="alert">{fm.error}</p>}
+          <div className="actions"><button className="primary" disabled={fm.busy}>Simpan</button><button type="button" onClick={() => { fm.clear(); setForm(null); }}>Batal</button></div>
+        </form>
+      ) : (
+        <>
+          <dl className="kv">{!adaBiodata(s) && <div><dt>Umur</dt><dd>{s.umur === null ? '-' : `${s.umur} tahun`}</dd></div>}{FIELDS.filter(([k]) => k !== 'nama' && k in s).map(([k, label]) => <div key={k}><dt>{label}</dt><dd>{k === 'tgl_lahir' ? tgl(s.tgl_lahir) : (s[k] as string) || '-'}</dd></div>)}{adaBiodata(s) && <><div><dt>Akun login</dt><dd>{s.punya_akun ? 'Ada' : 'Belum ada'}</dd></div><div><dt>Info promo ECC</dt><dd>{s.setuju_promosi ? 'Bersedia' : 'Tidak bersedia'}</dd></div></>}</dl>
+          <div className="actions">
+            {canEdit && <button onClick={() => setForm(Object.fromEntries(FIELDS.map(([k]) => [k, s[k] ?? ''])))}>Ubah data</button>}
+            {canEdit && <button onClick={ubahPromosi}>{s.setuju_promosi ? 'Hentikan info promo' : 'Izinkan info promo'}</button>}
+            {isAdmin && <button className={s.status === 'active' ? 'danger' : ''} onClick={ubahStatus}>{s.status === 'active' ? 'Nonaktifkan' : 'Aktifkan'}</button>}
+          </div>
+        </>
+      ))}
     </div>
   );
 }
@@ -165,8 +183,8 @@ export default function SiswaPage() {
       <div className="toolbar">
         <SearchBox value={list.q} onChange={list.setQ} placeholder={biodata ? 'Cari nama, no. induk, email, HP…' : 'Cari nama, no. induk…'} />
         <div className="actions">
-          <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="all">Semua status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option><option value="gratis_habis">Pertemuan gratis habis</option></select>
-          {allowed('unduh_siswa', 'read') && <ExportButton<Pick<Siswa, 'no_induk' | 'nama' | 'status' | 'program_aktif'>> path="/siswa/unduh" params={{ status: status === 'gratis_habis' ? 'active' : status }} q={list.q} filename="siswa" columns={[
+          <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="all">Semua status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option><option value="gratis_habis">Pertemuan gratis habis</option><option value="privat_habis">Paket privat hampir habis</option></select>
+          {allowed('unduh_siswa', 'read') && <ExportButton<Pick<Siswa, 'no_induk' | 'nama' | 'status' | 'program_aktif'>> path="/siswa/unduh" params={{ status: status.endsWith('_habis') ? 'active' : status }} q={list.q} filename="siswa" columns={[
             ['No. induk', (r) => r.no_induk], ['Nama', (r) => r.nama], ['Program aktif', (r) => r.program_aktif], ['Status', (r) => (r.status === 'active' ? 'Aktif' : 'Nonaktif')],
           ]} />}
         </div>
@@ -178,6 +196,7 @@ export default function SiswaPage() {
         <tbody>
           {list.data && list.items.length === 0 && (list.q
             ? <BarisKosong kolom={6} judul="Tidak ada siswa yang cocok" tombol="Hapus pencarian" onClick={() => list.setQ('')}>{biodata ? 'Coba nama, nomor induk, email, atau nomor HP.' : 'Coba nama atau nomor induk.'}</BarisKosong>
+            : status !== 'all' ? <BarisKosong kolom={6} judul={KOSONG[status]!} tombol="Tampilkan semua siswa" onClick={() => setStatus('all')} />
             : <BarisKosong kolom={6} judul="Belum ada siswa" {...(list.data.canWrite ? { tombol: 'Buka Registrasi', ke: '/registrasi' } : {})}>Siswa muncul di sini setelah pendaftarannya disetujui.</BarisKosong>)}
           {list.items.map((s) => (
             <tr key={s.id} className="row-click" tabIndex={0} onClick={() => setOpen(s.id)} onKeyDown={(e) => e.key === 'Enter' && setOpen(s.id)}>

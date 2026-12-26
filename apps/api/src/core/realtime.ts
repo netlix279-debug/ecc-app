@@ -17,7 +17,7 @@ const MAKS_PER_AKUN = 10;
 const TOPIK_SISWA = new Set(['keuangan', 'pesan', 'siswa', 'siswa-perubahan', 'raport', 'ujian', 'kalender', 'pertemuan', 'cuti']);
 /** Topik yang tidak tampil di layar guru. */
 const BUKAN_GURU = new Set(['keuangan', 'pengeluaran', 'tutup-buku']);
-const LANGSUNG = new Set(['master', 'approvals', 'registrasi', 'siswa', 'siswa-perubahan', 'keuangan', 'pesan', 'raport', 'kalender', 'pertemuan', 'cuti', 'access', 'alert', 'pengeluaran', 'tutup-buku', 'payroll', 'sekolah']);
+const LANGSUNG = new Set(['master', 'approvals', 'registrasi', 'siswa', 'siswa-perubahan', 'keuangan', 'pesan', 'raport', 'kalender', 'pertemuan', 'cuti', 'access', 'alert', 'pengeluaran', 'tutup-buku', 'payroll', 'opname-buku', 'pembelian-buku', 'sekolah']);
 
 /** Topik dari alamat yang baru saja mengubah data, atau null bila tidak perlu dikabarkan (mis. login, simpan nilai). */
 export function topikDari(path: string): string | null {
@@ -26,6 +26,7 @@ export function topikDari(path: string): string | null {
   if (a === 'auth') return b === 'forgot' ? 'access' : null;
   if (a === 'akademik') return b === 'ujian' || b === 'absensi' ? b : null;
   if (a === 'pesan' && (b === 'preview' || b === 'inbox')) return null;
+  if (a === 'opname-buku' && c === 'item') return null; // tersimpan per buku selagi menghitung
   return a && LANGSUNG.has(a) ? a : null;
 }
 

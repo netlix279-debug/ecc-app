@@ -28,15 +28,15 @@ html[data-busy] body { cursor: progress; }
 /* ---- field ---- */
 .field { display: grid; gap: 4px; margin-bottom: 8px; align-content: start; }
 .field > label { font-size: 14px; font-weight: 500; margin: 0; }
-.hint { color: var(--muted); font-size: 12.5px; }
-.field-error { color: var(--danger); font-size: 12.5px; }
+.hint { color: var(--muted); font-size: 13px; }
+.field-error { color: var(--danger); font-size: 13px; }
 .field.has-error input, .field.has-error select, .field.has-error textarea { border-color: var(--danger); background: #fff7f6; }
 .bills { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 10px; }
 .bill { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 6px; }
 .bill-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .bill-meta, .bill-amt { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
 .bill-amt { color: var(--ink); }
-.pill { border-radius: 999px; padding: 1px 10px; font-size: 12px; background: #fff3d6; color: #7a5300; align-self: start; }
+.pill { border-radius: 999px; padding: 1px 10px; font-size: 13px; background: #fff3d6; color: #7a5300; align-self: start; }
 .pill.lunas { background: #e3f6ec; color: #14532d; } .pill.terlambat { background: #fbe4e4; color: #8a1f1f; } .pill.netral { background: #e3ecfd; color: #1e4fb5; } .pill.batal { background: #eee; color: #555; }
 .bill.batal { opacity: .6; }
 .pager { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
@@ -153,7 +153,7 @@ input:focus, select:focus, textarea:focus { outline: 0; border-color: var(--acce
 .akun-nav .hp-saja { display: none; }
 @media (max-width: 760px) {
   .akun-nav .lain { display: none; } .akun-nav .hp-saja { display: flex; } .akun-wa { display: none; }
-  .depan-hero { padding: 26px 20px; } .prog li { font-size: 12px; }
+  .depan-hero { padding: 26px 20px; } .prog li { font-size: 13px; }
 }
 
 /* ---- tagihan dan kwitansi siswa ---- */
@@ -181,3 +181,9 @@ input:focus, select:focus, textarea:focus { outline: 0; border-color: var(--acce
 /* empat menu harus muat di HP 360px */
 @media (max-width: 420px) { .site-nav .tabs { gap: 0; } .site-nav .tabs a { padding-inline: 6px; } }
 @media (max-width: 345px) { .site-nav .brand > span:last-child { display: none; } }
+
+/* raport: satu baris per komponen nilai */
+.nilai { width: 100%; border-collapse: collapse; margin: 0 0 16px; } .nilai th, .nilai td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.nilai th { font-size: 13px; font-weight: 600; color: var(--muted); } .nilai th:last-child, .nilai td:last-child { text-align: right; font-weight: 600; }
+@media (max-width: 480px) { .site-nav { padding: 0 8px; gap: 6px; } .site-nav .tabs { gap: 0; } .site-nav .tabs a { padding: 7px 6px; font-size: 13px; } .site-nav .brand { gap: 6px; font-size: 15px; } }
+@media (max-width: 420px) { .site-nav .brand > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }

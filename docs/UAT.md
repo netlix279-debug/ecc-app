@@ -4,7 +4,7 @@ Jalankan sekali di lokal (data dummy) dan sekali di server hasil deploy (databas
 Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di bawah untuk pengecekan manual oleh orang.
 
 ## Web publik (HP dan desktop)
-- [ ] Header: Home, Daftar, Cek status, dan Masuk untuk pengunjung; hanya Home untuk siswa yang sudah masuk, menuju beranda akunnya. Kartu program tanpa teks harga dan jadwal.
+- [ ] Header: Home, Daftar, Cek status, Bantuan, dan Masuk untuk pengunjung; hanya Home untuk siswa yang sudah masuk, menuju beranda akunnya. Kartu program tanpa teks harga dan jadwal.
 - [ ] Persetujuan data dan info promo terpisah; info promo boleh kosong. Kelas, sekolah, tahu ECC dari mana, dan tujuan kursus boleh kosong.
 - [ ] Kelas 8 hanya menampilkan SMP dan MTs; ketik "53" menemukan SMPN 53 Jakarta; sekolah yang tidak ada bisa dikirim lewat Sekolah lain, lalu dirapikan staf di menu Sekolah.
 - [ ] Daftar dewasa: HP wajib; tanpa centang persetujuan ditolak; password minimal 8 karakter.
@@ -66,6 +66,9 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Tarif program/level; buat tagihan course fee; pembayaran sebagian lalu lunas; status ikut berubah.
 - [ ] Ubah jatuh tempo dan nominal hanya Admin/SA dan sebelum ada pembayaran; bulan atau jatuh tempo sebelum tanggal daftar ditolak.
 - [ ] Diskon dan pembatalan hanya Admin/SA; tagihan buku mengurangi stok.
+- [ ] Buku, tab Stock opname: mulai untuk satu program, isi beberapa jumlah, jual satu buku selagi menunggu, lalu setujui. Stok akhir = hasil hitung dikurangi yang terjual. Selisih tanpa alasan ditolak.
+- [ ] Buku, tab Pembelian (Koordinator Program): ajukan, setujui sebagai HR & Keuangan di tab Pengeluaran, catat datang sebagian sebagai Staff (tanpa harga). Stok bertambah, sisanya tetap ditunggu.
+- [ ] Formulir ubah buku tidak punya isian Stok untuk buku aktif.
 - [ ] Ganti level atau tetapkan level Placement Test: dialog menampilkan buku level baru; hanya buku yang dipilih Beli atau Gratis yang ditagihkan. Staff tidak melihat pilihan Gratis.
 - [ ] Dashboard: akrual dan kas bulan berjalan masuk akal; piutang cocok dengan daftar tagihan.
 
@@ -112,3 +115,25 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] SA mencentang Principal dan Guru sekaligus di Ubah peran: muncul peringatan.
 - [ ] Koordinator Program menunjuk pembuat soal, penguji, dan pengawas. Orang yang mengajar pada jam itu tidak bisa dipilih sebagai pengawas. Tidak ada nominal di menu Ujian.
 - [ ] Penguji dari luar kelas bisa mengisi nilai. Setelah tugas ditandai, insentifnya ada di payroll bulan itu.
+
+## Tampilan per halaman (paket C)
+- [ ] Rincian siswa memakai tab. Front Office dan Staff melihat Kehadiran tanpa nilai; guru tidak melihat Tagihan.
+- [ ] Riwayat perubahan berupa kalimat dengan nama datanya, dan bisa dicari dengan kata seperti "menyetujui".
+- [ ] Isian tanggal terbaca "25 Des 2026" setelah dipilih, di laptop dan HP.
+- [ ] Web siswa di HP: Kalender membuka hari terdekat yang ada kelasnya; ujian yang sudah didaftar tidak muncul lagi di Yang bisa diikuti; raport satu baris per komponen.
+- [ ] Pendaftaran di portal dan web: tiga langkah dengan isian yang sama; Data tambahan ada di langkah ketiga dan boleh kosong.
+
+## THR
+- [ ] HR & Keuangan membuka Payroll, tab THR, lalu menyiapkan THR Idul Fitri. Batas bayarnya 7 hari sebelum tanggal yang diisi.
+- [ ] Pegawai bergaji pokok yang sudah setahun mendapat gaji pokok ditambah tunjangan tetap. Yang baru 7 bulan mendapat 7/12-nya. Yang belum sebulan ada di daftar Tidak ikut.
+- [ ] Guru yang hanya dibayar honor memakai rata-rata payroll yang sudah disetujui. Mengganti Upah sebulan tanpa alasan ditolak.
+- [ ] Yang ditandai Tidak ikut hilang dari total, dan Principal melihat alasannya.
+- [ ] Setelah Principal dan SA menyetujui, total muncul di Pengeluaran dengan jenis THR, dan slip THR terbuka di menu Slip gaji masing-masing. Admin tidak melihat nama atau rinciannya.
+- [ ] THR untuk hari raya kedua di tahun yang sama hanya berisi yang belum menerima.
+
+## Perbaikan temuan UAT per role
+- [ ] Memuat ulang halaman beberapa kali dengan cepat tidak membuat pengguna keluar.
+- [ ] Tambah akun: belum ada peran yang tercentang, dan Simpan akun baru aktif setelah satu peran dipilih.
+- [ ] HR & Keuangan: menu Buku menampilkan nama level, dan Kalender berisi libur, kegiatan, kelas, dan ujian semua program tanpa tombol untuk mengubah. Menu Jadwal dan Ujian tidak ada.
+- [ ] Menu Buku: buku nonaktif ada di urutan terakhir.
+- [ ] Menu Siswa dengan saringan yang kosong menampilkan kalimat sesuai saringannya dan tombol Tampilkan semua siswa.

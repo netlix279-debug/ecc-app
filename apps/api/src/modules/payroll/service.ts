@@ -29,9 +29,9 @@ const IURAN_LABEL = { kesehatan: 'BPJS Kesehatan', jht: 'BPJS Jaminan Hari Tua',
 const persenTeks = (n: number) => `${n.toLocaleString('id-ID')}%`;
 
 /* ===================== TARIF ===================== */
-interface Tarif { pegawai_id: string; jenis: JenisTarifGaji; program_id: number | null; nominal: number; berlaku: string }
+export interface Tarif { pegawai_id: string; jenis: JenisTarifGaji; program_id: number | null; nominal: number; berlaku: string }
 /** Nominal yang berlaku pada bulan tanggal itu. Tarif khusus program didahulukan daripada tarif umum. */
-function tarifPada(t: Tarif[], jenis: JenisTarifGaji, tanggal: string, programId?: number): number | null {
+export function tarifPada(t: Tarif[], jenis: JenisTarifGaji, tanggal: string, programId?: number): number | null {
   const cocok = (p: number | null) => t.filter((x) => x.jenis === jenis && x.program_id === p && x.berlaku <= tanggal).sort((a, b) => (a.berlaku < b.berlaku ? 1 : -1))[0]?.nominal;
   return (programId === undefined ? undefined : cocok(programId)) ?? cocok(null) ?? null;
 }
@@ -46,7 +46,8 @@ export const jamBelumDibayar = (db: Db, dari: string, sampai: string) => db.quer
             WHERE a.tanggal BETWEEN $1::date AND $2::date AND (pt.id IS NULL OR pt.guru_pengganti_id IS NOT NULL)
               AND NOT EXISTS (SELECT 1 FROM kegiatan k WHERE k.jenis = 'libur' AND k.aktif AND a.tanggal BETWEEN k.tanggal_mulai AND k.tanggal_selesai)
               AND NOT EXISTS (SELECT 1 FROM payroll_jam pj WHERE pj.jadwal_id = a.jadwal_id AND pj.tanggal = a.tanggal)
-            GROUP BY a.jadwal_id, a.tanggal, pt.id, pt.guru_pengganti_id) x
+            GROUP BY a.jadwal_id, a.tanggal, pt.id, pt.guru_pengganti_id
+           HAVING bool_or(a.status = 'hadir') OR NOT (SELECT jp.privat FROM jadwal jp WHERE jp.id = a.jadwal_id)) x
      JOIN jadwal j ON j.id = x.jadwal_id JOIN guru g ON g.id = coalesce(x.guru_id, j.guru_id) JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id
     WHERE x.menit > 0 ORDER BY x.tanggal, j.jam_mulai, x.jadwal_id`, [dari, sampai]);
 

@@ -54,7 +54,7 @@ export default function Akun({ me, siswa, onKeluar }: { me: Me; siswa: boolean; 
   // menu ujian mengikuti program siswa, dan tidak ada bila programnya belum memakainya
   // di HP empat menu pertama tampil di bawah, sisanya di halaman Lainnya
   const items: [string, string, typeof Receipt, number][] = [
-    ['beranda', 'Beranda', House, 0], ['tagihan', 'Tagihan', Receipt, badge.tagihan], ['kalender', 'Kalender', CalendarRange, 0], ['pesan', 'Pesan', Bell, badge.pesan],
+    ['beranda', 'Home', House, 0], ['tagihan', 'Tagihan', Receipt, badge.tagihan], ['kalender', 'Kalender', CalendarRange, 0], ['pesan', 'Pesan', Bell, badge.pesan],
     ['raport', 'Raport', FileText, 0], ...(me.jenis_ujian?.length ? [['ujian', namaJenisUjian(me.jenis_ujian), ClipboardList, 0] as [string, string, typeof Receipt, number]] : []), ['cuti', 'Cuti', CalendarOff, 0], ['profil', 'Data saya', UserRound, 0], ['bantuan', 'Bantuan', CircleHelp, 0],
   ];
   const lain = items.slice(4);

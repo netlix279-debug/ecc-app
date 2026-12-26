@@ -1,7 +1,7 @@
 import type { Db } from '../../core/db';
-import { AppError, forbidden } from '../../core/errors';
+import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import type { BatasJadwal } from '../../core/scope';
-import { sedangCuti } from '../siswa/jadwal';
+import { pesertaJadwal, sedangCuti } from '../siswa/jadwal';
 
 const WIB = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
 
@@ -54,9 +54,82 @@ export async function pertemuanDi(db: Db, jadwalId: string, tanggal: string): Pr
 /** Pertemuan ini dan yang berikutnya (`minggu` minggu) di kelas yang sama: program, level, dan guru yang sama, mis. Senin dan Kamis. */
 export async function pertemuanSekelas(db: Db, jadwalId: string, dari: string, minggu = 5): Promise<Pertemuan[]> {
   return db.query<Pertemuan>(
-    `SELECT ${COLS} FROM jadwal x JOIN jadwal j ON j.program_id = x.program_id AND j.level_id = x.level_id AND j.guru_id = x.guru_id AND j.status = 'approved'
+    `SELECT ${COLS} FROM jadwal x JOIN jadwal j ON j.program_id = x.program_id AND j.level_id = x.level_id AND j.guru_id = x.guru_id AND j.privat = x.privat AND j.status = 'approved'
        CROSS JOIN LATERAL generate_series(greatest(j.tanggal_mulai, $2::date)::timestamp, least(j.tanggal_selesai, $2::date + $3::int * 7 - 1)::timestamp, interval '1 day') AS d(tgl) ${JOINS}
       WHERE x.id = $1 AND extract(isodow FROM d.tgl) = j.hari ORDER BY d.tgl, j.jam_mulai`, [jadwalId, dari, minggu]);
+}
+
+const tglId = (iso: string) => iso.split('-').reverse().join('/');
+const TANPA = '00000000-0000-0000-0000-000000000000';
+
+export interface JadwalUlang { jadwal_id: string; tanggal: string; tanggal_baru: string; jam_mulai: string; jam_selesai: string; guru_id: string; ruang_id: string; alasan: string }
+/**
+ * Memindah satu pertemuan privat ke tanggal lain, karena pertemuan yang tidak dihadiri tidak hangus (keputusan pemilik).
+ * Pertemuan penggantinya adalah baris jadwal untuk satu tanggal, jadi absensi, kalender, cek bentrok, dan honor berjalan seperti kelas lain.
+ * Absensi belum diisi: pertemuan lama ditiadakan dan semua siswanya pindah. Absensi sudah diisi: hanya siswa yang tidak hadir yang mendapat pengganti.
+ * Panggil di dalam transaksi, setelah hak pengguna atas jadwal dan gurunya diperiksa.
+ */
+export async function jadwalUlang(tx: Db, o: JadwalUlang, actor: string): Promise<string> {
+  const [j] = await tx.query<{ program_id: number; level_id: string; privat: boolean }>('SELECT program_id, level_id, privat FROM jadwal WHERE id = $1 FOR UPDATE', [o.jadwal_id]);
+  const m = await pertemuanDi(tx, o.jadwal_id, o.tanggal);
+  if (!j || !m) throw invalid(`Tidak ada pertemuan kelas ini pada ${tglId(o.tanggal)}.`, 'tanggal');
+  if (!j.privat) throw conflict('Hanya pertemuan kelas privat yang bisa dijadwal ulang.');
+  if (o.jam_selesai <= o.jam_mulai) throw invalid('Jam selesai harus setelah jam mulai.', 'jam_selesai');
+  const kini = hariIniWib();
+  if (o.tanggal_baru < geserHari(kini, -14)) throw invalid('Tanggal pengganti paling lama 14 hari yang lalu.', 'tanggal_baru');
+  if (o.tanggal_baru > geserHari(kini, 180)) throw invalid('Tanggal pengganti paling jauh 6 bulan dari sekarang.', 'tanggal_baru');
+  if (o.tanggal_baru === o.tanggal && o.jam_mulai === m.jam_mulai && o.jam_selesai === m.jam_selesai) throw invalid('Pilih tanggal atau jam yang berbeda.', 'tanggal_baru');
+  const [ada] = await tx.query<{ tanggal: string }>(`SELECT tanggal_mulai::text AS tanggal FROM jadwal WHERE pengganti_jadwal = $1 AND pengganti_tanggal = $2 AND status = 'approved'`, [o.jadwal_id, o.tanggal]);
+  if (ada) throw conflict(`Pertemuan ini sudah dijadwal ulang ke ${tglId(ada.tanggal)}. Batalkan dulu bila ingin memindahkannya lagi.`);
+  const [lb] = await tx.query<{ judul: string }>(`SELECT judul FROM kegiatan k WHERE k.jenis = 'libur' AND k.aktif AND $1::date BETWEEN k.tanggal_mulai AND k.tanggal_selesai LIMIT 1`, [o.tanggal_baru]);
+  if (lb) throw conflict(`Tanggal ${tglId(o.tanggal_baru)} libur (${lb.judul}).`, 'tanggal_baru');
+
+  const peserta = await tx.query<{ id: string; siswa_id: string; nama: string }>(
+    `SELECT e.id, s.id AS siswa_id, s.nama FROM enrollment e JOIN siswa s ON s.id = e.siswa_id LEFT JOIN absensi a ON a.siswa_id = s.id AND a.jadwal_id = $1 AND a.tanggal = $2::date
+      WHERE e.program_id = $3 AND e.level_id = $4 AND e.status = 'active' AND s.status = 'active' AND ${pesertaJadwal('$1', '$2')} AND a.status IS DISTINCT FROM 'hadir'`, [o.jadwal_id, o.tanggal, j.program_id, j.level_id]);
+  if (!peserta.length) throw conflict(m.ada_absensi ? 'Semua siswa hadir di pertemuan ini, jadi tidak ada yang perlu dijadwal ulang.' : 'Belum ada siswa di pertemuan ini.');
+
+  // bentrok diperiksa untuk tanggal penggantinya saja. Pertemuan lama tidak dihitung bila pindahnya hanya berganti jam di hari yang sama
+  const kecuali = o.tanggal_baru === o.tanggal && !m.ada_absensi ? o.jadwal_id : TANPA;
+  await tx.query('SELECT 1 FROM guru WHERE id = $1 FOR UPDATE', [o.guru_id]);
+  const [ruang] = await tx.query<{ aktif: boolean }>('SELECT aktif FROM ruang WHERE id = $1 FOR UPDATE', [o.ruang_id]);
+  if (!ruang?.aktif) throw invalid('Ruang tidak ditemukan atau tidak aktif.', 'ruang_id');
+  if ((await guruSibuk(tx, { tanggal: o.tanggal_baru, mulai: o.jam_mulai, selesai: o.jam_selesai, kecuali, denganCuti: true, guruId: o.guru_id })).size)
+    throw conflict(`Bentrok: guru ini cuti, mengajar, atau bertugas di ujian pada ${tglId(o.tanggal_baru)} jam ${o.jam_mulai}-${o.jam_selesai}.`, 'guru_id');
+  const berjalan = `j.status = 'approved' AND j.id <> $1::uuid AND j.hari = extract(isodow FROM $2::date) AND $2::date BETWEEN j.tanggal_mulai AND j.tanggal_selesai AND j.jam_mulai < $4::time AND j.jam_selesai > $3::time
+        AND NOT EXISTS (SELECT 1 FROM pertemuan p WHERE p.jadwal_id = j.id AND p.tanggal = $2::date AND p.guru_pengganti_id IS NULL)`;
+  const waktu = [kecuali, o.tanggal_baru, o.jam_mulai, o.jam_selesai];
+  const [pakai] = await tx.query(
+    `SELECT 1 FROM jadwal j WHERE j.ruang_id = $5 AND ${berjalan} UNION ALL SELECT 1 FROM ujian u WHERE u.ruang_id = $5 AND u.aktif AND u.tanggal = $2::date AND u.jam_mulai < $4::time AND u.jam_selesai > $3::time LIMIT 1`, [...waktu, o.ruang_id]);
+  if (pakai) throw conflict(`Bentrok: ruang ini sudah dipakai pada ${tglId(o.tanggal_baru)} jam ${o.jam_mulai}-${o.jam_selesai}.`, 'ruang_id');
+  const [siswa] = await tx.query<{ nama: string }>(
+    `SELECT s.nama FROM enrollment_jadwal ej JOIN enrollment e ON e.id = ej.enrollment_id AND e.status = 'active' JOIN siswa s ON s.id = e.siswa_id JOIN jadwal j ON j.id = ej.jadwal_id
+      WHERE e.siswa_id = ANY($5::uuid[]) AND ${berjalan} LIMIT 1`, [...waktu, peserta.map((p) => p.siswa_id)]);
+  if (siswa) throw conflict(`Bentrok: ${siswa.nama} punya kelas lain pada ${tglId(o.tanggal_baru)} jam ${o.jam_mulai}-${o.jam_selesai}.`, 'jam_mulai');
+
+  const [baru] = await tx.query<{ id: string }>(
+    `INSERT INTO jadwal (program_id, level_id, guru_id, ruang_id, hari, jam_mulai, jam_selesai, tanggal_mulai, tanggal_selesai, status, privat, pengganti_jadwal, pengganti_tanggal, created_by)
+     VALUES ($1,$2,$3,$4,extract(isodow FROM $5::date),$6,$7,$5::date,$5::date,'approved',true,$8,$9,$10) RETURNING id`,
+    [j.program_id, j.level_id, o.guru_id, o.ruang_id, o.tanggal_baru, o.jam_mulai, o.jam_selesai, o.jadwal_id, o.tanggal, actor]);
+  await tx.query('INSERT INTO enrollment_jadwal (enrollment_id, jadwal_id) SELECT x, $2 FROM unnest($1::uuid[]) AS x', [peserta.map((p) => p.id), baru!.id]);
+  if (!m.ada_absensi) await tx.query(
+    `INSERT INTO pertemuan (jadwal_id, tanggal, guru_pengganti_id, alasan, created_by) VALUES ($1,$2,NULL,$3,$4)
+     ON CONFLICT (jadwal_id, tanggal) DO UPDATE SET guru_pengganti_id = NULL, alasan = $3, created_by = $4, updated_at = now()`, [o.jadwal_id, o.tanggal, o.alasan, actor]);
+  return baru!.id;
+}
+
+/** Membatalkan pertemuan pengganti dari satu pertemuan. false = pertemuan itu tidak sedang dijadwal ulang. */
+export async function batalJadwalUlang(tx: Db, jadwalId: string, tanggal: string): Promise<boolean> {
+  const [g] = await tx.query<{ id: string; tanggal: string; terpakai: boolean; pindah: boolean }>(
+    `SELECT j.id, j.tanggal_mulai::text AS tanggal, EXISTS (SELECT 1 FROM absensi a WHERE a.jadwal_id = j.id) AS terpakai,
+            EXISTS (SELECT 1 FROM jadwal x WHERE x.pengganti_jadwal = j.id AND x.status = 'approved') AS pindah
+       FROM jadwal j WHERE j.pengganti_jadwal = $1 AND j.pengganti_tanggal = $2 AND j.status = 'approved' FOR UPDATE`, [jadwalId, tanggal]);
+  if (!g) return false;
+  if (g.terpakai) throw conflict(`Absensi pertemuan pengganti ${tglId(g.tanggal)} sudah diisi, jadi tidak bisa dibatalkan.`);
+  if (g.pindah) throw conflict(`Pertemuan pengganti ${tglId(g.tanggal)} sudah dijadwal ulang lagi. Batalkan yang terakhir dulu.`);
+  await tx.query('DELETE FROM enrollment_jadwal WHERE jadwal_id = $1', [g.id]);
+  await tx.query(`UPDATE jadwal SET status = 'inactive', updated_at = now() WHERE id = $1`, [g.id]);
+  return true;
 }
 
 /** Guru yang boleh mengisi absensi suatu pertemuan: pengganti bila ada, selain itu guru jadwalnya. */
@@ -82,10 +155,10 @@ export interface PertemuanAbsensi {
  */
 export async function pertemuanAntara(db: Db, b: BatasJadwal | null, dari: string, sampai: string): Promise<PertemuanAbsensi[]> {
   // Peserta di sini sama dengan pesertaJadwal() di siswa/jadwal.ts, ditulis lain supaya tetap cepat saat datanya banyak. Ubah keduanya bersamaan.
-  // aktif.sampai = akhir jadwal terakhir yang dipilih siswa; tanpa_jadwal = belum memilih atau jadwalnya sudah habis, jadi ikut semua jadwal levelnya.
+  // aktif.sampai = akhir jadwal terakhir yang dipilih siswa; tanpa_jadwal = belum memilih atau jadwalnya sudah habis, jadi ikut semua jadwal biasa levelnya. Kelas privat hanya diikuti yang memilihnya.
   return db.query<PertemuanAbsensi>(
     `WITH aktif AS MATERIALIZED (
-       SELECT e.id, e.siswa_id, e.program_id, e.level_id, e.mulai,
+       SELECT e.id, e.siswa_id, e.program_id, e.level_id, e.mulai, e.privat,
               (SELECT max(jj.tanggal_selesai) FROM enrollment_jadwal ej JOIN jadwal jj ON jj.id = ej.jadwal_id WHERE ej.enrollment_id = e.id AND jj.status = 'approved' AND jj.level_id = e.level_id) AS sampai
          FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE e.status = 'active' AND s.status = 'active'
           AND ($4::boolean OR e.level_id IN (SELECT jd.level_id FROM jadwal jd JOIN guru gd ON gd.id = jd.guru_id WHERE jd.program_id = ANY($5::int[]) OR jd.level_id = ANY($6::uuid[]) OR gd.user_id = $1::uuid
@@ -93,9 +166,9 @@ export async function pertemuanAntara(db: Db, b: BatasJadwal | null, dari: strin
      ), pemilih AS MATERIALIZED (
        SELECT ej.jadwal_id, array_agg(a.siswa_id) AS siswa, array_agg(a.mulai) AS mulai FROM aktif a JOIN enrollment_jadwal ej ON ej.enrollment_id = a.id
          JOIN jadwal jp ON jp.id = ej.jadwal_id AND jp.program_id = a.program_id AND jp.level_id = a.level_id GROUP BY ej.jadwal_id
-     ), tanpa_jadwal AS MATERIALIZED (SELECT * FROM aktif WHERE sampai IS NULL OR sampai < $3::date)
+     ), tanpa_jadwal AS MATERIALIZED (SELECT * FROM aktif WHERE NOT privat AND (sampai IS NULL OR sampai < $3::date))
      SELECT j.id AS jadwal_id, d.tgl::date::text AS tanggal, d.tgl::date = ${WIB} AS hari_ini, left(j.jam_mulai::text, 5) AS jam_mulai, left(j.jam_selesai::text, 5) AS jam_selesai,
-            p.name AS program, l.nama AS level, r.kode AS ruang, coalesce(gp.nama, g.nama) AS guru, CASE WHEN gp.id IS NOT NULL THEN g.nama END AS menggantikan,
+            p.name AS program, l.nama || CASE WHEN j.privat THEN ' privat' ELSE '' END AS level, r.kode AS ruang, coalesce(gp.nama, g.nama) AS guru, CASE WHEN gp.id IS NOT NULL THEN g.nama END AS menggantikan,
             ${libur('d.tgl::date')} AS libur, (pt.id IS NOT NULL AND gp.id IS NULL) AS ditiadakan,
             ps.siswa, ps.peserta, a.n > 0 AS terisi, a.hadir, a.izin, a.sakit, a.alpa
        FROM jadwal j JOIN guru g ON g.id = j.guru_id JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id JOIN ruang r ON r.id = j.ruang_id
@@ -108,7 +181,7 @@ export async function pertemuanAntara(db: Db, b: BatasJadwal | null, dari: strin
        CROSS JOIN LATERAL (SELECT count(DISTINCT x.siswa_id) FILTER (WHERE d.tgl::date >= x.mulai)::int AS siswa, count(DISTINCT x.siswa_id)::int AS peserta
                              FROM (SELECT * FROM unnest(pj.siswa, pj.mulai) AS u(siswa_id, mulai)
                                    UNION ALL SELECT tj.siswa_id, tj.mulai FROM tanpa_jadwal tj
-                                    WHERE tj.program_id = j.program_id AND tj.level_id = j.level_id AND (tj.sampai IS NULL OR tj.sampai < d.tgl::date)) x
+                                    WHERE NOT j.privat AND tj.program_id = j.program_id AND tj.level_id = j.level_id AND (tj.sampai IS NULL OR tj.sampai < d.tgl::date)) x
                             WHERE NOT ${sedangCuti('x.siswa_id', 'd.tgl')}) ps
       WHERE j.status = 'approved' AND extract(isodow FROM d.tgl) = j.hari
         AND ($4::boolean OR j.program_id = ANY($5::int[]) OR j.level_id = ANY($6::uuid[]) OR CASE WHEN gp.id IS NULL THEN g.user_id = $1::uuid ELSE coalesce(gp.user_id = $1::uuid, false) END)

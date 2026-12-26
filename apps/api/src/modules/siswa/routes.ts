@@ -10,7 +10,7 @@ import { likePattern, MAKS_UNDUH, offsetOf, paged, pageQuery, tanpaJumlah } from
 import { authorize } from '../../core/rbac';
 import { batas, bolehProgram, siswaLengkap, siswaScopeSql, tahuJumlahSiswa } from '../../core/scope';
 import { assertLevelsValid, biodataSchema, emailTaken, validateBiodata } from './service';
-import { gantiLevel, hadirSejakMulai, jatahGratis, masihGratis } from '../keuangan/service';
+import { cekTarifPrivat, gantiLevel, hadirSejakMulai, jatahGratis, masihGratis, privatHampirHabis } from '../keuangan/service';
 import { namaResmi } from '../sekolah/service';
 import { daftarUlangBilaPerlu } from '../cuti/service';
 import { metodeBayar, parseSebagian } from '../../core/validators';
@@ -48,12 +48,13 @@ export function siswaRoutes(db: Db) {
 
   r.get('/', authorize('siswa', 'read'), h(async (req, res) => {
     const pq = pageQuery.parse(req.query);
-    const status = z.enum(['active', 'inactive', 'all', 'gratis_habis']).default('all').parse(req.query.status);
+    const status = z.enum(['active', 'inactive', 'all', 'gratis_habis', 'privat_habis']).default('all').parse(req.query.status);
     const args: unknown[] = [];
     const w: string[] = [];
     const sc = siswaScopeSql(req, 's', args);
     if (sc) w.push(sc);
     if (status === 'gratis_habis') w.push(`s.status = 'active' AND EXISTS (SELECT 1 FROM enrollment e WHERE e.siswa_id = s.id AND e.status = 'active' AND ${masihGratis('e')} AND ${hadirSejakMulai('e')} >= e.pertemuan_gratis ${enrTampil(req, args)})`);
+    else if (status === 'privat_habis') w.push(`s.status = 'active' AND EXISTS (SELECT 1 FROM enrollment e WHERE e.siswa_id = s.id AND e.status = 'active' AND ${privatHampirHabis('e')} ${enrTampil(req, args)})`);
     else if (status !== 'all') { args.push(status); w.push(`s.status = $${args.length}`); }
     const lengkap = () => siswaLengkap(actorOf(req), req.scopes!, 's', args);
     // pencarian tidak boleh menebak email atau HP yang tidak ditampilkan
@@ -85,7 +86,7 @@ export function siswaRoutes(db: Db) {
     const item = await load(req, idSchema.parse(req.params.id));
     const args: unknown[] = [item.id];
     const enrollments = await db.query(
-      `SELECT e.id, e.program_id, p.name AS program, e.level_id, l.nama AS level, e.status, e.gratis, ${masihGratis('e')} AS masa_gratis, e.mulai::text AS mulai
+      `SELECT e.id, e.program_id, p.name AS program, e.level_id, l.nama AS level, e.status, e.gratis, ${masihGratis('e')} AS masa_gratis, e.privat, e.mulai::text AS mulai
          FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id WHERE e.siswa_id = $1 ${enrTampil(req, args)} ORDER BY e.status, p.id`, args);
     res.json({ item: biodataUntuk(item), enrollments });
   }));
@@ -162,22 +163,23 @@ export function siswaRoutes(db: Db) {
     needWrite(req);
     const id = idSchema.parse(req.params.id);
     await load(req, id);
-    const b = z.object({ program_id: z.number().int().positive(), level_id: z.guid(), gratis: z.boolean().optional(), alasan }).parse(req.body);
+    const b = z.object({ program_id: z.number().int().positive(), level_id: z.guid(), gratis: z.boolean().optional(), alasan, privat: z.boolean().default(false) }).parse(req.body);
     cekProgram(req, b.program_id);
     cekGratis(req, b);
     await assertLevelsValid(db, [b]);
+    if (b.privat) await cekTarifPrivat(db, b.program_id, b.level_id);
     const [dup] = await db.query(`SELECT 1 FROM enrollment WHERE siswa_id = $1 AND program_id = $2 AND status = 'active'`, [id, b.program_id]);
     if (dup) throw conflict('Siswa sudah aktif di program ini. Ubah levelnya saja.');
     const lain = await db.query<{ level_id: string }>(`SELECT level_id FROM enrollment WHERE siswa_id = $1 AND status = 'active'`, [id]);
-    const jatah = b.gratis ? null : await jatahGratis(db, b.level_id, lain.map((x) => x.level_id), id);
-    const [e] = await db.query<{ id: string }>('INSERT INTO enrollment (siswa_id, program_id, level_id, gratis, pertemuan_gratis) VALUES ($1,$2,$3,$4,$5) RETURNING id', [id, b.program_id, b.level_id, b.gratis ?? false, jatah]);
+    const jatah = b.gratis || b.privat ? null : await jatahGratis(db, b.level_id, lain.map((x) => x.level_id), id);
+    const [e] = await db.query<{ id: string }>('INSERT INTO enrollment (siswa_id, program_id, level_id, gratis, pertemuan_gratis, privat) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id', [id, b.program_id, b.level_id, b.gratis ?? false, jatah, b.privat]);
     await audit(db, { actorId: actorOf(req).userId, action: 'enrollment_create', entity: 'enrollment', entityId: e!.id, meta: b.gratis ? { gratis: true, alasan: b.alasan } : {}, ip: req.ip });
     res.status(201).json({ id: e!.id, pertemuan_gratis: jatah });
   }));
 
   /** Jadwal yang diikuti siswa untuk satu program aktif, beserta pilihan jadwal di levelnya. */
   async function enrollmentAktif(req: Request, eid: string) {
-    const [e] = await db.query<{ program_id: number; level_id: string }>(`SELECT program_id, level_id FROM enrollment WHERE id = $1 AND status = 'active'`, [eid]);
+    const [e] = await db.query<{ program_id: number; level_id: string; privat: boolean }>(`SELECT program_id, level_id, privat FROM enrollment WHERE id = $1 AND status = 'active'`, [eid]);
     if (!e || !bolehProgram(actorOf(req), 'siswa', 'update', e.program_id)) throw new AppError(404, 'NOT_FOUND', 'Program aktif siswa tidak ditemukan.');
     return e;
   }
@@ -185,7 +187,7 @@ export function siswaRoutes(db: Db) {
     needWrite(req);
     const eid = idSchema.parse(req.params.eid);
     const e = await enrollmentAktif(req, eid);
-    const opsi = await jadwalUntuk(db, e.program_id, e.level_id);
+    const opsi = await jadwalUntuk(db, e.program_id, e.level_id, e.privat);
     const dipilih = (await db.query<{ jadwal_id: string }>('SELECT jadwal_id FROM enrollment_jadwal WHERE enrollment_id = $1', [eid])).map((x) => x.jadwal_id);
     res.json({ opsi, dipilih: dipilih.filter((id) => opsi.some((o) => o.id === id)) });
   }));

@@ -28,6 +28,7 @@ const ATURAN: Aturan[] = [
   aturan('keuangan/tagihan/:id(?:/.*)?', milik('tagihan')),
   aturan('keuangan/klaim/:id/.*', `SELECT s.user_id FROM pembayaran_klaim k JOIN tagihan t ON t.id = k.tagihan_id JOIN siswa s ON s.id = t.siswa_id WHERE k.id = $1::uuid`),
   aturan('keuangan/enrollment/:id/.*', milik('enrollment')),
+  aturan('keuangan/privat/:id/beli', milik('enrollment')),
   aturan('siswa/enrollments/:id(?:/.*)?', milik('enrollment')),
   aturan('siswa/:id(?:/.*)?', SISWA),
   aturan('siswa-perubahan', 'sendiri'),

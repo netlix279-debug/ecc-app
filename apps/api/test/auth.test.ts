@@ -48,8 +48,29 @@ describe('auth', () => {
     expect(r1.status).toBe(200);
     const newCookie = (r1.headers['set-cookie'] as unknown as string[])[0]!.split(';')[0]!;
     expect(newCookie).not.toBe(cookie);
+    await ctx.db.query(`UPDATE refresh_tokens SET revoked_at = revoked_at - interval '31 seconds' WHERE revoked_at IS NOT NULL`);
     expect((await request(ctx.app).post('/api/auth/refresh').set('Cookie', cookie!)).status).toBe(401);
     expect((await request(ctx.app).post('/api/auth/refresh').set('Cookie', newCookie)).status).toBe(401);
+  });
+
+  it('token yang baru saja dirotasi masih diterima, tetapi satu sesi tetap satu token aktif', async () => {
+    const { cookie, token } = await loginAs(ctx.app, 'guru@ecc.id');
+    const segarkan = (c: string) => request(ctx.app).post('/api/auth/refresh').set('Cookie', c);
+    const isi = (r: { headers: Record<string, unknown> }) => (r.headers['set-cookie'] as string[])[0]!.split(';')[0]!;
+    const aktif = async () => (await ctx.db.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM refresh_tokens WHERE revoked_at IS NULL AND sesi_id = (SELECT sesi_id FROM refresh_tokens WHERE token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex'))`, [cookie!.split('=')[1]]))[0]!.n;
+    expect((await segarkan(cookie!)).status).toBe(200); // jawabannya tidak pernah sampai ke browser
+    const r2 = await segarkan(cookie!);
+    expect(r2.status).toBe(200);
+    expect(await aktif()).toBe(1);
+    const bersamaan = await Promise.all([segarkan(isi(r2)), segarkan(isi(r2)), segarkan(isi(r2))]);
+    expect(bersamaan.map((r) => r.status)).toEqual([200, 200, 200]);
+    expect(await aktif()).toBe(1);
+    // keluar dengan token yang sudah digantikan tetap menutup sesinya
+    await request(ctx.app).post('/api/auth/logout').set('Cookie', isi(r2)).expect(204);
+    expect(await aktif()).toBe(0);
+    expect((await segarkan(isi(r2))).status).toBe(401);
+    expect((await request(ctx.app).get('/api/auth/me').set(bearer(token))).status).toBe(401);
   });
 
   it('logout mencabut refresh token', async () => {

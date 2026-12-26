@@ -13,6 +13,7 @@ import { rp } from '../kas/service';
 import { bulanLabel } from '../keuangan/service';
 import { geserHari, pertemuanAntara } from '../pertemuan/service';
 import { akhirBulan, harusDisiapkan, hitungPayroll, kunciPayroll, lewatBatas, pengaturanGaji, peringatan, plusBulan, segarkanDraft, SLIP_SQL, totalKeluar, type JumlahSlip, type Payroll } from './service';
+import { antreanThr, muatSlipThr, namaThr, segarkanThr, thrRoutes, type Thr } from './thr';
 
 const idSchema = z.guid();
 const bulan = z.string({ error: 'Pilih bulannya' }).regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Pilih bulannya').transform((x) => `${x}-01`);
@@ -29,6 +30,7 @@ const KOLOM = ['jabatan', 'mulai', 'selesai', 'nik', 'npwp', 'bank', 'no_rekenin
 const iuran = z.object({ ecc: z.number({ error: 'Wajib diisi' }).min(0).max(20), pekerja: z.number({ error: 'Wajib diisi' }).min(0).max(20), batas: nominal(1).nullable() });
 const pengaturanSchema = z.object({ insentif: z.object({ soal: nominal(0), penguji: nominal(0), pengawas: nominal(0) }), bpjs: z.object({ kesehatan: iuran, jht: iuran, jp: iuran, jkk: iuran, jkm: iuran }) });
 
+const segarkan = async (tx: Db) => { await segarkanDraft(tx); await segarkanThr(tx); };
 /** Yang melihat gaji semua orang untuk memeriksa: Principal dan SA. */
 const memutuskan = (a: AuthContext) => isApprover(a.roles, 'payroll');
 const adaSlip = (sa: boolean) => `EXISTS (SELECT 1 FROM payroll_slip s WHERE s.payroll_id = p.id AND s.oleh_sa = ${sa})`;
@@ -47,17 +49,18 @@ async function absensiTertinggal(db: Db, userId: string) {
 export async function antreanPayroll(db: Db, a: AuthContext) {
   const n = async (sql: string, args: unknown[] = []) => (await db.query<{ n: number }>(sql, args))[0]!.n;
   const sa = a.roles.includes('SA'), hr = can(a.roles, 'payroll', 'update') !== null;
-  const bulanIni = `${hariIni().slice(0, 7)}-01`;
+  const bulanIni = `${hariIni().slice(0, 7)}-01`, thr = await antreanThr(db, a, memutuskan(a));
   return {
-    payroll: !memutuskan(a) ? 0 : sa ? await n(`SELECT count(*)::int AS n FROM payroll WHERE status = 'diajukan'`)
-      : await n(`SELECT count(*)::int AS n FROM payroll p WHERE status = 'diajukan' AND umum_at IS NULL AND diajukan_oleh IS DISTINCT FROM $1::uuid AND ${adaSlip(false)}`, [a.userId]),
+    payroll: thr.putus + (!memutuskan(a) ? 0 : sa ? await n(`SELECT count(*)::int AS n FROM payroll WHERE status = 'diajukan'`)
+      : await n(`SELECT count(*)::int AS n FROM payroll p WHERE status = 'diajukan' AND umum_at IS NULL AND diajukan_oleh IS DISTINCT FROM $1::uuid AND ${adaSlip(false)}`, [a.userId])),
     // baru mengingatkan setelah Payroll mulai dipakai
     payroll_siapkan: hr ? await n(`SELECT CASE WHEN EXISTS (SELECT 1 FROM payroll) AND NOT EXISTS (SELECT 1 FROM payroll WHERE bulan >= $1::date AND status <> 'disiapkan') THEN 1 ELSE 0 END AS n`, [plusBulan(bulanIni, -1)]) : 0,
     slip_terkunci: hr ? await n(`SELECT count(DISTINCT pg.id)::int AS n FROM payroll_pegawai pg JOIN users u ON u.id = pg.user_id AND u.status = 'active' AND u.deleted_at IS NULL AND u.slip_dibuka_at IS NULL
-        JOIN payroll_slip s ON s.pegawai_id = pg.id JOIN payroll p ON p.id = s.payroll_id AND p.status = 'disetujui'`) : 0,
+        WHERE EXISTS (SELECT 1 FROM payroll_slip s JOIN payroll p ON p.id = s.payroll_id AND p.status = 'disetujui' WHERE s.pegawai_id = pg.id)
+           OR EXISTS (SELECT 1 FROM thr_slip s JOIN thr t ON t.id = s.thr_id AND t.status = 'disetujui' WHERE s.pegawai_id = pg.id AND s.ikut)`) : 0,
     // absensi lama yang belum diisi; yang 14 hari terakhir sudah dihitung `absensi`
     absensi_gaji: a.roles.includes('Guru') ? (await absensiTertinggal(db, a.userId)).filter((x) => x.tanggal < geserHari(hariIni(), -14)).length : 0,
-    slip: await n(`SELECT count(*)::int AS n FROM payroll_slip s JOIN payroll p ON p.id = s.payroll_id AND p.status = 'disetujui' JOIN payroll_pegawai pg ON pg.id = s.pegawai_id WHERE pg.user_id = $1 AND s.dilihat_at IS NULL`, [a.userId]),
+    slip: thr.slip + await n(`SELECT count(*)::int AS n FROM payroll_slip s JOIN payroll p ON p.id = s.payroll_id AND p.status = 'disetujui' JOIN payroll_pegawai pg ON pg.id = s.pegawai_id WHERE pg.user_id = $1 AND s.dilihat_at IS NULL`, [a.userId]),
   };
 }
 
@@ -80,9 +83,15 @@ export function payrollRoutes(db: Db) {
 
   r.get('/saya', h(async (req, res) => {
     const a = actorOf(req), kunci = await terkunci(a.userId);
-    const items = await db.query<{ id: string; bulan: string }>(
+    const thr = await db.query<Pick<Thr, 'id' | 'hari_raya' | 'tanggal'> & { baru: boolean }>(
+      `SELECT s.id, t.hari_raya, t.tanggal::text AS tanggal, s.dilihat_at IS NULL AS baru FROM thr_slip s JOIN thr t ON t.id = s.thr_id AND t.status = 'disetujui' JOIN payroll_pegawai pg ON pg.id = s.pegawai_id
+        WHERE pg.user_id = $1 AND s.ikut ORDER BY t.tanggal DESC LIMIT 10`, [a.userId]);
+    const gaji = await db.query<{ id: string; bulan: string; baru: boolean }>(
       `SELECT s.id, p.bulan::text AS bulan, s.dilihat_at IS NULL AS baru FROM payroll_slip s JOIN payroll p ON p.id = s.payroll_id AND p.status = 'disetujui' JOIN payroll_pegawai pg ON pg.id = s.pegawai_id
         WHERE pg.user_id = $1 ORDER BY p.bulan DESC LIMIT 60`, [a.userId]);
+    // THR diurutkan menurut hari rayanya, di antara gaji bulan-bulan itu
+    const items = [...gaji.map((x) => ({ id: x.id, jenis: 'gaji', nama: bulanLabel(x.bulan), baru: x.baru, urut: akhirBulan(x.bulan) })), ...thr.map((x) => ({ id: x.id, jenis: 'thr', nama: namaThr(x), baru: x.baru, urut: x.tanggal }))]
+      .sort((x, y) => (x.urut < y.urut ? 1 : -1)).map(({ urut: _, ...x }) => x);
     res.json({ terkunci: kunci, items: kunci ? [] : items, ada: items.length > 0, belum_absensi: a.roles.includes('Guru') ? await absensiTertinggal(db, a.userId) : [] });
   }));
   r.get('/saya/:id', h(async (req, res) => {
@@ -93,6 +102,17 @@ export function payrollRoutes(db: Db) {
     await db.query('UPDATE payroll_slip SET dilihat_at = now() WHERE id = $1 AND dilihat_at IS NULL', [id]);
     res.json({ ...s, baris: s.baris.map(({ tanda: _, ...x }) => x) });
   }));
+
+  r.get('/saya/thr/:id', h(async (req, res) => {
+    const a = actorOf(req), id = idSchema.parse(req.params.id);
+    if (await terkunci(a.userId)) throw forbidden('Slip Anda masih terkunci. Temui HR & Keuangan untuk membukanya.');
+    const s = await muatSlipThr(db, id, a.userId);
+    if (!s?.saya || s.status !== 'disetujui' || !s.ikut) throw new AppError(404, 'NOT_FOUND', 'Slip tidak ditemukan.');
+    await db.query('UPDATE thr_slip SET dilihat_at = now() WHERE id = $1 AND dilihat_at IS NULL', [id]);
+    const { tanda: _t, alasan: _a, ikut_manual: _i, ...isi } = s;
+    res.json(isi);
+  }));
+  r.use('/thr', thrRoutes(db, catat, catatLihat));
 
   async function muatSlip(id: string, userId: string) {
     const [s] = await db.query<JumlahSlip & { payroll_id: string; bulan: string; status: Payroll['status']; dibayar: string | null }>(
@@ -159,7 +179,7 @@ export function payrollRoutes(db: Db) {
         `INSERT INTO payroll_pegawai (user_id, guru_id, ${KOLOM.join(', ')}, created_by) VALUES ($1, (SELECT g.id FROM guru g WHERE g.user_id = $1 AND NOT EXISTS (SELECT 1 FROM payroll_pegawai y WHERE y.guru_id = g.id)), ${KOLOM.map((_, i) => `$${i + 2}`).join(', ')}, $${KOLOM.length + 2}) RETURNING id`,
         [userId, ...KOLOM.map((k) => d[k]), actorOf(req).userId]);
       await catat(tx, req, 'payroll_pegawai_buat', x!.id);
-      await segarkanDraft(tx);
+      await segarkan(tx);
       return x!.id;
     });
     res.status(201).json({ id });
@@ -176,7 +196,7 @@ export function payrollRoutes(db: Db) {
       }
       await tx.query(`UPDATE payroll_pegawai SET ${KOLOM.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1`, [id, ...KOLOM.map((k) => d[k])]);
       await catat(tx, req, 'payroll_pegawai_ubah', id);
-      await segarkanDraft(tx);
+      await segarkan(tx);
     });
     res.status(204).end();
   }));
@@ -199,7 +219,7 @@ export function payrollRoutes(db: Db) {
         `INSERT INTO payroll_tarif (pegawai_id, jenis, program_id, nominal, berlaku, created_by) VALUES ($1,$2,$3,$4,$5,$6)
          ON CONFLICT (pegawai_id, jenis, coalesce(program_id, 0), berlaku) DO UPDATE SET nominal = $4, created_by = $6, created_at = now()`, [id, b.jenis, b.program_id, b.nominal, b.berlaku, actorOf(req).userId]);
       await catat(tx, req, 'payroll_tarif_simpan', id, { jenis: b.jenis, berlaku: b.berlaku });
-      await segarkanDraft(tx);
+      await segarkan(tx);
     });
     res.status(204).end();
   }));
@@ -212,7 +232,7 @@ export function payrollRoutes(db: Db) {
       if (kunci && t.berlaku <= kunci) throw conflict('Tarif ini sudah dipakai di slip, jadi tidak bisa dihapus. Isi tarif baru untuk bulan berikutnya.');
       await tx.query('DELETE FROM payroll_tarif WHERE id = $1', [tid]);
       await catat(tx, req, 'payroll_tarif_hapus', id, t);
-      await segarkanDraft(tx);
+      await segarkan(tx);
     });
     res.status(204).end();
   }));
@@ -225,7 +245,7 @@ export function payrollRoutes(db: Db) {
       await muatPegawai(tx, id);
       await tx.query('INSERT INTO payroll_pinjaman (pegawai_id, jumlah, cicilan, mulai, keterangan, created_by) VALUES ($1,$2,$3,$4,$5,$6)', [id, b.jumlah, b.cicilan, b.mulai, b.keterangan, actorOf(req).userId]);
       await catat(tx, req, 'payroll_kasbon_buat', id);
-      await segarkanDraft(tx);
+      await segarkan(tx);
     });
     res.status(201).json({ ok: true });
   }));
@@ -239,7 +259,7 @@ export function payrollRoutes(db: Db) {
       if ((b.cicilan ?? 0) > x.jumlah) throw invalid('Tidak boleh melebihi jumlah kasbon', 'cicilan');
       await tx.query('UPDATE payroll_pinjaman SET cicilan = coalesce($2, cicilan), batal = $3 WHERE id = $1', [id, b.cicilan ?? null, b.batal ?? false]);
       await catat(tx, req, b.batal ? 'payroll_kasbon_hentikan' : 'payroll_kasbon_ubah', x.pegawai_id);
-      await segarkanDraft(tx);
+      await segarkan(tx);
     });
     res.status(204).end();
   }));
@@ -265,7 +285,7 @@ export function payrollRoutes(db: Db) {
     await db.transaction(async (tx) => {
       await tx.query(`INSERT INTO settings (key, value, updated_by) VALUES ('payroll',$1,$2) ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = now(), updated_by = $2`, [JSON.stringify(b), actorOf(req).userId]);
       await catat(tx, req, 'payroll_pengaturan', 'pengaturan');
-      await segarkanDraft(tx);
+      await segarkan(tx);
     });
     res.status(204).end();
   }));
@@ -436,6 +456,7 @@ export function payrollRoutes(db: Db) {
       }
       await tx.query(`UPDATE payroll SET status = 'disetujui', pengeluaran_id = $2 WHERE id = $1`, [id, keluar]);
       await catat(tx, req, 'payroll_terbit', id, { bulan: p.bulan });
+      await segarkanThr(tx); // rata-rata upah guru ikut bulan yang baru terbit ini
     });
     res.status(204).end();
   }));

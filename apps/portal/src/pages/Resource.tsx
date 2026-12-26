@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { HARI, RESOURCES, STATUS_DATA, type Field, type Resource } from '../resources';
-import { InputRupiah, rupiah, tgl } from '@ecc/ui';
+import { InputTanggal, InputRupiah, rupiah, tgl } from '@ecc/ui';
 import { BarisKosong } from '../components/Kosong';
 import FormField from '../components/Field';
 import { useForm } from '../form';
@@ -24,7 +24,7 @@ function display(f: Field, row: Row, lk: Lookups): string {
   if (f.type === 'money') return rupiah(v);
   if (f.type === 'date') return tgl(v);
   if (f.type === 'bool') return v ? 'Ya' : 'Tidak';
-  if (f.type === 'select' && f.source) return String(lk[f.source].find((o) => o.value === v)?.label ?? '-');
+  if (f.type === 'select' && f.source) return String(lk[f.source].find((o) => o.value === v)?.label ?? row[f.key.replace(/_id$/, '_nama')] ?? '-');
   return String(v);
 }
 
@@ -49,6 +49,7 @@ function Input({ f, value, onChange, lk, form, ...attrs }: { f: Field; value: an
   }
   if (f.type === 'bool') return <label className="check"><input {...attrs} type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />Ya</label>;
   if (f.type === 'money') return <InputRupiah {...attrs} required={f.required} value={value} onChange={(x) => onChange(x === '' ? null : Number(x))} />;
+  if (f.type === 'date') return <InputTanggal {...attrs} required={f.required} value={value ?? ''} onChange={(e) => onChange(e.target.value === '' && !f.required ? null : e.target.value)} />;
   const numeric = f.type === 'number';
   return (
     <input
@@ -72,8 +73,8 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
   const isian = res.fields.filter((f) => !f.harga || allowed('harga_buku', 'update'));
   const list = usePaged<Row, { canWrite: boolean }>(`/master/${res.key}`, undefined, dariUrl('q'));
   /** Isian yang tampil di formulir. Kolom yang tidak dikirim API untuk peran ini (mis. alamat guru) tidak ditawarkan saat mengubah, supaya tidak tertimpa kosong. */
-  const isianUntuk = (row: Row | 'new') => (row === 'new' ? isian : isian.filter((f) => !f.createOnly && f.key in row)
-    // harga buku yang memang belum diisi tidak menghalangi perubahan lain, misalnya stok
+  const isianUntuk = (row: Row | 'new') => (row === 'new' ? isian : isian.filter((f) => !f.createOnly && f.key in row && !(f.key === 'stok' && row.status === 'approved'))
+    // harga buku yang memang belum diisi tidak menghalangi perubahan lain, misalnya penerbit
     .map((f) => (f.harga && row.status === 'approved' && row[f.key] === null ? { ...f, required: false, hint: 'Belum diisi. Buku belum bisa ditagihkan sampai harga jualnya diisi.' } : f)));
   const rows = list.items;
   const canWrite = list.data?.canWrite ?? false;
@@ -165,6 +166,7 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
         <Drawer isian onClose={() => setEditing(null)}><form className="panel" noValidate onSubmit={fm.submit(() => save(true))}>
           <h2>{editing === 'new' ? `Tambah ${res.title.toLowerCase()}` : `Ubah ${res.title.toLowerCase()}`}</h2>
           {editing !== 'new' && editing.status === 'approved' && <p className="muted">Perubahan perlu disetujui dulu. Data lama tetap berlaku sampai saat itu.</p>}
+          {res.key === 'buku' && editing !== 'new' && editing.status === 'approved' && <p className="muted">Stok sekarang {editing.stok}. Stok diubah lewat tab Stock opname atau Pembelian.</p>}
           {res.key === 'buku' && isian.length < res.fields.length && <p className="muted">Harganya diisi Koordinator Program atau Admin saat menyetujui.</p>}
           {isianUntuk(editing).map((f) => (
             <FormField key={f.key} hint={f.hint} label={f.label + (f.required ? ' *' : '')} name={f.key} error={fm.errors[f.key]}>
