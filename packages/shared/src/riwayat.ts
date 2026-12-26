@@ -34,7 +34,7 @@ const KALIMAT: Record<string, string> = {
   payroll_buka: 'membuka payroll bulan {o}', payroll_hitung: 'menghitung ulang payroll {o}', payroll_hapus: 'menghapus payroll {o}', payroll_ajukan: 'mengajukan payroll {o}', payroll_kembalikan: 'mengembalikan payroll {o} untuk diperbaiki', payroll_setujui: 'menyetujui payroll {o}', payroll_terbit: 'menerbitkan slip gaji {o}',
   slip_lihat: 'membuka slip gaji {o}', slip_buka_kunci: 'membuka kunci slip gaji {o}', slip_baris_tambah: 'menambah baris di slip gaji', slip_baris_hapus: 'menghapus baris di slip gaji',
 
-  thr_lihat: 'membuka rincian {o}', thr_buka: 'menyiapkan {o}', thr_ubah_dasar: 'mengubah dasar {o}', thr_ubah_tanggal: 'mengubah tanggal {o}', thr_ajukan: 'mengajukan {o}', thr_kembalikan: 'mengembalikan {o} untuk diperbaiki', thr_setujui: 'menyetujui {o}', thr_terbit: 'menerbitkan slip {o}', thr_hapus: 'menghapus {o}',
+  thr_lihat: 'membuka rincian {o}', thr_buka: 'menyiapkan {o}', thr_ubah_dasar: 'mengubah dasar perhitungan THR', thr_ubah_tanggal: 'mengubah tanggal THR', thr_ajukan: 'mengajukan {o}', thr_kembalikan: 'mengembalikan {o} untuk diperbaiki', thr_setujui: 'menyetujui {o}', thr_terbit: 'menerbitkan slip {o}', thr_hapus: 'menghapus {o}',
   opname_mulai: 'memulai stock opname {o}', opname_ajukan: 'mengajukan hasil stock opname {o}', opname_setujui: 'menyetujui stock opname {o}', opname_kembalikan: 'mengembalikan stock opname {o} untuk dihitung lagi', opname_batal: 'membatalkan stock opname {o}',
   pembelian_buku_terima: 'mencatat penerimaan buku {o}', pembelian_buku_batal_terima: 'membatalkan penerimaan buku {o}', pembelian_buku_tutup: 'menutup pembelian buku {o}',
 
