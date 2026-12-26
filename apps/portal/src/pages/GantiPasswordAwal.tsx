@@ -22,7 +22,7 @@ export default function GantiPasswordAwal() {
         const d = await api<{ accessToken: string; user: User }>('/auth/password', { method: 'POST', body: JSON.stringify({ current: pw.current, next: pw.next }) });
         setSession(d.accessToken, d.user);
       })}>
-        <h2>Ganti password Anda</h2>
+        <h1>Ganti password Anda</h1>
         <p className="lc-sub">Password akun {user?.email} dibuatkan oleh kantor. Buat password Anda sendiri untuk melanjutkan.</p>
         {f.error && <div className="lc-alert" role="alert"><AlertCircle size={18} /><div><strong>Belum berhasil</strong><span>{f.error}</span></div></div>}
         <Field label="Password dari kantor" name="current" error={f.errors.current}><IconInput icon={Lock} reveal required autoFocus autoComplete="current-password" value={pw.current} onChange={isi('current')} /></Field>

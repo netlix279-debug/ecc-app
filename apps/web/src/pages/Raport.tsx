@@ -21,20 +21,20 @@ export default function Raport() {
     return (
       <section>
         <button onClick={() => setD(null)}>Kembali</button>
-        <h3>Raport {d.program} - {d.level}</h3>
+        <h2 className="sub">Raport {d.program} - {d.level}</h2>
         <p className="muted">{d.periode}</p>
         <p>Rata-rata nilai: <strong>{d.rata_rata ?? '-'}</strong></p>
         <table className="nilai"><thead><tr><th>Komponen</th><th>Bobot</th><th>Nilai</th></tr></thead>
           <tbody>{s.komponen.map((k) => <tr key={k.nama}><td>{k.nama}</td><td>{k.bobot}%</td><td>{k.nilai ?? '-'}</td></tr>)}</tbody></table>
         <p>Kehadiran: <strong>{s.absensi.persen === null ? '-' : s.absensi.persen + '%'}</strong> <span className="muted">(hadir {s.absensi.hadir}, izin {s.absensi.izin}, sakit {s.absensi.sakit}, alpa {s.absensi.alpa})</span></p>
-        {s.ujian.length > 0 && <><h4>Ujian / try out</h4><table className="nilai"><thead><tr><th>Nama</th><th>Tanggal</th><th>Hasil</th></tr></thead><tbody>{s.ujian.map((u) => <tr key={u.nama + u.tanggal}><td>{u.nama}</td><td>{tgl(u.tanggal)}</td><td>{u.nilai}</td></tr>)}</tbody></table></>}
+        {s.ujian.length > 0 && <><h3>Ujian / try out</h3><table className="nilai"><thead><tr><th>Nama</th><th>Tanggal</th><th>Hasil</th></tr></thead><tbody>{s.ujian.map((u) => <tr key={u.nama + u.tanggal}><td>{u.nama}</td><td>{tgl(u.tanggal)}</td><td>{u.nilai}</td></tr>)}</tbody></table></>}
         {d.catatan && <p><strong>Catatan guru:</strong> {d.catatan}</p>}
       </section>
     );
   }
   return (
     <section>
-      <h2>Raport</h2>
+      <h1>Raport</h1>
       {rows.length === 0 && <Kosong judul="Belum ada raport" ke="/akun/kalender" tombol="Lihat kalender">Raport muncul di sini setelah diterbitkan di akhir periode belajar.</Kosong>}
       <ul className="bills">
         {rows.map((r) => (

@@ -32,7 +32,7 @@ export default function Bantuan({ siswa }: { siswa?: boolean }) {
   const wa = usePublicInfo()?.kontak_wa;
   return (
     <section className="bantuan">
-      <h2>Bantuan</h2>
+      <h1>Bantuan</h1>
       {(siswa ? SISWA : UMUM).map(([t, j]) => <details key={t}><summary>{t}</summary><p>{j}</p></details>)}
       {wa
         ? <p>Belum terjawab? <a className="btn-link" href={waLink(wa, 'Halo admin ECC, saya butuh bantuan.')} target="_blank" rel="noreferrer"><MessageCircle size={16} aria-hidden />Tanya admin lewat WhatsApp</a></p>

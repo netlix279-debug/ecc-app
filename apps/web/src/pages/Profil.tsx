@@ -33,7 +33,7 @@ function DataSaya() {
   });
   return (
     <section>
-      <h2>Data saya</h2>
+      <h1>Data saya</h1>
       <p className="muted">Email akun: {d.siswa.email}. Perubahan data harus disetujui admin sebelum berlaku.</p>
       {msg && <p className="ok" role="status">{msg}</p>}
       {d.terakhir && !d.pending && <p className={d.terakhir.status === 'approved' ? 'ok' : 'error'}>Pengajuan terakhir {d.terakhir.status === 'approved' ? 'disetujui' : `ditolak${d.terakhir.reason ? `: ${d.terakhir.reason}` : ''}`}.</p>}
@@ -95,7 +95,7 @@ export function GantiPassword({ onSelesai, awal, onKeluar }: { onSelesai: (user:
       if (r?.accessToken) setToken(r.accessToken);
       await onSelesai(r.user);
     })}>
-      <h3>{awal ? 'Buat password Anda sendiri' : 'Ganti password'}</h3>
+      <h2 className="sub">{awal ? 'Buat password Anda sendiri' : 'Ganti password'}</h2>
       {awal && <p className="muted">Password akun ini dibuatkan kantor. Ganti dulu sebelum melanjutkan.</p>}
       <div className="grid satu-kolom">
         <Field label={awal ? 'Password dari kantor' : 'Password saat ini'} name="current" error={fm.errors.current}><PasswordInput required autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>

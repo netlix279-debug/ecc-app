@@ -37,7 +37,7 @@ export default function Status() {
   const [langkah, kini] = st ? tahap(st) : [[], 0];
   return (
     <div className="card">
-      <h2>Cek status pendaftaran</h2>
+      <h1>Cek status pendaftaran</h1>
       <form onSubmit={fm.submit(async () => { setMsg(''); setSt(null); await check(); })} className="cek-form" noValidate>
         <Field label="Kode pendaftaran" name="kode" error={fm.errors.kode}><input required placeholder="REG-XXXXXXXXXX" autoCapitalize="characters" value={q.kode} onChange={(e) => setQ({ ...q, kode: e.target.value })} /></Field>
         <Field label="Email" name="email" error={fm.errors.email}><input type="email" inputMode="email" required value={q.email} onChange={(e) => setQ({ ...q, email: e.target.value })} /></Field>

@@ -26,7 +26,7 @@ export default function AuthSplit({ brand, headline, lead, points, footLeft, foo
       <aside className="login-brand">
         <div className="lb-top"><span className="logo lg"><GraduationCap size={22} /></span><strong>{brand}</strong></div>
         <div className="lb-body">
-          <h1>{headline}</h1>
+          <p className="lb-judul">{headline}</p>
           <p>{lead}</p>
           <div className="lb-preview" aria-hidden="true">
             <div className="lbp-bar"><i /><i /><i /></div>

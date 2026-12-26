@@ -463,6 +463,9 @@ Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan 
 - Tab memakai garis bawah di kedua aplikasi; kotak biru penuh hanya untuk tombol utama. Di layar sempit tab digulir ke samping, kecuali yang membawa angka menunggu (kelas `semua`).
 - Judul tab browser diawali nama halaman. Halaman baru di web ditambahkan ke `JUDUL` di `App.tsx`; portal mengikuti `titleFor`.
 - Kata lain untuk pencarian ditulis di `kata` (`menu.ts`) dan di daftar `SISWA` (`CariWeb.tsx`). Nama siswa yang mirip hanya ditawarkan bila tidak ada yang cocok, dengan batas data yang sama.
+- Kolom uang di tabel portal rata kanan otomatis: `labelCells` (`Layout.tsx`) menandai kolom yang semua isinya diawali "Rp" dengan `data-uang`. Tabel baru tidak perlu kelas tambahan.
+- Kartu tabel di HP dibuka lewat tombol sungguhan yang ditambahkan `labelCells` di sel terakhir (`sel-lipat`); status bukanya di `tr[data-buka]`. Seluruh kartu tetap bisa diketuk.
+- Tiap halaman web dan halaman masuk punya satu `h1`; bagian di dalamnya memakai `h2.sub`. Tombol Keluar siswa di HP ada di halaman Lainnya.
 
 ## Private menjadi level, dan tambahan formulir pendaftaran (2026-12-26, migrasi 036)
 - Keputusan pemilik: privat dipilih sebagai level, untuk sekarang hanya di Bahasa Inggris; pilihan kelas biasa atau privat dihapus. Bimbel tidak bisa didaftarkan privat. Membuka privat di program lain cukup dengan satu baris `levels` ber-`privat` dan tarif `privat8`-nya.

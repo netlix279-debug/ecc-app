@@ -54,7 +54,7 @@ function FormTutup({ s, onDone }: { s: Siap; onDone: (x: Tutup) => void }) {
       <Field label={adaBelum ? 'Uang apa yang belum tercatat *' : 'Catatan'} name="catatan" error={fm.errors.catatan}><input required={adaBelum} maxLength={500} value={f.catatan} onChange={(e) => setF({ ...f, catatan: e.target.value })} /></Field>
       {f.uang_fisik !== '' && sisa >= 0 && <p className="muted" style={{ margin: 0 }}>Uang yang tinggal di loket untuk hari berikutnya: <strong>{rp(sisa)}</strong></p>}
       {fm.error && <p className="error" role="alert">{fm.error}</p>}
-      <div><button className="primary" disabled={fm.busy}><LockKeyhole size={16} aria-hidden />Tutup buku</button></div>
+      <div><button className="primary tombol-ikon" disabled={fm.busy}><LockKeyhole size={16} aria-hidden />Tutup buku</button></div>
     </form>
   );
 }

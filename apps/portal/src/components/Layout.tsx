@@ -29,12 +29,19 @@ function initialCollapsed() {
 /**
  * Di layar sempit tabel ditampilkan sebagai kartu: judul kolom disalin ke atribut data-label tiap sel.
  * `<table data-kartu="Nama,No. HP,Status">` = kartu ringkas: kolom pertama jadi judul, kolom terakhir di kanan atas, di antaranya info penting.
- * Kolom lain baru tampil setelah kartunya diketuk. Baris `row-click` membuka panel rincian, jadi tidak dilipat.
+ * Kolom lain baru tampil setelah kartunya diketuk, atau lewat tombol di sel tambahan paling akhir (hanya di layar sempit). Baris `row-click` membuka panel rincian, jadi tidak dilipat.
  */
 function labelCells(root: ParentNode, mobile: boolean) {
   root.querySelectorAll('table').forEach((t) => {
     const heads = Array.from(t.querySelectorAll('thead th')).map((h) => (h.textContent ?? '').trim());
     const kartu = t.dataset.kartu?.split(',');
+    const baris = Array.from(t.querySelectorAll('tbody tr')).filter((tr) => !tr.querySelector('td[colspan]'));
+    // kolom uang rata kanan (CSS data-uang); kelas milik React, jadi dipakai atribut
+    heads.forEach((_, i) => {
+      const isi = baris.map((tr) => tr.children[i]?.textContent?.trim() ?? '').filter((x) => x && x !== '-');
+      const uang = isi.length > 0 && isi.every((x) => /^-?\s?Rp\s?-?\d/.test(x));
+      [t.querySelectorAll('thead th')[i], ...baris.map((tr) => tr.children[i])].forEach((c) => c?.toggleAttribute('data-uang', uang));
+    });
     t.querySelectorAll('tbody tr').forEach((tr) => {
       Array.from(tr.children).forEach((td, i) => {
         if (heads[i] === undefined || td.hasAttribute('colspan')) return;
@@ -44,18 +51,23 @@ function labelCells(root: ParentNode, mobile: boolean) {
         td.setAttribute('data-hp', k < 0 ? 'rinci' : k === 0 ? 'judul' : k === kartu.length - 1 ? 'status' : 'info');
       });
       if (!kartu || tr.classList.contains('row-click') || tr.querySelector('td[colspan]')) return;
-      if (mobile && !tr.hasAttribute('data-lipat')) { tr.setAttribute('data-lipat', ''); tr.setAttribute('tabindex', '0'); tr.setAttribute('aria-expanded', 'false'); }
-      else if (!mobile && tr.hasAttribute('data-lipat')) for (const a of ['data-lipat', 'tabindex', 'aria-expanded']) tr.removeAttribute(a);
+      if (mobile && !tr.hasAttribute('data-lipat')) {
+        tr.setAttribute('data-lipat', '');
+        const sel = document.createElement('td'), tombol = document.createElement('button');
+        sel.className = 'sel-lipat'; tombol.type = 'button'; tombol.textContent = 'Lihat rincian'; tombol.setAttribute('aria-expanded', 'false');
+        sel.append(tombol); tr.append(sel);
+      } else if (!mobile && tr.hasAttribute('data-lipat')) { tr.querySelector('.sel-lipat')?.remove(); tr.removeAttribute('data-lipat'); tr.removeAttribute('data-buka'); }
+      if (mobile) tr.querySelector('.sel-lipat button')?.setAttribute('aria-description', tr.querySelector('[data-hp=judul]')?.textContent?.trim() ?? '');
     });
   });
 }
 /** Ketuk kartu ringkas = buka atau tutup rinciannya; tombol dan isian di dalamnya tetap bekerja sendiri. */
-function lipat(e: MouseEvent | KeyboardEvent) {
+function lipat(e: MouseEvent) {
   const el = e.target as HTMLElement;
   const tr = el.closest<HTMLElement>('tr[data-lipat]');
-  if (!tr || el.closest('a, button, input, select, textarea, label') || (e instanceof KeyboardEvent && (el !== tr || (e.key !== 'Enter' && e.key !== ' ')))) return;
-  if (e instanceof KeyboardEvent) e.preventDefault();
-  tr.setAttribute('aria-expanded', String(tr.getAttribute('aria-expanded') !== 'true'));
+  if (!tr || (!el.closest('.sel-lipat') && el.closest('a, button, input, select, textarea, label'))) return;
+  const buka = tr.toggleAttribute('data-buka'), tombol = tr.querySelector('.sel-lipat button');
+  if (tombol) { tombol.setAttribute('aria-expanded', String(buka)); tombol.textContent = buka ? 'Tutup rincian' : 'Lihat rincian'; }
 }
 
 function useMobile() {
@@ -91,8 +103,8 @@ function LayoutInner() {
     // di layar sempit tab bisa digulir ke samping; yang dipilih digeser supaya terlihat utuh
     const tab = (e: Event) => (e.target as HTMLElement).closest('[role=tab]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     document.addEventListener('click', tab);
-    el.addEventListener('click', lipat); el.addEventListener('keydown', lipat);
-    return () => { mo.disconnect(); document.removeEventListener('click', tab); el.removeEventListener('click', lipat); el.removeEventListener('keydown', lipat); };
+    el.addEventListener('click', lipat);
+    return () => { mo.disconnect(); document.removeEventListener('click', tab); el.removeEventListener('click', lipat); };
   }, [mobile]);
   const isCollapsed = collapsed && !mobile;
   const total = totalAntrean(antrean);

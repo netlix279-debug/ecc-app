@@ -66,12 +66,12 @@ export default function Cuti() {
   const riwayat = d.items.filter((x) => x !== c);
   return (
     <section className="stack-web">
-      <h2 style={{ margin: 0 }}>Cuti</h2>
+      <h1 style={{ margin: 0 }}>Cuti</h1>
       {msg && <p className="banner good" role="status">{msg}</p>}
       {galat && <p className="error" role="alert">{galat}</p>}
       {c && (
         <div className="card">
-          <h3 style={{ marginTop: 0 }}>Cuti mulai {tgl(c.tanggal_mulai)} <span className={`pill ${STATUS[c.status][1]}`}>{STATUS[c.status][0]}</span></h3>
+          <h2 className="sub" style={{ marginTop: 0 }}>Cuti mulai {tgl(c.tanggal_mulai)} <span className={`pill ${STATUS[c.status][1]}`}>{STATUS[c.status][0]}</span></h2>
           <p className="muted" style={{ margin: 0 }}>Bebas biaya kursus: {bulanCuti(c)}</p>
           <p>{c.status === 'pending' ? 'Pengajuan terkirim dan menunggu persetujuan admin. Hasilnya muncul di halaman ini. Selama belum disetujui, kelas dan tagihan berjalan seperti biasa.' : teks(c)}</p>
           {c.pilihan_kembali.length > 0 && !masuk && <div className="actions" style={baris}>{c.pilihan_kembali.map((t) => <button key={t} className="primary" onClick={() => setMasuk(t)}>Masuk lagi {t === hariIniWib() ? 'hari ini' : tgl(t)}</button>)}</div>}
@@ -86,7 +86,7 @@ export default function Cuti() {
       )}
       {!c && (
         <form className="card" onSubmit={ajukan} noValidate>
-          <h3 style={{ marginTop: 0 }}>Ajukan cuti</h3>
+          <h2 className="sub" style={{ marginTop: 0 }}>Ajukan cuti</h2>
           <ul className="muted" style={{ paddingLeft: 20 }}>
             <li>Cuti boleh mulai tanggal berapa pun. Bila mulai di tengah bulan, bulan itu tetap ditagih penuh.</li>
             <li>Bebas biaya kursus mulai tanggal 1 berikutnya, paling lama {d.maks_bulan} bulan.</li>
@@ -103,7 +103,7 @@ export default function Cuti() {
           <button className="primary" disabled={fm.busy}>Ajukan cuti</button>
         </form>
       )}
-      {riwayat.length > 0 && <div className="card"><h3 style={{ marginTop: 0 }}>Riwayat</h3>
+      {riwayat.length > 0 && <div className="card"><h2 className="sub" style={{ marginTop: 0 }}>Riwayat</h2>
         <ul className="kw-daftar">{riwayat.map((x) => <li key={x.id}><span><strong>Mulai {tgl(x.tanggal_mulai)}</strong>{x.reason ? `Alasan penolakan: ${x.reason}` : x.tanggal_kembali ? `Masuk lagi ${tgl(x.tanggal_kembali)}` : x.alasan}</span><span className={`pill ${STATUS[x.status][1]}`}>{STATUS[x.status][0]}</span></li>)}</ul></div>}
     </section>
   );

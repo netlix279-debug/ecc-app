@@ -36,7 +36,7 @@
 .login-brand::after { content: ""; position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,.08) 1px, transparent 1px); background-size: 22px 22px; mask-image: linear-gradient(180deg, #000, transparent 70%); pointer-events: none; }
 .login-brand > * { position: relative; z-index: 1; }
 .lb-top { display: flex; align-items: center; gap: 12px; font-size: 18px; letter-spacing: .01em; }
-.lb-body h1 { font-size: clamp(28px, 3.2vw, 40px); line-height: 1.15; letter-spacing: -.02em; margin: 0 0 12px; font-weight: 700; max-width: 17ch; }
+.lb-body .lb-judul { font-size: clamp(28px, 3.2vw, 40px); line-height: 1.15; letter-spacing: -.02em; margin: 0 0 12px; font-weight: 700; max-width: 17ch; }
 .lb-body > p { margin: 0 0 24px; color: #c7d7f5; font-size: 16px; max-width: 44ch; }
 .lb-preview { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); border-radius: 16px; padding: 14px; backdrop-filter: blur(6px); max-width: 460px; box-shadow: 0 20px 50px rgba(2,10,30,.35); }
 .lbp-bar { display: flex; gap: 6px; margin-bottom: 12px; } .lbp-bar i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.35); }
@@ -52,7 +52,7 @@
 .login-main { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 18px; padding: 32px 24px; background: #f8fafd; }
 .lm-brand-mobile { display: none; }
 .login-card { width: min(420px, 100%); background: #fff; border-radius: 20px; padding: 32px; border: 1px solid var(--line); box-shadow: 0 10px 40px rgba(15,37,71,.08); }
-.login-card h2 { font-size: 26px; letter-spacing: -.02em; margin: 0 0 6px; }
+.login-card h1 { font-size: 26px; letter-spacing: -.02em; margin: 0 0 6px; }
 .lc-sub { margin: 0 0 22px; color: var(--muted); }
 .lc-alert { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: #fff1f0; border: 1px solid #f5c6c1; color: #8a1f14; margin-bottom: 16px; }
 .lc-alert svg { flex: none; margin-top: 2px; } .lc-alert div { display: flex; flex-direction: column; font-size: 14px; }
@@ -80,7 +80,7 @@
   .login-main { justify-content: flex-start; padding: 0 0 24px; gap: 14px; background: #f8fafd; }
   .lm-brand-mobile { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; padding: 28px 16px 56px; color: #fff; font-size: 18px; background: linear-gradient(160deg, #1d4ed8, #0f2a5e); }
   .login-card { margin: -32px 16px 0; width: calc(100% - 32px); max-width: 460px; padding: 24px 20px; border-radius: 18px; }
-  .login-card h2 { font-size: 22px; }
+  .login-card h1 { font-size: 22px; }
 }
 @media (prefers-reduced-motion: reduce) { .ic-input, .lc-submit { transition: none; } .spin { animation: none; } }
 
