@@ -2,7 +2,7 @@
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 export NODE_ENV=development PORT=4000 TRUST_PROXY=1
 export DATABASE_URL=postgres://postgres@localhost:${PREVIEW_DB_PORT:-5432}/ecc
-export PREVIEW_PASSWORD='Contoh#2026'
+export PREVIEW_PASSWORD='Contoh-ECC-2026'
 export SEED_SA_EMAIL=sa@contoh.ecc.id SEED_SA_PASSWORD="$PREVIEW_PASSWORD" DUMMY_PASSWORD="$PREVIEW_PASSWORD"
 if [ -n "${CODESPACE_NAME:-}" ]; then
   D=${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-app.github.dev}
