@@ -1,3 +1,5 @@
+import { dariPayroll } from './constants';
+
 /**
  * Matriks izin (docs: Audit & Rencana Revamp, bagian 4.3 dan 4.4; pembagian peran di docs/decisions.md).
  * Sel = token dipisah spasi. Token = huruf aksi + opsional "@scope".
@@ -163,7 +165,7 @@ export type ApprovalObject = keyof typeof APPROVAL_RULES;
 
 /** Aturan persetujuan untuk satu pengeluaran. `batas` = nominal yang mulai dianggap besar, diatur di Pengaturan. */
 export const objekPengeluaran = (kategori: string, jumlah: number, batas: number): ApprovalObject =>
-  kategori === 'gaji' ? 'pengeluaran_gaji' : jumlah >= batas ? 'pengeluaran_besar' : 'pengeluaran';
+  dariPayroll(kategori) ? 'pengeluaran_gaji' : jumlah >= batas ? 'pengeluaran_besar' : 'pengeluaran';
 
 export function canCreateRequest(roles: readonly Role[], objek: ApprovalObject): boolean {
   const creators: readonly Role[] = APPROVAL_RULES[objek].creators;

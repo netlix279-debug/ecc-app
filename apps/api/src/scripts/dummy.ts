@@ -99,6 +99,7 @@ export async function resetDummy(db: Db) {
     // payroll yang hanya berisi akun dummy ikut dibuang; yang memuat pegawai sungguhan dibiarkan
     const pegawaiDummy = `SELECT pg.id FROM payroll_pegawai pg JOIN users u ON u.id = pg.user_id WHERE u.email LIKE '%${DUMMY_DOMAIN}'`;
     await tx.query(`DELETE FROM payroll p WHERE NOT EXISTS (SELECT 1 FROM payroll_slip s WHERE s.payroll_id = p.id AND s.pegawai_id NOT IN (${pegawaiDummy}))`);
+    await tx.query(`DELETE FROM thr t WHERE NOT EXISTS (SELECT 1 FROM thr_slip s WHERE s.thr_id = t.id AND s.pegawai_id NOT IN (${pegawaiDummy}))`);
     await tx.query(`DELETE FROM payroll_pinjaman WHERE pegawai_id IN (${pegawaiDummy})`);
     await tx.query(`DELETE FROM payroll_pegawai WHERE id IN (${pegawaiDummy})`);
     await tx.query(`DELETE FROM ujian WHERE created_by IS NULL`);

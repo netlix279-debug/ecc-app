@@ -119,3 +119,11 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Isian tanggal terbaca "25 Des 2026" setelah dipilih, di laptop dan HP.
 - [ ] Web siswa di HP: Kalender membuka hari terdekat yang ada kelasnya; ujian yang sudah didaftar tidak muncul lagi di Yang bisa diikuti; raport satu baris per komponen.
 - [ ] Pendaftaran di portal dan web: tiga langkah dengan isian yang sama; Data tambahan ada di langkah ketiga dan boleh kosong.
+
+## THR
+- [ ] HR & Keuangan membuka Payroll, tab THR, lalu menyiapkan THR Idul Fitri. Batas bayarnya 7 hari sebelum tanggal yang diisi.
+- [ ] Pegawai bergaji pokok yang sudah setahun mendapat gaji pokok ditambah tunjangan tetap. Yang baru 7 bulan mendapat 7/12-nya. Yang belum sebulan ada di daftar Tidak ikut.
+- [ ] Guru yang hanya dibayar honor memakai rata-rata payroll yang sudah disetujui. Mengganti Upah sebulan tanpa alasan ditolak.
+- [ ] Yang ditandai Tidak ikut hilang dari total, dan Principal melihat alasannya.
+- [ ] Setelah Principal dan SA menyetujui, total muncul di Pengeluaran dengan jenis THR, dan slip THR terbuka di menu Slip gaji masing-masing. Admin tidak melihat nama atau rinciannya.
+- [ ] THR untuk hari raya kedua di tahun yang sama hanya berisi yang belum menerima.

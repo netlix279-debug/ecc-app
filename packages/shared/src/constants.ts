@@ -24,9 +24,11 @@ export const METODE_LABEL: Record<MetodeBayar, string> = { tunai: 'Tunai (cash)'
 /** Jenis pengeluaran. Gaji dicatat satu angka per bulan tanpa nama, jadi tidak ada di pilihan formulir biasa. */
 export const KATEGORI_PENGELUARAN = {
   operasional: 'Listrik, air, internet, sewa', perlengkapan: 'Alat tulis dan perlengkapan', buku: 'Pembelian buku', aset: 'Aset dan inventaris', perawatan: 'Perbaikan dan perawatan',
-  promosi: 'Promosi', konsumsi: 'Konsumsi', transport: 'Transportasi', acara: 'Ujian dan acara', gaji: 'Gaji dan honor', lainnya: 'Lain-lain',
+  promosi: 'Promosi', konsumsi: 'Konsumsi', transport: 'Transportasi', acara: 'Ujian dan acara', gaji: 'Gaji dan honor', thr: 'THR', lainnya: 'Lain-lain',
 } as const;
 export type KategoriPengeluaran = keyof typeof KATEGORI_PENGELUARAN;
+/** Jenis yang hanya masuk otomatis dari Payroll, sebagai satu jumlah tanpa nama. */
+export const dariPayroll = (kategori: string) => kategori === 'gaji' || kategori === 'thr';
 /** Dari mana uangnya keluar. Hanya kas loket yang ikut dihitung saat tutup buku. */
 export const SUMBER_KAS = { loket: 'Kas loket', kas_kantor: 'Kas kantor', rekening: 'Rekening bank' } as const;
 export type SumberKas = keyof typeof SUMBER_KAS;
@@ -45,5 +47,11 @@ export type JenisTarifGaji = keyof typeof TARIF_GAJI;
 /** Baris yang ditambahkan HR & Keuangan sendiri di slip. Koreksi bisa menambah atau mengurangi. */
 export const BARIS_GAJI = { tunjangan: 'Tunjangan', bonus: 'Bonus', koreksi: 'Koreksi bulan lalu', pajak: 'Pajak (PPh)', potongan: 'Potongan lain' } as const;
 export type JenisBarisGaji = keyof typeof BARIS_GAJI;
+/** Hari raya keagamaan yang disebut Permenaker 6/2016. */
+export const HARI_RAYA = { idul_fitri: 'Idul Fitri', natal: 'Natal', nyepi: 'Nyepi', waisak: 'Waisak', imlek: 'Imlek' } as const;
+export type HariRaya = keyof typeof HARI_RAYA;
+/** Baris yang ditambahkan HR & Keuangan sendiri di slip THR. */
+export const BARIS_THR = { tambahan: 'Tambahan THR', pajak: 'Pajak (PPh)', potongan: 'Potongan lain' } as const;
+export type JenisBarisThr = keyof typeof BARIS_THR;
 /** Potongan paling banyak sekian persen dari gaji bulan itu (PP 36/2021). */
 export const MAKS_POTONGAN_PERSEN = 50;

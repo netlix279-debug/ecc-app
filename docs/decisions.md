@@ -369,7 +369,7 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Belum ada: kelas privat per 8 pertemuan, dan satu siswa di dua level dalam program yang sama.
 
 ## Payroll, slip gaji, dan petugas ujian (2026-12-26, migrasi 028)
-- Disetujui pemilik sesuai dokumen usulan. Semua nominal diisi HR & Keuangan di portal; tidak ada tarif bawaan di kode. THR dan pajak otomatis menyusul.
+- Disetujui pemilik sesuai dokumen usulan. Semua nominal diisi HR & Keuangan di portal; tidak ada tarif bawaan di kode. THR ada di bagian berikutnya; pajak otomatis menyusul.
 - Akses: matriks `payroll` untuk SA, HRKeuangan, dan Principal (baca). Admin sengaja tidak punya, dan hanya melihat total di Pengeluaran. Slip sendiri lewat `/payroll/saya`, tanpa matriks, selalu disaring dengan akun yang masuk.
 - Data gaji menempel pada akun (`payroll_pegawai.user_id`), karena pegawai non-guru hanya ada di sana. `payroll_tarif` memakai bulan mulai; tarif untuk bulan yang sudah diajukan tidak bisa diubah.
 - Honor = pertemuan yang absensinya terisi, tidak libur, dan tidak ditiadakan. `absensi.guru_id` dan `menit` disimpan saat absensi pertama dicatat, jadi jadwal yang pindah guru atau jam tidak mengubah honor lama. `payroll_jam` berkunci (jadwal, tanggal): satu pertemuan hanya dibayar sekali. Yang diisi terlambat ikut bulan berikutnya sebagai susulan.
@@ -381,6 +381,17 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Riwayat ber-entity `payroll` tidak memuat nominal dan hanya terbaca Principal dan SA.
 - Potongan paling banyak 50% (PP 36/2021). PPh diisi manual karena status pajak pengajar perlu jawaban konsultan. Persen BPJS ada di pengaturan Payroll.
 - Petugas ujian ditunjuk Koordinator Program, Admin, atau SA. Insentif: naskah yang ditandai selesai, siswa yang nilainya terisi, dan kehadiran pengawas yang ditandai. Mengawas kelas sendiri pada jamnya hanya dibayar honor. Penguji kelas sendiri diperbolehkan dengan tanda. Nominal tidak pernah dikirim ke menu Ujian, dan naskah soal tidak disimpan di portal.
+
+## THR dan slip THR (2026-12-26, migrasi 033)
+Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan UU 27/2026 sampai peraturan pelaksana barunya terbit (paling lambat 28 Oktober 2027). Periksa lagi setiap tahun sebelum THR disiapkan.
+- Aturan: masa kerja 12 bulan atau lebih = satu bulan upah; 1 sampai 11 bulan = masa kerja / 12 x satu bulan upah; belum sebulan = tidak ada. Masa kerja dihitung dalam bulan penuh sampai tanggal hari raya. Dibayar paling lambat 7 hari sebelumnya.
+- Upah sebulan = gaji pokok + tunjangan tetap yang berlaku pada hari raya. Tanpa gaji pokok = rata-rata honor, insentif, dan tunjangan tetap di paling banyak 12 payroll terakhir yang disetujui, sejak bulan ia bekerja. Bonus, tambahan, dan koreksi yang ditulis HR tidak ikut.
+- PILIHAN CLAUDE, menunggu tinjauan pemilik: semua orang ikut THR yang sama (biasanya Idul Fitri) dan yang memilih hari raya sendiri dikeluarkan HR; guru bergaji pokok yang juga berhonor hanya dihitung dari gaji pokok dan tunjangan tetap (bertanda bagi pemeriksa); kasbon dan BPJS tidak dipotong dari THR; pajak diisi manual.
+- Agama pegawai sengaja tidak disimpan. HR & Keuangan cukup memilih Tidak ikut dengan alasan.
+- `thr_slip.ikut_manual` dan `upah_manual` menggantikan hitungan portal, wajib beralasan, bertahan saat dihitung ulang, dan terlihat Principal serta SA. Alasannya tidak dikirim ke pegawai. Upah manual dipakai untuk guru yang riwayat upahnya sebagian ada sebelum Payroll dipakai.
+- Satu orang menerima THR sekali setahun: yang sudah menerima dalam jarak kurang dari 300 hari otomatis tidak ikut. Dua Lebaran dalam satu tahun kalender (2030) tetap dibayar dua-duanya. Hanya satu THR yang boleh berjalan.
+- Persetujuan, hak akses, kunci slip, dan riwayat sama dengan payroll. Totalnya masuk Pengeluaran dengan jenis `thr`, yang diperlakukan sama dengan `gaji` (`dariPayroll` di packages/shared).
+- Slip terbit dijaga trigger `jaga_thr_terbit`. Kekurangan THR ditambahkan sebagai Tunjangan di payroll berikutnya.
 
 ## Kolom sekolah yang bisa dicari (2026-12-26, migrasi 031)
 - Disetujui pemilik: kelas dipilih dulu, sekolah dicari dengan mengetik, ada "Sekolah lain", dan staf merapikan nama belakangan. Kelas dan sekolah memakai satu komponen (`IsianSekolah`) di formulir portal, web, data siswa, dan profil siswa.

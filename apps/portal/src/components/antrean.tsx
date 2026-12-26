@@ -51,8 +51,8 @@ export function AntreanProvider({ children }: { children: ReactNode }) {
 export const ANTREAN_ITEMS: [keyof Antrean, string, string][] = [
   ['registrasi', 'Pendaftaran menunggu persetujuan', alamatSetuju('registrasi')], ['klaim_bayar', 'Pembayaran siswa perlu diperiksa', alamatSetuju('bayar')], ['bayar_pengeluaran', 'Pengeluaran disetujui, belum dibayar', '/pengeluaran?status=approved'], ['tutup_buku', 'Hari yang belum tutup buku', '/tutup-buku'],
   ['pengeluaran', 'Pengeluaran menunggu persetujuan', alamatSetuju('pengeluaran')], ['koreksi_kas', 'Koreksi pembayaran', alamatSetuju('koreksi')], ['selisih_kas', 'Selisih kas perlu diperiksa', alamatSetuju('selisih')],
-  ['payroll', 'Payroll menunggu persetujuan', alamatSetuju('payroll')], ['payroll_siapkan', 'Payroll bulan lalu belum diajukan', '/payroll'], ['slip_terkunci', 'Slip pegawai masih terkunci', '/payroll?tab=data'],
-  ['slip', 'Slip gaji Anda sudah terbit', '/slip-gaji'], ['absensi_gaji', 'Absensi lama belum diisi, honornya belum dihitung', '/slip-gaji'], ['petugas_ujian', 'Petugas ujian belum ditandai', '/ujian'],
+  ['payroll', 'Payroll atau THR menunggu persetujuan', alamatSetuju('payroll')], ['payroll_siapkan', 'Payroll bulan lalu belum diajukan', '/payroll'], ['slip_terkunci', 'Slip pegawai masih terkunci', '/payroll?tab=data'],
+  ['slip', 'Slip gaji atau THR Anda sudah terbit', '/slip-gaji'], ['absensi_gaji', 'Absensi lama belum diisi, honornya belum dihitung', '/slip-gaji'], ['petugas_ujian', 'Petugas ujian belum ditandai', '/ujian'],
   ['absensi', 'Absensi belum disimpan', '/absensi'], ['pengganti', 'Kelas guru cuti belum ada pengganti', '/cuti?tab=pengganti'],
   ['cuti', 'Pengajuan cuti', alamatSetuju('cuti')], ['perubahan_siswa', 'Ubah data siswa', alamatSetuju('siswa')], ['approval', 'Pengajuan data master', alamatSetuju('master')], ['tarif', 'Usulan tarif', alamatSetuju('tarif')],
   ['gratis_habis', 'Pertemuan gratis habis: lanjut berbayar atau berhenti', '/siswa?status=gratis_habis'],
