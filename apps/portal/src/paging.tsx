@@ -13,7 +13,7 @@ export const dariUrl = (kunci: string, bawaan = '') => new URLSearchParams(windo
 const SEGAR: [RegExp, string[]][] = [
   [/^\/registrasi$/, ['registrasi']], [/^\/approvals$/, ['approvals', 'master']], [/^\/master\//, ['master', 'approvals']], [/^\/siswa-perubahan$/, ['siswa-perubahan']],
   [/^\/siswa$/, ['siswa', 'cuti', 'registrasi', 'siswa-perubahan', 'keuangan']], [/^\/keuangan\/tagihan$/, ['keuangan', 'cuti', 'registrasi', 'ujian', 'siswa']], [/^\/pesan$/, ['pesan']],
-  [/^\/pengeluaran$/, ['pengeluaran', 'keuangan']], [/^\/tutup-buku$/, ['tutup-buku', 'keuangan']], [/^\/keuangan\/koreksi$/, ['keuangan']],
+  [/^\/pengeluaran$/, ['pengeluaran', 'keuangan']], [/^\/payroll$/, ['payroll', 'pengeluaran']], [/^\/payroll\/pegawai$/, ['payroll', 'access']], [/^\/tutup-buku$/, ['tutup-buku', 'keuangan']], [/^\/keuangan\/koreksi$/, ['keuangan']],
   [/^\/cuti\//, ['cuti', 'pertemuan', 'keuangan']], [/^\/raport$/, ['raport']], [/^\/akademik\/ujian$/, ['ujian']], [/^\/access\/users$/, ['access', 'master', 'approvals', 'registrasi', 'siswa']],
 ];
 const topikDaftar = (path: string) => SEGAR.find(([re]) => re.test(path))?.[1] ?? [];

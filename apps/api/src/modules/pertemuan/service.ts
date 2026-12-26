@@ -11,7 +11,7 @@ const libur = (t: string) => `EXISTS (SELECT 1 FROM kegiatan k WHERE k.jenis = '
 /**
  * Guru yang sudah mengajar pada tanggal dan jam tertentu: lewat jadwalnya sendiri (kecuali pertemuan itu sedang digantikan atau ditiadakan)
  * atau sebagai guru pengganti di kelas lain. `kecuali` = jadwal yang sedang diatur.
- * `denganCuti` = guru yang cuti pada tanggal itu ikut dianggap tidak bisa.
+ * `denganCuti` = guru yang cuti, atau yang menguji atau mengawas ujian lain pada jam itu, ikut dianggap tidak bisa.
  */
 export async function guruSibuk(db: Db, o: { tanggal: string; mulai: string; selesai: string; kecuali: string; guruId?: string; denganCuti?: boolean }): Promise<Set<string>> {
   const rows = await db.query<{ guru_id: string }>(
@@ -22,7 +22,11 @@ export async function guruSibuk(db: Db, o: { tanggal: string; mulai: string; sel
         AND (p.id IS NULL OR p.guru_pengganti_id IS NOT NULL) AND NOT ${libur('$1::date')}
         AND ($5::uuid IS NULL OR coalesce(p.guru_pengganti_id, j.guru_id) = $5::uuid)
       UNION SELECT gc.id FROM guru gc JOIN cuti_pegawai c ON c.user_id = gc.user_id AND c.status = 'approved' AND $1::date BETWEEN c.tanggal_mulai AND c.tanggal_selesai
-       WHERE $6::boolean AND ($5::uuid IS NULL OR gc.id = $5::uuid)`,
+       WHERE $6::boolean AND ($5::uuid IS NULL OR gc.id = $5::uuid)
+      UNION SELECT gu.id FROM ujian_petugas up JOIN ujian u ON u.id = up.ujian_id AND u.aktif AND u.tanggal = $1::date AND u.jam_mulai < $3::time AND u.jam_selesai > $2::time JOIN guru gu ON gu.user_id = up.user_id
+       WHERE $6::boolean AND up.tugas <> 'soal' AND ($5::uuid IS NULL OR gu.id = $5::uuid)
+         AND NOT EXISTS (SELECT 1 FROM jadwal jk WHERE jk.id = $4::uuid AND jk.program_id = u.program_id AND (u.level_id IS NULL OR jk.level_id = u.level_id)
+           AND (NOT EXISTS (SELECT 1 FROM ujian_jadwal uk WHERE uk.ujian_id = u.id) OR EXISTS (SELECT 1 FROM ujian_jadwal uk WHERE uk.ujian_id = u.id AND uk.jadwal_id = jk.id)))`,
     [o.tanggal, o.mulai, o.selesai, o.kecuali, o.guruId ?? null, !!o.denganCuti]);
   return new Set(rows.map((r) => r.guru_id));
 }

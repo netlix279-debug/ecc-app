@@ -37,7 +37,8 @@ describe('matriks izin per sel', () => {
 
 describe('invarian matriks', () => {
   it('Admin punya izin yang sama dengan SA', () => {
-    expect(grantsOf('Admin')).toEqual(grantsOf('SA'));
+    expect(grantsOf('Admin')).toEqual(grantsOf('SA').filter((g) => g.module !== 'payroll')); // gaji perorangan bukan untuk Admin
+    expect(ROLES.filter((r) => can([r], 'payroll', 'read'))).toEqual(['SA', 'Principal', 'HRKeuangan']);
   });
   it('hanya SA dan Admin yang boleh delete', () => {
     for (const role of ROLES.filter((r) => r !== 'SA' && r !== 'Admin'))
@@ -58,7 +59,7 @@ describe('invarian matriks', () => {
   it('dashboard Principal hanya untuk Principal, Admin, dan SA; HR & Keuangan hanya membaca, kecuali pengeluaran', () => {
     expect(ROLES.filter((r) => can([r], 'dashboard_principal', 'read'))).toEqual(['SA', 'Admin', 'Principal']);
     expect(ROLES.filter((r) => can([r], 'dashboard_keuangan', 'read'))).toEqual(['SA', 'Admin', 'Principal', 'HRKeuangan']);
-    expect(grantsOf('HRKeuangan').filter((g) => g.action !== 'read').map((g) => `${g.module}:${g.action}`)).toEqual(['pengeluaran:create', 'bayar_pengeluaran:create']);
+    expect(grantsOf('HRKeuangan').filter((g) => g.action !== 'read').map((g) => `${g.module}:${g.action}`)).toEqual(['pengeluaran:create', 'bayar_pengeluaran:create', 'payroll:create', 'payroll:update']);
   });
   it('unduh daftar siswa hanya SA dan Admin; unduh tagihan tidak untuk Front Office dan Staff', () => {
     expect(ROLES.filter((r) => can([r], 'unduh_siswa', 'read'))).toEqual(['SA', 'Admin']);
@@ -93,7 +94,7 @@ describe('approval', () => {
     for (const o of Object.keys(APPROVAL_RULES) as ApprovalObject[]) {
       expect(canDecide(sa, o, 's1')).toEqual({ allowed: true });
       // gaji tidak diputuskan Admin, walau peran lain bisa ia gantikan (keputusan pemilik)
-      expect(canDecide(admin, o, 'a1')).toEqual(o === 'pengeluaran_gaji' ? { allowed: false, reason: 'NOT_APPROVER' } : { allowed: true });
+      expect(canDecide(admin, o, 'a1')).toEqual(o === 'pengeluaran_gaji' || o === 'payroll' ? { allowed: false, reason: 'NOT_APPROVER' } : { allowed: true });
       expect(canDecide(staff, o, 'st1')).toEqual({ allowed: false, reason: 'SELF_APPROVAL' });
     }
   });

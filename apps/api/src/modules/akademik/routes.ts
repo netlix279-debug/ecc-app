@@ -13,6 +13,7 @@ import { tanggalId } from '../../core/validators';
 import { aturDiskon, cancelUjianTagihan, createUjianTagihan } from '../keuangan/service';
 import { angkaDashboard } from '../alert/angka';
 import { cekGuruPertemuan, hariIniWib, pertemuanAntara, pertemuanDi, pertemuanTerakhir, siswaTidakMasuk } from '../pertemuan/service';
+import { cekPetugas, pengujiUjian, petugasRoutes, tetapkanPenguji } from './petugas';
 import { pesertaJadwal, terdaftarDiJadwal, termasukUjian } from '../siswa/jadwal';
 
 const idSchema = z.guid();
@@ -29,12 +30,14 @@ export function batasUjian(auth: AuthContext, scopes: readonly Scope[], args: un
     return `(EXISTS (SELECT 1 FROM ujian_peserta xx JOIN siswa sx ON sx.id = xx.siswa_id WHERE xx.ujian_id = u.id AND sx.user_id = ${p})
       OR EXISTS (SELECT 1 FROM enrollment e JOIN siswa sx ON sx.id = e.siswa_id WHERE sx.user_id = ${p} AND e.status = 'active' AND ${termasukUjian()}))`;
   }
-  return batas(auth, scopes, args, {
+  const b = batas(auth, scopes, args, {
     program: 'u.program_id',
     level: (p) => `(u.level_id = ANY(${p}) OR (u.level_id IS NULL AND EXISTS (SELECT 1 FROM levels lx WHERE lx.program_id = u.program_id AND lx.id = ANY(${p}))))`,
     kelas: (p) => `EXISTS (SELECT 1 FROM jadwal jx JOIN guru gx ON gx.id = jx.guru_id WHERE gx.user_id = ${p} AND jx.status = 'approved' AND jx.program_id = u.program_id AND (u.level_id IS NULL OR jx.level_id = u.level_id)
       AND (NOT EXISTS (SELECT 1 FROM ujian_jadwal uk WHERE uk.ujian_id = u.id) OR EXISTS (SELECT 1 FROM ujian_jadwal uk WHERE uk.ujian_id = u.id AND uk.jadwal_id = jx.id)))`,
   });
+  // petugas selalu melihat ujian yang ditugaskan kepadanya
+  return b && `(${b} OR EXISTS (SELECT 1 FROM ujian_petugas upx WHERE upx.ujian_id = u.id AND upx.user_id = $${args.push(auth.userId)}))`;
 }
 
 /** Jadwal approved untuk absensi satu tanggal, sesuai cakupan `req.scopes`. Guru: hanya pertemuan yang ia ajar, termasuk sebagai guru pengganti. */
@@ -398,7 +401,8 @@ export function akademikRoutes(db: Db) {
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
     // yang akan datang di atas, mulai dari yang paling dekat; yang sudah lewat di bawahnya
     const HARI_INI = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
-    const items = await db.query(`SELECT ${UJIAN_COLS} ${from} ORDER BY (u.tanggal >= ${HARI_INI}) DESC, CASE WHEN u.tanggal >= ${HARI_INI} THEN u.tanggal END ASC, u.tanggal DESC, u.nama, u.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+    const saya = `$${args.push(actorOf(req).userId)}`;
+    const items = await db.query(`SELECT ${UJIAN_COLS}, ARRAY(SELECT up.tugas FROM ujian_petugas up WHERE up.ujian_id = u.id AND up.user_id = ${saya} ORDER BY up.tugas) AS tugas_saya ${from} ORDER BY (u.tanggal >= ${HARI_INI}) DESC, CASE WHEN u.tanggal >= ${HARI_INI} THEN u.tanggal END ASC, u.tanggal DESC, u.nama, u.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     res.json({ ...paged(items, n!, pq), canWrite: manage, canPeserta: !!can(actorOf(req).roles, 'nilai', 'read'), canHasil: !!can(actorOf(req).roles, 'nilai', 'create'), canRegister: can(actorOf(req).roles, 'ujian', 'create') === 'own' });
   }));
 
@@ -444,6 +448,7 @@ export function akademikRoutes(db: Db) {
       await assertWaktu(tx, d, id, kelas);
       if (gantiKelas) await simpanKelas(tx, id, kelas);
       if (cols.length) await tx.query(`UPDATE ujian SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1`, [id, ...cols.map((c) => d[c])]);
+      if (gantiKelas || pindah || (['tanggal', 'jam_mulai', 'jam_selesai'] as const).some((c) => d[c] !== cur[c])) await cekPetugas(tx, id);
     });
     await audit(db, { actorId: actorOf(req).userId, action: 'ujian_update', entity: 'ujian', entityId: id, meta: { fields: cols }, ip: req.ip });
     res.status(204).end();
@@ -468,8 +473,9 @@ export function akademikRoutes(db: Db) {
     const w: string[] = ['x.ujian_id = $1'];
     // daftar ujian terbuka untuk semua guru, tetapi peserta dan hasilnya mengikuti hak baca nilai
     const scopes = scopesOf(actorOf(req).roles, 'nilai', 'read');
-    if (!scopes.length) throw forbidden();
-    if (!scopes.includes('all')) {
+    const penguji = await pengujiUjian(db, id, actorOf(req).userId);
+    if (!scopes.length && !penguji) throw forbidden();
+    if (!scopes.includes('all') && !penguji) {
       const program = '(SELECT ux.program_id FROM ujian ux WHERE ux.id = $1)';
       const boleh = [batas(actorOf(req), scopes, args, { program, own: (p) => `s.user_id = ${p}` })!];
       if (scopes.includes('level')) boleh.push(batasSiswa(actorOf(req), ['level'], 's', args, `e.program_id = ${program} AND (SELECT ux.level_id IS NULL OR ux.level_id = e.level_id FROM ujian ux WHERE ux.id = $1)`)!);
@@ -484,8 +490,9 @@ export function akademikRoutes(db: Db) {
     const lihatBiaya = !!uj && bolehProgram(actorOf(req), 'tagihan', 'read', uj.program_id);
     const biaya = lihatBiaya ? `, (SELECT json_build_object('kotor', t.jumlah_kotor, 'diskon', t.diskon, 'alasan', t.diskon_alasan, 'jumlah', t.jumlah, 'dibayar', (SELECT coalesce(sum(b.jumlah), 0) FROM pembayaran b WHERE b.tagihan_id = t.id))
         FROM tagihan t WHERE t.siswa_id = s.id AND t.ujian_id = x.ujian_id AND NOT t.batal ORDER BY t.created_at DESC LIMIT 1) AS biaya` : '';
-    const items = await db.query(`SELECT s.id AS siswa_id, s.nama, s.no_induk, x.nilai::float8 AS nilai, x.catatan${biaya} ${from} ORDER BY s.nama, s.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
-    res.json({ ...paged(items, n!, pq), lihatBiaya, canKeringanan: !!uj && bolehProgram(actorOf(req), 'keringanan', 'update', uj.program_id) });
+    const items = await db.query(`SELECT s.id AS siswa_id, s.nama, s.no_induk, x.nilai::float8 AS nilai, x.catatan, x.penguji_id${biaya} ${from} ORDER BY s.nama, s.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+    const siswa = actorOf(req).roles.every((r) => r === 'Siswa');
+    res.json({ ...paged(siswa ? items.map(({ penguji_id: _, ...x }) => x) : items, n!, pq), lihatBiaya, canHasil: !!penguji || !!can(actorOf(req).roles, 'nilai', 'create'), canKeringanan: !!uj && bolehProgram(actorOf(req), 'keringanan', 'update', uj.program_id) });
   }));
 
   /** Kelas di satu level untuk formulir ujian: jadwal guru dan jam yang sama digabung, mis. Senin dan Kamis. Kelas yang sudah terpilih di `ujian_id` tetap ikut walau jadwalnya sudah berakhir. */
@@ -575,28 +582,31 @@ export function akademikRoutes(db: Db) {
     res.status(204).end();
   }));
 
-  /** Input hasil memakai hak modul nilai (Guru untuk kelasnya, SA, dan Admin). */
+  /** Input hasil memakai hak modul nilai (Guru untuk kelasnya, SA, dan Admin), ditambah penguji yang ditunjuk di ujian ini. */
   r.put('/ujian/:id/hasil', h(async (req, res) => {
     const a = actorOf(req);
     const cs = can(a.roles, 'nilai', 'create'), us = can(a.roles, 'nilai', 'update');
-    if (!cs && !us) throw forbidden();
-    const scope = cs ?? us!;
     const id = idSchema.parse(req.params.id);
+    const penguji = await pengujiUjian(db, id, a.userId);
+    if (!cs && !us && !penguji) throw forbidden();
+    const scope = cs ?? us;
     const b = z.object({ rows: z.array(z.object({ siswa_id: idSchema, nilai: z.number().min(0).max(100).nullable(), catatan: z.string().trim().max(200).nullable().optional() })).min(1).max(500) }).parse(req.body);
     await db.transaction(async (tx) => {
       for (const row of b.rows) {
         const args: unknown[] = [id, row.siswa_id];
         let guard = '';
-        if (scope === 'kelas') guard = `AND ${pesertaKelas(req, args)}`;
+        if (scope === 'kelas' && !penguji) guard = `AND ${pesertaKelas(req, args)}`;
         const [p] = await tx.query<{ nilai: number | null }>(`SELECT x.nilai FROM ujian_peserta x JOIN siswa s ON s.id = x.siswa_id WHERE x.ujian_id = $1 AND x.siswa_id = $2 ${guard}`, args);
         if (!p) throw new AppError(400, 'VALIDATION', 'Siswa bukan peserta ujian ini atau bukan siswa kelas Anda.');
-        if (!cs && p.nilai === null) throw forbidden('Peran Anda hanya boleh mengubah hasil yang sudah ada.');
+        if (!cs && !penguji && p.nilai === null) throw forbidden('Peran Anda hanya boleh mengubah hasil yang sudah ada.');
         await tx.query('UPDATE ujian_peserta SET nilai = $3, catatan = $4 WHERE ujian_id = $1 AND siswa_id = $2', [id, row.siswa_id, row.nilai, row.catatan ?? null]);
       }
+      await tetapkanPenguji(tx, id, penguji, b.rows.map((x) => x.siswa_id));
       await audit(tx, { actorId: a.userId, action: 'ujian_hasil_save', entity: 'ujian', entityId: id, meta: { n: b.rows.length }, ip: req.ip });
     });
     res.status(204).end();
   }));
 
+  petugasRoutes(db, r);
   return r;
 }

@@ -5,15 +5,15 @@ import { api } from '../api';
 import { alamatSetuju, PERSETUJUAN } from '../persetujuan';
 import { ui } from './Ui';
 
-export interface Antrean { registrasi: number; approval: number; perubahan_siswa: number; pesan: number; blast_tagihan: number; klaim_bayar: number; cuti: number; pengganti: number; reset_password: number; absensi: number; tarif: number; pengeluaran: number; koreksi_kas: number; selisih_kas: number; /** disetujui, belum dibayar */ bayar_pengeluaran: number; /** hari lalu yang belum ditutup */ tutup_buku: number }
+export interface Antrean { registrasi: number; approval: number; perubahan_siswa: number; pesan: number; blast_tagihan: number; klaim_bayar: number; cuti: number; pengganti: number; reset_password: number; absensi: number; tarif: number; pengeluaran: number; koreksi_kas: number; selisih_kas: number; /** disetujui, belum dibayar */ bayar_pengeluaran: number; /** hari lalu yang belum ditutup */ tutup_buku: number; payroll: number; /** payroll bulan lalu belum diajukan */ payroll_siapkan: number; slip_terkunci: number; /** absensi lama yang menahan honor guru ini */ absensi_gaji: number; /** slip sendiri yang belum dibaca */ slip: number; /** petugas ujian yang belum ditandai */ petugas_ujian: number }
 /** Angka di menu samping: Persetujuan memuat semua yang menunggu keputusan; menu lain hanya pekerjaannya sendiri, jadi tidak ada yang dihitung dua kali. */
-const DI_MENU: Record<string, (keyof Antrean)[]> = { '/approval': PERSETUJUAN.map((t) => t.antrean), '/cuti': ['pengganti'], '/access': ['reset_password'], '/absensi': ['absensi'], '/pengeluaran': ['bayar_pengeluaran'], '/tutup-buku': ['tutup_buku'] };
+const DI_MENU: Record<string, (keyof Antrean)[]> = { '/approval': PERSETUJUAN.map((t) => t.antrean), '/cuti': ['pengganti'], '/access': ['reset_password'], '/absensi': ['absensi'], '/pengeluaran': ['bayar_pengeluaran'], '/tutup-buku': ['tutup_buku'], '/payroll': ['payroll_siapkan', 'slip_terkunci'], '/slip-gaji': ['slip', 'absensi_gaji'], '/ujian': ['petugas_ujian'] };
 export const jumlahMenu = (a: Antrean | null, to: string) => (a ? (DI_MENU[to] ?? []).reduce((n, k) => n + (a[k] ?? 0), 0) : 0);
 
 const Ctx = createContext<Antrean | null>(null);
 export const useAntrean = () => useContext(Ctx);
 
-const TOPIK = ['registrasi', 'approvals', 'master', 'siswa-perubahan', 'pesan', 'keuangan', 'cuti', 'access', 'absensi', 'pertemuan', 'kalender', 'pengeluaran', 'tutup-buku'];
+const TOPIK = ['registrasi', 'approvals', 'master', 'siswa-perubahan', 'pesan', 'keuangan', 'cuti', 'access', 'absensi', 'pertemuan', 'kalender', 'pengeluaran', 'tutup-buku', 'payroll', 'ujian'];
 
 /** Memuat jumlah pekerjaan menunggu: begitu ada perubahan di server, saat pindah halaman, dan tiap 60 detik sebagai cadangan. Gagal memuat tidak mengganggu halaman. */
 export function AntreanProvider({ children }: { children: ReactNode }) {
@@ -51,6 +51,8 @@ export function AntreanProvider({ children }: { children: ReactNode }) {
 export const ANTREAN_ITEMS: [keyof Antrean, string, string][] = [
   ['registrasi', 'Pendaftaran menunggu persetujuan', alamatSetuju('registrasi')], ['klaim_bayar', 'Pembayaran siswa perlu diperiksa', alamatSetuju('bayar')], ['bayar_pengeluaran', 'Pengeluaran disetujui, belum dibayar', '/pengeluaran?status=approved'], ['tutup_buku', 'Hari yang belum tutup buku', '/tutup-buku'],
   ['pengeluaran', 'Pengeluaran menunggu persetujuan', alamatSetuju('pengeluaran')], ['koreksi_kas', 'Koreksi pembayaran', alamatSetuju('koreksi')], ['selisih_kas', 'Selisih kas perlu diperiksa', alamatSetuju('selisih')],
+  ['payroll', 'Payroll menunggu persetujuan', alamatSetuju('payroll')], ['payroll_siapkan', 'Payroll bulan lalu belum diajukan', '/payroll'], ['slip_terkunci', 'Slip pegawai masih terkunci', '/payroll?tab=data'],
+  ['slip', 'Slip gaji Anda sudah terbit', '/slip-gaji'], ['absensi_gaji', 'Absensi lama belum diisi, honornya belum dihitung', '/slip-gaji'], ['petugas_ujian', 'Petugas ujian belum ditandai', '/ujian'],
   ['absensi', 'Absensi belum disimpan', '/absensi'], ['pengganti', 'Kelas guru cuti belum ada pengganti', '/cuti?tab=pengganti'],
   ['cuti', 'Pengajuan cuti', alamatSetuju('cuti')], ['perubahan_siswa', 'Ubah data siswa', alamatSetuju('siswa')], ['approval', 'Pengajuan data master', alamatSetuju('master')], ['tarif', 'Usulan tarif', alamatSetuju('tarif')],
   ['pesan', 'Pesan menunggu persetujuan', alamatSetuju('pesan')], ['blast_tagihan', 'Pengingat tagihan menunggu persetujuan', alamatSetuju('pengingat')], ['reset_password', 'Permintaan reset password', '/access'],

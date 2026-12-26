@@ -74,7 +74,8 @@ export async function completeReset(db: Db, token: string, password: string, ip?
     );
     if (!row) throw new AppError(400, 'RESET_INVALID', 'Tautan ini tidak berlaku, sudah dipakai, atau kedaluwarsa. Minta tautan baru.');
     periksaPassword(password, row.roles, 'password');
-    await tx.query('UPDATE users SET password_hash = $2, ganti_password = false, updated_at = now() WHERE id = $1', [row.user_id, await hashPassword(password)]);
+    // tautannya dibuat orang lain, jadi slip gajinya terkunci lagi sampai HR & Keuangan memastikan orangnya
+    await tx.query('UPDATE users SET password_hash = $2, ganti_password = false, slip_dibuka_at = NULL, updated_at = now() WHERE id = $1', [row.user_id, await hashPassword(password)]);
     await tx.query('UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [row.user_id]);
     await clearReset(tx, row.user_id);
     await audit(tx, { actorId: row.user_id, action: 'password_reset', entity: 'user', entityId: row.user_id, ip });
