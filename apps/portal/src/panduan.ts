@@ -283,12 +283,12 @@ export const PANDUAN: Record<string, Panduan> = {
   '/tarif': {
     ringkas: 'Harga biaya kursus untuk setiap program dan level.',
     bagian: [
-      { judul: 'Mengatur tarif', untuk: PENUH, langkah: ['Pilih program. Kosongkan level bila harganya sama untuk semua level.', 'Pilih jenis: bulanan, atau paket 2 sampai 6 bulan. Harga paket adalah harga total yang sudah termasuk diskon. Jenis Ujian / try out dipakai sebagai biaya awal saat ujian baru dibuat.', 'Isi harga, lalu klik Simpan tarif.'] },
-      { judul: 'Mengusulkan tarif baru', untuk: ['KoorProgram'], langkah: ['Di Usulkan tarif, pilih program, level, dan jenisnya, lalu isi harga barunya.', 'Klik Kirim usulan. Tarif lama tetap berlaku sampai usulannya disetujui.', 'Pantau statusnya di Usulan tarif. Selama masih menunggu, Anda bisa klik Batalkan usulan.'] },
+      { judul: 'Mengatur tarif', untuk: PENUH, langkah: ['Pilih program. Kosongkan level bila harganya sama untuk semua level.', 'Isi harga per bulan untuk 1 bulan, 2-3 bulan, dan lebih dari 3 bulan. Total paket dihitung sendiri: harga per bulan dikali jumlah bulannya. Ujian / try out dipakai sebagai biaya awal saat ujian baru dibuat.', 'Klik Simpan tarif. Untuk mengubah harga yang sudah ada, klik Ubah di tabel. Kosongkan harganya bila pilihan itu tidak ada.'] },
+      { judul: 'Mengusulkan tarif baru', untuk: ['KoorProgram'], langkah: ['Di Usulkan tarif, pilih program dan levelnya, lalu ubah harga per bulannya.', 'Klik Kirim usulan. Tarif lama tetap berlaku sampai usulannya disetujui.', 'Pantau statusnya di Usulan tarif. Selama masih menunggu, Anda bisa klik Batalkan usulan.'] },
       { judul: 'Memutuskan usulan tarif', untuk: memutuskan('tarif'), langkah: ['Buka menu Persetujuan, lalu tab Usulan tarif. Bandingkan harga lama dan harga barunya.', 'Klik Setujui lalu konfirmasi, atau klik Tolak dan isi alasannya. Untuk semuanya sekaligus, klik Setujui semua.', 'Tarif baru berlaku untuk tagihan berikutnya, bukan tagihan yang sudah dibuat.'] },
       { judul: 'Melihat tarif', langkah: ['Bila ada tarif khusus level, tarif itu yang dipakai. Bila tidak ada, dipakai tarif umum programnya.'] },
     ],
-    catatan: [{ teks: 'Pilihan paket hanya muncul di formulir pendaftaran bila tarif paketnya sudah diisi.', untuk: bisa('tarif', 'create') }],
+    catatan: [{ teks: 'Paket 2 dan 3 bulan muncul di formulir pendaftaran bila harga 2-3 bulan diisi; paket 4 sampai 6 bulan bila harga lebih dari 3 bulan diisi.', untuk: bisa('tarif', 'create') }],
   },
   '/pesan': {
     ringkas: 'Pengumuman ke kotak masuk siswa di web.',

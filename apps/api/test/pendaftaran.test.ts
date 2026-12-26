@@ -41,7 +41,7 @@ beforeAll(async () => {
   const lv = (p: number, n: string) => pr.levels.find((l: any) => l.program_id === p && l.nama === n).id;
   lvBeg = lv(prog, 'Beginner'); lvLain = lv(prog, 'Elementary'); lvKosong = lv(prog, 'Advanced'); lvPlace = lv(prog, 'Placement Test'); lvCoding = lv(coding, 'Dasar');
   await api('put', '/api/registrasi/settings/all', 'admin', { biaya_registrasi: 100000, info_pembayaran: '' }).expect(204);
-  for (const [tipe, harga] of [['bulanan', 300000], ['paket4', 1000000]] as const) await api('put', '/api/keuangan/tarif', 'admin', { program_id: prog, level_id: null, tipe, harga }).expect(204);
+  for (const [tipe, harga] of [['bulanan', 300000], ['paket4plus', 250000]] as const) await api('put', '/api/keuangan/tarif', 'admin', { program_id: prog, level_id: null, tipe, harga }).expect(204);
   for (const [judul, harga, level] of [['Utama', 50000, lvBeg], ['Latihan', 20000, lvBeg], ['Utama Lain', 70000, lvLain], ['Umum', 10000, null]] as const)
     bk[judul] = (await db.query<{ id: string }>(`INSERT INTO buku (judul, penerbit, harga_jual, harga_beli, stok, program_id, level_id, status) VALUES ($1,'P',$2,1000,10,$3,$4,'approved') RETURNING id`, [judul, harga, prog, level]))[0]!.id;
   const [g] = await db.query<{ id: string }>(`INSERT INTO guru (nama, email, status, user_id) VALUES ('Bu Guru','guru@x.id','approved',(SELECT id FROM users WHERE email='guru@x.id')) RETURNING id`);
@@ -108,8 +108,8 @@ describe('jadwal saat persetujuan', () => {
 describe('pembayaran bundling saat registrasi', () => {
   it('opsi mengikuti tarif; paket yang belum bertarif ditolak', async () => {
     const r = (await request(app).get(`/api/public/biaya?picks=${prog}:${lvBeg}`)).body;
-    expect(r.items[0].opsi).toEqual([{ tipe: 'bulanan', bulan: 1, harga: 300000 }, { tipe: 'paket4', bulan: 4, harga: 1000000 }]);
-    expect((await kirim([beg('paket6')]).req).status).toBe(400);
+    expect(r.items[0].opsi).toEqual([{ tipe: 'bulanan', bulan: 1, harga: 300000 }, { tipe: 'paket4', bulan: 4, harga: 1000000 }, { tipe: 'paket5', bulan: 5, harga: 1250000 }, { tipe: 'paket6', bulan: 6, harga: 1500000 }]);
+    expect((await kirim([beg('paket3')]).req).status).toBe(400);
     expect((await kirim([beg('paket99')]).req).status).toBe(400);
     expect((await kirim([{ program_id: prog, level_id: lvPlace, tipe: 'paket4' }]).req).status).toBe(400);
   });
@@ -149,9 +149,9 @@ describe('pembayaran bundling saat registrasi', () => {
 
   it('tarif paket dihapus sebelum persetujuan: ditolak, tidak diam-diam tanpa course fee', async () => {
     const d = await daftar([beg('paket4')]);
-    await db.query(`DELETE FROM tarif WHERE tipe = 'paket4'`);
+    await db.query(`DELETE FROM tarif WHERE tipe = 'paket4plus'`);
     expect((await setujui(d.regId, pilih()).expect(400)).body.error.message).toMatch(/Paket 4 bulan/);
-    await api('put', '/api/keuangan/tarif', 'admin', { program_id: prog, level_id: null, tipe: 'paket4', harga: 1000000 }).expect(204);
+    await api('put', '/api/keuangan/tarif', 'admin', { program_id: prog, level_id: null, tipe: 'paket4plus', harga: 250000 }).expect(204);
   });
 });
 
