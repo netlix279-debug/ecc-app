@@ -56,10 +56,10 @@ function FormBeli({ awal, onDone, onBatal }: { awal?: Isian; onDone: () => void;
       {!program ? <p className="muted" style={{ margin: 0 }}>Pilih programnya dulu.</p> : !buku ? !fm.error && <Loading /> : <>
         {f.items.map((i, n) => (
           <div key={n} className="card-lite beli-baris">
-            <Field label={`Judul ${n + 1} *`} name={`buku-${n}`}><select required value={i.buku_id} onChange={(e) => { const b = ada.find((x) => x.id === e.target.value); ubah(n, { buku_id: e.target.value, harga: b?.harga_beli ? String(b.harga_beli) : '' }); }}>
+            <Field label={`Judul ${n + 1} *`} name={`buku-${n}`} error={fm.errors[`buku-${n}`]}><select required value={i.buku_id} onChange={(e) => { const b = ada.find((x) => x.id === e.target.value); ubah(n, { buku_id: e.target.value, harga: b?.harga_beli ? String(b.harga_beli) : '' }); }}>
               <option value="">Pilih buku</option>{ada.filter((b) => b.id === i.buku_id || !f.items.some((x) => x.buku_id === b.id)).map((b) => <option key={b.id} value={b.id}>{b.judul}{b.level && ` (${b.level})`}, stok {b.stok}</option>)}</select></Field>
-            <Field label="Jumlah *" name={`qty-${n}`}><input type="number" required min={1} max={10000} step={1} value={i.qty} onChange={(e) => ubah(n, { qty: e.target.value })} /></Field>
-            <Field label="Harga beli per buku (Rp) *" name={`harga-${n}`}><InputRupiah required max={10_000_000} value={i.harga} onChange={(harga) => ubah(n, { harga })} /></Field>
+            <Field label="Jumlah *" name={`qty-${n}`} error={fm.errors[`qty-${n}`]}><input type="number" required min={1} max={10000} step={1} value={i.qty} onChange={(e) => ubah(n, { qty: e.target.value })} /></Field>
+            <Field label="Harga beli per buku (Rp) *" name={`harga-${n}`} error={fm.errors[`harga-${n}`]}><InputRupiah required max={10_000_000} value={i.harga} onChange={(harga) => ubah(n, { harga })} /></Field>
             {f.items.length > 1 && <Aksi ikon={Trash2} label={`Hapus judul ${n + 1}`} bahaya onClick={() => setF((s) => ({ ...s, items: s.items.filter((_, k) => k !== n) }))} />}
           </div>))}
         {f.items.length < ada.length && <div><button type="button" onClick={() => setF((s) => ({ ...s, items: [...s.items, KOSONG] }))}><Plus size={16} aria-hidden /> Tambah judul</button></div>}

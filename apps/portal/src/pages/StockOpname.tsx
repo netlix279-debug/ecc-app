@@ -76,6 +76,7 @@ export function RincianOpname({ id, onChanged }: { id: string; onChanged: () => 
   const [q, setQ] = useState('');
   const [saring, setSaring] = useState<keyof typeof SARING>('semua');
   const [umum, setUmum] = useState('');
+  const [kurangAlasan, setKurangAlasan] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => { let live = true; api<Rinci>(`/opname-buku/${id}`).then((x) => { if (live) { setD(x); setErr(''); } }).catch((e) => live && setErr(e.message)); return () => { live = false; }; }, [id, tick]);
   useRealtime(['opname-buku', 'pembelian-buku'], () => setTick((t) => t + 1));
@@ -87,7 +88,7 @@ export function RincianOpname({ id, onChanged }: { id: string; onChanged: () => 
   const ubah = (x: Item) => setD((s) => s && { ...s, items: s.items.map((i) => (i.buku_id === x.buku_id ? x : i)) });
   const dihitung = d.items.filter((x) => x.selisih !== null), beda = dihitung.filter((x) => x.selisih), tanpa = beda.filter((x) => !x.alasan).length, belum = d.items.length - dihitung.length;
   const ajukan = async () => {
-    if (tanpa && !umum) return ui.toast(`${tanpa} judul yang berbeda belum ada alasannya.`, 'error');
+    if (tanpa && !umum) return setKurangAlasan(true);
     if (await ui.confirm({ title: beda.length ? 'Ajukan hasil hitungan ini?' : 'Selesaikan stock opname ini?', confirmLabel: beda.length ? 'Ajukan' : 'Selesaikan', message: <><p>{dihitung.length} judul dihitung, {beda.length} berbeda.</p>{belum > 0 && <p>{belum} judul belum dihitung. Stoknya tidak akan berubah.</p>}{beda.length > 0 && <p>Stok berubah setelah disetujui.</p>}</> }))
       void kirim('ajukan', { alasan: umum || undefined }, (x: { status: string }) => (x.status === 'selesai' ? 'Stock opname selesai. Semua cocok.' : 'Hasil hitungan diajukan.'));
   };
@@ -117,6 +118,7 @@ export function RincianOpname({ id, onChanged }: { id: string; onChanged: () => 
         <div className="panel stack">
           <span><strong>{dihitung.length} dari {d.items.length} judul dihitung</strong>{beda.length > 0 && `, ${beda.length} berbeda`}</span>
           {tanpa > 0 && <div className="field"><label>Alasan untuk {tanpa} judul berbeda yang belum diisi</label><PilihAlasan label="Alasan untuk semua yang belum diisi" nilai={umum} onSimpan={setUmum} /></div>}
+          {kurangAlasan && tanpa > 0 && !umum && <p className="error" role="alert" style={{ margin: 0 }}>{tanpa} judul yang berbeda belum ada alasannya.</p>}
           <div className="actions"><button className="primary" disabled={busy || !dihitung.length} onClick={ajukan}>{beda.length || !dihitung.length ? 'Ajukan hasil' : 'Selesaikan'}</button><button className="danger" disabled={busy} onClick={batal}>Batalkan</button></div>
         </div>
       </> : <div className="panel"><table data-kartu="Buku,Selisih">
