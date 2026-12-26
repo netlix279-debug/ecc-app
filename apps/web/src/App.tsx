@@ -22,6 +22,13 @@ void ({ '': Depan, daftar: Daftar, status: Status, masuk: Masuk, akun: Akun, ban
 
 export interface Me { id: string; name: string; email: string; roles: string[]; /** password dibuatkan kantor dan harus diganti dulu */ ganti_password?: boolean; jenis_ujian?: JenisUjian[] }
 
+/** Nama halaman di tab browser, dicocokkan dari awal alamat. */
+const JUDUL: [string, string][] = [
+  ['/akun/tagihan', 'Tagihan'], ['/akun/kalender', 'Kalender'], ['/akun/pesan', 'Pesan'], ['/akun/raport', 'Raport'], ['/akun/ujian', 'Ujian'], ['/akun/cuti', 'Cuti'],
+  ['/akun/profil', 'Data saya'], ['/akun/bantuan', 'Bantuan'], ['/akun/lainnya', 'Menu lainnya'], ['/akun', 'Home'],
+  ['/daftar', 'Daftar'], ['/status', 'Cek status'], ['/bantuan', 'Bantuan'], ['/masuk', 'Masuk'],
+];
+
 /** Pesan di halaman masuk setelah siswa dikeluarkan karena mengganti password. */
 export interface InfoMasuk { info: string; email: string }
 
@@ -38,6 +45,8 @@ export default function App() {
       .catch(() => {})
       .finally(() => setReady(true));
   }, []);
+
+  useEffect(() => { const j = JUDUL.find(([awal]) => pathname.startsWith(awal))?.[1]; document.title = j ? `${j} - ECC Siswa` : 'ECC Siswa'; }, [pathname]);
 
   const siswa = !!me?.roles.includes('Siswa');
   // pengunjung biasanya lanjut ke pendaftaran atau halaman masuk; halaman siswa disiapkan di Akun
@@ -60,7 +69,8 @@ export default function App() {
   if (!me && pathname === '/masuk') return routes;
   return (
     <>
-      <header className="site-nav">
+      <a className="lewati" href="#isi" onClick={(e) => { e.preventDefault(); document.getElementById('isi')?.focus(); }}>Lewati ke isi halaman</a>
+      <header className={'site-nav' + (siswa ? '' : ' tamu')}>
         <Link to={siswa ? '/akun' : '/'} className="brand"><span className="logo"><GraduationCap size={20} /></span><span>ECC<small>Pendaftaran dan portal siswa</small></span></Link>
         {siswa && !me?.ganti_password && <CariWeb />}
         <nav className="tabs" aria-label="Menu utama">
@@ -75,7 +85,7 @@ export default function App() {
         </nav>
       </header>
       <div className={'wrap' + (pathname === '/' || pathname.startsWith('/akun') ? ' wide' : '')}>
-        <main>{routes}</main>
+        <main id="isi" tabIndex={-1}>{routes}</main>
       </div>
     </>
   );

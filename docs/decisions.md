@@ -457,3 +457,10 @@ Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan 
 - Dihapus dari formulir: jenis kelamin, bukti pembayaran, dan ringkasan. Bukti diunggah di halaman setelah kirim (web) atau rincian pendaftaran (portal). Level pertama Coding langsung terpilih.
 - Jumlah bulan dipilih lewat kotak nama bulan (`PilihBulan`, aturannya `klikBulan` di `packages/shared/src/bulan.ts`): berurutan, paling banyak 6, bulan pertama sudah terpilih. Dipakai di pendaftaran dan Buat tagihan. Di pendaftaran bulan pertama tetap; di Buat tagihan bisa diganti, dan bulan yang sudah ditagih atau cuti tidak bisa dipilih.
 - `/public/biaya`: `opsi` hanya berisi pilihan jumlah bulan. Harga kelas privat ada di `privat`. Sebelumnya privat ikut di `opsi` dengan bulan 0, dan halaman lama menampilkannya sebagai "Paket 0 bulan".
+
+## Aksesibilitas dan konsistensi tampilan (2026-12-26, tanpa migrasi)
+- `UiProvider` menjaga Tab di dalam `[role=dialog]` paling akhir di dokumen, jadi panel dan popup baru ikut terjaga tanpa kode tambahan. `Drawer` memindahkan fokus ke panel, mengambil namanya dari `h2`/`h3` pertama, dan mengembalikan fokus ke tombol pembukanya.
+- Garis isian memakai `--line-input` (minimal 3:1), garis kartu dan tabel tetap `--line`. Isian baru jangan memakai `--line`.
+- Tab memakai garis bawah di kedua aplikasi; kotak biru penuh hanya untuk tombol utama. Di layar sempit tab digulir ke samping, kecuali yang membawa angka menunggu (kelas `semua`).
+- Judul tab browser diawali nama halaman. Halaman baru di web ditambahkan ke `JUDUL` di `App.tsx`; portal mengikuti `titleFor`.
+- Kata lain untuk pencarian ditulis di `kata` (`menu.ts`) dan di daftar `SISWA` (`CariWeb.tsx`). Nama siswa yang mirip hanya ditawarkan bila tidak ada yang cocok, dengan batas data yang sama.

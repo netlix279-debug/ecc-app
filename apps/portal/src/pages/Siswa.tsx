@@ -136,8 +136,8 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
       {canEdit && d.enrollments.filter((e) => e.status === 'active').map((e) => <JadwalSiswa key={e.id} enrollmentId={e.id} judul={`${e.program} - ${e.level}${e.privat ? ' (privat)' : ''}`} version={ver} />)}
       {canEdit && (
         <div className="actions">
-          <select value={add.program_id} onChange={(e) => setAdd({ ...add, program_id: e.target.value, level_id: '' })}><option value="">Program…</option>{lk.programs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select>
-          <select value={add.level_id} onChange={(e) => setAdd({ ...add, level_id: e.target.value })} disabled={!add.program_id}><option value="">Level…</option>{levels.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select>
+          <select aria-label="Program" value={add.program_id} onChange={(e) => setAdd({ ...add, program_id: e.target.value, level_id: '' })}><option value="">Program…</option>{lk.programs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select>
+          <select aria-label="Level" value={add.level_id} onChange={(e) => setAdd({ ...add, level_id: e.target.value })} disabled={!add.program_id}><option value="">Level…</option>{levels.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select>
           <select aria-label="Jenis kelas" value={add.privat ? 'privat' : 'biasa'} disabled={!add.program_id} onChange={(e) => setAdd({ ...add, privat: e.target.value === 'privat' })}><option value="biasa">Kelas biasa</option><option value="privat">Kelas privat</option></select>
           <button disabled={!add.level_id} onClick={() => run(async () => { await api(`/siswa/${id}/enrollments`, { method: 'POST', body: JSON.stringify({ program_id: Number(add.program_id), level_id: add.level_id, privat: add.privat }) }); setAdd({ program_id: '', level_id: '', privat: false }); })}>Tambah program</button>
         </div>

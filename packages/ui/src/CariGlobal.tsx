@@ -72,7 +72,7 @@ export default function CariGlobal({ placeholder, halaman, cari, onPilih }: {
         <button type="button" className="icon-btn cari-tutup" aria-label="Tutup pencarian" onClick={() => { setQ(''); tutup(); }}><X size={18} /></button>
       </div>
       {tampil && (
-        <div className="cari-pop">
+        <div className="cari-pop" tabIndex={-1}>
           <div id={`${id}-list`} role="listbox" aria-label="Hasil pencarian">
             {kelompok.map((k) => (
               <div key={k.label} role="group" aria-label={k.label}>
