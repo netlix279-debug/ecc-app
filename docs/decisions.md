@@ -396,3 +396,9 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Tabel kecil yang harus tetap satu baris per isi di HP memakai kelas `ringkas`.
 - Formulir pendaftaran di portal dan web sama-sama tiga langkah. Isian opsional ada di langkah terakhir, sesudah pembayaran. Isian baru yang bukan di langkah pertama harus didaftarkan di `STEP_OF` supaya pesan kesalahannya membuka langkah yang benar.
 - Web siswa: "Beranda" kini bernama Home. Kalender di HP membuka hari terdekat yang ada kelasnya.
+
+## Perbaikan kecil keamanan (2026-12-26, tanpa migrasi)
+- Data pribadi dan bukti bayar pendaftar yang ditolak atau dibatalkan dihapus setelah `SIMPAN_PENDAFTAR_HARI` (`modules/siswa/retensi.ts`, saat API menyala dan tiap jam). Barisnya tetap ada tanpa nama, kontak, dan bukti, supaya jumlah di laporan tidak berubah. Email kosong berarti sudah dihapus.
+- Nama akun siswa hanya berubah lewat pengajuan ubah data.
+- Permintaan yang rusak (alamat, encoding, karakter kosong, angka terlalu besar) dijawab 4xx, bukan 500.
+- Login yang gagal selalu memeriksa password dua kali, supaya lama jawabannya sama untuk semua email.
