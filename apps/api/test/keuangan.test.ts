@@ -49,7 +49,7 @@ describe('tarif', () => {
     await api('put', '/api/keuangan/tarif', 'principal', body).expect(403);
     await api('put', '/api/keuangan/tarif', 'admin', body).expect(204);
     await api('put', '/api/keuangan/tarif', 'admin', { ...body, harga: 320000 }).expect(204); // upsert
-    await api('put', '/api/keuangan/tarif', 'sa', { program_id: progInggris, level_id: null, tipe: 'paket4', harga: 1100000 }).expect(204);
+    await api('put', '/api/keuangan/tarif', 'sa', { program_id: progInggris, level_id: null, tipe: 'paket4plus', harga: 275000 }).expect(204);
     await api('put', '/api/keuangan/tarif', 'sa', { program_id: progCoding, level_id: lvDasar, tipe: 'bulanan', harga: 500000 }).expect(204);
     const l = (await api('get', '/api/keuangan/tarif', 'front')).body;
     expect(l.canWrite).toBe(false);
@@ -78,7 +78,7 @@ describe('course fee', () => {
     expect(dup.body.error.details.periode).toBeTruthy();
   });
   it('tarif belum diatur -> error di field tipe', async () => {
-    const r = await api('post', '/api/keuangan/tagihan', 'front', { jenis: 'course_fee', siswa_id: siswaA, enrollment_id: enrA, tipe: 'paket6', periode: '2027-02' }).expect(400);
+    const r = await api('post', '/api/keuangan/tagihan', 'front', { jenis: 'course_fee', siswa_id: siswaA, enrollment_id: enrA, tipe: 'paket3', periode: '2027-02' }).expect(400);
     expect(r.body.error.details.tipe).toBeTruthy();
   });
   it('paket 4 bulan menutup periode berikutnya; bulan di luar paket masih bisa', async () => {

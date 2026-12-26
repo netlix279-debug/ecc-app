@@ -35,8 +35,10 @@ describe('mengisi dokumen harga 2026-2027', () => {
   });
   it('harga paket sama dengan dokumen, registrasi 95.000, dan buku per judul tanpa harga', async () => {
     const harga = async (nama: string) => Object.fromEntries((await ctx.db.query<{ tipe: string; harga: number }>('SELECT tipe, harga::float8 AS harga FROM tarif WHERE level_id = $1', [lv[nama]!.id])).map((x) => [x.tipe, x.harga]));
-    expect(await harga('Kinder')).toEqual({ bulanan: 185000, paket2: 360000, paket3: 540000, paket4: 700000, paket5: 875000, paket6: 1050000, ujian: 85000 });
-    expect(await harga('SMA 12')).toEqual({ bulanan: 310000, paket2: 600000, paket3: 900000, paket4: 1160000, paket5: 1450000, paket6: 1740000, ujian: 55000 });
+    expect(await harga('Kinder')).toEqual({ bulanan: 185000, paket23: 180000, paket4plus: 175000, ujian: 85000 });
+    expect(await harga('SMA 12')).toEqual({ bulanan: 310000, paket23: 300000, paket4plus: 290000, ujian: 55000 });
+    const opsi = (await request(ctx.app).get(`/api/public/biaya?picks=${lv.Kinder!.program_id}:${lv.Kinder!.id}`)).body.items[0].opsi;
+    expect(opsi.map((o: any) => [o.bulan, o.harga])).toEqual([[1, 185000], [2, 360000], [3, 540000], [4, 700000], [5, 875000], [6, 1050000]]);
     expect(await harga('Kelas UTBK')).toEqual({ bulanan: 410000 });
     expect(await harga('Coding Level 2')).toEqual({ bulanan: 135000, ujian: 65000 });
     expect((await request(ctx.app).get('/api/public/info')).body.biaya_registrasi).toBe(95000);

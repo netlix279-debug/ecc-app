@@ -38,7 +38,7 @@ beforeAll(async () => {
   lv = pr.levels.find((l: any) => l.nama === 'Beginner' && l.program_id === prog).id;
   await db.query(`UPDATE settings SET value = '100000' WHERE key = 'biaya_registrasi'`);
   await api('put', '/api/keuangan/tarif', 'admin', { program_id: prog, level_id: null, tipe: 'bulanan', harga: 300000 }).expect(204);
-  await api('put', '/api/keuangan/tarif', 'admin', { program_id: prog, level_id: null, tipe: 'paket4', harga: 1000000 }).expect(204);
+  await api('put', '/api/keuangan/tarif', 'admin', { program_id: prog, level_id: null, tipe: 'paket4plus', harga: 250000 }).expect(204);
 });
 
 describe('metode bayar pendaftaran, bukti opsional', () => {

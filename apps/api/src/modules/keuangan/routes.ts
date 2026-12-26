@@ -1,4 +1,4 @@
-import { can, canCreateRequest, canDecide, isApprover, JENIS_TARIF, scopesOf, TIPE_BAYAR } from '@ecc/shared';
+import { can, canCreateRequest, canDecide, isApprover, JENIS_TARIF, labelTarif, scopesOf, TIPE_BAYAR } from '@ecc/shared';
 import { Router, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
@@ -143,9 +143,9 @@ export function keuanganRoutes(db: Db) {
     izin: [penyetujuTarif],
     daftar: async (req) => {
       const a = actorOf(req);
-      const rows = await db.query<{ id: string; program: string; level: string | null; tipe: TarifTipe; harga: number | null; harga_lama: number | null; requested_by: string | null }>(`${USULAN} WHERE u.status = 'pending' ORDER BY u.created_at, u.id`);
+      const rows = await db.query<{ id: string; program: string; level: string | null; tipe: string; harga: number | null; harga_lama: number | null; requested_by: string | null }>(`${USULAN} WHERE u.status = 'pending' ORDER BY u.created_at, u.id`);
       const rp = (n: number | null) => (n === null ? 'tidak ada' : `Rp ${n.toLocaleString('id-ID')}`);
-      return rows.map((u) => ({ id: u.id, judul: `${u.program}, ${u.level ?? 'semua level'}, ${TIPE_LABEL[u.tipe]}`, ket: `${rp(u.harga_lama)} menjadi ${rp(u.harga)}`, boleh: canDecide({ id: a.userId, roles: a.roles }, 'tarif', u.requested_by ?? '').allowed }));
+      return rows.map((u) => ({ id: u.id, judul: `${u.program}, ${u.level ?? 'semua level'}, ${labelTarif(u.tipe)}`, ket: `${rp(u.harga_lama)} menjadi ${rp(u.harga)}`, boleh: canDecide({ id: a.userId, roles: a.roles }, 'tarif', u.requested_by ?? '').allowed }));
     },
     setujui: (req, id) => putuskanTarif(req, id, { decision: 'approve' }),
   });

@@ -91,7 +91,7 @@ describe('dashboard', () => {
   });
   it('basis kas vs akrual berbeda, paket dibagi per bulan, batal dikecualikan', async () => {
     await api('post', '/api/keuangan/tarif', 'admin').catch(() => null);
-    await request(app).put('/api/keuangan/tarif').set(bearer(t.admin!)).send({ program_id: progInggris, level_id: null, tipe: 'paket4', harga: 1200000 }).expect(204);
+    await request(app).put('/api/keuangan/tarif').set(bearer(t.admin!)).send({ program_id: progInggris, level_id: null, tipe: 'paket4plus', harga: 300000 }).expect(204);
     const enr = (await api('get', `/api/keuangan/siswa/${siswaA}/enrollment`, 'front')).body.items[0].id;
     await db.query(`UPDATE registrasi SET created_at = '2025-12-01'`); // siswa lama, supaya bulan lampau boleh ditagih
     const id = (await api('post', '/api/keuangan/tagihan', 'front', { jenis: 'course_fee', siswa_id: siswaA, enrollment_id: enr, tipe: 'paket4', periode: '2026-10' })).body.id;
