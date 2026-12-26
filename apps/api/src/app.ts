@@ -21,6 +21,7 @@ import { cutiRoutes } from './modules/cuti/routes';
 import { alertRoutes } from './modules/alert/routes';
 import { cariRoutes } from './modules/cari/routes';
 import { kalenderRoutes } from './modules/kalender/routes';
+import { payrollRoutes } from './modules/payroll/routes';
 import { pertemuanRoutes } from './modules/pertemuan/routes';
 import { akademikRoutes } from './modules/akademik/routes';
 import { publicRoutes, registrasiRoutes } from './modules/siswa/registrasi';
@@ -52,6 +53,7 @@ export function createApp({ db, tahanMs }: { db: Db; tahanMs?: number }) {
   app.use('/api/akademik', akademikRoutes(db));
   app.use('/api/keuangan', keuanganRoutes(db));
   app.use('/api/pengeluaran', pengeluaranRoutes(db));
+  app.use('/api/payroll', payrollRoutes(db));
   app.use('/api/tutup-buku', tutupBukuRoutes(db));
   app.use('/api/raport', raportRoutes(db));
   app.use('/api/dashboard', dashboardRoutes(db));

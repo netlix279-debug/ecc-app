@@ -179,7 +179,7 @@ Sumber utama: dokumen "Audit dan Rencana Revamp ECC App - Tahap 1" (bagian 4 dan
 - Tabel `pertemuan` hanya menyimpan pengecualian per jadwal + tanggal: `guru_pengganti_id` terisi = diganti, NULL = ditiadakan. Jadwal utama tidak berubah.
 - Bentrok dihitung per tanggal (`guruSibuk`): guru yang sedang digantikan atau kelasnya ditiadakan dianggap bebas. Jadwal baru atau perubahan jam jadwal juga diperiksa terhadap penunjukan yang akan datang.
 - Absensi tanggal itu hanya diisi pengganti (selain staf). Nilai tetap mengikuti guru jadwal, karena dicatat per level. Riwayat absensi menampilkan guru yang mengajar.
-- Alasan hanya terlihat oleh SA/Admin/Staff. Honor guru tidak dihitung.
+- Alasan hanya terlihat oleh SA/Admin/Staff. Honor guru dihitung di Payroll (lihat bagian Payroll).
 - Pertemuan yang ditiadakan memakai kolom `libur` di respons kalender, jadi tampil dan dihitung seperti hari tidak masuk.
 ## Aksi tabel dan persetujuan massal
 - Aksi di baris tabel memakai komponen `Aksi` (ikon + nama saat diarahkan; di HP namanya tertulis). Aksi yang mengubah data atau membuka formulir ubah wajib punya `tanya` (popup klarifikasi). Aksi yang hanya menampilkan data (Lihat, Peserta & hasil) langsung terbuka.
@@ -347,7 +347,7 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 ## Pengeluaran, tutup buku, dan koreksi (2026-12-25, migrasi 027)
 - Pilihan Claude yang menunggu tinjauan pemilik: batas pengeluaran besar Rp 1.000.000 (diatur di Pengaturan, "mulai dari"), pengeluaran disetujui sebelum dibayar, satu laci kas untuk seluruh Front Office, dan gaji dicatat satu angka per bulan.
 - Pengeluaran: diajukan, disetujui satu kali, lalu dibayar satu kali paling banyak sebesar yang disetujui. Yang sudah diajukan tidak bisa diubah, supaya yang disetujui sama dengan yang dibaca. Penyetuju menurut `objekPengeluaran`: biasa, besar, atau gaji.
-- Gaji di sini tanpa nama, keterangan bebas, dan lampiran. Diajukan HR & Keuangan, disetujui Principal atau SA; Admin tidak menyetujuinya. Rincian per orang milik Payroll nanti dan tidak boleh terbuka untuk Admin.
+- Gaji di sini satu angka per bulan tanpa nama dan lampiran, dan hanya datang dari Payroll. Rincian per orang tidak terbuka untuk Admin.
 - Pembelian buku yang dicatat sebagai pengeluaran belum mengubah stok.
 - `tanggal` adalah kapan uang dibayar, `tanggal_buku` adalah hari buku yang memuatnya. Trigger `isi_tanggal_buku` mendorong uang yang dicatat setelah harinya ditutup ke hari terbuka berikutnya, jadi tidak ada jalur yang bisa mengubah hari tertutup. Laporan uang dan tutup buku memakai `tanggal_buku`; kwitansi memakai `tanggal`.
 - `kas_kunci` satu baris. Mencatat uang menguncinya FOR SHARE, menutup dan membuka buku FOR UPDATE. Urutan kunci: tagihan atau pengeluaran dulu, lalu `kas_kunci`.
@@ -367,3 +367,17 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Keputusan pemilik: Coding Level 1 gratis 5 pertemuan bagi siswa level yang di dokumen bertanda "free Coding Lv 1", bukunya tetap berbayar. `levels.dapat_coding` menandai level pemberinya, `levels.pertemuan_gratis` jumlahnya, dan `enrollment.pertemuan_gratis` jatah siswanya.
 - Pilihan Claude: hanya pertemuan yang dihadiri yang mengurangi jatah, satu siswa mendapatkannya sekali, dan biaya kursus baru ditagih setelah staf memilih "Lanjut berbayar" (`berbayar_sejak`) atau levelnya berganti. Tidak ada tagihan yang muncul sendiri.
 - Belum ada: kelas privat per 8 pertemuan, dan satu siswa di dua level dalam program yang sama.
+
+## Payroll, slip gaji, dan petugas ujian (2026-12-26, migrasi 028)
+- Disetujui pemilik sesuai dokumen usulan. Semua nominal diisi HR & Keuangan di portal; tidak ada tarif bawaan di kode. THR dan pajak otomatis menyusul.
+- Akses: matriks `payroll` untuk SA, HRKeuangan, dan Principal (baca). Admin sengaja tidak punya, dan hanya melihat total di Pengeluaran. Slip sendiri lewat `/payroll/saya`, tanpa matriks, selalu disaring dengan akun yang masuk.
+- Data gaji menempel pada akun (`payroll_pegawai.user_id`), karena pegawai non-guru hanya ada di sana. `payroll_tarif` memakai bulan mulai; tarif untuk bulan yang sudah diajukan tidak bisa diubah.
+- Honor = pertemuan yang absensinya terisi, tidak libur, dan tidak ditiadakan. `absensi.guru_id` dan `menit` disimpan saat absensi pertama dicatat, jadi jadwal yang pindah guru atau jam tidak mengubah honor lama. `payroll_jam` berkunci (jadwal, tanggal): satu pertemuan hanya dibayar sekali. Yang diisi terlambat ikut bulan berikutnya sebagai susulan.
+- Payroll dibuka berurutan dan hanya satu yang berjalan, supaya susulan dan cicilan tidak terlewat. Pertemuan sebelum payroll pertama dianggap sudah dibayar di luar portal.
+- Saat mengajukan, hitungan diulang dan dibandingkan dengan angka yang dilihat HR. Bila berbeda, pengajuan ditolak dan angka barunya ditampilkan.
+- Principal menyetujui semua kecuali slipnya sendiri (`payroll_slip.oleh_sa`). Setelah semuanya disetujui, totalnya masuk Pengeluaran sebagai `approved` tanpa persetujuan kedua. Total = diterima pegawai + pajak + iuran BPJS kedua pihak; cicilan kasbon tetap di ECC.
+- Slip terbit tidak bisa diubah, juga dijaga trigger `jaga_slip_terbit`. Kesalahan menjadi baris koreksi bulan berikutnya.
+- Kunci slip: `users.slip_dibuka_at` NULL berarti terkunci. Dikosongkan setiap password diatur lewat Admin/SA atau tautan reset. HR & Keuangan membukanya setelah memastikan orangnya, dan tidak bisa selama password sementaranya belum diganti.
+- Riwayat ber-entity `payroll` tidak memuat nominal dan hanya terbaca Principal dan SA.
+- Potongan paling banyak 50% (PP 36/2021). PPh diisi manual karena status pajak pengajar perlu jawaban konsultan. Persen BPJS ada di pengaturan Payroll.
+- Petugas ujian ditunjuk Koordinator Program, Admin, atau SA. Insentif: naskah yang ditandai selesai, siswa yang nilainya terisi, dan kehadiran pengawas yang ditandai. Mengawas kelas sendiri pada jamnya hanya dibayar honor. Penguji kelas sendiri diperbolehkan dengan tanda. Nominal tidak pernah dikirim ke menu Ujian, dan naskah soal tidak disimpan di portal.

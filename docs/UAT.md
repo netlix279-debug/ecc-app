@@ -54,7 +54,6 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Front Office: tombol Pendaftaran baru, Terima pembayaran, Jual buku, Cari siswa, dan Tutup buku di Beranda langsung membuka halamannya.
 - [ ] Staff mengajukan pengeluaran dengan foto nota. HR & Keuangan menyetujuinya di Persetujuan, lalu Front Office mencatat uang keluarnya. Sebelum disetujui, tombol Catat pembayaran tidak ada.
 - [ ] Pengeluaran mulai Rp 1.000.000 (batas di Pengaturan, tab Alert dan batas angka) hanya bisa disetujui Principal, Admin, atau SA.
-- [ ] HR & Keuangan mencatat Gaji bulanan: Principal atau SA menyetujui. Tombol setuju tidak ada untuk Admin dan untuk HR & Keuangan.
 - [ ] Front Office menutup buku: uang tunai dihitung dulu, jumlah menurut portal dan selisihnya baru tampil setelah ditutup. Selisih muncul di Persetujuan untuk HR & Keuangan.
 - [ ] Setelah buku ditutup, pembayaran baru masuk hari buku berikutnya, termasuk di laporan.
 - [ ] Koreksi pembayaran (jumlah, cara bayar, siswa, batal, uang dikembalikan) disetujui orang lain. Sisa tagihan berubah, dan kwitansi yang batal bertanda DIBATALKAN di portal dan web siswa.
@@ -99,3 +98,16 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Admin bisa mengisi absensi dan nilai baru.
 - [ ] Meninggalkan absensi yang sudah diubah tanpa menyimpan memunculkan pertanyaan.
 - [ ] Nilai: level baru bisa dipilih setelah program; mengganti program mengosongkan level. Nilai di atas 100 tidak bisa disimpan.
+
+## Payroll, slip gaji, dan petugas ujian
+- [ ] Admin, Front Office, Staff, koordinator, dan guru tidak punya menu Payroll. Semua punya Slip gaji, dan hanya melihat miliknya sendiri. Admin melihat gaji hanya sebagai satu jumlah di Pengeluaran.
+- [ ] HR & Keuangan mengisi data gaji dan tarif, lalu Mulai payroll pertama. Honor guru sama dengan jumlah pertemuan yang absensinya terisi dikali jam dan tarifnya; guru pengganti dibayar dengan tarifnya sendiri.
+- [ ] Pertemuan tanpa absensi tampil di kotak Periksa dulu, dan di halaman Slip gaji gurunya.
+- [ ] Potongan yang membuat total di atas 50% ditolak. Bonus tanpa keterangan ditolak.
+- [ ] Kasbon dicicil: slip menampilkan cicilan ke berapa dan sisanya.
+- [ ] Payroll bulan berjalan belum bisa diajukan. Principal mengembalikan dengan catatan, HR & Keuangan memperbaiki dan mengajukan lagi.
+- [ ] Setelah Principal menyetujui, statusnya Menunggu SA bila gaji Principal ikut. Setelah SA menyetujui, total muncul di Pengeluaran sebagai Belum dibayar dan slip terbit.
+- [ ] Slip pertama kali terkunci. Setelah HR & Keuangan membukanya, pegawai bisa membaca dan mencetaknya. Setelah Admin mengatur ulang password orang itu, slipnya terkunci lagi.
+- [ ] SA mencentang Principal dan Guru sekaligus di Ubah peran: muncul peringatan.
+- [ ] Koordinator Program menunjuk pembuat soal, penguji, dan pengawas. Orang yang mengajar pada jam itu tidak bisa dipilih sebagai pengawas. Tidak ada nominal di menu Ujian.
+- [ ] Penguji dari luar kelas bisa mengisi nilai. Setelah tugas ditandai, insentifnya ada di payroll bulan itu.

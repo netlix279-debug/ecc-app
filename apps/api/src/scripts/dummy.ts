@@ -96,6 +96,11 @@ export async function resetDummy(db: Db) {
     const adminLike = `EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.code IN ('SA','Admin'))`;
     await tx.query(`DELETE FROM siswa WHERE email LIKE '%${DUMMY_DOMAIN}'`);
     await tx.query(`DELETE FROM registrasi WHERE email LIKE '%${DUMMY_DOMAIN}'`);
+    // payroll yang hanya berisi akun dummy ikut dibuang; yang memuat pegawai sungguhan dibiarkan
+    const pegawaiDummy = `SELECT pg.id FROM payroll_pegawai pg JOIN users u ON u.id = pg.user_id WHERE u.email LIKE '%${DUMMY_DOMAIN}'`;
+    await tx.query(`DELETE FROM payroll p WHERE NOT EXISTS (SELECT 1 FROM payroll_slip s WHERE s.payroll_id = p.id AND s.pegawai_id NOT IN (${pegawaiDummy}))`);
+    await tx.query(`DELETE FROM payroll_pinjaman WHERE pegawai_id IN (${pegawaiDummy})`);
+    await tx.query(`DELETE FROM payroll_pegawai WHERE id IN (${pegawaiDummy})`);
     await tx.query(`DELETE FROM ujian WHERE created_by IS NULL`);
     // jadwal dummy yang dipakai ujian buatan pengguna dilepas dulu, karena akan dihapus di bawah
     await tx.query(`DELETE FROM ujian_jadwal WHERE jadwal_id IN (SELECT id FROM jadwal WHERE created_by IS NULL)`);

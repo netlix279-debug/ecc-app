@@ -9,6 +9,7 @@ let prog = 0, lv = '', n = 0;
 const png = { nama: 'b.png', tipe: 'image/png', data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString('base64') };
 const api = (m: 'get' | 'post' | 'put' | 'patch', url: string, who: string, body?: object) => { const r = (request(app) as any)[m](url).set(bearer(t[who]!)); return body ? r.send(body) : r; };
 const geser = (iso: string, hari: number) => new Date(Date.parse(iso) + hari * 864e5).toISOString().slice(0, 10);
+/** Bulan ini + `selisih`. Lewat tanggal 25 tagihan pertama sudah untuk bulan depan (1), jadi tagihan tambahan memakai 2 atau lebih. */
 const bulan = (selisih: number) => { const [y, m] = todayJakarta().split('-').map(Number) as [number, number]; return new Date(Date.UTC(y, m - 1 + selisih, 1)).toISOString().slice(0, 7); };
 
 async function daftar(extra: object = {}) {
@@ -109,7 +110,7 @@ describe('catatan diskon', () => {
   it('alasan diskon hanya terlihat staf; siswa tetap melihat potongannya', async () => {
     const s = await siswaBaru({ periode: bulan(0) });
     const token = (await loginAs(app, s.email)).token;
-    const id = (await api('post', '/api/keuangan/tagihan', 'front', cf(s, bulan(1))).expect(201)).body.id as string;
+    const id = (await api('post', '/api/keuangan/tagihan', 'front', cf(s, bulan(2))).expect(201)).body.id as string;
     await api('post', `/api/keuangan/tagihan/${id}/diskon`, 'admin', { diskon: 50000, alasan: 'Keluarga karyawan' }).expect(204);
     for (const url of ['/api/keuangan/tagihan?pageSize=50', `/api/keuangan/tagihan/${id}`, '/api/keuangan/kwitansi']) {
       const r = await request(app).get(url).set(bearer(token)).expect(200);
@@ -151,7 +152,7 @@ describe('tanggal tagihan tidak sebelum tanggal daftar', () => {
     await db.query(`UPDATE enrollment SET diskon_cf = 50000, diskon_cf_alasan = 'Kakak adik' WHERE id = $1`, [diskon.enr]);
     await db.query(`UPDATE enrollment SET gratis = true WHERE id = $1`, [gratis.enr]);
     await db.query(`UPDATE enrollment SET level_id = (SELECT id FROM levels WHERE program_id = $2 AND nama = 'Placement Test') WHERE id = $1`, [tes.enr, prog]);
-    await api('post', '/api/keuangan/tagihan', 'admin', cf(paket, bulan(1), 'paket4')).expect(201);
+    await api('post', '/api/keuangan/tagihan', 'admin', cf(paket, bulan(2), 'paket4')).expect(201);
     const buat = () => api('post', '/api/keuangan/tagihan/generate-bulanan', 'admin', { periode: per }).expect(200);
     const hasil = (await Promise.all([buat(), buat()])).map((x) => x.body.dibuat as number);
     expect(Math.min(...hasil)).toBe(0);

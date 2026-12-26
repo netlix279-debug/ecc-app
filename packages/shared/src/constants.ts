@@ -27,3 +27,20 @@ export type KategoriPengeluaran = keyof typeof KATEGORI_PENGELUARAN;
 /** Dari mana uangnya keluar. Hanya kas loket yang ikut dihitung saat tutup buku. */
 export const SUMBER_KAS = { loket: 'Kas loket', kas_kantor: 'Kas kantor', rekening: 'Rekening bank' } as const;
 export type SumberKas = keyof typeof SUMBER_KAS;
+
+/** Tugas di satu ujian atau try out. */
+export const TUGAS_UJIAN = { soal: 'Pembuat soal', penguji: 'Penguji', pengawas: 'Pengawas' } as const;
+export type TugasUjian = keyof typeof TUGAS_UJIAN;
+
+/** Nominal per pegawai yang punya bulan mulai berlaku. */
+export const TARIF_GAJI = {
+  gaji_pokok: 'Gaji pokok per bulan', tunjangan: 'Tunjangan tetap per bulan', honor_jam: 'Honor mengajar per jam', jatah_jam: 'Jam mengajar yang sudah termasuk gaji pokok',
+  insentif_soal: 'Insentif per naskah soal', insentif_penguji: 'Insentif menguji per siswa', insentif_pengawas: 'Insentif mengawas per ujian',
+} as const;
+export type JenisTarifGaji = keyof typeof TARIF_GAJI;
+
+/** Baris yang ditambahkan HR & Keuangan sendiri di slip. Koreksi bisa menambah atau mengurangi. */
+export const BARIS_GAJI = { tunjangan: 'Tunjangan', bonus: 'Bonus', koreksi: 'Koreksi bulan lalu', pajak: 'Pajak (PPh)', potongan: 'Potongan lain' } as const;
+export type JenisBarisGaji = keyof typeof BARIS_GAJI;
+/** Potongan paling banyak sekian persen dari gaji bulan itu (PP 36/2021). */
+export const MAKS_POTONGAN_PERSEN = 50;

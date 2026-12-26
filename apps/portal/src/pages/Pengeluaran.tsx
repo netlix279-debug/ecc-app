@@ -20,7 +20,7 @@ import { useLookups } from './Lookups';
 interface P { id: string; nomor: string; kategori: KategoriPengeluaran; program_id: number | null; program: string | null; keterangan: string; penerima: string | null; jumlah: number; sumber: SumberKas; status: string; alasan: string | null; requested_by_name: string | null; created_at: string; decided_by_name: string | null; decided_at: string | null; dibayar: number | null; tanggal_bayar: string | null; lampiran: number; milik: boolean; besar: boolean; boleh_putus: boolean; boleh_bayar: boolean; boleh_batal: boolean; boleh_lampir: boolean }
 interface Bayar { id: string; jumlah: number; sumber: SumberKas; tanggal: string; tanggal_buku: string; catatan: string | null; dicatat_oleh: string | null; jenis_koreksi: string | null; dibatalkan: boolean; menunggu_koreksi: boolean }
 interface Rinci extends P { bayar: Bayar[]; bukti: { id: string; nama: string; oleh: string | null }[]; boleh_koreksi: boolean }
-interface Hak { batas: number; canCreate: boolean; canGaji: boolean; canRingkas: boolean; wajib_program: boolean }
+interface Hak { batas: number; canCreate: boolean; canRingkas: boolean; wajib_program: boolean }
 type Isian = { kategori: string; jumlah: string; sumber: string; keterangan: string; penerima: string; program_id: string };
 
 /** Kuning = masih ada yang harus dikerjakan, hijau = selesai. */
@@ -53,33 +53,11 @@ function FormPengeluaran({ awal, hak, onDone, onBatal }: { awal?: Isian; hak: Ha
       <Field label="Untuk apa *" name="keterangan" error={fm.errors.keterangan}><input required minLength={3} maxLength={200} placeholder="mis. Tagihan listrik Desember" value={f.keterangan} onChange={set('keterangan')} /></Field>
       <div className="grid2">
         <Field label="Jumlah (Rp) *" name="jumlah" hint={Number(f.jumlah) >= hak.batas ? `Mulai ${rp(hak.batas)} disetujui Principal, Admin, atau SA` : undefined} error={fm.errors.jumlah}><InputRupiah min={1} required value={f.jumlah} onChange={(jumlah) => setF({ ...f, jumlah })} /></Field>
-        <Field label="Jenis *" name="kategori" error={fm.errors.kategori}><select required value={f.kategori} onChange={set('kategori')}><option value="">Pilih jenis</option>{KATEGORI.filter(([k]) => k !== 'gaji').map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+        <Field label="Jenis *" name="kategori" hint="Gaji tidak diajukan di sini, tetapi masuk sendiri dari Payroll" error={fm.errors.kategori}><select required value={f.kategori} onChange={set('kategori')}><option value="">Pilih jenis</option>{KATEGORI.filter(([k]) => k !== 'gaji').map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
         <Field label="Uangnya dari *" name="sumber" hint={f.sumber === 'loket' ? 'Ikut dihitung saat tutup buku' : undefined} error={fm.errors.sumber}><select required value={f.sumber} onChange={set('sumber')}><option value="">Pilih asal uang</option>{SUMBER.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
         <Field label={hak.wajib_program ? 'Program *' : 'Program'} name="program_id" error={fm.errors.program_id}><select required={hak.wajib_program} value={f.program_id} onChange={set('program_id')}><option value="">{hak.wajib_program ? 'Pilih program' : 'Umum, semua program'}</option>{lk.programs.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}</select></Field>
         <Field label="Dibayar kepada" name="penerima" error={fm.errors.penerima}><input maxLength={100} placeholder="mis. Toko Sinar" value={f.penerima} onChange={set('penerima')} /></Field>
         <Field label="Nota atau tagihan" name="bukti" hint="Foto atau PDF, boleh menyusul"><input type="file" accept="image/jpeg,image/png,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Field>
-      </div>
-      {fm.error && <p className="error" role="alert">{fm.error}</p>}
-      <div className="actions"><button className="primary" disabled={fm.busy}>Ajukan</button><button type="button" onClick={onBatal}>Batal</button></div>
-    </form>
-  );
-}
-
-/** Satu angka untuk semua pegawai. Gaji per orang tidak ditulis di sini supaya tidak terbaca orang lain. */
-function FormGaji({ onDone, onBatal }: { onDone: () => void; onBatal: () => void }) {
-  const fm = useForm();
-  const [f, setF] = useState({ periode: hariIniWib().slice(0, 7), jumlah: '', sumber: 'rekening' });
-  return (
-    <form className="panel stack" noValidate onSubmit={fm.submit(async () => {
-      await api('/pengeluaran', { method: 'POST', body: JSON.stringify({ kategori: 'gaji', ...f, jumlah: Number(f.jumlah) }) });
-      ui.toast('Gaji bulanan diajukan ke Principal.'); onDone();
-    })}>
-      <h2 style={{ margin: 0 }}>Ajukan gaji bulanan</h2>
-      <p className="muted" style={{ margin: 0 }}>Isi satu jumlah untuk semua pegawai. Jangan tulis gaji per orang di sini.</p>
-      <div className="grid2">
-        <Field label="Gaji bulan *" name="periode" error={fm.errors.periode}><input type="month" required value={f.periode} onChange={(e) => setF({ ...f, periode: e.target.value })} /></Field>
-        <Field label="Jumlah semua gaji (Rp) *" name="jumlah" error={fm.errors.jumlah}><InputRupiah min={1} required value={f.jumlah} onChange={(jumlah) => setF({ ...f, jumlah })} /></Field>
-        <Field label="Uangnya dari *" name="sumber" error={fm.errors.sumber}><select value={f.sumber} onChange={(e) => setF({ ...f, sumber: e.target.value })}>{SUMBER.filter(([k]) => k !== 'loket').map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
       </div>
       {fm.error && <p className="error" role="alert">{fm.error}</p>}
       <div className="actions"><button className="primary" disabled={fm.busy}>Ajukan</button><button type="button" onClick={onBatal}>Batal</button></div>
@@ -221,7 +199,7 @@ export default function Pengeluaran() {
   const [kategori, setKategori] = useState('');
   const list = usePaged<P, Hak>('/pengeluaran', { ...(status ? { status } : {}), ...(kategori ? { kategori } : {}) }, dariUrl('q'));
   const [sel, setSel] = useState<string | null>(null);
-  const [form, setForm] = useState<'baru' | 'gaji' | Isian | null>(null);
+  const [form, setForm] = useState<'baru' | Isian | null>(null);
   const hak = list.data;
   const tutup = () => setForm(null), selesai = () => { setForm(null); list.reload(); };
   const saring = !!(list.q || status || kategori);
@@ -235,7 +213,6 @@ export default function Pengeluaran() {
         <div className="actions">
           <select aria-label="Filter status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Semua status</option>{Object.entries(STATUS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select>
           <select aria-label="Filter jenis" value={kategori} onChange={(e) => setKategori(e.target.value)}><option value="">Semua jenis</option>{KATEGORI.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-          {hak?.canGaji && <button onClick={() => setForm('gaji')}>Gaji bulanan</button>}
           {hak?.canCreate && <button className="primary" onClick={() => setForm('baru')}>Ajukan pengeluaran</button>}
         </div>
       </div>
@@ -257,7 +234,7 @@ export default function Pengeluaran() {
         <Pager data={list.data} onPage={list.setPage} />
       </div>
       {sel && <Drawer isian onClose={() => setSel(null)}><RincianPengeluaran id={sel} onChanged={list.reload} onUlang={hak?.canCreate ? (x) => { setSel(null); setForm(x); } : undefined} /></Drawer>}
-      {form && hak && <Drawer isian onClose={tutup}>{form === 'gaji' ? <FormGaji onDone={selesai} onBatal={tutup} /> : <FormPengeluaran awal={form === 'baru' ? undefined : form} hak={hak} onDone={selesai} onBatal={tutup} />}</Drawer>}
+      {form && hak && <Drawer isian onClose={tutup}><FormPengeluaran awal={form === 'baru' ? undefined : form} hak={hak} onDone={selesai} onBatal={tutup} /></Drawer>}
     </section>
   );
 }

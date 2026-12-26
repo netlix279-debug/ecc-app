@@ -12,7 +12,6 @@ import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize, type AuthContext } from '../../core/rbac';
 import { hariIni, tanggalBayar } from '../../core/validators';
 import { angkaDashboard } from '../alert/angka';
-import { bulanLabel } from '../keuangan/service';
 import { rp } from './service';
 
 const idSchema = z.guid();
@@ -27,7 +26,7 @@ const PENGELUARAN_SQL = `SELECT p.id, p.nomor, p.kategori, p.program_id, pr.name
     p.requested_by, ru.name AS requested_by_name, p.created_at, du.name AS decided_by_name, p.decided_at,
     (SELECT sum(b.jumlah)::float8 FROM pengeluaran_bayar b WHERE b.pengeluaran_id = p.id) AS dibayar,
     (SELECT max(b.tanggal)::text FROM pengeluaran_bayar b WHERE b.pengeluaran_id = p.id AND b.jumlah > 0) AS tanggal_bayar,
-    (SELECT count(*)::int FROM pengeluaran_bukti b WHERE b.pengeluaran_id = p.id) AS lampiran
+    (SELECT count(*)::int FROM pengeluaran_bukti b WHERE b.pengeluaran_id = p.id) AS lampiran, EXISTS (SELECT 1 FROM payroll y WHERE y.pengeluaran_id = p.id) AS dari_payroll
   FROM pengeluaran p LEFT JOIN programs pr ON pr.id = p.program_id LEFT JOIN users ru ON ru.id = p.requested_by LEFT JOIN users du ON du.id = p.decided_by`;
 
 /** Pengeluaran `p` yang boleh dilihat akun ini. Yang membayar dari loket juga melihat yang menunggu dibayar dari loket dan yang pernah ia bayar. */
@@ -59,7 +58,7 @@ export async function antreanPengeluaran(db: Db, a: AuthContext) {
   };
 }
 
-interface Baris { id: string; nomor: string; kategori: string; keterangan: string; jumlah: number; sumber: SumberKas; status: string; requested_by: string | null; dibayar: number | null }
+interface Baris { id: string; nomor: string; kategori: string; keterangan: string; jumlah: number; sumber: SumberKas; status: string; requested_by: string | null; dibayar: number | null; dari_payroll: boolean }
 
 /** Pengeluaran: diajukan, disetujui sekali, lalu dibayar. Yang sudah diajukan tidak bisa diubah; batalkan lalu ajukan lagi. */
 export function pengeluaranRoutes(db: Db) {
@@ -74,7 +73,7 @@ export function pengeluaranRoutes(db: Db) {
     return {
       ...x, milik, besar: objekPengeluaran(x.kategori, x.jumlah, batas) === 'pengeluaran_besar',
       boleh_putus: x.status === 'pending' && putus, boleh_bayar: x.status === 'approved' && bolehBayar(a, x.sumber),
-      boleh_batal: (['pending', 'approved'].includes(x.status) && milik) || (x.status === 'approved' && putus),
+      boleh_batal: !x.dari_payroll && ((['pending', 'approved'].includes(x.status) && milik) || (x.status === 'approved' && putus)),
       boleh_lampir: x.kategori !== 'gaji' && ['pending', 'approved', 'paid'].includes(x.status) && (milik || bolehBayar(a, x.sumber)),
     };
   }
@@ -105,7 +104,7 @@ export function pengeluaranRoutes(db: Db) {
     const batas = (await angkaDashboard(db)).pengeluaran_besar;
     res.json({
       ...paged(items.map((x) => untukPembaca(x, a, batas)), c!.n, pq), batas,
-      canCreate: !!can(a.roles, 'pengeluaran', 'create'), canGaji: a.roles.includes('SA') || canCreateRequest(a.roles, 'pengeluaran_gaji'), canRingkas: !!can(a.roles, 'dashboard_keuangan', 'read'),
+      canCreate: !!can(a.roles, 'pengeluaran', 'create'), canRingkas: !!can(a.roles, 'dashboard_keuangan', 'read'),
       wajib_program: can(a.roles, 'pengeluaran', 'create') === 'program',
     });
   }));
@@ -149,26 +148,20 @@ export function pengeluaranRoutes(db: Db) {
     const a = actorOf(req);
     const b = z.object({
       kategori, jumlah: nominal, sumber, keterangan: z.string().trim().max(200).default(''), penerima: z.string().trim().max(100).optional(),
-      program_id: z.number().int().positive().nullable().optional(), periode: bulan.optional(),
+      program_id: z.number().int().positive().nullable().optional(),
     }).parse(req.body);
-    const gaji = b.kategori === 'gaji';
-    if (gaji) {
-      if (!a.roles.includes('SA') && !canCreateRequest(a.roles, 'pengeluaran_gaji')) throw forbidden('Gaji diajukan HR & Keuangan.');
-      if (!b.periode) throw invalid('Pilih bulan gajinya', 'periode');
-      if (b.sumber === 'loket') throw invalid('Gaji tidak dibayar dari kas loket.', 'sumber');
-    } else if (b.keterangan.length < 3) throw invalid('Minimal 3 karakter', 'keterangan');
-    if (!gaji && req.scope === 'program' && !(b.program_id && a.program_ids.includes(b.program_id))) throw invalid('Pilih program yang Anda pegang', 'program_id');
-    if (!gaji && b.program_id && !(await db.query('SELECT 1 FROM programs WHERE id = $1', [b.program_id])).length) throw invalid('Program tidak ditemukan.', 'program_id');
+    // totalnya dibuat otomatis begitu Payroll disetujui, supaya gaji tidak tercatat dua kali
+    if (b.kategori === 'gaji') throw invalid('Gaji masuk ke sini otomatis setelah Payroll disetujui.', 'kategori');
+    if (b.keterangan.length < 3) throw invalid('Minimal 3 karakter', 'keterangan');
+    if (req.scope === 'program' && !(b.program_id && a.program_ids.includes(b.program_id))) throw invalid('Pilih program yang Anda pegang', 'program_id');
+    if (b.program_id && !(await db.query('SELECT 1 FROM programs WHERE id = $1', [b.program_id])).length) throw invalid('Program tidak ditemukan.', 'program_id');
     const id = await db.transaction(async (tx) => {
-      // gaji satu angka per bulan tanpa nama siapa pun; rinciannya milik Payroll
       const [row] = await tx.query<{ id: string; nomor: string }>(
-        `INSERT INTO pengeluaran (nomor, kategori, program_id, keterangan, penerima, jumlah, sumber, periode, requested_by)
-         VALUES ('EXP-' || to_char(now() AT TIME ZONE 'Asia/Jakarta', 'YYYY') || '-' || lpad(nextval('pengeluaran_no_seq')::text, 6, '0'), $1,$2,$3,$4,$5,$6,$7,$8)
-         ON CONFLICT (periode) WHERE kategori = 'gaji' AND status IN ('pending','approved','paid') DO NOTHING RETURNING id, nomor`,
-        [b.kategori, gaji ? null : b.program_id ?? null, gaji ? `Gaji dan honor ${bulanLabel(`${b.periode}-01`)}` : b.keterangan, gaji ? null : b.penerima || null, b.jumlah, b.sumber, gaji ? `${b.periode}-01` : null, a.userId]);
-      if (!row) throw conflict('Gaji bulan ini sudah diajukan.', 'periode');
-      await audit(tx, { actorId: a.userId, action: 'pengeluaran_ajukan', entity: 'pengeluaran', entityId: row.id, meta: { nomor: row.nomor, kategori: b.kategori, jumlah: b.jumlah }, ip: req.ip });
-      return row.id;
+        `INSERT INTO pengeluaran (nomor, kategori, program_id, keterangan, penerima, jumlah, sumber, requested_by)
+         VALUES ('EXP-' || to_char(now() AT TIME ZONE 'Asia/Jakarta', 'YYYY') || '-' || lpad(nextval('pengeluaran_no_seq')::text, 6, '0'), $1,$2,$3,$4,$5,$6,$7) RETURNING id, nomor`,
+        [b.kategori, b.program_id ?? null, b.keterangan, b.penerima || null, b.jumlah, b.sumber, a.userId]);
+      await audit(tx, { actorId: a.userId, action: 'pengeluaran_ajukan', entity: 'pengeluaran', entityId: row!.id, meta: { nomor: row!.nomor, kategori: b.kategori, jumlah: b.jumlah }, ip: req.ip });
+      return row!.id;
     });
     res.status(201).json({ id });
   }));
@@ -197,6 +190,7 @@ export function pengeluaranRoutes(db: Db) {
     await db.transaction(async (tx) => {
       const x = await kunci(tx, a, id);
       if (!['pending', 'approved'].includes(x.status)) throw conflict('Pengeluaran ini sudah tidak bisa dibatalkan.');
+      if (x.dari_payroll) throw conflict('Gaji ini berasal dari Payroll yang sudah disetujui, jadi tidak bisa dibatalkan di sini.');
       if (!untukPembaca(x, a, (await angkaDashboard(tx)).pengeluaran_besar).boleh_batal) throw forbidden('Pengeluaran ini hanya bisa dibatalkan oleh pengajunya.');
       if (x.requested_by !== a.userId && !b.alasan) throw invalid('Alasan wajib diisi.', 'alasan');
       await tx.query(`UPDATE pengeluaran SET status = 'cancelled', alasan = $2 WHERE id = $1`, [id, b.alasan || null]);

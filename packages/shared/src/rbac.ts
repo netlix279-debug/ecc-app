@@ -66,6 +66,8 @@ export const MATRIX = {
   bayar_pengeluaran: { ...PENUH, FrontOffice: 'CR@own', HRKeuangan: 'CR' },
   // create = menghitung uang loket dan menutup hari. Yang memeriksa selisihnya tidak ikut menghitung
   tutup_buku: { ...PENUH, Principal: 'R', FrontOffice: 'CR@own', HRKeuangan: 'R' },
+  // data gaji dan slip semua orang. Admin sengaja tidak punya (keputusan pemilik); slip sendiri terbuka bagi semua peran portal tanpa modul ini
+  payroll: { SA: 'CRU', Principal: 'R', HRKeuangan: 'CRU' },
   pesan: { ...PENUH, Principal: 'CR', KoorProgram: 'CR@program', KoorLevel: 'CR@own', Guru: 'CR@own', FrontOffice: 'CR@own', Siswa: 'R@own' },
   blast_tagihan: { ...PENUH, Principal: 'R', KoorProgram: 'CR@program', FrontOffice: 'CR' },
   access: { ...PENUH }, // akun SA, Principal, dan HR & Keuangan hanya dikelola SA, lihat canManageAccount
@@ -83,6 +85,14 @@ export const HANYA_SA: readonly Role[] = ['SA', 'Principal', 'HRKeuangan'];
 export function canManageAccount(actorRoles: readonly Role[], targetRoles: readonly Role[]): boolean {
   if (actorRoles.includes('SA')) return true;
   return can(actorRoles, 'access', 'update') !== null && !targetRoles.some((r) => HANYA_SA.includes(r));
+}
+
+/** Peran keuangan yang digabung dengan pekerjaan lain di satu akun mendapat akses keduanya, jadi SA diperingatkan. null = aman. */
+export function peringatanGabungPeran(roles: readonly Role[]): string | null {
+  const atas = roles.filter((r) => r === 'HRKeuangan' || r === 'Principal'), lain = roles.filter((r) => r === 'Admin' || r === 'FrontOffice' || r === 'Guru');
+  if (!atas.length || !lain.length) return null;
+  const nama = (x: readonly Role[]) => x.map((r) => ROLE_LABEL[r]).join(' dan ');
+  return `Akun ini akan memegang ${nama(atas)} sekaligus ${nama(lain)}. Orangnya bisa membuka gaji semua pegawai. Lebih aman memakai dua akun terpisah.`;
 }
 
 export type Module = keyof typeof MATRIX;
@@ -140,6 +150,8 @@ export const APPROVAL_RULES = {
   pengeluaran_besar: { creators: ['KoorProgram', 'FrontOffice', 'HRKeuangan', 'Staff', 'Admin'], approvers: ['Principal', 'Admin', 'SA'] },
   // gaji disiapkan HR & Keuangan dan disetujui Principal; Admin tidak (keputusan pemilik)
   pengeluaran_gaji: { creators: ['HRKeuangan'], approvers: ['Principal', 'SA'] },
+  // slip semua pegawai. Slip Principal dan slip penyetujunya sendiri hanya oleh SA, lihat payroll/service.ts
+  payroll: { creators: ['HRKeuangan'], approvers: ['Principal', 'SA'] },
   // membetulkan uang yang sudah tercatat, dan memeriksa selisih tutup buku
   koreksi_kas: { creators: ['FrontOffice', 'KoorProgram', 'HRKeuangan', 'Admin'], approvers: ['HRKeuangan', 'Principal', 'Admin', 'SA'] },
   selisih_kas: { creators: ['FrontOffice', 'Admin'], approvers: ['HRKeuangan', 'Principal', 'Admin', 'SA'] },
