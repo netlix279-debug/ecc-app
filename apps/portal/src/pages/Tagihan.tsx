@@ -169,6 +169,9 @@ function DetailPanel({ id, canPay, isAdmin, onChanged, onKartu }: { id: string; 
   const diperiksa = klaims.some((k) => k.status === 'pending');
   const bolehBayar = canPay && aktif && d.sisa > 0;
   const bolehUbah = isAdmin && aktif && d.dibayar === 0;
+  // lunas karena dibayar = terkunci; tagihan Rp 0 karena digratiskan tetap bisa diubah
+  const lunasDibayar = d.dibayar > 0 && d.sisa <= 0;
+  const bolehDiskon = isAdmin && aktif && !lunasDibayar && (!paket || d.diskon > 0);
   const pilih = (b: Buka) => { [pay, disk, cancel].forEach((x) => x.clear()); setBuka(buka === b ? null : b); };
   const tombol = (b: Buka, label: string, kelas = '') => <button className={kelas} aria-expanded={buka === b} onClick={() => pilih(b)}>{label}</button>;
   return (
@@ -188,11 +191,11 @@ function DetailPanel({ id, canPay, isAdmin, onChanged, onKartu }: { id: string; 
       <div className="actions">
         {bolehBayar && tombol('bayar', 'Catat pembayaran', 'primary')}
         {bolehUbah && !diperiksa && tombol('ubah', 'Ubah tagihan')}
-        {isAdmin && aktif && (!paket || d.diskon > 0) && tombol('diskon', 'Diskon / beasiswa')}
+        {bolehDiskon && tombol('diskon', 'Diskon / beasiswa')}
         {onKartu && <button onClick={() => onKartu(d.siswa_id)}>Kartu bayaran</button>}
         {bolehUbah && tombol('batal', 'Batalkan tagihan', 'danger')}
       </div>
-      {isAdmin && aktif && d.dibayar > 0 && <p className="muted" style={{ margin: 0 }}>Tagihan yang sudah ada pembayarannya tidak bisa diubah atau dibatalkan. Bila pembayarannya salah, klik Koreksi di bawah.</p>}
+      {isAdmin && aktif && d.dibayar > 0 && <p className="muted" style={{ margin: 0 }}>Tagihan yang sudah ada pembayarannya tidak bisa diubah atau dibatalkan. Bila pembayarannya salah, klik Koreksi di bawah.{lunasDibayar && ' Diskon juga terkunci karena sudah lunas. Bila siswa berhak diskon, ajukan Koreksi "uang kembali" dulu.'}</p>}
       {bolehBayar && buka === 'bayar' && (
         <form className="card-lite stack" noValidate onSubmit={pay.submit(async () => {
           if (!(await ui.confirm({ title: 'Catat pembayaran ini?', message: <strong>{rp(Number(p.jumlah))} ({metodeLabel(p.metode)}) dari {d.siswa_nama}</strong>, confirmLabel: 'Catat pembayaran' }))) return;
@@ -211,13 +214,13 @@ function DetailPanel({ id, canPay, isAdmin, onChanged, onKartu }: { id: string; 
         </form>
       )}
       {bolehUbah && buka === 'ubah' && <FormUbah d={d} onDone={done} />}
-      {isAdmin && aktif && buka === 'diskon' && (
+      {bolehDiskon && buka === 'diskon' && (
         <form className="card-lite stack" noValidate onSubmit={disk.submit(async () => {
           await api(`/keuangan/tagihan/${id}/diskon`, { method: 'POST', body: JSON.stringify({ diskon: Number(dk.diskon || 0), alasan: dk.alasan }) }); done('Diskon disimpan.');
         })}>
           <h4 style={{ margin: 0 }}>Diskon / beasiswa</h4>
           <div className="grid2">
-            <Field label="Nominal diskon (Rp)" name="diskon" error={disk.errors.diskon}><InputRupiah value={dk.diskon} onChange={(diskon) => setDk({ ...dk, diskon })} /></Field>
+            <Field label="Nominal diskon (Rp)" name="diskon" hint={d.dibayar > 0 ? `Paling banyak ${rp(d.jumlah_kotor - d.dibayar)}. Setelah tagihan lunas, diskon tidak bisa diubah lagi.` : undefined} error={disk.errors.diskon}><InputRupiah value={dk.diskon} onChange={(diskon) => setDk({ ...dk, diskon })} /></Field>
             <Field label="Alasan" name="alasan" hint="Hanya terlihat oleh staf, tidak oleh siswa." error={disk.errors.alasan}><input value={dk.alasan} onChange={(e) => setDk({ ...dk, alasan: e.target.value })} placeholder="mis. Beasiswa prestasi" /></Field>
           </div>
           {disk.error && <p className="error" role="alert">{disk.error}</p>}

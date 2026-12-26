@@ -18,6 +18,8 @@ interface U { id: string; nama: string; jenis: 'ujian' | 'tryout'; program_id: n
 interface Kelas { kunci: string; jadwal_ids: string[]; hari: number[]; guru: string; jam_mulai: string; jam_selesai: string; siswa: number }
 interface Calon { id: string; nama: string; no_induk: string; level: string }
 interface P { siswa_id: string; nama: string; no_induk: string; nilai: number | null; catatan: string | null; penguji_id?: string | null; biaya?: { kotor: number; diskon: number; alasan: string | null; jumlah: number; dibayar: number } | null }
+/** Lunas karena dibayar: biayanya terkunci. Yang digratiskan (Rp 0) tetap bisa diubah. */
+const lunasDibayar = (b: P['biaya']) => !!b && b.dibayar > 0 && b.dibayar >= b.jumlah;
 const rp = (n: number) => (n ? 'Rp ' + n.toLocaleString('id-ID') : 'Gratis');
 const HARI = ['', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 const pukul = (u: Pick<U, 'jam_mulai' | 'jam_selesai'>) => (u.jam_mulai ? `${u.jam_mulai.replace(':', '.')}-${u.jam_selesai!.replace(':', '.')}` : '');
@@ -112,7 +114,7 @@ function Peserta({ u, canManage, onChanged }: { u: U; canManage: boolean; onChan
                     onChange={(e) => setPending({ ...pending, [p.siswa_id]: e.target.value === '' ? null : Number(e.target.value) })} />
                 : (p.nilai ?? '-')}</td>
               {pilihPenguji && <td>{p.nilai === null ? <span className="muted">-</span> : <select aria-label={`Penguji ${p.nama}`} value={p.penguji_id ?? ''} onChange={(e) => { const id = e.target.value; if (id) run(() => api(`/akademik/ujian/${u.id}/peserta/${p.siswa_id}/penguji`, { method: 'PUT', body: JSON.stringify({ petugas_id: id }) }), `Penguji ${p.nama} disimpan.`); }}><option value="" disabled>Pilih penguji</option>{penguji.map((x) => <option key={x.id} value={x.id}>{x.nama}</option>)}</select>}</td>}
-              {canManage && <td><div className="actions">{(bolehRingan || (!!list.data?.canKeringanan && !!p.biaya)) && <Aksi ikon={HandCoins} label="Atur biaya" onClick={() => { setDaftar(null); setAtur(p); }} />}{p.nilai === null && <Aksi ikon={Trash2} label="Hapus" bahaya tanya={{ judul: 'Hapus peserta?', isi: `${p.nama ?? 'Peserta'} dikeluarkan dari ujian ini.` }} onClick={() => run(() => api(`/akademik/ujian/${u.id}/peserta/${p.siswa_id}`, { method: 'DELETE' }))} />}</div></td>}
+              {canManage && <td><div className="actions">{(bolehRingan || (!!list.data?.canKeringanan && !!p.biaya)) && !lunasDibayar(p.biaya) && <Aksi ikon={HandCoins} label="Atur biaya" onClick={() => { setDaftar(null); setAtur(p); }} />}{p.nilai === null && <Aksi ikon={Trash2} label="Hapus" bahaya tanya={{ judul: 'Hapus peserta?', isi: `${p.nama ?? 'Peserta'} dikeluarkan dari ujian ini.` }} onClick={() => run(() => api(`/akademik/ujian/${u.id}/peserta/${p.siswa_id}`, { method: 'DELETE' }))} />}</div></td>}
             </tr>
           ))}
         </tbody>

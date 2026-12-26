@@ -472,3 +472,7 @@ Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan 
 - Alamat wajib saat mendaftar, minimal `ALAMAT_MIN` karakter. Mengubah data siswa lama tanpa alamat tetap boleh. No. HP siswa hanya diminta dari pendaftar dewasa, karena mereka tidak mengisi data wali.
 - Keterangan "(umumnya ...)" di nama level dihapus. Tahu dari mana dan tujuan kursus ada di bagian Survey, tidak wajib.
 - Pertemuan Coding gratis disebut di bawah level yang mendapatkannya dan sebagai baris Rp 0 di rincian biaya. Jumlah dan levelnya dibaca dari `levels.pertemuan_gratis`, bukan ditulis di formulir.
+
+## Diskon di tagihan lunas (2026-12-27)
+- Keputusan pemilik: tagihan yang lunas karena dibayar terkunci, diskonnya tidak bisa ditambah, dikurangi, atau dihapus. Dibayar sebagian tetap boleh, paling banyak sebesar sisanya. Tagihan Rp 0 karena digratiskan tetap bisa diubah.
+- Berhak diskon setelah lunas: Koreksi "uang kembali" dulu, lalu diskon sebesar uang yang dikembalikan. Aturannya ada di `aturDiskon`, dipakai tagihan dan biaya peserta ujian.

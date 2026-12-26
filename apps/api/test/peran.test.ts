@@ -485,5 +485,9 @@ describe('jadwal dan biaya ujian', () => {
     expect((await kal('ana'))[0].terdaftar).toBe(true);
     await api('put', `${url}/${s.ana}/biaya`, 'kpi', { diskon: 0 }).expect(204);
     expect(await biaya()).toMatchObject({ jumlah: 100000, diskon: 0, alasan: null });
+    // lunas dibayar: biayanya terkunci
+    const { id } = await one('SELECT id FROM tagihan WHERE ujian_id = $1 AND siswa_id = $2 AND NOT batal', [uid2, s.ana]);
+    await api('post', `/api/keuangan/tagihan/${id}/pembayaran`, 'admin', { jumlah: 100000, metode: 'tunai' }).expect(201);
+    for (const k of [{ gratis: true, alasan: 'x' }, { diskon: 1000, alasan: 'x' }, { diskon: 0 }]) await api('put', `${url}/${s.ana}/biaya`, 'kpi', k).expect(409);
   });
 });
