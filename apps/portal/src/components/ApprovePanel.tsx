@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { hargaCourseFee, InputRupiah, PilihMetode, RingkasanBiaya, rupiah as rp, totalBiaya, type BiayaResp, type PilihanBuku, type TipeBayar } from '@ecc/ui';
+import { hargaCourseFee, InputRupiah, PilihMetode, RingkasanBiaya, rupiah as rp, totalBiaya, type BiayaResp, type PilihanBuku, type TipeDaftar } from '@ecc/ui';
+import { PRIVAT } from '@ecc/shared';
 import { api } from '../api';
 import Field from './Field';
 import Loading from './Loading';
@@ -7,7 +8,7 @@ import PilihJadwal, { type OpsiJadwal } from './PilihJadwal';
 
 interface Ringkasan extends BiayaResp {
   dibebaskan: boolean; ada_bukti: boolean; buku_pilihan: Record<string, PilihanBuku>;
-  items: (BiayaResp['items'][number] & { tipe: TipeBayar; jadwal: OpsiJadwal[] })[];
+  items: (BiayaResp['items'][number] & { tipe: TipeDaftar; jadwal: OpsiJadwal[] })[];
 }
 
 const LANGKAH = ['Data dan pembayaran', 'Jadwal', 'Biaya'];
@@ -83,8 +84,8 @@ export default function ApprovePanel({ id, canDiskon, waive, adaBukti, tanpaBukt
       {step === 1 && <h3>Pilih jadwal</h3>}
       {step === 1 && d.items.map((i) => (
         <div key={i.program_id} className="card-lite stack" role="group" aria-label={`Jadwal ${i.program}`}>
-          <strong>{i.program} - {i.level}</strong>
-          {i.jadwal.length === 0 ? <p className="muted">Belum ada jadwal aktif untuk level ini. Jadwal bisa dipilih nanti di data siswa.</p> : (
+          <strong>{i.program} - {i.level}{i.tipe === PRIVAT && ' (kelas privat)'}</strong>
+          {i.jadwal.length === 0 ? <p className="muted">{i.tipe === PRIVAT ? 'Belum ada jadwal privat untuk level ini. Buat jadwalnya di menu Jadwal dengan mencentang Kelas privat, lalu pilih di data siswa.' : 'Belum ada jadwal aktif untuk level ini. Jadwal bisa dipilih nanti di data siswa.'}</p> : (
             <>
               {!nanti[i.program_id] && <PilihJadwal opsi={i.jadwal} dipilih={jadwal[i.program_id] ?? []} onChange={(ids) => setJadwal({ ...jadwal, [i.program_id]: ids })} />}
               <label className="check"><input type="checkbox" checked={!!nanti[i.program_id]} onChange={(e) => setNanti({ ...nanti, [i.program_id]: e.target.checked })} />Tentukan nanti</label>
@@ -98,10 +99,10 @@ export default function ApprovePanel({ id, canDiskon, waive, adaBukti, tanpaBukt
       {adaGratis && (
         <Field label="Alasan buku digratiskan" name="buku_alasan" hint="Hanya terlihat oleh staf, tidak oleh siswa."><input maxLength={200} required value={alasanBuku} onChange={(e) => setAlasanBuku(e.target.value)} /></Field>
       )}
-      <Field label="Bulan biaya kursus pertama" name="periode" hint="Otomatis: lewat tanggal 25 berarti bulan depan. Ubah bila perlu.">
+      {d.items.some((i) => i.tipe !== PRIVAT) && <Field label="Bulan biaya kursus pertama" name="periode" hint="Otomatis: lewat tanggal 25 berarti bulan depan. Ubah bila perlu.">
         <input type="month" required value={periode} onChange={(e) => setPeriode(e.target.value)} />
-      </Field>
-      {canDiskon && d.items.some((i) => i.tipe !== 'bulanan') && <p className="muted">Harga paket sudah termasuk diskon, jadi tidak ada diskon manual.</p>}
+      </Field>}
+      {canDiskon && d.items.some((i) => i.tipe !== 'bulanan') && <p className="muted">Harga paket dan kelas privat tidak mendapat diskon manual.</p>}
       {canDiskon && d.items.filter((i) => !i.placement && !i.pertemuan_gratis && i.tipe === 'bulanan').map((i) => (
         <div key={i.program_id} className="grid2">
           <Field label={`Diskon biaya kursus ${i.program} (Rp per bulan)`} name={`diskon${i.program_id}`} hint="Berlaku untuk semua tagihan bulanan berikutnya, tidak untuk paket">

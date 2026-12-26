@@ -11,6 +11,8 @@ import { activateGuruAccount, attachGuruAccount, setGuruAccountActive, syncPendi
 /** Level itu diajar guru dengan akun `p`. */
 const diajar = (level: string) => (p: string) => `EXISTS (SELECT 1 FROM jadwal jk JOIN guru gk ON gk.id = jk.guru_id WHERE jk.level_id = ${level} AND jk.status = 'approved' AND gk.user_id = ${p})`;
 const TODAY = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
+/** Pertemuan pengganti yang sudah lewat tidak menahan penonaktifan level, guru, atau ruang. */
+export const BUKAN_PENGGANTI_LAMA = `(pengganti_jadwal IS NULL OR tanggal_selesai >= ${TODAY})`;
 
 export type EntityStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'inactive';
 export type Data = Record<string, unknown>;
@@ -24,6 +26,8 @@ export interface EntityDef {
   columns: string[];
   /** ekspresi SELECT yang menormalkan tipe (bigint/date/time -> number/text) */
   select: string;
+  /** syarat SQL baris yang masuk daftar; bawaan: semua */
+  tampil?: string;
   /** ekspresi SQL teks yang dicari oleh kolom pencarian (boleh memakai kolom tabel) */
   search: string;
   /** urutan daftar dan dropdown (kolom dari `select`); bawaan: yang dibuat lebih dulu di atas */
@@ -75,7 +79,7 @@ export const levelDef: EntityDef = {
     if (p?.code !== 'inggris') throw invalid('Placement Test hanya untuk program Bahasa Inggris.', 'nama');
   },
   async blockDeactivate(db, id) {
-    const [r] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM jadwal WHERE level_id = $1 AND status IN ('approved','pending')`, [id]);
+    const [r] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM jadwal WHERE level_id = $1 AND status IN ('approved','pending') AND ${BUKAN_PENGGANTI_LAMA}`, [id]);
     return r!.n > 0 ? 'Level masih dipakai jadwal aktif.' : null;
   },
 };
@@ -146,7 +150,7 @@ export const guruDef: EntityDef = {
     if ((await db.query('SELECT 1 FROM programs WHERE id = ANY($1::int[])', [ids])).length !== ids.length) throw invalid('Program tidak ditemukan.', 'program_ids');
   },
   async blockDeactivate(db, id) {
-    const [r] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM jadwal WHERE guru_id = $1 AND status IN ('approved','pending')`, [id]);
+    const [r] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM jadwal WHERE guru_id = $1 AND status IN ('approved','pending') AND ${BUKAN_PENGGANTI_LAMA}`, [id]);
     if (r!.n > 0) return 'Guru masih punya jadwal aktif. Ganti gurunya dulu.';
     const [p] = await db.query(`SELECT 1 FROM pertemuan WHERE guru_pengganti_id = $1 AND tanggal >= ${TODAY} LIMIT 1`, [id]);
     return p ? 'Guru masih ditunjuk sebagai guru pengganti. Ganti penunjukannya dulu di Kalender.' : null;
@@ -155,9 +159,11 @@ export const guruDef: EntityDef = {
 
 export const jadwalDef: EntityDef = {
   type: 'jadwal', table: 'jadwal', module: 'jadwal', label: 'Jadwal',
-  columns: ['program_id', 'level_id', 'guru_id', 'ruang_id', 'hari', 'jam_mulai', 'jam_selesai', 'tanggal_mulai', 'tanggal_selesai', 'catatan'],
+  columns: ['program_id', 'level_id', 'guru_id', 'ruang_id', 'hari', 'jam_mulai', 'jam_selesai', 'tanggal_mulai', 'tanggal_selesai', 'catatan', 'privat'],
   select: `id, program_id, level_id, guru_id, ruang_id, hari, left(jam_mulai::text, 5) AS jam_mulai, left(jam_selesai::text, 5) AS jam_selesai,
-           tanggal_mulai::text AS tanggal_mulai, tanggal_selesai::text AS tanggal_selesai, catatan, status, created_by, created_at`,
+           tanggal_mulai::text AS tanggal_mulai, tanggal_selesai::text AS tanggal_selesai, catatan, privat, status, created_by, created_at`,
+  // satu pertemuan pengganti kelas privat diatur di Kalender
+  tampil: 'pengganti_jadwal IS NULL',
   schema: z.object({
     program_id: z.number().int().positive(),
     level_id: z.guid(),
@@ -169,12 +175,14 @@ export const jadwalDef: EntityDef = {
     tanggal_mulai: date,
     tanggal_selesai: date,
     catatan: z.string().trim().max(300).nullable().default(null),
+    /** kelas 1-2 siswa yang dibayar per paket pertemuan; hanya bisa dipilih siswa privat */
+    privat: z.boolean().default(false),
   }).refine((v) => v.jam_selesai > v.jam_mulai, { message: 'Jam selesai harus setelah jam mulai.', path: ['jam_selesai'] })
     .refine((v) => v.tanggal_selesai >= v.tanggal_mulai, { message: 'Tanggal selesai tidak boleh sebelum tanggal mulai.', path: ['tanggal_selesai'] }) as unknown as z.ZodObject<z.ZodRawShape>,
   batas: { program: 't.program_id', level: 't.level_id', own: (p) => `t.guru_id IN (SELECT id FROM guru WHERE user_id = ${p})` },
   program: (d) => [d.program_id as number],
-  search: `(SELECT nama FROM guru g WHERE g.id = guru_id) || ' ' || (SELECT nama FROM levels l WHERE l.id = level_id) || ' ' || (SELECT name FROM programs p WHERE p.id = program_id) || ' ' || (SELECT kode FROM ruang r WHERE r.id = ruang_id)`,
-  summary: (d) => `Jadwal ${HARI[d.hari as number]} ${d.jam_mulai}-${d.jam_selesai}`,
+  search: `(SELECT nama FROM guru g WHERE g.id = guru_id) || ' ' || (SELECT nama FROM levels l WHERE l.id = level_id) || ' ' || (SELECT name FROM programs p WHERE p.id = program_id) || ' ' || (SELECT kode FROM ruang r WHERE r.id = ruang_id) || CASE WHEN privat THEN ' privat' ELSE '' END`,
+  summary: (d) => `Jadwal ${d.privat ? 'privat ' : ''}${HARI[d.hari as number]} ${d.jam_mulai}-${d.jam_selesai}`,
   async validate(db, d, selfId) {
     const [lvl] = await db.query<{ program_id: number; status: string }>('SELECT program_id, status FROM levels WHERE id = $1', [d.level_id]);
     if (!lvl || lvl.status !== 'approved') throw conflict('Level harus sudah disetujui.');
@@ -183,6 +191,10 @@ export const jadwalDef: EntityDef = {
     if (!g || g.status !== 'approved') throw conflict('Guru harus sudah disetujui.');
     const [r] = await db.query<{ aktif: boolean }>('SELECT aktif FROM ruang WHERE id = $1', [d.ruang_id]);
     if (!r || !r.aktif) throw conflict('Ruang tidak ditemukan atau tidak aktif.');
+    if (selfId) {
+      const [beda] = await db.query(`SELECT 1 FROM jadwal j WHERE j.id = $1 AND j.privat <> $2 AND EXISTS (SELECT 1 FROM enrollment_jadwal ej JOIN enrollment e ON e.id = ej.enrollment_id WHERE ej.jadwal_id = j.id AND e.status = 'active')`, [selfId, d.privat ?? false]);
+      if (beda) throw conflict('Jadwal ini sudah dipilih siswa. Pindahkan siswanya dulu sebelum mengubah kelas biasa menjadi privat atau sebaliknya.', 'privat');
+    }
     const clash = await db.query<{ guru_id: string; ruang_id: string }>(
       `SELECT guru_id, ruang_id FROM jadwal
         WHERE status IN ('approved','pending') AND ($1::uuid IS NULL OR id <> $1::uuid)

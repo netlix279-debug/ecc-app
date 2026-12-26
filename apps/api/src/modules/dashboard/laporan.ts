@@ -58,10 +58,12 @@ export async function laporanPrincipal(db: Db, bulan: string, angka: AngkaDashbo
               count(*) FILTER (WHERE status IN ('rejected','cancelled'))::int AS ditolak, count(*) FILTER (WHERE status IN ('pending','needs_revision'))::int AS menunggu
          FROM registrasi WHERE (created_at AT TIME ZONE 'Asia/Jakarta')::date BETWEEN $1::date AND $2::date GROUP BY 1`, [lalu, selesai]),
     db.query<{ jadwal_id: string; program: string; level: string; guru: string; hari: number; jam: string; menit: number; kapasitas: number | null; siswa: number }>(
-      `SELECT j.id AS jadwal_id, p.name AS program, l.nama AS level, g.nama AS guru, j.hari, left(j.jam_mulai::text, 5) || '-' || left(j.jam_selesai::text, 5) AS jam, (extract(epoch FROM j.jam_selesai - j.jam_mulai) / 60)::int AS menit, r.kapasitas,
+      `SELECT j.id AS jadwal_id, p.name AS program, l.nama AS level, g.nama AS guru, j.hari, left(j.jam_mulai::text, 5) || '-' || left(j.jam_selesai::text, 5) AS jam, (extract(epoch FROM j.jam_selesai - j.jam_mulai) / 60)::int AS menit,
+              -- kelas privat memang berisi 1-2 siswa, jadi tidak dinilai sepi atau penuh
+              CASE WHEN NOT j.privat THEN r.kapasitas END AS kapasitas,
               (SELECT count(DISTINCT s.id)::int FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE e.program_id = j.program_id AND e.level_id = j.level_id AND e.status = 'active' AND s.status = 'active' AND ${terdaftarDiJadwal('j.id', WIB)}) AS siswa
          FROM jadwal j JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id JOIN guru g ON g.id = j.guru_id JOIN ruang r ON r.id = j.ruang_id
-        WHERE j.status = 'approved' AND ${WIB} BETWEEN j.tanggal_mulai AND j.tanggal_selesai ORDER BY j.hari, j.jam_mulai`),
+        WHERE j.status = 'approved' AND j.pengganti_jadwal IS NULL AND ${WIB} BETWEEN j.tanggal_mulai AND j.tanggal_selesai ORDER BY j.hari, j.jam_mulai`),
     db.query<{ total: number; tagihan: number }>(`SELECT coalesce(sum(diskon), 0)::float8 AS total, count(*)::int AS tagihan FROM tagihan WHERE NOT batal AND diskon > 0 AND (created_at AT TIME ZONE 'Asia/Jakarta')::date BETWEEN $1::date AND $2::date`, [ini, selesai]),
     pertemuanAntara(db, null, ini, selesai),
     db.query<{ bln: string; kategori: string; total: number }>(PENGELUARAN_BULANAN, [lalu, selesai]),

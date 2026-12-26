@@ -30,7 +30,7 @@ function statusTagihan(t: any, hariIni: string): StatusBulan {
 /**
  * Kartu bayaran satu siswa untuk satu tahun, dihitung dari tagihan dan pembayaran (tidak ada data tersendiri).
  * `batas`: koordinator hanya melihat program dan tagihan di programnya.
- * Tagihan paket mengisi semua bulan yang dicakupnya. Bulan tanpa tagihan: "belum ditagih" selama programnya aktif, selain itu kosong.
+ * Tagihan paket mengisi semua bulan yang dicakupnya. Paket privat tidak punya bulan, jadi tampil di tagihan lainnya. Bulan tanpa tagihan: "belum ditagih" selama programnya aktif, selain itu kosong.
  */
 export async function kartuBayaran(db: Db, siswaId: string, tahunDiminta?: number, batas?: { auth: AuthContext; scopes: readonly Scope[] }) {
   const hariIni = todayJakarta();
@@ -39,8 +39,8 @@ export async function kartuBayaran(db: Db, siswaId: string, tahunDiminta?: numbe
   const programSaja = batas && !batas.scopes.includes('all') && !batas.scopes.includes('own') ? batas.auth.program_ids : null;
   const args: unknown[] = [siswaId];
   const bt = programSaja ? batasTagihan(batas!.auth, batas!.scopes, args) : null;
-  const enr = await db.query<{ id: string; program_id: number; program: string; level: string; status: string; mulai: string }>(
-    `SELECT e.id, e.program_id, p.name AS program, l.nama AS level, e.status, to_char(e.mulai, 'YYYY-MM') AS mulai
+  const enr = await db.query<{ id: string; program_id: number; program: string; level: string; status: string; mulai: string; privat: boolean }>(
+    `SELECT e.id, e.privat, e.program_id, p.name AS program, l.nama AS level, e.status, to_char(e.mulai, 'YYYY-MM') AS mulai
        FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
       WHERE e.siswa_id = $1 AND ($2::int[] IS NULL OR e.program_id = ANY($2)) ORDER BY p.id, (e.status = 'active') DESC, e.created_at DESC`, [siswaId, programSaja]);
   const tagihan = await db.query<any>(
@@ -67,13 +67,13 @@ export async function kartuBayaran(db: Db, siswaId: string, tahunDiminta?: numbe
       const b = `${tahun}-${String(i + 1).padStart(2, '0')}`;
       const t = milik.find((x) => x.bulan.includes(b));
       if (t) { const status = statusTagihan(t, hariIni); return { bulan: b, status, tagihan_id: t.id, lunas_pada: status === 'lunas' ? t.bayar_terakhir : null, paket: (t.periode_bulan ?? 1) > 1 }; }
-      const status = cuti.has(`${b}-01`) ? 'cuti' : kini.status === 'active' && b >= mulai ? 'belum_ditagih' : 'kosong';
+      const status = cuti.has(`${b}-01`) ? 'cuti' : kini.status === 'active' && !kini.privat && b >= mulai ? 'belum_ditagih' : 'kosong';
       return { bulan: b, status, tagihan_id: null, lunas_pada: null, paket: false };
     });
-    return { program_id: pid, program: kini.program, level: kini.level, aktif: kini.status === 'active', bulan };
-  }).filter((p) => p.aktif || p.bulan.some((b) => b.tagihan_id));
+    return { program_id: pid, program: kini.program, level: kini.level, aktif: kini.status === 'active', privat: kini.privat, bulan };
+  }).filter((p) => (p.aktif && !p.privat) || p.bulan.some((b) => b.tagihan_id));
 
-  const lainnya = tagihan.filter((t) => t.jenis !== 'course_fee' && t.dibuat.startsWith(String(tahun)))
+  const lainnya = tagihan.filter((t) => (t.jenis !== 'course_fee' || t.pertemuan) && t.dibuat.startsWith(String(tahun)))
     .map((t) => { const status = statusTagihan(t, hariIni); return { tagihan_id: t.id, deskripsi: t.deskripsi, status, lunas_pada: status === 'lunas' ? t.bayar_terakhir : null }; });
   const belum = tagihan.filter((t) => t.sisa > 0);
   const dipakai = new Set([...program.flatMap((p) => p.bulan.map((b) => b.tagihan_id)), ...lainnya.map((l) => l.tagihan_id)]);

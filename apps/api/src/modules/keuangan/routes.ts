@@ -1,4 +1,4 @@
-import { can, canCreateRequest, canDecide, isApprover, JENIS_TARIF, labelTarif, scopesOf, TIPE_BAYAR } from '@ecc/shared';
+import { can, canCreateRequest, canDecide, isApprover, JENIS_TARIF, labelTarif, PRIVAT, PRIVAT_SISA_INGAT, scopesOf, TIPE_BAYAR, TIPE_DAFTAR } from '@ecc/shared';
 import { Router, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
@@ -14,7 +14,7 @@ import { metodeBayar, tanggalBayar, tanggalId } from '../../core/validators';
 import { koreksiRoutes } from '../kas/koreksi';
 import { klaimRoutes } from './klaim';
 import { kartuBayaran } from './kartu';
-import { BULAN, bukuUntuk, jualBuku, KWITANSI_SQL, createCourseFee, createCourseFeeBulanan, defaultPeriode, findTarif, gantiLevel, hadirSejakMulai, isPlacement, masihGratis, aturDiskon, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, TAGIHAN_SQL, tanggalDaftar, TIPE_LABEL, type Enr, type TarifTipe } from './service';
+import { bukuUntuk, cekTarifPrivat, createPaketPrivat, jualBuku, KWITANSI_SQL, createCourseFee, createCourseFeeBulanan, defaultPeriode, findTarif, gantiLevel, hadirSejakMulai, isPlacement, masihGratis, aturDiskon, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, privatDibeli, privatSisa, privatTerpakai, TAGIHAN_SQL, tanggalDaftar, TIPE_LABEL, type Enr } from './service';
 import { assertLevelsValid } from '../siswa/service';
 
 const idSchema = z.guid();
@@ -288,7 +288,7 @@ export function keuanganRoutes(db: Db) {
   }));
 
   const createSchema = z.discriminatedUnion('jenis', [
-    z.object({ jenis: z.literal('course_fee'), siswa_id: idSchema, enrollment_id: idSchema, tipe: tipeSchema, periode: periodeSchema }),
+    z.object({ jenis: z.literal('course_fee'), siswa_id: idSchema, enrollment_id: idSchema, tipe: z.enum(TIPE_DAFTAR), /** tidak dipakai untuk paket privat */ periode: periodeSchema.optional() }),
     z.object({ jenis: z.literal('buku'), siswa_id: idSchema, items: z.array(z.object({ buku_id: idSchema, qty: z.coerce.number().int().min(1, 'Minimal 1').max(100) }))
       .min(1, 'Pilih minimal satu buku').max(20).refine((x) => new Set(x.map((i) => i.buku_id)).size === x.length, 'Ada buku yang dipilih dua kali') }),
     z.object({ jenis: z.literal('ujian'), siswa_id: idSchema, ujian_id: idSchema }),
@@ -329,7 +329,11 @@ export function keuanganRoutes(db: Db) {
              FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
             WHERE e.id = $1 AND e.siswa_id = $2 AND e.status = 'active' ${enrDitagih(req, args)}`, args);
         if (!e) throw invalid('Program aktif siswa tidak ditemukan.', 'enrollment_id');
-        ids.push((await createCourseFee(tx, { enrollment: e, tipe: b.tipe as TarifTipe, periode: b.periode, actor: a.userId }))!);
+        if (b.tipe === PRIVAT) ids.push(await createPaketPrivat(tx, { enrollment: e, actor: a.userId }));
+        else {
+          if (!b.periode) throw invalid('Wajib diisi', 'periode');
+          ids.push((await createCourseFee(tx, { enrollment: e, tipe: b.tipe, periode: b.periode, actor: a.userId }))!);
+        }
       } else if (b.jenis === 'buku') {
         const buku = await tx.query<{ program_id: number | null }>('SELECT program_id FROM buku WHERE id = ANY($1::uuid[])', [b.items.map((x) => x.buku_id)]);
         if (buku.some((x) => !bolehProgram(a, 'tagihan', 'create', x.program_id))) throw invalid('Ada buku dari program yang tidak Anda pegang.', 'items');
@@ -446,7 +450,7 @@ export function keuanganRoutes(db: Db) {
       const daftar = await tanggalDaftar(tx, t.siswa_id);
       if (tempo !== t.jatuh_tempo && tempo < daftar) throw invalid(`Jatuh tempo tidak boleh sebelum siswa mendaftar (${daftar.split('-').reverse().join('/')}).`, 'jatuh_tempo');
       if (kotor !== t.jumlah_kotor) {
-        if ((t.periode_bulan ?? 1) > 1) throw conflict('Nominal tagihan paket mengikuti menu Tarif. Batalkan lalu buat ulang bila salah.', 'jumlah_kotor');
+        if ((t.periode_bulan ?? 1) > 1 || t.pertemuan) throw conflict('Nominal tagihan paket mengikuti menu Tarif. Batalkan lalu buat ulang bila salah.', 'jumlah_kotor');
         if (kotor < t.diskon) throw invalid(`Nominal tidak boleh lebih kecil dari diskonnya (Rp ${t.diskon.toLocaleString('id-ID')}).`, 'jumlah_kotor');
       }
       await tx.query('UPDATE tagihan SET jatuh_tempo = $2::date, jumlah_kotor = $3::bigint, jumlah = $3::bigint - diskon WHERE id = $1', [id, tempo, kotor]);
@@ -474,13 +478,70 @@ export function keuanganRoutes(db: Db) {
     res.status(204).end();
   }));
 
+  /** Sisa uang paket privat enrollment `e` yang belum dibayar, atau null bila semua paketnya lunas. */
+  const PAKET_BELUM_LUNAS = `(SELECT sum(t.sisa)::float8 FROM (${TAGIHAN_SQL}) t WHERE t.enrollment_id = e.id AND t.pertemuan IS NOT NULL AND NOT t.batal AND t.sisa > 0)`;
+
+  /** Kelas privat milik siswa yang login: sisa pertemuan, dan harga paket berikutnya. */
+  r.get('/privat', authorize('tagihan', 'read'), h(async (req, res) => {
+    if (req.scope !== 'own') throw forbidden();
+    const rows = await db.query<any>(
+      `SELECT e.id, e.program_id, e.level_id, e.gratis, p.name AS program, l.nama AS level, ${privatDibeli('e')} AS dibeli, ${privatTerpakai('e')} AS terpakai, ${privatSisa('e')} AS sisa, ${PAKET_BELUM_LUNAS} AS belum_lunas
+         FROM enrollment e JOIN siswa s ON s.id = e.siswa_id JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
+        WHERE s.user_id = $1 AND e.privat AND e.status = 'active' ORDER BY p.id`, [actorOf(req).userId]);
+    const items = [];
+    for (const { program_id, level_id, gratis, ...e } of rows) {
+      const harga = await findTarif(db, program_id, level_id, PRIVAT);
+      items.push({ ...e, harga: gratis && harga !== null ? 0 : harga, bisa_beli: e.sisa <= PRIVAT_SISA_INGAT && e.belum_lunas === null && harga !== null });
+    }
+    res.json({ items });
+  }));
+  /** Siswa membeli paket berikutnya sendiri saat sisanya hampir habis: tagihannya dibuat, lalu dibayar seperti tagihan lain. */
+  r.post('/privat/:eid/beli', authorize('tagihan', 'read'), h(async (req, res) => {
+    if (req.scope !== 'own') throw forbidden();
+    const eid = idSchema.parse(req.params.eid);
+    const id = await db.transaction(async (tx) => {
+      const [e] = await tx.query<Enr & { sisa: number }>(
+        `SELECT e.id, e.siswa_id, e.program_id, e.level_id, e.gratis, e.privat, p.name AS program, l.nama AS level, ${privatSisa('e')} AS sisa FROM enrollment e JOIN siswa s ON s.id = e.siswa_id
+           JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id WHERE e.id = $1 AND s.user_id = $2 AND s.status = 'active' AND e.privat AND e.status = 'active'`, [eid, actorOf(req).userId]);
+      if (!e) throw new AppError(404, 'NOT_FOUND', 'Kelas privat tidak ditemukan.');
+      if (e.sisa > PRIVAT_SISA_INGAT) throw conflict(`Paket Anda masih tersisa ${e.sisa} pertemuan.`);
+      const tid = await createPaketPrivat(tx, { enrollment: e, actor: actorOf(req).userId });
+      await audit(tx, { actorId: actorOf(req).userId, action: 'tagihan_buat', entity: 'tagihan', entityId: tid, meta: { jenis: 'course_fee', tipe: PRIVAT }, ip: req.ip });
+      return tid;
+    });
+    res.status(201).json({ id });
+  }));
+
+  /**
+   * Mengubah kelas biasa menjadi privat atau sebaliknya. Jadwalnya dilepas karena keduanya memakai jadwal yang berbeda.
+   * Menjadi privat: paket pertama langsung ditagihkan bila tidak ada sisa paket lama. Tagihan bulanan yang sudah ada tidak berubah.
+   */
+  r.post('/enrollment/:eid/privat', authorize('tagihan', 'create'), h(async (req, res) => {
+    const eid = idSchema.parse(req.params.eid);
+    const { privat } = z.object({ privat: z.boolean() }).parse(req.body);
+    const c = await cekEnrollment(req, eid);
+    if (privat) await cekTarifPrivat(db, c.program_id, c.level_id);
+    const id = await db.transaction(async (tx) => {
+      const [e] = await tx.query<Enr & { sisa: number }>(
+        `UPDATE enrollment e SET privat = $2, berbayar_sejak = CASE WHEN ${masihGratis('e')} THEN (now() AT TIME ZONE 'Asia/Jakarta')::date ELSE e.berbayar_sejak END FROM programs p, levels l
+          WHERE e.id = $1 AND e.privat <> $2 AND p.id = e.program_id AND l.id = e.level_id
+          RETURNING e.id, e.siswa_id, e.program_id, e.level_id, e.gratis, e.privat, p.name AS program, l.nama AS level, ${privatSisa('e')} AS sisa`, [eid, privat]);
+      if (!e) throw conflict(privat ? 'Siswa ini sudah di kelas privat.' : 'Siswa ini sudah di kelas biasa.');
+      await tx.query('DELETE FROM enrollment_jadwal WHERE enrollment_id = $1', [eid]);
+      await audit(tx, { actorId: actorOf(req).userId, action: 'enrollment_privat', entity: 'enrollment', entityId: eid, meta: { privat }, ip: req.ip });
+      return privat && e.sisa <= 0 ? createPaketPrivat(tx, { enrollment: e, actor: actorOf(req).userId }) : null;
+    });
+    res.json({ id });
+  }));
+
   /** Halaman "Biaya siswa": per program aktif, level, tarif, diskon course fee, dan buku level itu. */
   r.get('/siswa/:id/biaya', authorize('tagihan', 'create'), h(async (req, res) => {
     const id = idSchema.parse(req.params.id);
     await cekSiswa(db, req, id);
     const args: unknown[] = [id];
     const enrs = await db.query<any>(
-      `SELECT e.id, e.program_id, e.level_id, e.gratis, e.diskon_cf::float8 AS diskon, e.diskon_cf_alasan AS alasan, ${masihGratis('e')} AS masa_gratis, e.pertemuan_gratis, ${hadirSejakMulai('e')} AS hadir, p.name AS program, l.nama AS level
+      `SELECT e.id, e.program_id, e.level_id, e.gratis, e.diskon_cf::float8 AS diskon, e.diskon_cf_alasan AS alasan, ${masihGratis('e')} AS masa_gratis, e.pertemuan_gratis, ${hadirSejakMulai('e')} AS hadir,
+              e.privat, ${privatDibeli('e')} AS privat_dibeli, ${privatTerpakai('e')} AS privat_terpakai, ${privatSisa('e')} AS privat_sisa, ${PAKET_BELUM_LUNAS} AS privat_belum_lunas, p.name AS program, l.nama AS level
          FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
         WHERE e.siswa_id = $1 AND e.status = 'active' ${enrDitagih(req, args)} ORDER BY p.id`, args);
     const items = [];
@@ -491,7 +552,7 @@ export function keuanganRoutes(db: Db) {
         return { id: b.id, judul: b.judul, harga: b.harga_jual, ditagih: !!t };
       }));
       const levels = await db.query(`SELECT id, nama FROM levels WHERE program_id = $1 AND (status = 'approved' OR id = $2) ORDER BY urutan`, [e.program_id, e.level_id]);
-      items.push({ ...e, placement: isPlacement(e.level), tarif, bayar_per_bulan: tarif === null ? null : e.gratis || e.masa_gratis ? 0 : Math.max(0, tarif - e.diskon), buku, levels });
+      items.push({ ...e, placement: isPlacement(e.level), tarif, tarif_privat: isPlacement(e.level) ? null : await findTarif(db, e.program_id, e.level_id, PRIVAT), bayar_per_bulan: tarif === null ? null : e.gratis || e.masa_gratis ? 0 : Math.max(0, tarif - e.diskon), buku, levels });
     }
     res.json({ items, periode_default: defaultPeriode(), canDiskon: bolehKeringanan(req) });
   }));
@@ -502,7 +563,7 @@ export function keuanganRoutes(db: Db) {
     const eid = idSchema.parse(req.params.eid);
     const b = z.object({ diskon: z.number().int().min(0).max(100_000_000), alasan: z.string().trim().max(200).optional() }).parse(req.body);
     if (b.diskon > 0 && !b.alasan) throw invalid('Alasan diskon wajib diisi.', 'alasan');
-    const e = await cekEnrollment(req, eid, 'true');
+    const e = await cekEnrollment(req, eid, 'NOT e.privat');
     const tarif = await findTarif(db, e.program_id, e.level_id, 'bulanan');
     if (tarif !== null && b.diskon > tarif) throw invalid(`Diskon tidak boleh melebihi tarif bulanan (${tarif}).`, 'diskon');
     await db.query('UPDATE enrollment SET diskon_cf = $2::bigint, diskon_cf_alasan = $3 WHERE id = $1', [eid, b.diskon, b.diskon > 0 ? b.alasan : null]);
@@ -583,11 +644,10 @@ export function keuanganRoutes(db: Db) {
     await cekSiswa(db, req, id);
     const args: unknown[] = [id];
     const items = await db.query(
-      `SELECT e.id, e.program_id, e.gratis, p.name AS program, l.nama AS level FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
+      `SELECT e.id, e.program_id, e.gratis, e.privat, p.name AS program, l.nama AS level FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
         WHERE e.siswa_id = $1 AND e.status = 'active' ${enrDitagih(req, args)} ORDER BY p.id`, args);
     res.json({ items, tanggal_daftar: await tanggalDaftar(db, id) });
   }));
 
-  void BULAN;
   return r;
 }
