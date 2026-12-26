@@ -10,7 +10,7 @@ const api = (m: 'get' | 'post' | 'patch', url: string, who: string, body?: objec
 const one = async (sql: string, a: unknown[] = []) => (await ctx.db.query<any>(sql, a))[0];
 const idDari = async (nama: string) => (await one('SELECT id FROM sekolah WHERE nama = $1', [nama])).id as string;
 const sekolahAna = async () => (await one('SELECT sekolah FROM siswa WHERE id = $1', [ana])).sekolah;
-const daftar = (email: string, sekolah: string) => request(ctx.app).post('/api/public/registrasi').send({ nama: 'Calon Siswa', tgl_lahir: '2000-01-01', email, hp: '081255554444', password: PASSWORD, setuju: true, metode: 'tunai', sekolah, kecamatan: 'Tebet', programs: [{ program_id: level.program_id, level_id: level.id }] }).expect(201);
+const daftar = (email: string, sekolah: string) => request(ctx.app).post('/api/public/registrasi').send({ nama: 'Calon Siswa', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', email, hp: '081255554444', password: PASSWORD, setuju: true, metode: 'tunai', sekolah, kecamatan: 'Tebet', programs: [{ program_id: level.program_id, level_id: level.id }] }).expect(201);
 const luar = async () => (await api('get', '/sekolah/luar-daftar', 'staff').expect(200)).body.items.map((x: any) => x.nama);
 
 beforeAll(async () => {

@@ -2,7 +2,10 @@
 export const JENJANG_SEKOLAH = ['TK', 'SD', 'MI', 'SMP', 'MTs', 'SMA', 'SMK', 'MA', 'Kampus'] as const;
 export type JenjangSekolah = (typeof JENJANG_SEKOLAH)[number];
 
-export const TIDAK_SEKOLAH = 'Sudah tidak sekolah';
+export const TIDAK_SEKOLAH = 'Lainnya';
+/** Tulisan pilihan ini sebelum 27 Desember 2026; masih ada di data lama. */
+const TIDAK_SEKOLAH_LAMA = 'Sudah tidak sekolah';
+export const kelasKini = (kelas: string) => (kelas === TIDAK_SEKOLAH_LAMA ? TIDAK_SEKOLAH : kelas);
 /** Pilihan "Kelas di sekolah". Kelas menentukan jenjang sekolah yang ditawarkan. */
 export const KELAS_SEKOLAH: readonly { label: string; kelas: readonly string[]; jenjang: readonly JenjangSekolah[] }[] = [
   { label: 'TK', kelas: ['TK'], jenjang: ['TK'] },
@@ -13,7 +16,27 @@ export const KELAS_SEKOLAH: readonly { label: string; kelas: readonly string[]; 
   { label: 'Lainnya', kelas: [TIDAK_SEKOLAH], jenjang: [] },
 ];
 /** Jenjang untuk satu kelas, atau null bila kelasnya belum dipilih atau masih tulisan lama. */
-export const jenjangKelas = (kelas: string | null | undefined): readonly JenjangSekolah[] | null => KELAS_SEKOLAH.find((k) => k.kelas.includes(kelas ?? ''))?.jenjang ?? null;
+export const jenjangKelas = (kelas: string | null | undefined): readonly JenjangSekolah[] | null => KELAS_SEKOLAH.find((k) => k.kelas.includes(kelasKini(kelas ?? '')))?.jenjang ?? null;
+
+/** Kelas untuk satu level Bimbel, misalnya "SMP 8" adalah "Kelas 8". Null untuk Calistung dan Kelas UTBK. */
+function kelasLevel(level: string): string | null {
+  const m = /^(SD|SMP|SMA) (?:Kelas )?(\d{1,2})$/.exec(level.trim());
+  if (!m) return null;
+  // nama level lama menghitung ulang dari 1 di tiap jenjang: SMP Kelas 2 = Kelas 8
+  const awal = m[1] === 'SMA' ? 9 : m[1] === 'SMP' ? 6 : 0, n = Number(m[2]);
+  return `Kelas ${n <= awal ? n + awal : n}`;
+}
+/** Level Bimbel untuk satu kelas di sekolah. Biasanya satu; kelas 12 dan yang tidak bersekolah masih memilih. Kosong bila Bimbel tidak punya level untuk kelas itu. */
+export function levelBimbel<T extends { nama: string }>(levels: readonly T[], kelas: string | null | undefined): T[] {
+  return levels.filter((l) => (/^calistung/i.test(l.nama) ? kelas === 'TK' || kelas === TIDAK_SEKOLAH : /utbk/i.test(l.nama) ? kelas === 'Kelas 12' || kelas === TIDAK_SEKOLAH : !!kelas && kelasLevel(l.nama) === kelas));
+}
+/** Untuk siapa level Bahasa Inggris biasanya, dari dokumen harga resmi 2026-2027. Level yang tidak disebut di dokumen tidak punya keterangan. */
+const UMUM_LEVEL: Record<string, string> = {
+  'kinder': 'umumnya TK sampai kelas 3 SD', 'pre-elementary': 'umumnya kelas 4 SD', 'elementary one': 'umumnya kelas 5 SD', 'elementary two': 'umumnya kelas 6 SD sampai 8 SMP',
+  'elementary three': 'umumnya kelas 9 SMP, atau lulus Elementary Two', 'beginner speaking': 'setelah lulus Elementary Three', 'beginner writing': 'setelah lulus Elementary Three', 'basic one': 'umumnya kelas 10 sampai 11 SMA',
+  'intermediate speaking': 'setelah lulus Beginner Writing', 'intermediate writing': 'setelah lulus Beginner Speaking', 'upper intermediate speaking': 'setelah lulus Intermediate Writing', 'upper intermediate writing': 'setelah lulus Intermediate Speaking',
+};
+export const umumLevel = (level: string): string | undefined => UMUM_LEVEL[level.trim().toLowerCase()];
 
 /** Bentuk baku untuk membandingkan nama sekolah. Harus sama dengan fungsi sekolah_kunci di migrasi 031. */
 export const kunciSekolah = (nama: string | null | undefined): string =>

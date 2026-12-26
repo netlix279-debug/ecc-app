@@ -1,12 +1,15 @@
-import { PRIVAT, PRIVAT_PERTEMUAN, type TipeBayar, type TipeDaftar } from '@ecc/shared';
+import { bulanSingkat, geserBulan, PRIVAT, PRIVAT_PERTEMUAN, type TipeBayar, type TipeDaftar } from '@ecc/shared';
 import { useEffect, useState } from 'react';
+import PilihBulan from './PilihBulan';
 
 export type { TipeBayar, TipeDaftar };
 export type PilihanBuku = 'beli' | 'tidak' | 'gratis';
 export interface BukuBiaya { id: string; judul: string; harga: number; /** Hanya dikirim ke staf. */ stok?: number }
 export interface ItemBiaya {
   program_id: number; level_id: string; program: string; level: string; placement: boolean; course_fee: number | null;
-  /** Pilihan pembayaran yang tarifnya sudah diatur. Kosong bila API belum versi terbaru. */
+  /** Harga satu paket kelas privat, bila tarifnya ada. */
+  privat?: number | null;
+  /** Pilihan jumlah bulan yang tarifnya sudah diatur. Kosong bila API belum versi terbaru. */
   opsi?: { tipe: TipeDaftar; bulan: number; harga: number }[];
   buku: BukuBiaya[];
   /** Judul buku level ini yang harganya belum diisi, jadi belum bisa dibeli. */
@@ -29,7 +32,7 @@ const cakupan = (periode: string, bulan: number) => (bulan === 1 ? bulanLabel(pe
 export const pilihanBuku = (b: BukuBiaya, m: Record<string, PilihanBuku>): PilihanBuku => m[b.id] ?? 'tidak';
 
 /** Harga course fee menurut pilihan pembayaran; null bila tarifnya belum diatur. */
-export const hargaCourseFee = (i: ItemBiaya, tipe: TipeDaftar = 'bulanan') => (tipe === 'bulanan' ? i.course_fee : i.opsi?.find((o) => o.tipe === tipe)?.harga ?? null);
+export const hargaCourseFee = (i: ItemBiaya, tipe: TipeDaftar = 'bulanan') => (tipe === 'bulanan' ? i.course_fee : tipe === PRIVAT ? i.privat ?? null : i.opsi?.find((o) => o.tipe === tipe)?.harga ?? null);
 
 /** Total yang dibayar sekali di awal: registrasi + course fee (bulanan atau paket) + buku yang dibeli. Placement Test hanya registrasi. */
 export function totalBiaya(b: BiayaResp, picks: Pick[], buku: Record<string, PilihanBuku>, registrasi = b.biaya_registrasi) {
@@ -85,9 +88,11 @@ export default function RingkasanBiaya({ picks, loadBiaya, ...rest }: RingkasanB
 }
 
 function FragmentRows({ i, periode, tipe, buku, onBuku, onTipe, bolehGratis }: { i: ItemBiaya; periode: string; tipe: TipeDaftar } & Omit<RingkasanBiayaProps, 'picks' | 'loadBiaya'>) {
-  const paket = (i.opsi ?? []).filter((o) => o.tipe !== 'bulanan' && o.tipe !== PRIVAT);
-  const opsi = [{ tipe: 'bulanan' as TipeDaftar, bulan: 1, harga: i.course_fee }, ...paket];
-  const tampil = onTipe ? opsi : opsi.filter((o) => o.tipe === tipe);
+  const opsi = i.opsi?.length ? i.opsi : [{ tipe: 'bulanan' as TipeDaftar, bulan: 1, harga: i.course_fee }];
+  const kini = opsi.find((o) => o.tipe === tipe) ?? { tipe, bulan: 1, harga: null };
+  const maks = Math.max(1, ...opsi.map((o) => o.bulan));
+  const mulai = periode.slice(0, 7);
+  const hemat = i.course_fee === null || kini.harga === null ? 0 : i.course_fee * kini.bulan - kini.harga;
   const harga = (n: number | null) => (n === null ? 'Tarif belum diatur' : rp(n));
   return (
     <>
@@ -97,23 +102,23 @@ function FragmentRows({ i, periode, tipe, buku, onBuku, onTipe, bolehGratis }: {
         : (
           <>
             {tipe === PRIVAT && <tr><td>Kelas privat, {PRIVAT_PERTEMUAN} pertemuan</td><td className="num">{harga(hargaCourseFee(i, PRIVAT))}</td></tr>}
-            {onTipe && tipe !== PRIVAT && paket.length > 0 && <tr><td colSpan={2}>Pilih bulanan atau paket:</td></tr>}
             {tipe !== PRIVAT && !!i.pertemuan_gratis && <tr><td>{i.pertemuan_gratis} pertemuan pertama</td><td className="num">Gratis</td></tr>}
-            {tipe !== PRIVAT && !i.pertemuan_gratis && tampil.map((o) => {
-              const hemat = i.course_fee === null ? 0 : i.course_fee * o.bulan - (o.harga ?? 0);
-              const isi = (
-                <span>{o.bulan === 1 ? 'Biaya kursus bulanan' : `Paket ${o.bulan} bulan`} ({cakupan(periode, o.bulan)})
-                  {o.bulan > 1 && hemat > 0 && <> <span className="badge">hemat {rp(hemat)}</span></>}</span>
-              );
-              return (
-                <tr key={o.tipe}>
-                  <td>{onTipe && paket.length > 0
-                    ? <label className="rf-check"><input type="radio" name={`tipe_${i.program_id}`} checked={tipe === o.tipe} onChange={() => onTipe(i.program_id, o.tipe)} />{isi}</label>
-                    : isi}</td>
-                  <td className="num">{tipe === o.tipe ? harga(o.harga) : <span className="muted">{harga(o.harga)}</span>}</td>
-                </tr>
-              );
-            })}
+            {tipe !== PRIVAT && !i.pertemuan_gratis && onTipe && maks > 1 && (
+              <tr><td colSpan={2}>
+                <p className="pb-judul">Pilih bulan yang dibayar</p>
+                <PilihBulan label={`Bulan yang dibayar, ${i.program}`} tetap maks={maks} bulan={Array.from({ length: maks }, (_, n) => geserBulan(mulai, n))} value={{ mulai, jumlah: kini.bulan }}
+                  boleh={(n) => opsi.some((o) => o.bulan === n)} onChange={(r) => { const o = opsi.find((x) => x.bulan === r.jumlah); if (o) onTipe(i.program_id, o.tipe); }} />
+                <p className="hint">{bulanSingkat(mulai)} adalah bulan mulai belajar. Tekan bulan berikutnya bila ingin membayar beberapa bulan sekaligus.</p>
+              </td></tr>
+            )}
+            {tipe !== PRIVAT && !i.pertemuan_gratis && (
+              <tr>
+                <td>Biaya kursus {cakupan(periode, kini.bulan)}
+                  {kini.bulan > 1 && kini.harga !== null && <small className="muted rf-hitung">{kini.bulan} bulan x {rp(kini.harga / kini.bulan)}</small>}
+                  {hemat > 0 && <> <span className="badge">hemat {rp(hemat)}</span></>}</td>
+                <td className="num">{harga(kini.harga)}</td>
+              </tr>
+            )}
             {!bolehGratis && i.buku.length > 0 && <tr><td colSpan={2}>Buku level ini. Centang yang ingin dibeli:</td></tr>}
             {i.buku.map((b) => {
               const p = pilihanBuku(b, buku);

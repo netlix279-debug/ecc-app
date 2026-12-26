@@ -38,7 +38,8 @@ describe('mengisi dokumen harga 2026-2027', () => {
     expect(await harga('Kinder')).toEqual({ bulanan: 185000, paket23: 180000, paket4plus: 175000, ujian: 85000 });
     expect(await harga('SMA 12')).toEqual({ bulanan: 310000, paket23: 300000, paket4plus: 290000, ujian: 55000 });
     const opsi = (await request(ctx.app).get(`/api/public/biaya?picks=${lv.Kinder!.program_id}:${lv.Kinder!.id}`)).body.items[0].opsi;
-    expect(opsi.map((o: any) => [o.bulan, o.harga])).toEqual([[1, 185000], [2, 360000], [3, 540000], [4, 700000], [5, 875000], [6, 1050000], [0, 1200000]]);
+    expect(opsi.map((o: any) => [o.bulan, o.harga])).toEqual([[1, 185000], [2, 360000], [3, 540000], [4, 700000], [5, 875000], [6, 1050000]]);
+    expect((await request(ctx.app).get(`/api/public/biaya?picks=${lv.Kinder!.program_id}:${lv.Kinder!.id}`)).body.items[0].privat).toBe(1200000); // bukan pilihan bulan
     expect(await harga('Kelas UTBK')).toEqual({ bulanan: 410000 });
     expect(await harga('Coding Level 2')).toEqual({ bulanan: 135000, ujian: 65000 });
     expect((await request(ctx.app).get('/api/public/info')).body.biaya_registrasi).toBe(95000);
@@ -86,7 +87,7 @@ describe('Coding gratis 5 pertemuan', () => {
   });
   it('pendaftaran: Coding tidak ditagih sampai lanjut berbayar', async () => {
     const pick = (n: string) => ({ program_id: lv[n]!.program_id, level_id: lv[n]!.id });
-    const d = await api('post', '/api/registrasi', { nama: 'Anak Gratis', tgl_lahir: '2016-05-05', jenis_kelamin: 'L', alamat: 'Jl. A', hp: null, email: 'anak@s.id', sekolah: 'SD', wali_nama: 'Wali Anak', wali_hp: '081234567890', wali_hubungan: 'Orang tua', metode: 'tunai', setuju: true, programs: [{ ...pick('SD 1'), tipe: 'paket3' }, pick('Coding Level 1')] }).expect(201);
+    const d = await api('post', '/api/registrasi', { nama: 'Anak Gratis', kelas_sekolah: 'Lainnya', tgl_lahir: '2016-05-05', jenis_kelamin: 'L', alamat: 'Jl. A', hp: null, email: 'anak@s.id', sekolah: 'SD', wali_nama: 'Wali Anak', wali_hp: '081234567890', wali_hubungan: 'Orang tua', metode: 'tunai', setuju: true, programs: [{ ...pick('SD 1'), tipe: 'paket3' }, pick('Coding Level 1')] }).expect(201);
     const j = [lv['SD 1']!, lv['Coding Level 1']!].map((x) => ({ program_id: x.program_id, jadwal_ids: [] }));
     await api('post', `/api/registrasi/${d.body.id}/decide`, { decision: 'approve', waive: true, dibayar: 0, jadwal: j, periode: kini }, 'sa').expect(204);
     sid = (await ctx.db.query<{ id: string }>(`SELECT id FROM siswa WHERE email = 'anak@s.id'`))[0]!.id;

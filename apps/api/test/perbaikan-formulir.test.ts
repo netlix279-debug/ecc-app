@@ -13,7 +13,7 @@ const geser = (iso: string, hari: number) => new Date(Date.parse(iso) + hari * 8
 const wali = { wali_nama: 'Ibu Wali', wali_hp: '081200000001', wali_hubungan: 'Orang tua' };
 let n = 0;
 const daftar = (tgl_lahir: string, extra: object = {}) => request(ctx.app).post('/api/public/registrasi').send({
-  nama: `Murid ${'abcdefghijklmnopqrst'[n]}`, tgl_lahir, email: `baru${n++}@x.id`, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', ...wali, programs: [{ program_id: bimbel, level_id: level }], ...extra });
+  nama: `Murid ${'abcdefghijklmnopqrst'[n]}`, kelas_sekolah: 'Lainnya', tgl_lahir, email: `baru${n++}@x.id`, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', ...wali, programs: [{ program_id: bimbel, level_id: level }], ...extra });
 
 beforeAll(async () => {
   ctx = await setup();
@@ -42,6 +42,12 @@ describe('tanggal lahir 2 sampai 60 tahun', () => {
       const r = await daftar(t).expect(400);
       expect(r.body.error.details.tgl_lahir[0]).toMatch(p);
     }
+  });
+  it('kelas dan sekolah wajib saat mendaftar; Lainnya tidak memerlukan nama sekolah', async () => {
+    expect((await daftar('2000-01-01', { kelas_sekolah: '' }).expect(400)).body.error.details).toHaveProperty('kelas_sekolah');
+    expect((await daftar('2000-01-01', { kelas_sekolah: 'Kelas 8' }).expect(400)).body.error.details).toHaveProperty('sekolah');
+    await daftar('2000-01-01', { kelas_sekolah: 'Kelas 8', sekolah: 'SMP Negeri 1' }).expect(201);
+    await daftar('2000-01-01').expect(201);
   });
   it('staf dan siswa tidak bisa mengubah ke luar batas; data lama di luar batas tidak menghalangi isian lain', async () => {
     await request(ctx.app).patch(`/api/siswa/${siswaId}`).set(bearer(tok.sa!)).send({ tgl_lahir: geser(min, -1) }).expect(400);
@@ -104,7 +110,7 @@ describe('kabar langsung', () => {
     const a = (await kabar('admin', undefined, app)).body.kursor, s = (await kabar('siswa', undefined, app)).body.kursor;
     const admin = kabar('admin', a, app).then((r) => r.body), siswa = kabar('siswa', s, app).then((r) => r.body);
     await jeda(100);
-    await request(app).post('/api/public/registrasi').send({ nama: 'Murid Kabar', tgl_lahir: '2000-01-01', email: 'kabar@x.id', password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', programs: [{ program_id: bimbel, level_id: level }] }).expect(201);
+    await request(app).post('/api/public/registrasi').send({ nama: 'Murid Kabar', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', email: 'kabar@x.id', password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', programs: [{ program_id: bimbel, level_id: level }] }).expect(201);
     expect(await admin).toMatchObject({ topik: ['registrasi'], lain: true });
     expect(await siswa).toMatchObject({ topik: [] });
   });

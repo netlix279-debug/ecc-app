@@ -13,7 +13,7 @@ let nomor = 0;
 const kirim = (programs: object[], extra: object = {}) => {
   const n = ++nomor;
   const email = `p${n}@x.id`;
-  return { email, req: request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghijklmnopqrstuvwxyz'[n % 26]}`, tgl_lahir: '2000-01-01', email, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', programs, bukti: png, ...extra }) };
+  return { email, req: request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghijklmnopqrstuvwxyz'[n % 26]}`, kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', email, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', programs, bukti: png, ...extra }) };
 };
 async function daftar(programs: object[], extra: object = {}) {
   const k = kirim(programs, extra);
@@ -159,7 +159,7 @@ describe('cara bayar dan Placement Test', () => {
   it('cara bayar wajib di web dan portal; bukti tidak', async () => {
     const w = await kirim([beg()], { metode: undefined }).req;
     expect([w.status, w.body.error.details.metode]).toEqual([400, ['Pilih metode pembayaran']]);
-    const isi = { nama: 'Murid Kantor', tgl_lahir: '2000-01-01', email: 'kantor@x.id', hp: '081200000000', programs: [beg()] };
+    const isi = { nama: 'Murid Kantor', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', email: 'kantor@x.id', hp: '081200000000', programs: [beg()] };
     await api('post', '/api/registrasi', 'front', { ...isi, setuju: true }).expect(400);
     await api('post', '/api/registrasi', 'front', { ...isi, metode: 'tunai', setuju: true }).expect(201);
   });

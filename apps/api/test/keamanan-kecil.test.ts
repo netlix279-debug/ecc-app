@@ -7,7 +7,7 @@ let ctx: Awaited<ReturnType<typeof setup>>;
 let siswa = '', guru = '', admin = '', prog = 0, lv = '';
 const one = async (sql: string, a: unknown[] = []) => (await ctx.db.query<any>(sql, a))[0]!;
 const daftar = async (email: string) => {
-  const r = await request(ctx.app).post('/api/public/registrasi').send({ nama: 'Calon Siswa', tgl_lahir: '2000-05-17', email, hp: '081234567890', password: PASSWORD, setuju: true, metode: 'tunai', programs: [{ program_id: prog, level_id: lv }] }).expect(201);
+  const r = await request(ctx.app).post('/api/public/registrasi').send({ nama: 'Calon Siswa', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-05-17', email, hp: '081234567890', password: PASSWORD, setuju: true, metode: 'tunai', programs: [{ program_id: prog, level_id: lv }] }).expect(201);
   return (await one('SELECT id FROM registrasi WHERE kode = $1', [r.body.kode])).id as string;
 };
 

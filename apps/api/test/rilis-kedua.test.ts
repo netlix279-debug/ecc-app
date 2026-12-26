@@ -94,7 +94,7 @@ describe('ujian untuk kelas tertentu', () => {
 });
 
 describe('data pendaftaran dan persetujuan', () => {
-  const isi = (email: string, x: object = {}) => ({ nama: 'Pendaftar Baru', tgl_lahir: '2000-01-01', email, hp: '081200000000', programs: [{ program_id: prog, level_id: A }], metode: 'tunai', ...x });
+  const isi = (email: string, x: object = {}) => ({ nama: 'Pendaftar Baru', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', email, hp: '081200000000', programs: [{ program_id: prog, level_id: A }], metode: 'tunai', ...x });
   it('persetujuan wajib di portal dan web, dan tercatat caranya', async () => {
     expect((await api('post', '/registrasi', 'front', isi('p1@x.id')).expect(400)).body.error.details.setuju).toBeTruthy();
     const { id } = (await api('post', '/registrasi', 'front', isi('p1@x.id', { setuju: true, asal_info: 'Media sosial', tujuan_kursus: '' })).expect(201)).body;
@@ -102,7 +102,7 @@ describe('data pendaftaran dan persetujuan', () => {
     const web = (x: object) => request(ctx.app).post('/api/public/registrasi').send(isi('p2@x.id', { password: 'kopi-pagi-hujan', tgl_lahir: geser(-3650), wali_nama: 'Ibu Wali', wali_hp: '081211112222', wali_hubungan: 'Orang tua', ...x }));
     await web({}).expect(400);
     await web({ setuju: true, asal_info: 'Ngarang' }).expect(400);
-    const w = (await web({ setuju: true, setuju_promosi: true, kelas_sekolah: '5 SD' }).expect(201)).body;
+    const w = (await web({ setuju: true, setuju_promosi: true, kelas_sekolah: '5 SD', sekolah: 'SDN 1' }).expect(201)).body;
     const r = await one('SELECT id FROM registrasi WHERE kode = $1', [w.kode]);
     expect((await api('get', `/registrasi/${r.id}`, 'front')).body.item).toMatchObject({ setuju_cara: 'formulir', setuju_petugas: null, setuju_nama: 'Ibu Wali', setuju_promosi: true, kelas_sekolah: '5 SD' });
     await api('post', `/registrasi/${r.id}/decide`, 'admin', { decision: 'approve', waive: true, jadwal: [{ program_id: prog, jadwal_ids: [] }], buku: [] }).expect(204);

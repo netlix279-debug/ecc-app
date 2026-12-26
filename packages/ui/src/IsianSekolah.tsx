@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type SelectHTMLAttributes } from 'react';
-import { KELAS_SEKOLAH, TIDAK_SEKOLAH, cariSekolah, jenjangKelas, kunciSekolah, type PilihanSekolah } from '@ecc/shared';
+import { KELAS_SEKOLAH, TIDAK_SEKOLAH, cariSekolah, jenjangKelas, kelasKini, kunciSekolah, type PilihanSekolah } from '@ecc/shared';
 import Field from './Field';
 
 /** Pilihan kelas. Tulisan lama yang tidak ada di pilihan tetap tampil supaya tidak hilang saat data lain diubah. */
@@ -7,7 +7,7 @@ function PilihKelas({ value, ...props }: SelectHTMLAttributes<HTMLSelectElement>
   const kelompok = KELAS_SEKOLAH.filter((k) => k.kelas.length > 1), satuan = KELAS_SEKOLAH.filter((k) => k.kelas.length === 1).flatMap((k) => k.kelas);
   return (
     <select {...props} value={value}>
-      <option value="">Belum diisi</option>
+      <option value="">{props.required ? 'Pilih kelas' : 'Belum diisi'}</option>
       {value && !jenjangKelas(value) && <option value={value}>{value}</option>}
       <option value="TK">TK</option>
       {kelompok.map((k) => <optgroup key={k.label} label={k.label}>{k.kelas.map((x) => <option key={x} value={x}>{x}</option>)}</optgroup>)}
@@ -75,11 +75,13 @@ function PilihSekolah({ value, daftar, onPilih, ...props }: InputProps & { value
 
 /**
  * Kelas di sekolah dan nama sekolah, dipakai semua formulir data siswa. Kelas dipilih dulu dan menyaring sekolahnya.
- * `daftar` boleh kosong (gagal dimuat): nama sekolah lalu diketik biasa.
+ * `wajib` dipakai di pendaftaran; mengubah data siswa lama tetap boleh tanpa keduanya. `daftar` boleh kosong (gagal dimuat): nama sekolah lalu diketik biasa.
  */
-export default function IsianSekolah({ kelas, sekolah, daftar, onChange, errors }: {
+export default function IsianSekolah({ kelas: kelasAsal, sekolah, daftar, onChange, errors, wajib }: {
+  wajib?: boolean;
   kelas: string; sekolah: string; daftar: PilihanSekolah[]; onChange: (v: { kelas_sekolah: string; sekolah: string }) => void; errors: Record<string, string | undefined>;
 }) {
+  const kelas = kelasKini(kelasAsal);
   const jenjang = jenjangKelas(kelas);
   const pilihan = jenjang ? daftar.filter((s) => jenjang.includes(s.jenjang)) : daftar;
   const gantiKelas = (k: string) => {
@@ -89,10 +91,10 @@ export default function IsianSekolah({ kelas, sekolah, daftar, onChange, errors 
   };
   return (
     <>
-      <Field label="Kelas di sekolah" name="kelas_sekolah" error={errors.kelas_sekolah}><PilihKelas value={kelas} onChange={(e) => gantiKelas(e.target.value)} /></Field>
+      <Field label={`Kelas di sekolah${wajib ? ' *' : ''}`} name="kelas_sekolah" error={errors.kelas_sekolah}><PilihKelas required={wajib} value={kelas} onChange={(e) => gantiKelas(e.target.value)} /></Field>
       {kelas !== TIDAK_SEKOLAH && (
-        <Field label={kelas === 'Kuliah' ? 'Kampus' : 'Sekolah'} name="sekolah" hint={kelas === 'TK' ? 'Boleh dikosongkan.' : undefined} error={errors.sekolah}>
-          <PilihSekolah value={sekolah} daftar={pilihan} onPilih={(nama) => onChange({ kelas_sekolah: kelas, sekolah: nama })} />
+        <Field label={`${kelas === 'Kuliah' ? 'Kampus' : 'Sekolah'}${wajib ? ' *' : ''}`} name="sekolah" hint={kelas === 'TK' && !wajib ? 'Boleh dikosongkan.' : undefined} error={errors.sekolah}>
+          <PilihSekolah required={wajib} value={sekolah} daftar={pilihan} onPilih={(nama) => onChange({ kelas_sekolah: kelas, sekolah: nama })} />
         </Field>
       )}
     </>

@@ -138,3 +138,9 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Menu Buku: buku nonaktif ada di urutan terakhir.
 - [ ] Menu Siswa dengan saringan yang kosong menampilkan kalimat sesuai saringannya dan tombol Tampilkan semua siswa.
 - [ ] Ujian yang tanggalnya belum tiba: kolom hasil tidak bisa diisi dan tertulis mulai kapan. Tagihan untuk bulan lebih dari 12 bulan ke depan ditolak.
+
+## Formulir pendaftaran lebih singkat dan pilihan bulan
+- Portal dan web: kelas dan sekolah wajib di langkah 1. Pilih Lainnya: kolom sekolah hilang dan pendaftaran tetap bisa dilanjutkan.
+- Kelas 8 lalu Bimbel: level SMP 8 langsung tertulis tanpa ditanya. Kembali ke langkah 1, ganti ke Kelas 5: levelnya menjadi SD 5. Kelas 12: memilih SMA 12 atau Kelas UTBK. Kuliah: muncul penjelasan bahwa Bimbel belum ada untuk kelas itu.
+- Pilihan bulan: satu bulan sudah terpilih. Tekan bulan ketiga: tiga bulan berurutan terpilih, harga per bulan dan totalnya berubah. Tidak ada tulisan 0 bulan. Coding dan UTBK hanya satu bulan.
+- Buat tagihan, Biaya kursus: bulan yang sudah ditagih dan bulan cuti tidak bisa dipilih, dan total di layar sama dengan tagihan yang dibuat.
