@@ -10,7 +10,7 @@ import { authorize } from '../../core/rbac';
 import { batas, bolehProgram } from '../../core/scope';
 import { tanggalId } from '../../core/validators';
 import { ENTITIES } from '../approval/entities';
-import { batalJadwalUlang, guruSibuk, jadwalUlang, pertemuanDi, pertemuanSekelas } from './service';
+import { batalJadwalUlang, guruSibuk, jadwalUlang, kunciPertemuan, pertemuanDi, pertemuanSekelas } from './service';
 
 const idSchema = z.guid();
 const dateStr = tanggalId;
@@ -63,6 +63,8 @@ export function pertemuanRoutes(db: Db) {
     }).parse(req.body);
     const userId = req.auth!.userId;
     await db.transaction(async (tx) => {
+      // urutan kuncinya tetap, supaya dua perubahan bersamaan tidak saling menunggu
+      for (const k of [...b.pertemuan].sort((x, y) => (x.jadwal_id + x.tanggal < y.jadwal_id + y.tanggal ? -1 : 1))) await kunciPertemuan(tx, k.jadwal_id, k.tanggal);
       if (b.guru_id) {
         // baris guru dikunci supaya dua penunjukan bersamaan tidak sama-sama lolos cek bentrok
         const args: unknown[] = [b.guru_id];
@@ -121,6 +123,7 @@ export function pertemuanRoutes(db: Db) {
     const k = kunci.parse(req.params);
     await db.transaction(async (tx) => {
       await cekJadwal(tx, req, k.jadwal_id);
+      await kunciPertemuan(tx, k.jadwal_id, k.tanggal);
       const m = await pertemuanDi(tx, k.jadwal_id, k.tanggal);
       const ulang = !!m && await batalJadwalUlang(tx, k.jadwal_id, k.tanggal);
       if (ulang) await audit(tx, { actorId: req.auth!.userId, action: 'pertemuan_batal_jadwal_ulang', entity: 'jadwal', entityId: k.jadwal_id, meta: { tanggal: k.tanggal }, ip: req.ip });

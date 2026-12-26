@@ -444,3 +444,8 @@ Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan 
 - Kabar langsung untuk siswa hanya dikirim ke siswa yang datanya berubah. Daftarnya di `core/penerima.ts`. Ini hanya mengurangi pemuatan ulang, bukan hak akses. Rute yang belum didaftarkan di sana tetap dikabarkan ke semua siswa, jadi rute baru tidak pernah terlewat, hanya kurang hemat.
 - Perubahan untuk banyak siswa sekaligus (tagihan bulanan, API baru dinyalakan) membawa tanda `luas`; browser menunggu waktu acak sampai 5 detik sebelum memuat ulang. Akun yang hanya Guru tidak dikabari soal keuangan, pengeluaran, dan tutup buku.
 - Kode tiap halaman diunduh saat dibuka lewat `halaman()` di `packages/ui`, dan halaman lain disiapkan saat browser menganggur. Bila berkasnya sudah diganti rilis baru, tab memuat ulang sendiri satu kali. Halaman baru didaftarkan di `App.tsx` dengan cara yang sama, dan komponen lain tidak mengimpor dari berkas halaman hanya untuk satu fungsi kecil, karena seluruh halamannya ikut terunduh.
+
+## Perbaikan dari tes negatif (2026-12-26, tanpa migrasi)
+- Bukti pendaftaran disimpan dengan syarat statusnya masih menunggu atau perlu revisi, dalam satu UPDATE (`simpanBukti`), jadi pendaftaran yang sudah diputuskan tidak bisa terbuka lagi.
+- Menyimpan absensi dan mengubah pertemuan (guru pengganti, ditiadakan, jadwal ulang) memakai kunci yang sama per pertemuan (`kunciPertemuan`). Kode baru yang mengubah `pertemuan` atau `absensi` harus memakainya juga.
+- Pilihan Claude: hasil ujian baru bisa diisi mulai tanggal ujiannya, dan bulan tagihan paling jauh 12 bulan ke depan.

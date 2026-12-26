@@ -137,3 +137,4 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] HR & Keuangan: menu Buku menampilkan nama level, dan Kalender berisi libur, kegiatan, kelas, dan ujian semua program tanpa tombol untuk mengubah. Menu Jadwal dan Ujian tidak ada.
 - [ ] Menu Buku: buku nonaktif ada di urutan terakhir.
 - [ ] Menu Siswa dengan saringan yang kosong menampilkan kalimat sesuai saringannya dan tombol Tampilkan semua siswa.
+- [ ] Ujian yang tanggalnya belum tiba: kolom hasil tidak bisa diisi dan tertulis mulai kapan. Tagihan untuk bulan lebih dari 12 bulan ke depan ditolak.

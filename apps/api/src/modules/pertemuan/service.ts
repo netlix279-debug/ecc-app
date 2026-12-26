@@ -43,6 +43,12 @@ const COLS = `j.id AS jadwal_id, d.tgl::date::text AS tanggal, left(j.jam_mulai:
   EXISTS (SELECT 1 FROM absensi a WHERE a.jadwal_id = j.id AND a.tanggal = d.tgl::date) AS ada_absensi`;
 const JOINS = `JOIN guru g ON g.id = j.guru_id LEFT JOIN pertemuan p ON p.jadwal_id = j.id AND p.tanggal = d.tgl::date LEFT JOIN guru gp ON gp.id = p.guru_pengganti_id`;
 
+/**
+ * Mengunci satu pertemuan sampai transaksinya selesai. Dipakai saat menyimpan absensi dan saat pertemuannya diubah, supaya pertemuan tidak bisa ditiadakan sekaligus terisi absensi.
+ * Panggil sebelum mengunci baris jadwal atau guru.
+ */
+export const kunciPertemuan = (tx: Db, jadwalId: string, tanggal: string) => tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`pertemuan:${jadwalId}:${tanggal}`]);
+
 /** Satu pertemuan, atau undefined bila tanggalnya bukan pertemuan jadwal yang disetujui. */
 export async function pertemuanDi(db: Db, jadwalId: string, tanggal: string): Promise<Pertemuan | undefined> {
   const [row] = await db.query<Pertemuan>(
@@ -70,6 +76,7 @@ export interface JadwalUlang { jadwal_id: string; tanggal: string; tanggal_baru:
  * Panggil di dalam transaksi, setelah hak pengguna atas jadwal dan gurunya diperiksa.
  */
 export async function jadwalUlang(tx: Db, o: JadwalUlang, actor: string): Promise<string> {
+  await kunciPertemuan(tx, o.jadwal_id, o.tanggal);
   const [j] = await tx.query<{ program_id: number; level_id: string; privat: boolean }>('SELECT program_id, level_id, privat FROM jadwal WHERE id = $1 FOR UPDATE', [o.jadwal_id]);
   const m = await pertemuanDi(tx, o.jadwal_id, o.tanggal);
   if (!j || !m) throw invalid(`Tidak ada pertemuan kelas ini pada ${tglId(o.tanggal)}.`, 'tanggal');
@@ -120,6 +127,9 @@ export async function jadwalUlang(tx: Db, o: JadwalUlang, actor: string): Promis
 
 /** Membatalkan pertemuan pengganti dari satu pertemuan. false = pertemuan itu tidak sedang dijadwal ulang. */
 export async function batalJadwalUlang(tx: Db, jadwalId: string, tanggal: string): Promise<boolean> {
+  const [baru] = await tx.query<{ id: string; tanggal: string }>(`SELECT id, tanggal_mulai::text AS tanggal FROM jadwal WHERE pengganti_jadwal = $1 AND pengganti_tanggal = $2 AND status = 'approved'`, [jadwalId, tanggal]);
+  if (!baru) return false;
+  await kunciPertemuan(tx, baru.id, baru.tanggal);
   const [g] = await tx.query<{ id: string; tanggal: string; terpakai: boolean; pindah: boolean }>(
     `SELECT j.id, j.tanggal_mulai::text AS tanggal, EXISTS (SELECT 1 FROM absensi a WHERE a.jadwal_id = j.id) AS terpakai,
             EXISTS (SELECT 1 FROM jadwal x WHERE x.pengganti_jadwal = j.id AND x.status = 'approved') AS pindah

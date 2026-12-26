@@ -12,7 +12,7 @@ import { batas, batasEnrollment, batasJadwal, batasSiswa, bolehProgram } from '.
 import { tanggalId } from '../../core/validators';
 import { aturDiskon, cancelUjianTagihan, createUjianTagihan, privatSisa } from '../keuangan/service';
 import { angkaDashboard } from '../alert/angka';
-import { cekGuruPertemuan, hariIniWib, pertemuanAntara, pertemuanDi, pertemuanTerakhir, siswaTidakMasuk } from '../pertemuan/service';
+import { cekGuruPertemuan, hariIniWib, pertemuanAntara, kunciPertemuan, pertemuanDi, pertemuanTerakhir, siswaTidakMasuk } from '../pertemuan/service';
 import { belajarRoutes } from './belajar';
 import { cekPetugas, pengujiUjian, petugasRoutes, tetapkanPenguji } from './petugas';
 import { pesertaJadwal, terdaftarDiJadwal, termasukUjian } from '../siswa/jadwal';
@@ -153,7 +153,6 @@ export function akademikRoutes(db: Db) {
     if (!chk!.ok) throw new AppError(400, 'VALIDATION', 'Tanggal di luar periode jadwal.');
     if (chk!.isodow !== j.hari) throw new AppError(400, 'VALIDATION', 'Tanggal tidak jatuh pada hari jadwal ini.');
     if (chk!.future) throw new AppError(400, 'VALIDATION', 'Absensi tidak bisa diisi untuk tanggal yang belum terjadi.');
-    if ((await pertemuanDi(db, b.jadwal_id, b.tanggal))?.status === 'ditiadakan') throw conflict('Pertemuan ini ditiadakan, jadi absensinya tidak bisa diisi.');
     const ids = [...new Set(b.rows.map((x) => x.siswa_id))];
     const ok = await db.query<{ id: string }>(
       `SELECT s.id FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE e.program_id = $1 AND e.level_id = $2 AND e.status = 'active' AND s.id = ANY($3::uuid[]) AND ${pesertaJadwal('$4', '$5')}`, [j.program_id, j.level_id, ids, b.jadwal_id, b.tanggal]);
@@ -161,6 +160,10 @@ export function akademikRoutes(db: Db) {
     await db.transaction(async (tx) => {
       // satu level per tanggal diproses bergantian, supaya dua orang yang menyimpan bersamaan tidak saling menimpa atau mencatat siswa dua kali
       await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`absensi:${j.level_id}:${b.tanggal}`]);
+      await kunciPertemuan(tx, b.jadwal_id, b.tanggal);
+      // dibaca lagi setelah dikunci: jadwal, guru pengganti, dan statusnya bisa berubah sesudah pemeriksaan pertama
+      await loadJadwal(tx, req, b.jadwal_id, b.tanggal);
+      if ((await pertemuanDi(tx, b.jadwal_id, b.tanggal))?.status === 'ditiadakan') throw conflict('Pertemuan ini ditiadakan, jadi absensinya tidak bisa diisi.');
       const ganda = await tx.query<{ nama: string; jam: string }>(
         `SELECT * FROM (SELECT s.nama, ${kelasLain('$3', '$4')} AS jam FROM enrollment e JOIN siswa s ON s.id = e.siswa_id
            WHERE e.level_id = $1 AND e.status = 'active' AND s.id = ANY($2::uuid[]) AND NOT EXISTS (SELECT 1 FROM absensi x WHERE x.siswa_id = s.id AND x.jadwal_id = $3 AND x.tanggal = $4::date)) y WHERE jam IS NOT NULL`,
@@ -592,6 +595,10 @@ export function akademikRoutes(db: Db) {
     if (!cs && !us && !penguji) throw forbidden();
     const scope = cs ?? us;
     const b = z.object({ rows: z.array(z.object({ siswa_id: idSchema, nilai: z.number().min(0).max(100).nullable(), catatan: z.string().trim().max(200).nullable().optional() })).min(1).max(500) }).parse(req.body);
+    if (b.rows.some((x) => x.nilai !== null)) {
+      const [u] = await db.query(`SELECT 1 FROM ujian WHERE id = $1 AND tanggal > ${TODAY}`, [id]);
+      if (u) throw new AppError(400, 'VALIDATION', 'Hasil tidak bisa diisi untuk ujian yang belum berlangsung.');
+    }
     await db.transaction(async (tx) => {
       for (const row of b.rows) {
         const args: unknown[] = [id, row.siswa_id];

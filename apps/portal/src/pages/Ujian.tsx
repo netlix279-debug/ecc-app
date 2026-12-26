@@ -3,7 +3,7 @@ import Aksi from '../components/Aksi';
 import { Drawer, ui } from '../components/Ui';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { InputRupiah, tgl } from '@ecc/ui';
+import { hariIniWib, InputRupiah, tgl } from '@ecc/ui';
 import { BarisKosong } from '../components/Kosong';
 import Field from '../components/Field';
 import { useForm } from '../form';
@@ -46,7 +46,8 @@ function BiayaPeserta({ judul, biaya, awal, tombol, onSimpan, onBatal }: { judul
 
 function Peserta({ u, canManage, onChanged }: { u: U; canManage: boolean; onChanged: () => void }) {
   const list = usePaged<P, { lihatBiaya: boolean; canKeringanan: boolean; canHasil: boolean }>(`/akademik/ujian/${u.id}/peserta`);
-  const canGrade = list.data?.canHasil ?? false;
+  const belum = u.tanggal > hariIniWib();
+  const canGrade = (list.data?.canHasil ?? false) && !belum;
   // dipilih hanya bila pengujinya lebih dari satu; bila satu, portal sudah tahu
   const [penguji, setPenguji] = useState<Petugas[]>([]);
   useEffect(() => { if (canManage) api<{ items: Petugas[] }>(`/akademik/ujian/${u.id}/petugas`).then((d) => setPenguji(d.items.filter((x) => x.tugas === 'penguji'))).catch(() => {}); }, [u.id, canManage]);
@@ -96,6 +97,7 @@ function Peserta({ u, canManage, onChanged }: { u: U; canManage: boolean; onChan
       )}
       {atur && <BiayaPeserta key={atur.siswa_id} judul={`Biaya ${atur.nama}`} biaya={atur.biaya?.kotor ?? u.biaya} awal={atur.biaya} tombol="Simpan biaya" onBatal={() => setAtur(null)}
         onSimpan={async (k) => { await api(`/akademik/ujian/${u.id}/peserta/${atur.siswa_id}/biaya`, { method: 'PUT', body: JSON.stringify(k ?? { diskon: 0 }) }); setAtur(null); setMsg('Biaya disimpan.'); setError(''); list.reload(); }} />}
+      {belum && list.data?.canHasil && <p className="muted" style={{ margin: 0 }}>Hasil bisa diisi mulai {tgl(u.tanggal)}.</p>}
       <SearchBox value={list.q} onChange={list.setQ} placeholder="Cari peserta…" />
       <table>
         <thead><tr><th>No. induk</th><th>Nama</th>{lihatBiaya && <th>Biaya</th>}<th>Hasil (0–100)</th>{pilihPenguji && <th>Penguji</th>}{canManage && <th className="kol-aksi">Aksi</th>}</tr></thead>

@@ -116,8 +116,9 @@ describe('diskon course fee per siswa dan naik level', () => {
     await api('put', `/api/keuangan/enrollment/${e.id}/biaya`, 'admin', { diskon: 50000, alasan: 'Saudara kandung' }).expect(204);
     const b = (await api('get', `/api/keuangan/siswa/${sid}/biaya`, 'front')).body.items[0];
     expect(b).toMatchObject({ diskon: 50000, alasan: 'Saudara kandung', bayar_per_bulan: 250000 });
-    await api('post', '/api/keuangan/tagihan', 'front', { jenis: 'course_fee', siswa_id: sid, enrollment_id: e.id, tipe: 'bulanan', periode: '2030-01' }).expect(201);
-    const cf = (await tagihanOf(sid)).find((x) => x.periode_mulai === '2030-01-01');
+    const jauh = new Date(Date.now() + 300 * 864e5).toISOString().slice(0, 7);
+    await api('post', '/api/keuangan/tagihan', 'front', { jenis: 'course_fee', siswa_id: sid, enrollment_id: e.id, tipe: 'bulanan', periode: jauh }).expect(201);
+    const cf = (await tagihanOf(sid)).find((x) => x.periode_mulai === `${jauh}-01`);
     expect(cf).toMatchObject({ jumlah_kotor: 300000, diskon: 50000, jumlah: 250000, diskon_alasan: 'Saudara kandung' });
   });
 

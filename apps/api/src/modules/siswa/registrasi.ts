@@ -25,6 +25,14 @@ const buktiSchema = z.object({ nama: z.string().trim().min(1).max(120), tipe: z.
 const idSchema = z.guid();
 
 /** Memeriksa isi file (bukan sekadar tipe yang diklaim) agar yang tersimpan benar-benar JPG, PNG, atau PDF. */
+/** Metode bayar dan bukti dari pendaftar atau staf. Statusnya diperiksa di UPDATE yang sama, supaya kiriman yang bersamaan dengan keputusan tidak membuka lagi pendaftaran yang sudah diputuskan. */
+async function simpanBukti(db: Db, id: string, metode?: MetodeBayar, bukti?: z.infer<typeof buktiSchema>) {
+  const [row] = await db.query(
+    `UPDATE registrasi SET metode = coalesce($2, metode), bukti_nama = coalesce($3, bukti_nama), bukti_tipe = coalesce($4, bukti_tipe), bukti_data = coalesce($5, bukti_data), status = 'pending'
+      WHERE id = $1 AND status IN ('pending','needs_revision') RETURNING id`, [id, metode ?? null, bukti?.nama ?? null, bukti?.tipe ?? null, bukti ? decodeBukti(bukti) : null]);
+  if (!row) throw conflict('Pendaftaran ini sudah diputuskan.');
+}
+
 function decodeBukti(b: z.infer<typeof buktiSchema>) {
   const buf = Buffer.from(b.data, 'base64');
   if (buf.length === 0 || buf.length > MAX_BUKTI) throw invalid('Ukuran bukti bayar maksimal 2 MB.', 'bukti');
@@ -207,9 +215,7 @@ export function publicRoutes(db: Db) {
     const b = statusSchema.extend({ metode: metodeBayar.optional(), bukti: buktiSchema.optional() }).parse(req.body);
     if (!b.metode && !b.bukti) throw invalid('Pilih metode pembayaran', 'metode');
     const row = await findOwn(b.kode, b.email);
-    if (row.status !== 'pending' && row.status !== 'needs_revision') throw conflict('Pendaftaran ini sudah diputuskan.');
-    if (b.bukti) await db.query(`UPDATE registrasi SET bukti_nama = $2, bukti_tipe = $3, bukti_data = $4 WHERE id = $1`, [row.id, b.bukti.nama, b.bukti.tipe, decodeBukti(b.bukti)]);
-    await db.query(`UPDATE registrasi SET metode = COALESCE($2, metode), status = 'pending' WHERE id = $1`, [row.id, b.metode ?? null]);
+    await simpanBukti(db, row.id, b.metode, b.bukti);
     await audit(db, { action: 'registrasi_bukti', entity: 'registrasi', entityId: row.id, ip: req.ip });
     res.status(204).end();
   }));
@@ -374,10 +380,7 @@ export function registrasiRoutes(db: Db) {
   r.post('/:id/bukti', canEdit, h(async (req, res) => {
     const id = await cekReg(req);
     const b = buktiSchema.parse(req.body);
-    const [row] = await db.query<{ status: string }>('SELECT status FROM registrasi WHERE id = $1', [id]);
-    if (!row) throw new AppError(404, 'NOT_FOUND', 'Pendaftaran tidak ditemukan.');
-    if (row.status !== 'pending' && row.status !== 'needs_revision') throw conflict('Pendaftaran ini sudah diputuskan.');
-    await db.query(`UPDATE registrasi SET bukti_nama = $2, bukti_tipe = $3, bukti_data = $4, status = 'pending' WHERE id = $1`, [id, b.nama, b.tipe, decodeBukti(b)]);
+    await simpanBukti(db, id, undefined, b);
     await audit(db, { actorId: actorOf(req).userId, action: 'registrasi_bukti', entity: 'registrasi', entityId: id, ip: req.ip });
     res.status(204).end();
   }));

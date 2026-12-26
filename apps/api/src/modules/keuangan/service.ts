@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
 import { AppError, conflict, invalid } from '../../core/errors';
-import { bulanCuti, hitungLewat } from '../cuti/tagihan';
+import { bulanCuti, hitungLewat, tambahBulan } from '../cuti/tagihan';
 
 /** Cara bayar yang bisa dipilih saat mendaftar, termasuk paket privat. */
 export type TarifTipe = TipeDaftar;
@@ -98,10 +98,18 @@ const addMonths = (iso: string, n: number) => {
 
 export interface Enr { id: string; siswa_id: string; program_id: number; level_id: string; gratis: boolean; program: string; level: string; privat?: boolean }
 
+/** Bulan tagihan paling jauh, supaya salah ketik tahun tidak membuat tagihan untuk semua siswa. */
+const MAKS_BULAN_KE_DEPAN = 12;
+function cekBulanTagihan(start: string) {
+  const batas = tambahBulan(todayJakarta(), MAKS_BULAN_KE_DEPAN);
+  if (start > batas) throw invalid(`Bulan tagihan paling jauh ${bulanLabel(batas)}.`, 'periode');
+}
+
 /** Membuat tagihan course fee untuk satu enrollment. Menolak periode yang sudah tertagih. Panggil di dalam transaksi. */
 export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TipeBayar; periode: string; actor: string | null; skipIfCovered?: boolean; lewatiSebelumDaftar?: boolean }): Promise<string | null> {
   const bulan = BULAN_TIPE[o.tipe];
   const start = `${o.periode.slice(0, 7)}-01`;
+  cekBulanTagihan(start);
   const daftar = await tanggalDaftar(db, o.enrollment.siswa_id);
   if (start.slice(0, 7) < daftar.slice(0, 7)) {
     if (o.lewatiSebelumDaftar) return null;
@@ -194,6 +202,7 @@ function isiCourseFee(e: Pick<Enr, 'gratis' | 'program' | 'level'>, tipe: TipeBa
  */
 export async function createCourseFeeBulanan(db: Db, o: { periode: string; actor: string | null; syarat?: string; args?: unknown[] }): Promise<{ dibuat: number; dilewati: number }> {
   const start = `${o.periode.slice(0, 7)}-01`;
+  cekBulanTagihan(start);
   // dikunci dulu, baru dibaca di perintah berikutnya: tagihan dari permintaan lain yang baru selesai ikut terlihat
   const aktif = await db.query<{ id: string }>(
     `SELECT e.id FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE e.status = 'active' AND s.status = 'active' ${o.syarat ?? ''} ORDER BY e.id FOR UPDATE OF e`, o.args ?? []);
