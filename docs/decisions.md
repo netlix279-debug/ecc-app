@@ -370,3 +370,14 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Riwayat ber-entity `payroll` tidak memuat nominal dan hanya terbaca Principal dan SA.
 - Potongan paling banyak 50% (PP 36/2021). PPh diisi manual karena status pajak pengajar perlu jawaban konsultan. Persen BPJS ada di pengaturan Payroll.
 - Petugas ujian ditunjuk Koordinator Program, Admin, atau SA. Insentif: naskah yang ditandai selesai, siswa yang nilainya terisi, dan kehadiran pengawas yang ditandai. Mengawas kelas sendiri pada jamnya hanya dibayar honor. Penguji kelas sendiri diperbolehkan dengan tanda. Nominal tidak pernah dikirim ke menu Ujian, dan naskah soal tidak disimpan di portal.
+
+## Harga 2026-2027 dan Coding gratis (2026-12-26, migrasi 029)
+- Sumber level, tarif, dan buku adalah dokumen "Classifying Standard 2026-2027" dari pemilik; isinya ada di `scripts/standar-2026.ts`. Tugas Database "Isi harga 2026-2027" mengisinya sekali saja; "Coba isi" hanya melaporkan perubahannya.
+- Level lama yang ada padanannya diganti namanya, bukan dihapus, supaya id level, jadwal, absensi, nilai, dan tagihan siswa tetap tersambung. Padanan level Inggris (Beginner menjadi Kinder, dan seterusnya) adalah pilihan Claude.
+- Paket 2 sampai 6 bulan memakai harga total: harga per bulan di dokumen dikali jumlah bulannya. Daftar tipenya di `packages/shared/src/tarif.ts`.
+- Biaya ujian dan try out per level disimpan sebagai tarif jenis `ujian`, dan mengisi biaya saat ujian baru dibuat. Coding kini memakai try out.
+- Keputusan pemilik: biaya registrasi 95.000 untuk semua level, English for Special Purpose tanpa biaya ujian, dan buku dimasukkan per judul dengan harga kosong, karena dokumen hanya memberi satu harga per level. Penerbit dan stok juga tidak ada di dokumen. Judul buku Bimbel dan Coding tidak ditulis di dokumen, jadi belum ada bukunya.
+- Buku tanpa harga jual tampil sebagai "Belum diisi" di menu Buku dan disebut di rincian biaya, tetapi tidak bisa dipilih, dijual, atau ditagihkan, dan tidak masuk alert stok. Harga yang sudah ada tidak bisa dikosongkan lagi.
+- Keputusan pemilik: Coding Level 1 gratis 5 pertemuan bagi siswa level yang di dokumen bertanda "free Coding Lv 1", bukunya tetap berbayar. `levels.dapat_coding` menandai level pemberinya, `levels.pertemuan_gratis` jumlahnya, dan `enrollment.pertemuan_gratis` jatah siswanya.
+- Pilihan Claude: hanya pertemuan yang dihadiri yang mengurangi jatah, satu siswa mendapatkannya sekali, dan biaya kursus baru ditagih setelah staf memilih "Lanjut berbayar" (`berbayar_sejak`) atau levelnya berganti. Tidak ada tagihan yang muncul sendiri.
+- Belum ada: kelas privat per 8 pertemuan, dan satu siswa di dua level dalam program yang sama.

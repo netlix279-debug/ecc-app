@@ -12,6 +12,8 @@
     "db:migrate": "tsx src/scripts/migrate.ts",
     "db:seed": "tsx src/scripts/seed.ts",
     "db:seed-dummy": "tsx src/scripts/seed-dummy.ts",
+    "db:isi-standar": "tsx src/scripts/isi-standar.ts",
+    "db:periksa-master": "tsx src/scripts/periksa-master.ts",
     "db:reset": "tsx src/scripts/reset.ts",
     "db:reset-sa-password": "tsx src/scripts/reset-sa-password.ts"
   },

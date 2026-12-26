@@ -1,3 +1,4 @@
+import { TIPE_BAYAR, TIPE_LABEL } from '@ecc/shared';
 import { useEffect, useRef, useState } from 'react';
 import { bukaKwitansi, hariIniWib, InputRupiah, PilihMetode, rupiah as rp, tgl } from '@ecc/ui';
 import { api } from '../api';
@@ -49,7 +50,7 @@ function PilihBuku({ data, pilih, onPilih, error }: { data: BukuSiswa; pilih: Re
     <div className="stack">
       {data.program.map((p) => (
         <div key={p.id} className="stack"><h4 style={{ margin: 0 }}>{p.program} - {p.level}</h4>
-          {p.buku.length ? <ul className="plain">{p.buku.map(baris)}</ul> : <p className="muted" style={{ margin: 0 }}>Belum ada buku untuk level ini.</p>}</div>
+          {p.buku.length ? <ul className="plain">{p.buku.map(baris)}</ul> : <p className="muted" style={{ margin: 0 }}>Belum ada buku untuk level ini, atau harganya belum diisi.</p>}</div>
       ))}
       {data.program.length === 0 && <p className="muted" style={{ margin: 0 }}>Siswa ini tidak punya program aktif. Pilih bukunya di bawah.</p>}
       {lainDipilih.length > 0 && <ul className="plain">{lainDipilih.map(baris)}</ul>}
@@ -127,7 +128,7 @@ export default function BuatTagihan({ awal, onDone, onChanged, onClose }: { awal
         {awal !== 'buku' && <Field label="Jenis *" name="jenis"><select value={jenis} onChange={(e) => { fm.clear(); setJenis(e.target.value as JenisTagihan); }}>{JENIS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>}
         {jenis === 'course_fee' && <div className="grid2">
           <Field label="Program *" name="enrollment_id" error={fm.errors.enrollment_id}><select required value={f.enrollment_id} onChange={set('enrollment_id')}><option value="">Pilih program</option>{enr.map((e) => <option key={e.id} value={e.id}>{e.program} - {e.level}{e.gratis ? ' (gratis)' : ''}</option>)}</select></Field>
-          <Field label="Paket *" name="tipe" error={fm.errors.tipe}><select value={f.tipe} onChange={set('tipe')}><option value="bulanan">Bulanan</option><option value="paket4">Paket 4 bulan</option><option value="paket6">Paket 6 bulan</option></select></Field>
+          <Field label="Paket *" name="tipe" error={fm.errors.tipe}><select value={f.tipe} onChange={set('tipe')}>{TIPE_BAYAR.map((t) => <option key={t} value={t}>{TIPE_LABEL[t]}</option>)}</select></Field>
           <Field label="Mulai bulan *" name="periode" hint={siswa.daftar ? `Siswa mendaftar ${tgl(siswa.daftar)}` : undefined} error={fm.errors.periode}><input type="month" required min={siswa.daftar?.slice(0, 7)} value={f.periode} onChange={set('periode')} /></Field>
         </div>}
         {jenis === 'buku' && (buku ? <PilihBuku data={buku} pilih={pilih} onPilih={setPilih} error={fm.errors.items ?? fm.errors.qty ?? fm.errors.buku_id} /> : !gagal && <Loading />)}

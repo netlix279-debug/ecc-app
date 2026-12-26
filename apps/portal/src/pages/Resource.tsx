@@ -18,7 +18,7 @@ type Row = Record<string, any> & { id: string; status: string; has_pending: bool
 
 function display(f: Field, row: Row, lk: Lookups): string {
   const v = row[f.key];
-  if (v === null || v === undefined || v === '') return '-';
+  if (v === null || v === undefined || v === '') return f.harga && v === null ? 'Belum diisi' : '-';
   if (f.rentang) { const isi = (x: string) => (f.type === 'date' ? tgl(x) : x); return `${isi(v)} - ${isi(row[f.rentang.sampai])}`; }
   if (f.type === 'programs') return lk.programs.filter((o) => (v as number[]).includes(Number(o.value))).map((o) => o.label).join(', ') || '-';
   if (f.type === 'money') return rupiah(v);
@@ -72,7 +72,9 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
   const isian = res.fields.filter((f) => !f.harga || allowed('harga_buku', 'update'));
   const list = usePaged<Row, { canWrite: boolean }>(`/master/${res.key}`, undefined, dariUrl('q'));
   /** Isian yang tampil di formulir. Kolom yang tidak dikirim API untuk peran ini (mis. alamat guru) tidak ditawarkan saat mengubah, supaya tidak tertimpa kosong. */
-  const isianUntuk = (row: Row | 'new') => (row === 'new' ? isian : isian.filter((f) => !f.createOnly && f.key in row));
+  const isianUntuk = (row: Row | 'new') => (row === 'new' ? isian : isian.filter((f) => !f.createOnly && f.key in row)
+    // harga buku yang memang belum diisi tidak menghalangi perubahan lain, misalnya stok
+    .map((f) => (f.harga && row.status === 'approved' && row[f.key] === null ? { ...f, required: false, hint: 'Belum diisi. Buku belum bisa ditagihkan sampai harga jualnya diisi.' } : f)));
   const rows = list.items;
   const canWrite = list.data?.canWrite ?? false;
   const load = list.reload;

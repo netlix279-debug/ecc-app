@@ -15,7 +15,7 @@ import { listApprovable } from '../approval/engine';
 import { batasPutusPegawai } from '../cuti/routes';
 import { antreanPengeluaran } from '../kas/pengeluaran';
 import { belumDitutup, PENGELUARAN_BULANAN, tutupSampai } from '../kas/service';
-import { TAGIHAN_SQL } from '../keuangan/service';
+import { hadirSejakMulai, masihGratis, TAGIHAN_SQL } from '../keuangan/service';
 import { antreanPayroll } from '../payroll/routes';
 import { sedangCuti } from '../siswa/jadwal';
 import { jumlahTanpaPengganti } from '../cuti/service';
@@ -229,6 +229,9 @@ export function dashboardRoutes(db: Db) {
       registrasi: await hitung('registrasi_siswa', (args) => `SELECT count(*)::int AS n FROM registrasi r WHERE r.status = 'pending' ${bukanSendiri('registrasi_siswa', 'r.requested_by', args)}
         ${approverPerProgram(a.roles, 'registrasi_siswa') ? `AND NOT EXISTS (SELECT 1 FROM registrasi_program rp WHERE rp.registrasi_id = r.id AND rp.program_id <> ALL (${milikProgram(args)}))` : ''}`),
       approval: isApprover(a.roles, 'buku') ? (await listApprovable(db, a)).total : 0,
+      gratis_habis: await (async () => { const args: unknown[] = []; const cakupan = scopesOf(a.roles, 'tagihan', 'create'); if (!cakupan.length) return 0;
+        const b = batas(a, cakupan, args, { program: 'e.program_id' });
+        return n(`SELECT count(*)::int AS n FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE e.status = 'active' AND s.status = 'active' AND ${masihGratis('e')} AND ${hadirSejakMulai('e')} >= e.pertemuan_gratis ${b ? `AND ${b}` : ''}`, args); })(),
       tarif: await hitung('tarif', (args) => `SELECT count(*)::int AS n FROM tarif_usulan WHERE status = 'pending' ${bukanSendiri('tarif', 'requested_by', args)}`),
       perubahan_siswa: await hitung('ubah_data_siswa', (args) => `SELECT count(*)::int AS n FROM siswa_perubahan c JOIN siswa s ON s.id = c.siswa_id WHERE c.status = 'pending' AND ${siswaDiurus(args)}`),
       pesan: await pesan('pesan', 'umum'),

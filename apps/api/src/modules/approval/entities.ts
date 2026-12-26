@@ -59,10 +59,12 @@ const HARI = ['', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'
 
 export const levelDef: EntityDef = {
   type: 'level', table: 'levels', module: 'level', label: 'Level',
-  columns: ['program_id', 'nama', 'urutan'],
-  select: 'id, program_id, nama, urutan, status, created_by, created_at',
+  columns: ['program_id', 'nama', 'urutan', 'dapat_coding', 'pertemuan_gratis'],
+  select: 'id, program_id, nama, urutan, dapat_coding, pertemuan_gratis, status, created_by, created_at',
   order: 't.program_id, t.urutan, t.nama',
-  schema: z.object({ program_id: z.number().int().positive(), nama: z.string().trim().min(1).max(80), urutan: z.number().int().min(0).max(999).default(0) }),
+  schema: z.object({ program_id: z.number().int().positive(), nama: z.string().trim().min(1).max(80), urutan: z.number().int().min(0).max(999).default(0),
+    /** siswa level ini mendapat pertemuan gratis di level program lain yang `pertemuan_gratis`-nya terisi */
+    dapat_coding: z.boolean().default(false), pertemuan_gratis: z.number().int().min(0).max(100).default(0) }),
   search: `nama || ' ' || (SELECT name FROM programs p WHERE p.id = program_id)`,
   batas: { program: 't.program_id', level: 't.id', kelas: diajar('t.id') },
   program: (d) => [d.program_id as number],

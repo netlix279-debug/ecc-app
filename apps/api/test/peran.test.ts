@@ -434,7 +434,7 @@ describe('ujian dan try out mengikuti program', () => {
     expect(await nama('/api/akademik/ujian?q=Ujian', 'ana')).toEqual(['Ujian ing']);
     const jenis = async (who: string) => (await api('get', '/api/auth/me', who).expect(200)).body.user.jenis_ujian;
     expect(await jenis('ana')).toEqual(['ujian']);
-    expect(await jenis('budi')).toEqual([]);
+    expect(await jenis('budi')).toEqual(['tryout']);
     expect(await jenis('kpi')).toEqual(['ujian']);
     expect(await jenis('kpb')).toEqual(['tryout']);
     expect(await jenis('admin')).toEqual(['ujian', 'tryout']);

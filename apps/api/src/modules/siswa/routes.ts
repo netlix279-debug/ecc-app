@@ -10,7 +10,7 @@ import { likePattern, MAKS_UNDUH, offsetOf, paged, pageQuery, tanpaJumlah } from
 import { authorize } from '../../core/rbac';
 import { batas, bolehProgram, siswaLengkap, siswaScopeSql, tahuJumlahSiswa } from '../../core/scope';
 import { assertLevelsValid, biodataSchema, emailTaken, validateBiodata } from './service';
-import { gantiLevel } from '../keuangan/service';
+import { gantiLevel, hadirSejakMulai, jatahGratis, masihGratis } from '../keuangan/service';
 import { daftarUlangBilaPerlu } from '../cuti/service';
 import { metodeBayar, parseSebagian } from '../../core/validators';
 import { jadwalUntuk, sedangCuti, setJadwal } from './jadwal';
@@ -47,12 +47,13 @@ export function siswaRoutes(db: Db) {
 
   r.get('/', authorize('siswa', 'read'), h(async (req, res) => {
     const pq = pageQuery.parse(req.query);
-    const status = z.enum(['active', 'inactive', 'all']).default('all').parse(req.query.status);
+    const status = z.enum(['active', 'inactive', 'all', 'gratis_habis']).default('all').parse(req.query.status);
     const args: unknown[] = [];
     const w: string[] = [];
     const sc = siswaScopeSql(req, 's', args);
     if (sc) w.push(sc);
-    if (status !== 'all') { args.push(status); w.push(`s.status = $${args.length}`); }
+    if (status === 'gratis_habis') w.push(`s.status = 'active' AND EXISTS (SELECT 1 FROM enrollment e WHERE e.siswa_id = s.id AND e.status = 'active' AND ${masihGratis('e')} AND ${hadirSejakMulai('e')} >= e.pertemuan_gratis ${enrTampil(req, args)})`);
+    else if (status !== 'all') { args.push(status); w.push(`s.status = $${args.length}`); }
     const lengkap = () => siswaLengkap(actorOf(req), req.scopes!, 's', args);
     // pencarian tidak boleh menebak email atau HP yang tidak ditampilkan
     if (pq.q) { const l = lengkap(), p = `$${args.push(likePattern(pq.q))}`; w.push(`(s.nama ILIKE ${p} OR s.no_induk ILIKE ${p} OR (${l} AND (s.email ILIKE ${p} OR coalesce(s.hp,'') ILIKE ${p})))`); }
@@ -83,7 +84,7 @@ export function siswaRoutes(db: Db) {
     const item = await load(req, idSchema.parse(req.params.id));
     const args: unknown[] = [item.id];
     const enrollments = await db.query(
-      `SELECT e.id, e.program_id, p.name AS program, e.level_id, l.nama AS level, e.status, e.gratis, e.mulai::text AS mulai
+      `SELECT e.id, e.program_id, p.name AS program, e.level_id, l.nama AS level, e.status, e.gratis, ${masihGratis('e')} AS masa_gratis, e.mulai::text AS mulai
          FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id WHERE e.siswa_id = $1 ${enrTampil(req, args)} ORDER BY e.status, p.id`, args);
     res.json({ item: biodataUntuk(item), enrollments });
   }));
@@ -165,9 +166,11 @@ export function siswaRoutes(db: Db) {
     await assertLevelsValid(db, [b]);
     const [dup] = await db.query(`SELECT 1 FROM enrollment WHERE siswa_id = $1 AND program_id = $2 AND status = 'active'`, [id, b.program_id]);
     if (dup) throw conflict('Siswa sudah aktif di program ini. Ubah levelnya saja.');
-    const [e] = await db.query<{ id: string }>('INSERT INTO enrollment (siswa_id, program_id, level_id, gratis) VALUES ($1,$2,$3,$4) RETURNING id', [id, b.program_id, b.level_id, b.gratis ?? false]);
+    const lain = await db.query<{ level_id: string }>(`SELECT level_id FROM enrollment WHERE siswa_id = $1 AND status = 'active'`, [id]);
+    const jatah = b.gratis ? null : await jatahGratis(db, b.level_id, lain.map((x) => x.level_id), id);
+    const [e] = await db.query<{ id: string }>('INSERT INTO enrollment (siswa_id, program_id, level_id, gratis, pertemuan_gratis) VALUES ($1,$2,$3,$4,$5) RETURNING id', [id, b.program_id, b.level_id, b.gratis ?? false, jatah]);
     await audit(db, { actorId: actorOf(req).userId, action: 'enrollment_create', entity: 'enrollment', entityId: e!.id, meta: b.gratis ? { gratis: true, alasan: b.alasan } : {}, ip: req.ip });
-    res.status(201).json({ id: e!.id });
+    res.status(201).json({ id: e!.id, pertemuan_gratis: jatah });
   }));
 
   /** Jadwal yang diikuti siswa untuk satu program aktif, beserta pilihan jadwal di levelnya. */
