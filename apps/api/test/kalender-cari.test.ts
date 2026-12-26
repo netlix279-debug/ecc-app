@@ -19,7 +19,7 @@ const cari = async (who: string, q: string) => Object.fromEntries(((await api('g
 beforeAll(async () => {
   const s = await setup();
   db = s.db; app = createApp({ db });
-  const roles = { sa: 'SA', admin: 'Admin', staff: 'Staff', principal: 'Principal', guru: 'Guru', gurub: 'Guru', siswaa: 'Siswa', siswab: 'Siswa' } as const;
+  const roles = { sa: 'SA', admin: 'Admin', staff: 'Staff', principal: 'Principal', hr: 'HRKeuangan', guru: 'Guru', gurub: 'Guru', siswaa: 'Siswa', siswab: 'Siswa' } as const;
   for (const [k, r] of Object.entries(roles)) { id[k] = await addUser(db, { email: `${k}@x.id`, roles: [r], name: `Akun ${k}` }); t[k] = (await loginAs(app, `${k}@x.id`)).token; }
   const [lvA] = await db.query(`SELECT l.id, l.program_id FROM levels l JOIN programs p ON p.id = l.program_id WHERE p.code = 'inggris' AND l.nama = 'Beginner'`);
   const [lvB] = await db.query(`INSERT INTO levels (program_id, nama, status) SELECT id, 'Zeta', 'approved' FROM programs WHERE code = 'coding' RETURNING id, program_id`);
@@ -87,6 +87,21 @@ describe('kalender: waktu libur', () => {
     await api('delete', `/api/kalender/kegiatan/${libur}`, 'staff').expect(403);
     await api('delete', `/api/kalender/kegiatan/${libur}`, 'admin').expect(204);
     await api('delete', `/api/kalender/kegiatan/${libur}`, 'sa').expect(404);
+  });
+  it('HR & Keuangan membaca kelas dan ujian semua program, tanpa alasan guru berhalangan dan tanpa bisa mengubah', async () => {
+    await db.query(`INSERT INTO pertemuan (jadwal_id, tanggal, guru_pengganti_id, alasan)
+      SELECT j.id, '2027-01-18', (SELECT id FROM guru WHERE nama = 'Pengajar Mawar'), 'Rahasia sakit' FROM jadwal j JOIN guru g ON g.id = j.guru_id WHERE g.nama = 'Pengajar Melati'`);
+    await db.query(`INSERT INTO ujian (nama, jenis, program_id, tanggal) SELECT 'Ujian ' || code, 'ujian', id, '2027-01-20' FROM programs WHERE code IN ('inggris', 'coding')`);
+    const res = (await api('get', `/api/kalender?${JAN}`, 'hr').expect(200)).body;
+    const kelas = res.items.filter((x: any) => x.tipe === 'kelas');
+    expect(kelas).toHaveLength(8);
+    expect(kelas.find((x: any) => x.pengecualian === 'diganti').catatan).toBe('Digantikan Pengajar Mawar');
+    expect(res.items.filter((x: any) => x.tipe === 'ujian').map((x: any) => x.judul).sort()).toEqual(['Ujian coding', 'Ujian inggris']);
+    expect(JSON.stringify(res)).not.toMatch(/Rahasia|Murid/);
+    expect([res.canWrite, res.canDelete]).toEqual([false, false]);
+    await api('post', '/api/kalender/kegiatan', 'hr', isi()).expect(403);
+    await api('get', '/api/master/jadwal', 'hr').expect(403);
+    expect((await kal('guru')).filter((x) => x.tipe === 'ujian').map((x) => x.judul)).toEqual(['Ujian inggris']); // guru tetap hanya kelasnya
   });
   it('rentang dibatasi', async () => {
     await api('get', '/api/kalender?dari=2027-01-01&sampai=2027-12-31', 'sa').expect(400);

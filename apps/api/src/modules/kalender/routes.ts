@@ -1,4 +1,4 @@
-import { can, scopesOf, type Role } from '@ecc/shared';
+import { can, scopesKalender, scopesOf, type Role } from '@ecc/shared';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
@@ -61,10 +61,10 @@ export function kalenderRoutes(db: Db) {
   const r = Router();
   r.use(authenticate(db));
 
-  /** Pertemuan kelas dari jadwal yang disetujui; pada tanggal libur ditandai `libur` (tidak masuk). Koordinator melihat kelas program atau levelnya; guru yang diajarnya; siswa yang diikutinya. */
+  /** Pertemuan kelas dari jadwal yang disetujui; pada tanggal libur ditandai `libur` (tidak masuk). Koordinator melihat kelas program atau levelnya; guru yang diajarnya; siswa yang diikutinya; HR & Keuangan semuanya, hanya baca. */
   async function kelas(req: Request, rg: { dari: string; sampai: string }): Promise<EntriKalender[]> {
     const { roles, userId } = actorOf(req);
-    const scopes = scopesOf(roles, 'jadwal', 'read');
+    const scopes = scopesKalender(roles, 'jadwal');
     if (!scopes.length) return [];
     const b = batasJadwal(actorOf(req), scopes);
     // alasan guru berhalangan hanya untuk yang mengatur jadwal; siswa dan guru cukup tahu siapa yang mengajar
@@ -97,7 +97,7 @@ export function kalenderRoutes(db: Db) {
   /** Ujian dan try out yang aktif. Guru melihat milik kelasnya saja; siswa yang diikutinya dan yang terbuka untuk kelasnya. */
   async function ujian(req: Request, rg: { dari: string; sampai: string }): Promise<EntriKalender[]> {
     const auth = actorOf(req);
-    const scopes = scopesOf(auth.roles, 'ujian', 'read');
+    const scopes = scopesKalender(auth.roles, 'ujian');
     if (!scopes.length) return [];
     const args: unknown[] = [rg.dari, rg.sampai, auth.userId];
     const siswa = auth.roles.every((x) => x === 'Siswa');

@@ -134,6 +134,6 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 ## Perbaikan temuan UAT per role
 - [ ] Memuat ulang halaman beberapa kali dengan cepat tidak membuat pengguna keluar.
 - [ ] Tambah akun: belum ada peran yang tercentang, dan Simpan akun baru aktif setelah satu peran dipilih.
-- [ ] HR & Keuangan: menu Buku menampilkan nama level, dan Kalender hanya berisi libur dan kegiatan.
+- [ ] HR & Keuangan: menu Buku menampilkan nama level, dan Kalender berisi libur, kegiatan, kelas, dan ujian semua program tanpa tombol untuk mengubah. Menu Jadwal dan Ujian tidak ada.
 - [ ] Menu Buku: buku nonaktif ada di urutan terakhir.
 - [ ] Menu Siswa dengan saringan yang kosong menampilkan kalimat sesuai saringannya dan tombol Tampilkan semua siswa.

@@ -76,7 +76,7 @@ export default function KalenderPage() {
       {form && <Drawer isian onClose={() => setForm(null)}><Form awal={form} onClose={() => setForm(null)} onDone={() => { setForm(null); setVersi((v) => v + 1); }} /></Drawer>}
       {atur && <Drawer isian onClose={() => setAtur(null)}><GuruPengganti jadwalId={atur.jadwal_id!} tanggal={atur.tanggal} judul={atur.judul} onClose={() => setAtur(null)} onDone={() => { setAtur(null); setVersi((v) => v + 1); }} /></Drawer>}
       {ulang && <Drawer isian onClose={() => setUlang(null)}><JadwalUlang jadwalId={ulang.jadwal_id!} tanggal={ulang.tanggal} judul={ulang.judul} onClose={() => setUlang(null)} onDone={() => { setUlang(null); setVersi((v) => v + 1); }} /></Drawer>}
-      <div className="panel"><Kalender perKelas tanpaKelas={!allowed('jadwal', 'read')} awal={dariUrl('tanggal')} versi={versi} aksi={aksi} onTanggal={setTanggal} muat={async (dari, sampai) => (await api<{ items: EntriKalender[] }>(`/kalender?dari=${dari}&sampai=${sampai}`)).items} /></div>
+      <div className="panel"><Kalender perKelas awal={dariUrl('tanggal')} versi={versi} aksi={aksi} onTanggal={setTanggal} muat={async (dari, sampai) => (await api<{ items: EntriKalender[] }>(`/kalender?dari=${dari}&sampai=${sampai}`)).items} /></div>
     </section>
   );
 }

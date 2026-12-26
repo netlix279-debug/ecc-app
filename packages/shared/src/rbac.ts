@@ -53,7 +53,7 @@ export const MATRIX = {
   ruang: { ...PENUH, Principal: 'R', KoorProgram: 'R', KoorLevel: 'R', Guru: 'R', FrontOffice: 'R', Staff: 'CRU' },
   // daftar sekolah asal siswa; menggabungkan nama mengubah data semua siswa, jadi hanya peran yang mengurus semua program
   sekolah: { ...PENUH, Principal: 'R', FrontOffice: 'CRU', Staff: 'CRU' },
-  // libur & kegiatan akademik, terbuka untuk semua; pertemuan kelas di kalender mengikuti hak modul jadwal
+  // libur & kegiatan akademik, terbuka untuk semua; kelas dan ujian di kalender mengikuti scopesKalender
   kalender: { ...PENUH, Principal: 'R', KoorProgram: 'CRU', KoorLevel: 'R', Guru: 'R', FrontOffice: 'R', HRKeuangan: 'R', Staff: 'CRU', Siswa: 'R', Publik: 'R' },
   absensi: { ...PENUH, Principal: 'R', KoorProgram: 'R@program', KoorLevel: 'R@level', Guru: 'CRU@kelas', FrontOffice: 'R', Staff: 'CRU', Siswa: 'R@own' },
   ujian: { ...PENUH, Principal: 'R', KoorProgram: 'CRU@program', KoorLevel: 'R@level', Guru: 'R', FrontOffice: 'R', Staff: 'R', Siswa: 'R C@own' },
@@ -138,6 +138,15 @@ export function scopesOf(roles: readonly Role[], module: Module, action: Action)
 
 /** Scope terluas yang diberikan gabungan role untuk modul+aksi, atau null jika tidak ada izin. */
 export const can = (roles: readonly Role[], module: Module, action: Action): Scope | null => scopesOf(roles, module, action)[0] ?? null;
+
+/**
+ * Cakupan kelas dan ujian di kalender. Semua peran staf minimal bisa membaca kalender (keputusan pemilik): peran staf
+ * tanpa menu Jadwal atau Ujian (HR & Keuangan) melihat semuanya di kalender, hanya baca. Peran lain mengikuti modulnya.
+ */
+export function scopesKalender(roles: readonly Role[], module: 'jadwal' | 'ujian'): Scope[] {
+  const tanpaMenu = roles.some((r) => r !== 'Siswa' && r !== 'Publik' && can([r], 'kalender', 'read') && !can([r], module, 'read'));
+  return tanpaMenu ? ['all'] : scopesOf(roles, module, 'read');
+}
 
 /** Aturan approval (bagian 4.4). Selain peran di SELF_APPROVERS, pembuat tidak boleh menyetujui miliknya sendiri. */
 export const APPROVAL_RULES = {

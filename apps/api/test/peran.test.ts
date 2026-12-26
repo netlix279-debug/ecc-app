@@ -467,8 +467,7 @@ describe('jadwal dan biaya ujian', () => {
     expect(await kal('budi')).toEqual([]);
     expect(await kal('kpb')).toEqual([]);
     expect(await kal('gc')).toEqual([]);
-    expect(await kal('hr')).toEqual([]);
-    for (const w of ['gi', 'kpi', 'klv', 'admin', 'staff']) expect((await kal(w)).map((x) => x.judul), w).toEqual(['Ujian Tengah Semester']);
+    for (const w of ['gi', 'kpi', 'klv', 'admin', 'staff', 'hr']) expect((await kal(w)).map((x) => x.judul), w).toEqual(['Ujian Tengah Semester']);
   });
   it('gratis dan diskon per siswa, dengan alasan, hanya oleh yang berwenang', async () => {
     const url = `/api/akademik/ujian/${uid2}/peserta`;

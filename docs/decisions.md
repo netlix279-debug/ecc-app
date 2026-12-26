@@ -434,4 +434,5 @@ Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan 
 - Formulir Tambah akun tidak lagi memilih peran Staff sejak awal; tombol Simpan baru aktif setelah satu peran dipilih.
 - Daftar buku membawa `level_nama`, supaya peran tanpa akses menu Level (HR & Keuangan) tetap membaca levelnya. Buku nonaktif diurutkan paling bawah.
 - `useLookups` tidak meminta level dan ruang bila perannya tidak boleh membacanya.
-- Kalender untuk peran tanpa akses jadwal hanya menampilkan libur dan kegiatan (`tanpaKelas`).
+- Kalender bisa dibaca semua peran staf, termasuk kelas dan ujian (keputusan pemilik, 2026-12-26). HR & Keuangan, yang tidak punya menu Jadwal dan Ujian, melihat kelas dan ujian semua program hanya untuk dibaca (`scopesKalender`), tanpa alasan guru berhalangan dan tanpa data siswa. Cakupan peran lain tidak berubah: koordinator program atau levelnya, guru kelasnya sendiri.
+- Daftar Ujian: guru tetap melihat ujian semua program (keputusan pemilik, 2026-12-26).
