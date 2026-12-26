@@ -1,4 +1,4 @@
-import { BULAN_TIPE, TIPE_LABEL, type JenisTarif, type MetodeBayar, type TipeBayar } from '@ecc/shared';
+import { BULAN_TIPE, jenisTarifUntuk, TIPE_LABEL, type MetodeBayar, type TipeBayar } from '@ecc/shared';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
@@ -43,11 +43,11 @@ export async function nextNomor(db: Db) {
   return `INV-${r!.y}-${r!.n.padStart(6, '0')}`;
 }
 
-/** Tarif level spesifik didahulukan, lalu tarif umum program (level kosong). */
-export async function findTarif(db: Db, programId: number, levelId: string, tipe: JenisTarif): Promise<number | null> {
+/** Harga total satu cara bayar: harga per bulan menurut lamanya, dikali jumlah bulannya. Tarif level spesifik didahulukan, lalu tarif umum program (level kosong). */
+export async function findTarif(db: Db, programId: number, levelId: string, tipe: TarifTipe): Promise<number | null> {
   const [t] = await db.query<{ harga: number }>(
-    `SELECT harga::float8 AS harga FROM tarif WHERE program_id = $1 AND tipe = $3 AND (level_id = $2 OR level_id IS NULL) ORDER BY level_id NULLS LAST LIMIT 1`, [programId, levelId, tipe]);
-  return t ? t.harga : null;
+    `SELECT harga::float8 AS harga FROM tarif WHERE program_id = $1 AND tipe = $3 AND (level_id = $2 OR level_id IS NULL) ORDER BY level_id NULLS LAST LIMIT 1`, [programId, levelId, jenisTarifUntuk(tipe)]);
+  return t ? t.harga * BULAN_TIPE[tipe] : null;
 }
 
 /** Enrollment `e` masih memakai pertemuan gratis, jadi biaya kursusnya belum ditagih. */

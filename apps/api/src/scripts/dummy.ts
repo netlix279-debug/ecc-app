@@ -192,9 +192,9 @@ export async function seedDummy(db: Db, opts: { password: string; masterOnly?: b
     await rapikanDummy(tx);
 
     // --- tarif course fee (tarif yang sudah ada tidak diubah) ---
-    const harga: Record<string, [number, number, number]> = { inggris: [350000, 1250000, 1800000], bimbel: [400000, 1450000, 2100000], coding: [500000, 1800000, 2600000] };
+    const harga: Record<string, [number, number, number]> = { inggris: [350000, 330000, 310000], bimbel: [400000, 380000, 360000], coding: [500000, 475000, 450000] };
     let nTarif = 0;
-    for (const [kode, [b, p4, p6]] of Object.entries(harga)) for (const [tipe, hg] of [['bulanan', b], ['paket4', p4], ['paket6', p6]] as const) {
+    for (const [kode, [b, tiga, lebih]] of Object.entries(harga)) for (const [tipe, hg] of [['bulanan', b], ['paket23', tiga], ['paket4plus', lebih]] as const) {
       const ins = await tx.query(`INSERT INTO tarif (program_id, level_id, tipe, harga) VALUES ($1,NULL,$2,$3) ON CONFLICT DO NOTHING RETURNING id`, [pid[kode], tipe, hg]);
       nTarif += ins.length;
     }

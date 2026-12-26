@@ -36,7 +36,7 @@ beforeAll(async () => {
   ({ app, db } = await setup());
   for (const [k, r] of Object.entries({ sa: 'SA', admin: 'Admin', staff: 'Staff', front: 'FrontOffice', principal: 'Principal', x: 'Guru', y: 'Guru' } as const)) { uid[k] = await addUser(db, { email: `${k}@x.id`, roles: [r] }); t[k] = (await loginAs(app, `${k}@x.id`)).token; }
   [lv] = await db.query(`SELECT l.id, l.program_id FROM levels l JOIN programs p ON p.id = l.program_id WHERE p.code = 'inggris' AND l.nama = 'Beginner'`) as any;
-  for (const [tipe, harga] of [['bulanan', 300000], ['paket4', 1000000]]) await api('put', '/api/keuangan/tarif', 'admin', { program_id: lv.program_id, level_id: null, tipe, harga }).expect(204);
+  for (const [tipe, harga] of [['bulanan', 300000], ['paket4plus', 250000]]) await api('put', '/api/keuangan/tarif', 'admin', { program_id: lv.program_id, level_id: null, tipe, harga }).expect(204);
   await db.query(`UPDATE settings SET value = '150000' WHERE key = 'biaya_registrasi'`);
   for (const k of ['x', 'y']) g[k] = (await db.query(`INSERT INTO guru (nama, email, status, user_id) VALUES ($1,$2,'approved',$3) RETURNING id`, [`Guru ${k.toUpperCase()}`, `${k}@x.id`, uid[k]]))[0].id;
   const [r] = await db.query(`INSERT INTO ruang (kode) VALUES ('A') RETURNING id`);

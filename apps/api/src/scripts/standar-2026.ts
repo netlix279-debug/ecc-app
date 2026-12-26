@@ -1,5 +1,5 @@
 import type { Db } from '../core/db';
-import type { TipeBayar } from '@ecc/shared';
+import type { JenisTarif } from '@ecc/shared';
 
 /**
  * Level, tarif, dan buku menurut "Classifying Standard 2026-2027" (dokumen harga pemilik).
@@ -56,10 +56,7 @@ export const STANDAR: Record<'inggris' | 'bimbel' | 'coding', LevelStandar[]> = 
   ],
 };
 
-/** Harga paket total per tipe. */
-export const hargaPaket = ([b, tiga, enam]: Cf): [TipeBayar, number][] => [['bulanan', b],
-  ...(tiga === null ? [] : [['paket2', tiga * 2], ['paket3', tiga * 3]] as [TipeBayar, number][]),
-  ...(enam === null ? [] : [['paket4', enam * 4], ['paket5', enam * 5], ['paket6', enam * 6]] as [TipeBayar, number][])];
+const tarifLevel = (l: LevelStandar) => [['bulanan', l.cf[0]], ['paket23', l.cf[1]], ['paket4plus', l.cf[2]], ['ujian', l.ujian ?? null]] as [JenisTarif, number | null][];
 
 /** Biaya registrasi untuk semua level (keputusan pemilik). Pendaftaran yang sudah masuk tetap memakai biaya saat mereka mendaftar. */
 export const BIAYA_REGISTRASI = 95000;
@@ -100,7 +97,8 @@ export async function isiStandar(tx: Db): Promise<HasilStandar | null> {
         h.level_baru++;
       }
       dipakai.push(id);
-      for (const [tipe, harga] of [...hargaPaket(l.cf), ...(l.ujian ? [['ujian', l.ujian] as const] : [])]) {
+      for (const [tipe, harga] of tarifLevel(l)) {
+        if (harga === null) continue;
         await tx.query('INSERT INTO tarif (program_id, level_id, tipe, harga) VALUES ($1,$2,$3,$4)', [p.id, id, tipe, harga]);
         h.tarif_baru++;
       }

@@ -1,10 +1,10 @@
-import { Trash2 } from 'lucide-react';
-import { JENIS_TARIF_LABEL } from '@ecc/shared';
+import { Pencil } from 'lucide-react';
+import { JENIS_TARIF, JENIS_TARIF_LABEL, labelTarif, type JenisTarif } from '@ecc/shared';
 import { tglJam, useRealtime } from '@ecc/ui';
 import SetujuiSemua from '../components/SetujuiSemua';
 import Aksi from '../components/Aksi';
 import { ui } from '../components/Ui';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '../api';
 import { InputRupiah } from '@ecc/ui';
 import AdaPersetujuan from '../components/AdaPersetujuan';
@@ -16,7 +16,20 @@ import { useEffect } from 'react';
 import { rp } from './Tagihan';
 
 interface Row { id: string; program_id: number; program: string; level_id: string | null; level: string | null; tipe: string; harga: number }
-const TIPE: Record<string, string> = JENIS_TARIF_LABEL;
+type Harga = Record<JenisTarif, string>;
+const KOSONG: Harga = { bulanan: '', paket23: '', paket4plus: '', ujian: '' };
+/** Satu baris per level: harga per bulan menurut lamanya, dan biaya ujian. */
+interface Baris { kunci: string; program_id: number; program: string; level_id: string | null; level: string | null; harga: Partial<Record<JenisTarif, number>> }
+function perLevel(rows: Row[]): Baris[] {
+  const m = new Map<string, Baris>();
+  for (const r of rows) {
+    const kunci = `${r.program_id}:${r.level_id ?? ''}`;
+    const b = m.get(kunci) ?? { kunci, program_id: r.program_id, program: r.program, level_id: r.level_id, level: r.level, harga: {} };
+    b.harga[r.tipe as JenisTarif] = r.harga;
+    m.set(kunci, b);
+  }
+  return [...m.values()];
+}
 
 interface Usulan { id: string; program: string; level: string | null; tipe: string; harga: number | null; harga_lama: number | null; status: string; reason: string | null; requested_by_name: string | null; decided_by_name: string | null; created_at: string; milik: boolean; boleh: boolean }
 const STATUS: Record<string, [string, string]> = { pending: ['Menunggu', 'pending'], approved: ['Disetujui', 'approved'], rejected: ['Ditolak', 'rejected'], cancelled: ['Dibatalkan', 'cancelled'] };
@@ -33,7 +46,7 @@ function DaftarUsulan({ menunggu = false, tick, onChanged }: { menunggu?: boolea
     try { await api(`/keuangan/tarif/usulan/${u.id}/${path}`, { method: 'POST', body: body && JSON.stringify(body) }); ui.toast(ok); onChanged(); }
     catch (e) { ui.toast((e as Error).message, 'error'); muat(); } finally { setBusy(false); }
   };
-  const nama = (u: Usulan) => `${u.program}, ${u.level ?? 'semua level'}, ${TIPE[u.tipe]}`;
+  const nama = (u: Usulan) => `${u.program}, ${u.level ?? 'semua level'}, ${labelTarif(u.tipe)}`;
   const setuju = async (u: Usulan) => { if (await ui.confirm({ title: 'Setujui usulan tarif ini?', message: <><p><strong>{nama(u)}</strong></p><p>{harga(u.harga_lama)} menjadi {harga(u.harga)}. Berlaku untuk tagihan berikutnya, bukan tagihan yang sudah dibuat.</p></>, confirmLabel: 'Setujui' })) kirim(u, 'decide', { decision: 'approve' }, 'Tarif baru berlaku.'); };
   const tolak = async (u: Usulan) => { const reason = await ui.ask({ title: 'Tolak usulan tarif ini?', message: nama(u), label: 'Alasan penolakan', required: true, confirmLabel: 'Tolak', danger: true }); if (reason) kirim(u, 'decide', { decision: 'reject', reason }, 'Usulan ditolak.'); };
   if (menunggu && rows && !rows.length) return <div className="panel"><Kosong judul="Tidak ada usulan yang menunggu">Koordinator Program mengusulkan tarif dari menu Tarif.</Kosong></div>;
@@ -70,44 +83,67 @@ export default function Tarif() {
   const { canWrite, canPropose, canDecide } = hak;
   const [tick, setTick] = useState(0);
   const [msg, setMsg] = useState('');
-  const [f, setF] = useState({ program_id: '', level_id: '', tipe: 'bulanan', harga: '' });
+  const [f, setF] = useState({ program_id: '', level_id: '' });
+  const [isi, setIsi] = useState<Harga>(KOSONG);
+  const form = useRef<HTMLFormElement>(null);
   const fm = useForm();
   useEffect(() => { api<{ items: Row[] } & typeof hak>('/keuangan/tarif').then((d) => { setRows(d.items); setHak(d); }).catch((e) => ui.toast((e as Error).message, 'error')); }, [tick]);
   useRealtime(['keuangan'], () => setTick((t) => t + 1));
   const levels = lk.levels.filter((l) => String(l.group) === f.program_id);
+  const baris = rows && perLevel(rows);
+  const berlaku = (program: string, level: string) => rows?.filter((r) => String(r.program_id) === program && (r.level_id ?? '') === level) ?? [];
+  /** Memilih program atau level mengisi formulir dengan harga yang berlaku sekarang. */
+  const pilih = (program_id: string, level_id: string) => {
+    setF({ program_id, level_id }); setMsg(''); fm.clear();
+    setIsi({ ...KOSONG, ...Object.fromEntries(berlaku(program_id, level_id).map((r) => [r.tipe, String(r.harga)])) });
+  };
+  const simpan = async () => {
+    const kini = berlaku(f.program_id, f.level_id);
+    const lama = (j: JenisTarif) => kini.find((r) => r.tipe === j);
+    const ubah = JENIS_TARIF.filter((j) => isi[j] !== String(lama(j)?.harga ?? ''));
+    if (!ubah.length) { setMsg('Tidak ada perubahan.'); return; }
+    const hapus = ubah.filter((j) => isi[j] === '');
+    if (hapus.length && !(await ui.confirm({ title: canWrite ? 'Hapus harga yang dikosongkan?' : 'Usulkan menghapus harga yang dikosongkan?', message: <p><strong>{hapus.map((j) => JENIS_TARIF_LABEL[j]).join(', ')}</strong>. Pilihan itu tidak lagi memakai harga khusus ini.</p>, confirmLabel: canWrite ? 'Hapus' : 'Kirim usulan', danger: true }))) return;
+    try {
+      for (const j of ubah) {
+        const body = { program_id: Number(f.program_id), level_id: f.level_id || null, tipe: j, harga: isi[j] === '' ? null : Number(isi[j]) };
+        if (!canWrite) await api('/keuangan/tarif/usulan', { method: 'POST', body: JSON.stringify(body) });
+        else if (body.harga === null) await api(`/keuangan/tarif/${lama(j)!.id}`, { method: 'DELETE' });
+        else await api('/keuangan/tarif', { method: 'PUT', body: JSON.stringify(body) });
+      }
+      setMsg(canWrite ? 'Tarif disimpan.' : 'Usulan terkirim. Tarif lama tetap berlaku sampai disetujui Principal.');
+    } finally { setTick((t) => t + 1); }
+  };
   return (
     <div className="stack">
       {msg && <p className="notice" role="status">{msg}</p>}
-      <p className="muted" style={{ margin: 0 }}>Tarif level tertentu didahulukan; jika tidak ada dipakai tarif umum program. Harga paket adalah harga total untuk semua bulannya. Tarif ujian / try out terisi otomatis saat ujian baru dibuat.</p>
+      <p className="muted" style={{ margin: 0 }}>Harga biaya kursus adalah harga per bulan. Untuk pembayaran 2 sampai 6 bulan, totalnya dihitung sendiri: harga per bulan dikali jumlah bulannya. Tarif level didahulukan; jika tidak ada dipakai tarif umum program.</p>
       <AdaPersetujuan jenis="tarif" isi="usulan tarif" />
       {(canDecide || canPropose) && <DaftarUsulan tick={tick} onChanged={() => setTick((t) => t + 1)} />}
       {(canWrite || canPropose) && (
-        <form className="panel stack" noValidate onSubmit={fm.submit(async () => {
-          await api(canWrite ? '/keuangan/tarif' : '/keuangan/tarif/usulan', { method: canWrite ? 'PUT' : 'POST', body: JSON.stringify({ program_id: Number(f.program_id), level_id: f.level_id || null, tipe: f.tipe, harga: f.harga === '' ? undefined : Number(f.harga) }) });
-          setMsg(canWrite ? 'Tarif disimpan.' : 'Usulan terkirim. Tarif lama tetap berlaku sampai disetujui Principal.'); setTick((t) => t + 1);
-        })}>
+        <form ref={form} className="panel stack" noValidate onSubmit={fm.submit(simpan)}>
           <h3 style={{ margin: 0 }}>{canWrite ? 'Atur tarif' : 'Usulkan tarif'}</h3>
           {!canWrite && <p className="muted" style={{ margin: 0 }}>Harga baru berlaku setelah disetujui Principal, Admin, atau SA.</p>}
+          <div className="grid2">
+            <Field label="Program *" name="program_id" error={fm.errors.program_id}><select required value={f.program_id} onChange={(e) => pilih(e.target.value, '')}><option value="">Pilih program</option>{lk.programs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select></Field>
+            <Field label="Level" name="level_id" hint="Kosongkan untuk semua level" error={fm.errors.level_id}><select value={f.level_id} onChange={(e) => pilih(f.program_id, e.target.value)}><option value="">Semua level</option>{levels.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select></Field>
+          </div>
           <div className="grid2 empat">
-            <Field label="Program *" name="program_id" error={fm.errors.program_id}><select required value={f.program_id} onChange={(e) => setF({ ...f, program_id: e.target.value, level_id: '' })}><option value="">Pilih program</option>{lk.programs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select></Field>
-            <Field label="Level" name="level_id" hint="Kosongkan untuk semua level" error={fm.errors.level_id}><select value={f.level_id} onChange={(e) => setF({ ...f, level_id: e.target.value })}><option value="">Semua level</option>{levels.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select></Field>
-            <Field label="Jenis tarif *" name="tipe" error={fm.errors.tipe}><select value={f.tipe} onChange={(e) => setF({ ...f, tipe: e.target.value })}>{Object.entries(TIPE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
-            <Field label="Harga (Rp) *" name="harga" error={fm.errors.harga}><InputRupiah required value={f.harga} onChange={(harga) => setF({ ...f, harga })} /></Field>
+            {JENIS_TARIF.map((j) => <Field key={j} label={`${JENIS_TARIF_LABEL[j]} (Rp)`} name={j} hint={j === 'ujian' ? 'Sekali ikut, terisi saat ujian baru dibuat' : 'Per bulan'} error={fm.errors[j]}><InputRupiah value={isi[j]} onChange={(v) => setIsi({ ...isi, [j]: v })} /></Field>)}
           </div>
           {fm.error && <p className="error" role="alert">{fm.error}</p>}
-          <div><button className="primary" disabled={fm.busy}>{canWrite ? 'Simpan tarif' : 'Kirim usulan'}</button></div>
+          <div><button className="primary" disabled={fm.busy || !rows}>{canWrite ? 'Simpan tarif' : 'Kirim usulan'}</button></div>
         </form>
       )}
       <div className="panel">
-        <table data-kartu="Program,Level,Jenis,Harga">
-          <thead><tr><th>Program</th><th>Level</th><th>Jenis</th><th>Harga</th>{(canWrite || canPropose) && <th className="kol-aksi">Aksi</th>}</tr></thead>
+        <table data-kartu="Program,Level,1 bulan">
+          <thead><tr><th>Program</th><th>Level</th>{JENIS_TARIF.map((j) => <th key={j}>{JENIS_TARIF_LABEL[j]}</th>)}{(canWrite || canPropose) && <th className="kol-aksi">Aksi</th>}</tr></thead>
           <tbody>
-            {rows && rows.length === 0 && <BarisKosong kolom={5} judul="Belum ada tarif">Tagihan biaya kursus baru bisa dibuat setelah tarifnya ada.{canWrite && ' Isi formulir Atur tarif di atas.'}{canPropose && ' Kirim usulannya di atas.'}</BarisKosong>}
-            {!rows && <tr><td colSpan={5} className="muted">Memuat…</td></tr>}
-            {rows?.map((r) => (
-              <tr key={r.id}><td>{r.program}</td><td>{r.level ?? 'Semua level'}</td><td>{TIPE[r.tipe]}</td><td>{rp(r.harga)}</td>
-                {canPropose && <td><div className="actions"><Aksi ikon={Trash2} label="Usulkan hapus" bahaya tanya={{ judul: 'Usulkan menghapus tarif ini?', isi: <strong>{r.program}, {r.level ?? 'semua level'}, {TIPE[r.tipe]}: {rp(r.harga)}</strong>, tombol: 'Kirim usulan' }} onClick={async () => { try { await api('/keuangan/tarif/usulan', { method: 'POST', body: JSON.stringify({ program_id: r.program_id, level_id: r.level_id, tipe: r.tipe, harga: null }) }); ui.toast('Usulan terkirim.'); setTick((t) => t + 1); } catch (e) { ui.toast((e as Error).message, 'error'); } }} /></div></td>}
-                {canWrite && <td><div className="actions"><Aksi ikon={Trash2} label="Hapus" bahaya tanya={{ judul: 'Hapus tarif ini?', isi: <strong>{r.program}, {r.level ?? 'semua level'}, {TIPE[r.tipe]}: {rp(r.harga)}</strong>, tombol: 'Hapus tarif' }} onClick={async () => { try { await api(`/keuangan/tarif/${r.id}`, { method: 'DELETE' }); setTick((t) => t + 1); } catch (e) { ui.toast((e as Error).message, 'error'); } }} /></div></td>}</tr>
+            {baris && baris.length === 0 && <BarisKosong kolom={7} judul="Belum ada tarif">Tagihan biaya kursus baru bisa dibuat setelah tarifnya ada.{canWrite && ' Isi formulir Atur tarif di atas.'}{canPropose && ' Kirim usulannya di atas.'}</BarisKosong>}
+            {!baris && <tr><td colSpan={7} className="muted">Memuat…</td></tr>}
+            {baris?.map((r) => (
+              <tr key={r.kunci}><td>{r.program}</td><td>{r.level ?? 'Semua level'}</td>{JENIS_TARIF.map((j) => <td key={j} className="nw">{r.harga[j] === undefined ? '-' : rp(r.harga[j])}</td>)}
+                {(canWrite || canPropose) && <td><div className="actions"><Aksi ikon={Pencil} label={canWrite ? 'Ubah' : 'Usulkan perubahan'} onClick={() => { pilih(String(r.program_id), r.level_id ?? ''); form.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} /></div></td>}</tr>
             ))}
           </tbody>
         </table>
