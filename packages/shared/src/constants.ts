@@ -8,6 +8,9 @@ export const TUJUAN_KURSUS = ['Nilai sekolah', 'Persiapan ujian atau seleksi', '
 /** Teks yang disetujui pendaftar, sama di web dan yang dibacakan Front Office. */
 export const TEKS_SETUJU_DATA = 'Data ini dipakai ECC untuk proses pendaftaran, administrasi belajar, dan menghubungi siswa atau wali. Data yang salah bisa diperbaiki lewat admin.';
 
+/** Data pribadi dan bukti bayar pendaftar yang ditolak atau dibatalkan dihapus otomatis setelah sekian hari. */
+export const SIMPAN_PENDAFTAR_HARI = 90;
+
 /** Cuti siswa paling lama (bulan kalender). Lewat dari ini siswa dinonaktifkan dan membayar pendaftaran lagi. */
 export const CUTI_MAKS_BULAN = 2;
 /** Bulan pertama yang bebas biaya bila cuti mulai pada `tanggal` (YYYY-MM-DD). Bulan yang sudah berjalan tetap ditagih penuh, jadi hanya tanggal 1 yang langsung bebas. */

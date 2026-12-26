@@ -388,3 +388,9 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Kelas berupa pilihan tetap (`KELAS_SEKOLAH`); API tetap menerima teks supaya tulisan lama tidak menghalangi perubahan data lain.
 - Pilihan Claude: menu Sekolah dikelola SA, Admin, Front Office, dan Staff tanpa persetujuan; Principal hanya melihat. Koordinator Program tidak, karena penggabungan mengubah siswa semua program. Jumlah siswa per sekolah hanya untuk peran yang menerima rekap siswa.
 - Isian kecamatan dihapus dari semua halaman dan API (keputusan pemilik). Kolom databasenya dibiarkan supaya data lama tidak hilang.
+
+## Perbaikan kecil keamanan (2026-12-26, tanpa migrasi)
+- Data pribadi dan bukti bayar pendaftar yang ditolak atau dibatalkan dihapus setelah `SIMPAN_PENDAFTAR_HARI` (`modules/siswa/retensi.ts`, saat API menyala dan tiap jam). Barisnya tetap ada tanpa nama, kontak, dan bukti, supaya jumlah di laporan tidak berubah. Email kosong berarti sudah dihapus.
+- Nama akun siswa hanya berubah lewat pengajuan ubah data.
+- Permintaan yang rusak (alamat, encoding, karakter kosong, angka terlalu besar) dijawab 4xx, bukan 500.
+- Login yang gagal selalu memeriksa password dua kali, supaya lama jawabannya sama untuk semua email.

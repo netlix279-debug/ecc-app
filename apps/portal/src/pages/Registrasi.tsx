@@ -1,4 +1,4 @@
-import { METODE_LABEL, TIPE_LABEL, type MetodeBayar, type TipeBayar } from '@ecc/shared';
+import { METODE_LABEL, SIMPAN_PENDAFTAR_HARI, TIPE_LABEL, type MetodeBayar, type TipeBayar } from '@ecc/shared';
 import { BarisKosong } from '../components/Kosong';
 import Loading from '../components/Loading';
 import { useEffect, useState } from 'react';
@@ -51,11 +51,13 @@ function DetailPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
   const ada = (...k: string[]) => k.some((x) => x in r);
   const tanpaBukti = perluBukti && !r.has_bukti && !waive;
   const pilihFile = (label: string) => <label>{label}<input type="file" accept="image/jpeg,image/png,application/pdf" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} /></label>;
+  const dihapus = r.email === '';
   const periksa = (
     <>
+      {dihapus && <p className="muted">Data pribadi dan bukti bayar pendaftar ini sudah dihapus otomatis, {SIMPAN_PENDAFTAR_HARI} hari setelah pendaftarannya ditolak atau dibatalkan.</p>}
       <dl className="kv">
-        {[...(ada('email') ? [['Email', r.email], ['HP', r.hp], ['Tanggal lahir', tgl(r.tgl_lahir)], ['Jenis kelamin', { L: 'Laki-laki', P: 'Perempuan' }[r.jenis_kelamin as string]], ['Sekolah', r.sekolah], ['Kelas di sekolah', r.kelas_sekolah], ['Alamat', r.alamat], ['Tahu ECC dari', r.asal_info], ['Tujuan kursus', r.tujuan_kursus], ['Wali', r.wali_nama ? `${r.wali_nama} (${r.wali_hubungan ?? '-'}) ${r.wali_hp ?? ''}` : null]] : []), ...(ada('biaya') ? [['Biaya registrasi', r.dibebaskan ? 'Dibebaskan' : rp(r.biaya)]] : []), ['Dibuat oleh', r.requested_by_name ?? 'Pendaftar (web)'],
-          ...(ada('email') ? [['Persetujuan data', !r.setuju_at ? 'Belum tercatat' : r.setuju_cara === 'lisan' ? `Lisan oleh ${r.setuju_nama ?? '-'}, ${tgl(r.setuju_at)}, dibacakan ${r.setuju_petugas ?? 'petugas'}` : `Lewat formulir oleh ${r.setuju_nama ?? '-'}, ${tgl(r.setuju_at)}`], ['Info promo', r.setuju_promosi ? 'Bersedia' : 'Tidak bersedia']] : [])]
+        {[...(ada('email') && !dihapus ? [['Email', r.email], ['HP', r.hp], ['Tanggal lahir', tgl(r.tgl_lahir)], ['Jenis kelamin', { L: 'Laki-laki', P: 'Perempuan' }[r.jenis_kelamin as string]], ['Sekolah', r.sekolah], ['Kelas di sekolah', r.kelas_sekolah], ['Alamat', r.alamat], ['Tahu ECC dari', r.asal_info], ['Tujuan kursus', r.tujuan_kursus], ['Wali', r.wali_nama ? `${r.wali_nama} (${r.wali_hubungan ?? '-'}) ${r.wali_hp ?? ''}` : null]] : []), ...(ada('biaya') ? [['Biaya registrasi', r.dibebaskan ? 'Dibebaskan' : rp(r.biaya)]] : []), ['Dibuat oleh', r.requested_by_name ?? 'Pendaftar (web)'],
+          ...(ada('email') && !dihapus ? [['Persetujuan data', !r.setuju_at ? 'Belum tercatat' : r.setuju_cara === 'lisan' ? `Lisan oleh ${r.setuju_nama ?? '-'}, ${tgl(r.setuju_at)}, dibacakan ${r.setuju_petugas ?? 'petugas'}` : `Lewat formulir oleh ${r.setuju_nama ?? '-'}, ${tgl(r.setuju_at)}`], ['Info promo', r.setuju_promosi ? 'Bersedia' : 'Tidak bersedia']] : [])]
           .map(([k, v]) => <div key={k as string}><dt>{k}</dt><dd>{(v as string) || '-'}</dd></div>)}
         <div><dt>Program</dt><dd>{d.programs.map((p) => `${p.program} - ${p.level} (${TIPE_LABEL[p.tipe as TipeBayar] ?? 'Bulanan'})`).join(', ')}</dd></div>
       </dl>
