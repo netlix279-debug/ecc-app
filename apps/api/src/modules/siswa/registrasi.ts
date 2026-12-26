@@ -18,6 +18,7 @@ import { jadwalUntuk, setJadwal } from './jadwal';
 import {
   ageOn, assertLevelsValid, biodataShape, createSiswa, emailTaken, getSetting, hashOptional, newKode, programPick, validateBiodata, type Biodata,
 } from './service';
+import { namaResmi } from '../sekolah/service';
 
 const MAX_BUKTI = 2 * 1024 * 1024;
 const buktiSchema = z.object({ nama: z.string().trim().min(1).max(120), tipe: z.enum(['image/jpeg', 'image/png', 'application/pdf']), data: z.string().min(10) });
@@ -49,6 +50,7 @@ async function insertRegistrasi(db: Db, input: z.infer<typeof createSchema>, req
   const { programs, password, bukti, metode, buku_beli, setuju_promosi, ...bio } = input;
   validateBiodata(bio as Biodata);
   if (ageOn(bio.tgl_lahir) >= 18 && !bio.hp) throw invalid('Wajib diisi untuk pendaftar dewasa (agar admin bisa menghubungi).', 'hp');
+  bio.sekolah = await namaResmi(db, bio.sekolah as string | null);
   await assertLevelsValid(db, programs);
   const rincian = await ringkasanBiaya(db, programs);
   for (const [i, p] of programs.entries())
@@ -65,12 +67,12 @@ async function insertRegistrasi(db: Db, input: z.infer<typeof createSchema>, req
     const [r] = await tx.query<{ id: string }>(
       `INSERT INTO registrasi (kode, nama, tgl_lahir, jenis_kelamin, alamat, hp, email, sekolah, wali_nama, wali_hp, wali_hubungan, password_hash, biaya,
                                bukti_nama, bukti_tipe, bukti_data, requested_by, metode,
-                               kelas_sekolah, kecamatan, asal_info, tujuan_kursus, setuju_promosi, setuju_at, setuju_cara, setuju_nama, setuju_petugas)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::uuid,$18,$19,$20,$21,$22,$23,now(),CASE WHEN $17::uuid IS NULL THEN 'formulir' ELSE 'lisan' END,$24,$17::uuid) RETURNING id`,
+                               kelas_sekolah, asal_info, tujuan_kursus, setuju_promosi, setuju_at, setuju_cara, setuju_nama, setuju_petugas)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::uuid,$18,$19,$20,$21,$22,now(),CASE WHEN $17::uuid IS NULL THEN 'formulir' ELSE 'lisan' END,$23,$17::uuid) RETURNING id`,
       [kode, bio.nama, bio.tgl_lahir, bio.jenis_kelamin, bio.alamat, bio.hp, bio.email, bio.sekolah, bio.wali_nama, bio.wali_hp, bio.wali_hubungan,
        passwordHash, biaya, bukti?.nama ?? null, bukti?.tipe ?? null, buf, requestedBy, metode,
        // siswa di bawah 18 tahun diwakili walinya
-       bio.kelas_sekolah, bio.kecamatan, bio.asal_info, bio.tujuan_kursus, setuju_promosi, ageOn(bio.tgl_lahir) < 18 ? bio.wali_nama : bio.nama],
+       bio.kelas_sekolah, bio.asal_info, bio.tujuan_kursus, setuju_promosi, ageOn(bio.tgl_lahir) < 18 ? bio.wali_nama : bio.nama],
     );
     for (const p of programs) await tx.query('INSERT INTO registrasi_program (registrasi_id, program_id, level_id, tipe) VALUES ($1,$2,$3,$4)', [r!.id, p.program_id, p.level_id, rincian.items.find((i) => i.program_id === p.program_id)!.placement ? 'bulanan' : p.tipe]);
     await simpanPilihanBuku(tx, r!.id, pilihan);
@@ -132,6 +134,11 @@ export function publicRoutes(db: Db) {
   const limiter = batasi({ limit: 30 });
   // halaman Cek status memeriksa ulang sendiri selama menunggu, jadi hanya kode/email yang salah yang dihitung
   const limiterStatus = batasi({ limit: 30, gagal: (res) => res.statusCode >= 400 });
+
+  /** Pilihan kolom Sekolah. Hanya nama dan jenjang. */
+  r.get('/sekolah', h(async (_req, res) => {
+    res.json({ items: await db.query('SELECT nama, jenjang FROM sekolah WHERE aktif ORDER BY nama') });
+  }));
 
   r.get('/info', h(async (_req, res) => {
     res.json({
@@ -317,7 +324,7 @@ export function registrasiRoutes(db: Db) {
   r.get('/:id', canView, h(async (req, res) => {
     const id = await cekReg(req);
     const [row] = await db.query(
-      `SELECT ${LIST_COLS}, r.jenis_kelamin, r.alamat, r.sekolah, r.wali_nama, r.wali_hp, r.wali_hubungan, r.bukti_nama, r.bukti_tipe, r.kelas_sekolah, r.kecamatan, r.asal_info, r.tujuan_kursus,
+      `SELECT ${LIST_COLS}, r.jenis_kelamin, r.alamat, r.sekolah, r.wali_nama, r.wali_hp, r.wali_hubungan, r.bukti_nama, r.bukti_tipe, r.kelas_sekolah, r.asal_info, r.tujuan_kursus,
               r.setuju_at, r.setuju_cara, r.setuju_nama, r.setuju_promosi, (SELECT sp.name FROM users sp WHERE sp.id = r.setuju_petugas) AS setuju_petugas
          FROM registrasi r LEFT JOIN users ru ON ru.id = r.requested_by WHERE r.id = $1`, [id]);
     if (!row) throw new AppError(404, 'NOT_FOUND', 'Pendaftaran tidak ditemukan.');
@@ -403,7 +410,7 @@ export function registrasiRoutes(db: Db) {
           nama: reg.nama, tgl_lahir: reg.tgl_lahir instanceof Date ? reg.tgl_lahir.toISOString().slice(0, 10) : String(reg.tgl_lahir).slice(0, 10),
           jenis_kelamin: reg.jenis_kelamin, alamat: reg.alamat, hp: reg.hp, email: reg.email, sekolah: reg.sekolah,
           wali_nama: reg.wali_nama, wali_hp: reg.wali_hp, wali_hubungan: reg.wali_hubungan,
-          kelas_sekolah: reg.kelas_sekolah, kecamatan: reg.kecamatan, asal_info: reg.asal_info, tujuan_kursus: reg.tujuan_kursus,
+          kelas_sekolah: reg.kelas_sekolah, asal_info: reg.asal_info, tujuan_kursus: reg.tujuan_kursus,
         };
         const siswaId = await createSiswa(tx, bio, picks, { passwordHash: reg.password_hash, gantiPassword: !!reg.requested_by, actorId: a.userId, ip: req.ip, promosi: reg.setuju_promosi });
         await tagihanAwal(tx, { siswaId, reg: { ...reg, id }, bebas, a, b, ip: req.ip });

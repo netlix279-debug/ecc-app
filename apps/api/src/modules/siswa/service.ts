@@ -20,7 +20,6 @@ export const biodataShape = {
   email: emailId,
   sekolah: opt(z.string().trim().max(120)),
   kelas_sekolah: opt(z.string().trim().max(60)),
-  kecamatan: opt(z.string().trim().max(80)),
   asal_info: z.preprocess((v) => (v === '' ? null : v), z.enum(ASAL_INFO).nullable().default(null)),
   tujuan_kursus: z.preprocess((v) => (v === '' ? null : v), z.enum(TUJUAN_KURSUS).nullable().default(null)),
   wali_nama: opt(namaOrang('Nama wali')),
@@ -96,10 +95,10 @@ export async function createSiswa(
   const noInduk = await nextNoInduk(tx);
   const [s] = await tx.query<{ id: string }>(
     `INSERT INTO siswa (no_induk, user_id, nama, tgl_lahir, jenis_kelamin, alamat, hp, email, sekolah, wali_nama, wali_hp, wali_hubungan, created_by,
-                        kelas_sekolah, kecamatan, asal_info, tujuan_kursus, setuju_promosi, setuju_promosi_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,CASE WHEN $18::boolean THEN now() END) RETURNING id`,
+                        kelas_sekolah, asal_info, tujuan_kursus, setuju_promosi, setuju_promosi_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,CASE WHEN $17::boolean THEN now() END) RETURNING id`,
     [noInduk, userId, b.nama, b.tgl_lahir, b.jenis_kelamin, b.alamat, b.hp, b.email, b.sekolah, b.wali_nama, b.wali_hp, b.wali_hubungan, o.actorId,
-     b.kelas_sekolah, b.kecamatan, b.asal_info, b.tujuan_kursus, !!o.promosi],
+     b.kelas_sekolah, b.asal_info, b.tujuan_kursus, !!o.promosi],
   );
   for (const p of picks)
     await tx.query('INSERT INTO enrollment (siswa_id, program_id, level_id, pertemuan_gratis) VALUES ($1,$2,$3,$4)', [s!.id, p.program_id, p.level_id, await jatahGratis(tx, p.level_id, picks.map((x) => x.level_id))]);

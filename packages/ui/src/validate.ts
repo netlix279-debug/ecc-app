@@ -15,6 +15,10 @@ export function validateField(el: El): string {
       const n = Number(value.replace(/\D/g, '')), { min, max } = el.dataset, rp = (x: string) => `Rp ${Number(x).toLocaleString('id-ID')}`;
       return min && n < Number(min) ? `Minimal ${rp(min)}` : max && n > Number(max) ? `Maksimal ${rp(max)}` : '';
     }
+    if (el.dataset.kind === 'sekolah' && el.dataset.diubah) {
+      if (el.dataset.belum) return 'Pilih sekolahnya dari daftar, atau pilih “Sekolah lain”';
+      if (value.replace(/[^a-z]/gi, '').length < 3) return 'Tulis nama lengkap sekolahnya';
+    }
     if (el.dataset.kind === 'lahir') return checkTglLahir(value) ?? '';
     if (el.dataset.kind === 'password') return checkPassword(value, Number(el.dataset.min)) ?? '';
     if (el.dataset.kind === 'nama') { const m = checkNama(value, el.dataset.label ?? 'Nama'); if (m) return m; }
