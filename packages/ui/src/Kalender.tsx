@@ -1,3 +1,4 @@
+import { tandaPrivat } from '@ecc/shared';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import InputTanggal from './InputTanggal';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -35,7 +36,7 @@ const daftarKata = (x: string[]) => (x.length < 2 ? x.join('') : `${x.slice(0, -
 const labelLibur = (judul: string) => (/^libur/i.test(judul) ? judul : `Libur: ${judul}`);
 const unik = (x: (string | undefined)[]) => [...new Set(x.filter((v): v is string => !!v))];
 
-const namaLevel = (e: EntriKalender) => `${e.level}${e.privat ? ' (privat)' : ''}`;
+const namaLevel = (e: EntriKalender) => `${e.level}${tandaPrivat(e.privat, e.level ?? '') ? ' (privat)' : ''}`;
 /** Keterangan jadwal ulang; pertemuan lama yang ditiadakan sudah dijelaskan oleh `libur`. */
 const ketUlang = (e: EntriKalender) => (e.pengganti_dari ? `Pengganti ${HARI[hariKe(e.pengganti_dari)]} ${pendek(e.pengganti_dari)}` : e.dipindah && !e.libur ? `Yang tidak hadir diganti ${HARI[hariKe(e.dipindah)]} ${pendek(e.dipindah)}` : '');
 

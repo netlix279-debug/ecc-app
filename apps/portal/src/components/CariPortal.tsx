@@ -22,9 +22,10 @@ export default function CariPortal() {
   const [panduan, setPanduan] = useState<Record<string, Panduan>>({});
   useEffect(() => { const t = setTimeout(() => { import('../panduan').then((m) => setPanduan(m.PANDUAN)).catch(() => {}); }, 2000); return () => clearTimeout(t); }, []);
   const halaman = useCallback((q: string): KelompokCari[] => {
-    const t = q.toLowerCase();
+    const t = q.toLowerCase(), kata = t.split(/\s+/);
     const menu = visibleMenu(auth);
-    return [{ label: 'Menu', items: menu.flatMap((s) => s.items.filter((i) => `${i.label} ${i.kata ?? ''}`.toLowerCase().includes(t)).map((i) => ({ id: `menu:${i.to}`, judul: i.label, sub: s.segment, ke: i.to }))) },
+    const cocok = (x: string) => kata.every((k) => x.toLowerCase().includes(k));
+    return [{ label: 'Menu', items: menu.flatMap((s) => s.items.filter((i) => cocok(`${i.label} ${i.kata ?? ''}`)).map((i) => ({ id: `menu:${i.to}`, judul: i.label, sub: s.segment, ke: i.to }))).concat(cocok('Profil saya ganti ubah password kata sandi nama akun') ? [{ id: 'menu:/profile', judul: 'Profil saya', sub: 'Nama dan password', ke: '/profile' }] : []) },
     { label: 'User manual', items: menu.flatMap((s) => s.items.filter((i) => panduan[i.to] && `panduan cara manual ${i.label} ${panduan[i.to]!.bagian.filter((b) => !b.untuk || auth.hasRole(...b.untuk)).map((b) => b.judul).join(' ')}`.toLowerCase().includes(t))
       .slice(0, 4).map((i) => ({ id: `panduan:${i.to}`, judul: `Panduan ${i.label}`, sub: panduan[i.to]!.ringkas, ke: alamatPanduan(i.to) }))) }];
   }, [auth, panduan]);

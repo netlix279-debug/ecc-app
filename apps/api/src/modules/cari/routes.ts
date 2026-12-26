@@ -20,6 +20,21 @@ interface Kelompok { jenis: string; label: string; items: Hasil[] }
 
 const MAKS = 5;
 const querySchema = z.object({ q: z.string().trim().min(2, 'Ketik minimal 2 huruf').max(100) });
+/** Jumlah huruf yang berbeda (Levenshtein), untuk mengenali nama yang salah ketik. */
+export function jarak(a: string, b: string): number {
+  let baris = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const baru = [i];
+    for (let j = 1; j <= b.length; j++) baru.push(Math.min(baris[j]! + 1, baru[j - 1]! + 1, baris[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1)));
+    baris = baru;
+  }
+  return baris[b.length]!;
+}
+/** Setiap kata yang diketik mirip dengan salah satu kata di nama: beda 1 huruf, atau 2 huruf untuk kata panjang. */
+export function miripNama(q: string, nama: string): boolean {
+  const kata = nama.toLowerCase().split(/\s+/);
+  return q.toLowerCase().trim().split(/\s+/).every((x) => kata.some((k) => Math.abs(k.length - x.length) <= 2 && jarak(x, k) <= (x.length >= 7 ? 2 : 1)));
+}
 const rapikan = (g: Kelompok[]) => g.filter((x) => x.items.length > 0);
 
 const kegiatanCocok = (db: Db, pola: string, audiens: Audiens[]) => db.query<Hasil>(
@@ -47,10 +62,16 @@ export function cariRoutes(db: Db) {
       const args: unknown[] = [pola];
       const sc = batasSiswa(actor, scopes, 's', args);
       const program = scopes.includes('kelas') ? null : batas(actor, scopes, args, { program: 'e.program_id', level: 'e.level_id' });
-      return db.query<Hasil>(
+      const baris = (where: string, arg: unknown[], batasBaris: string) => db.query<Hasil>(
         `SELECT s.id, s.nama AS judul, s.no_induk || coalesce(', ' || (SELECT string_agg(p.name || ' - ' || l.nama, ', ' ORDER BY p.id) FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
                   WHERE e.siswa_id = s.id AND e.status = 'active' ${program ? `AND ${program}` : ''}), '') AS sub, s.no_induk AS kunci
-           FROM siswa s WHERE (s.nama ILIKE $1 OR s.no_induk ILIKE $1 OR (${siswaLengkap(actor, scopes, 's', args)} AND (s.email ILIKE $1 OR coalesce(s.hp, '') ILIKE $1))) ${sc ? 'AND ' + sc : ''} ORDER BY s.nama, s.id LIMIT ${MAKS}`, args);
+           FROM siswa s WHERE ${where} ${sc ? 'AND ' + sc : ''} ORDER BY s.nama, s.id ${batasBaris}`, arg);
+      const lengkap = siswaLengkap(actor, scopes, 's', args);
+      const tepat = await baris(`(s.nama ILIKE $1 OR s.no_induk ILIKE $1 OR (${lengkap} AND (s.email ILIKE $1 OR coalesce(s.hp, '') ILIKE $1)))`, args, `LIMIT ${MAKS}`);
+      // tidak ada yang cocok: tawarkan nama yang mirip, dengan batas data yang sama
+      if (tepat.length || !/^[\p{L}\s'.]{4,}$/u.test(q)) return tepat;
+      const awal = [`${q[0]}%`, ...args.slice(1)];
+      return (await baris(`(s.nama ILIKE $1 OR s.nama ILIKE '% ' || $1 OR (${lengkap} AND FALSE))`, awal, '')).filter((x) => miripNama(q, x.judul)).slice(0, MAKS);
     };
     const registrasi = async (): Promise<Hasil[]> => {
       const scopes = scopesOf(roles, 'registrasi', 'read');

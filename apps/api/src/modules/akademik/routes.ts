@@ -46,7 +46,7 @@ async function loadJadwal(db: Db, req: Request, id: string, tanggal: string) {
   const a = actorOf(req), scopes = req.scopes!;
   const [j] = await db.query<{ id: string; program_id: number; level_id: string; hari: number; mulai: string; selesai: string; privat: boolean; program: string; level: string; ruang: string; jam_mulai: string; jam_selesai: string }>(
     `SELECT j.id, j.program_id, j.level_id, j.hari, j.tanggal_mulai::text AS mulai, j.tanggal_selesai::text AS selesai,
-            j.privat, p.name AS program, l.nama || CASE WHEN j.privat THEN ' privat' ELSE '' END AS level, r.kode AS ruang, left(j.jam_mulai::text, 5) AS jam_mulai, left(j.jam_selesai::text, 5) AS jam_selesai
+            j.privat, p.name AS program, l.nama || CASE WHEN j.privat AND NOT l.privat THEN ' privat' ELSE '' END AS level, r.kode AS ruang, left(j.jam_mulai::text, 5) AS jam_mulai, left(j.jam_selesai::text, 5) AS jam_selesai
        FROM jadwal j JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id JOIN ruang r ON r.id = j.ruang_id WHERE j.id = $1 AND j.status = 'approved'`, [id]);
   if (!j) throw new AppError(404, 'NOT_FOUND', 'Jadwal tidak ditemukan.');
   if (scopes.includes('all') || (scopes.includes('program') && a.program_ids.includes(j.program_id)) || (scopes.includes('level') && a.level_ids.includes(j.level_id))) return j;

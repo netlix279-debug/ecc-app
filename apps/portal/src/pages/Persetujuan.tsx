@@ -49,7 +49,7 @@ export default function Persetujuan() {
   if (!tab) return <Loading />;
   return (
     <section className="stack">
-      {tabs.length > 1 && <div className="tabs" role="tablist" aria-label="Jenis persetujuan">
+      {tabs.length > 1 && <div className="tabs semua" role="tablist" aria-label="Jenis persetujuan">
         {tabs.map((t) => { const n = antrean?.[t.antrean] ?? 0; return <button key={t.key} role="tab" aria-selected={t === tab} className={t === tab ? 'active' : ''} onClick={() => setSp({ jenis: t.key })}>{t.label}{n > 0 && <span className="jml menunggu" aria-label={`${n} menunggu`}>{n}</span>}</button>; })}
       </div>}
       <div className="stack" key={tab.key}>{ISI[tab.key]()}</div>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { hargaCourseFee, InputRupiah, PilihMetode, RingkasanBiaya, rupiah as rp, totalBiaya, type BiayaResp, type PilihanBuku, type TipeDaftar } from '@ecc/ui';
-import { PRIVAT } from '@ecc/shared';
+import { PRIVAT, tandaPrivat } from '@ecc/shared';
 import { api } from '../api';
 import Field from './Field';
 import Loading from './Loading';
@@ -84,8 +84,8 @@ export default function ApprovePanel({ id, canDiskon, waive, adaBukti, tanpaBukt
       {step === 1 && <h3>Pilih jadwal</h3>}
       {step === 1 && d.items.map((i) => (
         <div key={i.program_id} className="card-lite stack" role="group" aria-label={`Jadwal ${i.program}`}>
-          <strong>{i.program} - {i.level}{i.tipe === PRIVAT && ' (kelas privat)'}</strong>
-          {i.jadwal.length === 0 ? <p className="muted">{i.tipe === PRIVAT ? 'Belum ada jadwal privat untuk level ini. Buat jadwalnya di menu Jadwal dengan mencentang Kelas privat, lalu pilih di data siswa.' : 'Belum ada jadwal aktif untuk level ini. Jadwal bisa dipilih nanti di data siswa.'}</p> : (
+          <strong>{i.program} - {i.level}{tandaPrivat(i.tipe === PRIVAT, i.level) && ' (kelas privat)'}</strong>
+          {i.jadwal.length === 0 ? <p className="muted">{i.tipe === PRIVAT ? 'Belum ada jadwal untuk level ini. Buat jadwalnya di menu Jadwal sesuai kesepakatan, lalu pilih di data siswa.' : 'Belum ada jadwal aktif untuk level ini. Jadwal bisa dipilih nanti di data siswa.'}</p> : (
             <>
               {!nanti[i.program_id] && <PilihJadwal opsi={i.jadwal} dipilih={jadwal[i.program_id] ?? []} onChange={(ids) => setJadwal({ ...jadwal, [i.program_id]: ids })} />}
               <label className="check"><input type="checkbox" checked={!!nanti[i.program_id]} onChange={(e) => setNanti({ ...nanti, [i.program_id]: e.target.checked })} />Tentukan nanti</label>

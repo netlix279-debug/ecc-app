@@ -58,13 +58,13 @@
 .lc-alert svg { flex: none; margin-top: 2px; } .lc-alert div { display: flex; flex-direction: column; font-size: 14px; }
 .login-card .field { margin-bottom: 16px; }
 .login-card .field > label { font-size: 13.5px; font-weight: 600; color: #223353; }
-.ic-input { display: flex; align-items: center; gap: 10px; padding: 0 12px; height: 48px; border: 1.5px solid #cdd8ea; border-radius: 12px; background: #fff; color: #6b7b97; transition: border-color .15s, box-shadow .15s, background .15s; }
-.ic-input:hover { border-color: #9db4dc; }
+.ic-input { display: flex; align-items: center; gap: 10px; padding: 0 12px; height: 48px; border: 1.5px solid var(--line-input); border-radius: 12px; background: #fff; color: #6b7b97; transition: border-color .15s, box-shadow .15s, background .15s; }
+.ic-input:hover { border-color: #4f6185; }
 .ic-input:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(37,99,235,.18); color: var(--accent); background: #fff; }
 .field.has-error .ic-input { border-color: var(--danger); background: #fff7f6; color: var(--danger); }
 .field.has-error .ic-input:focus-within { box-shadow: 0 0 0 4px rgba(179,56,44,.16); }
 .ic-input input { flex: 1; min-width: 0; border: 0 !important; outline: 0; background: transparent !important; padding: 0; height: 100%; font-size: 15px; color: var(--ink); box-shadow: none !important; }
-.ic-input input::placeholder { color: #9aa8c2; }
+.ic-input input::placeholder { color: var(--muted); }
 .ic-input .icon-btn { margin-right: -6px; color: #6b7b97; } .ic-input .icon-btn:hover { background: #eef3fb; color: var(--ink); }
 .lc-submit { width: 100%; height: 48px; border-radius: 12px; font-size: 15.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 4px; transition: transform .1s, box-shadow .15s, filter .15s; box-shadow: 0 8px 20px rgba(37,99,235,.28); }
 .lc-submit:hover:not(:disabled) { filter: brightness(1.06); box-shadow: 0 10px 24px rgba(37,99,235,.36); }
@@ -103,7 +103,7 @@
 
 /* pencarian di navbar */
 .cari { position: relative; flex: 0 1 380px; min-width: 0; margin: 0 16px 0 auto; }
-.cari-box { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: #f6f9fe; color: var(--muted); }
+.cari-box { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid var(--line-input); border-radius: 10px; background: #f6f9fe; color: var(--muted); }
 .cari-box:focus-within { border-color: var(--accent); background: #fff; box-shadow: 0 0 0 4px rgba(37,99,235,.18); }
 .cari-box input { flex: 1; min-width: 0; width: auto; min-height: 0; border: 0 !important; outline: 0; padding: 0; background: transparent; box-shadow: none !important; color: var(--ink); text-overflow: ellipsis; }
 .cari-btn, .cari-tutup { display: none !important; }
@@ -196,9 +196,9 @@
 .metode-opsi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .metode-opsi label { position: relative; display: block; margin: 0; font-weight: 400; }
 .metode-opsi input { position: absolute; inset: 0; width: 100% !important; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.metode-opsi span { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 6px 8px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; font-size: 14.5px; line-height: 1.25; }
+.metode-opsi span { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 6px 8px; border: 1.5px solid var(--line-input); border-radius: 10px; background: #fff; font-size: 14.5px; line-height: 1.25; }
 .metode-opsi svg { flex: none; color: var(--muted); }
-.metode-opsi input:hover + span { border-color: #9db4dc; }
+.metode-opsi input:hover + span { border-color: #4f6185; }
 .metode-opsi input:checked + span { border-color: var(--accent); background: #eaf1ff; color: #1e4fb5; font-weight: 600; } .metode-opsi input:checked + span svg { color: inherit; }
 .metode-opsi input:focus-visible + span { box-shadow: 0 0 0 4px rgba(37,99,235,.18); }
 .metode.has-error .metode-opsi span { border-color: var(--danger); }
@@ -268,11 +268,17 @@ button.kb-kotak { cursor: pointer; } button.kb-kotak[aria-pressed=true] { outlin
 /* pilihan bulan berupa kotak */
 .pb { display: grid; gap: 6px; }
 .pb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
-.rf button.pb-kotak, button.pb-kotak { display: grid; justify-items: center; align-content: center; gap: 0; min-height: 56px; padding: 6px 4px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; color: #14202e; font: inherit; line-height: 1.3; white-space: normal; cursor: pointer; }
+.rf button.pb-kotak, button.pb-kotak { display: grid; justify-items: center; align-content: center; gap: 0; min-height: 56px; padding: 6px 4px; border: 1.5px solid var(--line-input); border-radius: 10px; background: #fff; color: #14202e; font: inherit; line-height: 1.3; white-space: normal; cursor: pointer; }
 .pb-kotak b { font-size: 15px; } .pb-kotak span { font-size: 13px; color: var(--muted); }
-button.pb-kotak:not(:disabled):hover { border-color: #9db4dc; }
+button.pb-kotak:not(:disabled):hover { border-color: #4f6185; }
 .rf button.pb-kotak[aria-pressed=true], button.pb-kotak[aria-pressed=true] { border-color: var(--accent, #2563eb); background: #eaf1ff; color: #1e4fb5; } .pb-kotak[aria-pressed=true] span { color: inherit; }
 button.pb-kotak:disabled { background: #f1f3f6; border-style: dashed; cursor: not-allowed; opacity: 1; } .pb-kotak:disabled b { color: var(--muted); font-weight: 500; }
 @media (max-width: 520px) { .pb-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .pb-judul { margin: 0 0 6px; font-weight: 500; } .rf-hitung { display: block; }
 .rf-level { margin: 0; align-self: center; }
+
+/* teks terkecil 13px, dan jalan pintas keyboard yang baru terlihat saat mendapat fokus */
+small { font-size: 13px; }
+.lewati { position: absolute; left: -9999px; } .lewati:focus { position: fixed; left: 12px; top: 10px; z-index: 100; padding: 10px 14px; border-radius: 8px; background: #fff; color: #1e4fb5; box-shadow: 0 4px 16px rgba(15,37,71,.25); }
+main:focus, .drawer:focus { outline: 0; }
+.rf-gratis { grid-column: 1 / -1; margin: 0 0 8px; padding: 8px 12px; border-radius: 8px; background: #ecfdf3; color: #05603a; font-size: 14px; }

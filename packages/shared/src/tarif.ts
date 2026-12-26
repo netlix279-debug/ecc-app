@@ -9,6 +9,8 @@ export const PRIVAT_PERTEMUAN = 8;
 export const PRIVAT_MAKS_SISWA = 2;
 /** Sisa pertemuan yang memunculkan pengingat membeli paket berikutnya. */
 export const PRIVAT_SISA_INGAT = 2;
+/** Perlu ditulis "privat" di sebelah nama levelnya? Tidak bila nama levelnya sudah menyebutnya. */
+export const tandaPrivat = (privat: boolean | undefined, level: string) => !!privat && !/privat/i.test(level);
 export const TIPE_DAFTAR = [...TIPE_BAYAR, PRIVAT] as const;
 export type TipeDaftar = (typeof TIPE_DAFTAR)[number];
 export const TIPE_LABEL: Record<TipeDaftar, string> = {

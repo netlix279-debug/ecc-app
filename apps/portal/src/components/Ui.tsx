@@ -83,6 +83,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
     ask: (o) => open({ ...o, input: true }),
   };
   current = ctx;
+  useEffect(() => { document.addEventListener('keydown', putarTab); return () => document.removeEventListener('keydown', putarTab); }, []);
   return (
     <UiCtx.Provider value={ctx}>
       {children}
@@ -99,8 +100,41 @@ export function UiProvider({ children }: { children: ReactNode }) {
   );
 }
 
+const BISA_FOKUS = 'a[href], button, input, select, textarea, summary, [tabindex="0"]';
+/** Tab berputar di dalam dialog paling atas (panel atau popup mana pun), tidak pindah ke halaman di belakangnya. */
+function putarTab(e: KeyboardEvent) {
+  if (e.key !== 'Tab' || e.defaultPrevented) return;
+  const dlg = [...document.querySelectorAll<HTMLElement>('[role=dialog]')].at(-1);
+  if (!dlg) return;
+  const ada = [...dlg.querySelectorAll<HTMLElement>(BISA_FOKUS)].filter((x) => !x.matches(':disabled, [tabindex="-1"]') && x.getClientRects().length > 0);
+  // satu kelompok radio hanya satu perhentian Tab: yang sedang fokus, yang terpilih, atau yang pertama
+  const wakil = (r: HTMLInputElement) => { const g = ada.filter((x): x is HTMLInputElement => x instanceof HTMLInputElement && x.type === 'radio' && x.name === r.name && x.form === r.form); return g.find((x) => x === document.activeElement) ?? g.find((x) => x.checked) ?? g[0]; };
+  const isi = ada.filter((x) => !(x instanceof HTMLInputElement && x.type === 'radio' && x.name) || wakil(x) === x);
+  const i = isi.indexOf(document.activeElement as HTMLElement);
+  const diDalam = dlg.contains(document.activeElement);
+  if (!diDalam || (e.shiftKey ? i <= 0 : i === isi.length - 1)) { e.preventDefault(); (isi.at(e.shiftKey ? -1 : 0) ?? dlg).focus(); }
+}
+
 /** Panel detail dari sisi kanan (layar penuh di HP). Selalu terlihat di mana pun baris diklik. `isian`: berisi formulir, jadi klik di luar panel atau Esc tidak menutupnya. Tombol Tutup selalu ada di atas, jadi isinya tidak perlu membuat sendiri. */
 export function Drawer({ onClose, isian, children }: { onClose: () => void; isian?: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // dibaca saat render, sebelum isian ber-autoFocus mengambil fokus
+  const [asal] = useState(() => { const el = document.activeElement as HTMLElement | null; return { el, teks: el?.matches('button') ? el.textContent : null }; });
+  useEffect(() => {
+    const el = ref.current!;
+    if (!el.contains(document.activeElement)) el.focus();
+    // nama panel untuk pembaca layar mengikuti judul di dalamnya, yang bisa baru tampil setelah datanya dimuat
+    const namai = () => { const t = el.querySelector('h2, h3')?.textContent; el.setAttribute('aria-label', t || 'Rincian'); };
+    namai();
+    const mo = new MutationObserver(namai); mo.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => {
+      mo.disconnect();
+      // tombol pembuka bisa dibuat ulang oleh halamannya, jadi dicari lagi lewat tulisannya
+      const main = document.querySelector<HTMLElement>('main.page');
+      const balik = asal.el?.isConnected && asal.el !== document.body ? asal.el : asal.teks ? [...(main?.querySelectorAll('button') ?? [])].find((b) => b.textContent === asal.teks) : null;
+      (balik ?? main)?.focus();
+    };
+  }, []);
   useEffect(() => {
     // Esc saat popup terbuka hanya menutup popupnya
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !isian && !document.querySelector('.modal')) onClose(); };
@@ -110,10 +144,10 @@ export function Drawer({ onClose, isian, children }: { onClose: () => void; isia
   }, []);
   return (
     <div className="drawer-scrim" onMouseDown={(e) => e.target === e.currentTarget && !isian && onClose()}>
-      <aside className="drawer" role="dialog" aria-modal="true">
+      <div className="drawer" role="dialog" aria-modal="true" aria-label="Rincian" tabIndex={-1} ref={ref}>
         <div className="drawer-atas"><button type="button" onClick={onClose}><X size={18} aria-hidden />Tutup</button></div>
         {children}
-      </aside>
+      </div>
     </div>
   );
 }

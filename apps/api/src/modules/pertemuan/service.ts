@@ -178,7 +178,7 @@ export async function pertemuanAntara(db: Db, b: BatasJadwal | null, dari: strin
          JOIN jadwal jp ON jp.id = ej.jadwal_id AND jp.program_id = a.program_id AND jp.level_id = a.level_id GROUP BY ej.jadwal_id
      ), tanpa_jadwal AS MATERIALIZED (SELECT * FROM aktif WHERE NOT privat AND (sampai IS NULL OR sampai < $3::date))
      SELECT j.id AS jadwal_id, d.tgl::date::text AS tanggal, d.tgl::date = ${WIB} AS hari_ini, left(j.jam_mulai::text, 5) AS jam_mulai, left(j.jam_selesai::text, 5) AS jam_selesai,
-            p.name AS program, l.nama || CASE WHEN j.privat THEN ' privat' ELSE '' END AS level, r.kode AS ruang, coalesce(gp.nama, g.nama) AS guru, CASE WHEN gp.id IS NOT NULL THEN g.nama END AS menggantikan,
+            p.name AS program, l.nama || CASE WHEN j.privat AND NOT l.privat THEN ' privat' ELSE '' END AS level, r.kode AS ruang, coalesce(gp.nama, g.nama) AS guru, CASE WHEN gp.id IS NOT NULL THEN g.nama END AS menggantikan,
             ${libur('d.tgl::date')} AS libur, (pt.id IS NOT NULL AND gp.id IS NULL) AS ditiadakan,
             ps.siswa, ps.peserta, a.n > 0 AS terisi, a.hadir, a.izin, a.sakit, a.alpa
        FROM jadwal j JOIN guru g ON g.id = j.guru_id JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id JOIN ruang r ON r.id = j.ruang_id

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { hariIniWib, InputRupiah } from '@ecc/ui';
-import { PRIVAT } from '@ecc/shared';
+import { PRIVAT, tandaPrivat } from '@ecc/shared';
 import { api } from '../api';
 import { useForm } from '../form';
 import Field from './Field';
@@ -10,7 +10,7 @@ import { ui } from './Ui';
 
 interface Item {
   id: string; program: string; level: string; level_id: string; placement: boolean; gratis: boolean; masa_gratis: boolean; pertemuan_gratis: number | null; hadir: number; diskon: number; alasan: string | null;
-  privat: boolean; privat_dibeli: number; privat_terpakai: number; privat_sisa: number; /** sisa uang paket yang belum lunas */ privat_belum_lunas: number | null; tarif_privat: number | null;
+  privat: boolean; level_privat: boolean; privat_dibeli: number; privat_terpakai: number; privat_sisa: number; /** sisa uang paket yang belum lunas */ privat_belum_lunas: number | null; tarif_privat: number | null;
   tarif: number | null; bayar_per_bulan: number | null; levels: { id: string; nama: string }[];
   buku: { id: string; judul: string; harga: number; ditagih: boolean }[];
 }
@@ -56,15 +56,14 @@ function Kartu({ siswaId, it, canDiskon, reload }: { siswaId: string; it: Item; 
     if (await ui.confirm({ title: 'Tagihkan paket berikutnya?', message: `${it.program} - ${it.level}, 8 pertemuan, ${harga}.`, confirmLabel: 'Buat tagihan' }))
       jalan(() => api('/keuangan/tagihan', { method: 'POST', body: JSON.stringify({ jenis: 'course_fee', siswa_id: siswaId, enrollment_id: it.id, tipe: PRIVAT }) }), 'Tagihan paket berikutnya dibuat.');
   };
-  const ubahPrivat = async () => {
-    const isi = it.privat ? `Berikutnya ditagih per bulan.${it.privat_sisa > 0 ? ` Sisa ${it.privat_sisa} pertemuan tetap tersimpan bila nanti kembali privat.` : ''}`
-      : it.privat_sisa > 0 ? `Sisa paket lama ${it.privat_sisa} pertemuan dipakai dulu.` : `Paket 8 pertemuan (${harga}) langsung ditagihkan.`;
-    if (await ui.confirm({ title: it.privat ? 'Jadikan kelas biasa?' : 'Jadikan kelas privat?', message: `${it.program} - ${it.level}. ${isi} Tagihan yang sudah ada tidak berubah. Jadwalnya dilepas, jadi pilih jadwal baru di tab Program dan jadwal.`, confirmLabel: it.privat ? 'Jadikan biasa' : 'Jadikan privat' }))
-      jalan(() => api(`/keuangan/enrollment/${it.id}/privat`, { method: 'POST', body: JSON.stringify({ privat: !it.privat }) }), it.privat ? 'Sekarang kelas biasa. Pilih jadwalnya.' : 'Sekarang kelas privat. Pilih jadwalnya.');
+  /** Siswa privat dari sebelum privat menjadi level. Selain itu, jenis kelasnya berubah dengan mengganti level. */
+  const jadiBiasa = async () => {
+    if (await ui.confirm({ title: 'Jadikan kelas biasa?', message: `${it.program} - ${it.level}. Berikutnya ditagih per bulan. Tagihan yang sudah ada tidak berubah. Jadwalnya dilepas, jadi pilih jadwal baru di tab Program dan jadwal.`, confirmLabel: 'Jadikan biasa' }))
+      jalan(() => api(`/keuangan/enrollment/${it.id}/privat`, { method: 'POST', body: JSON.stringify({ privat: false }) }), 'Sekarang kelas biasa. Pilih jadwalnya.');
   };
   return (
     <div className="card-lite">
-      <p><strong>{it.program}</strong> - {it.level}{it.privat && <span className="badge">privat</span>}{it.gratis && <span className="badge">gratis</span>}</p>
+      <p><strong>{it.program}</strong> - {it.level}{tandaPrivat(it.privat, it.level) && <span className="badge">privat</span>}{it.gratis && <span className="badge">gratis</span>}</p>
       {it.masa_gratis && !it.privat && <div className="stack">
         <p style={{ margin: 0 }}>Pertemuan gratis terpakai <strong>{Math.min(it.hadir, it.pertemuan_gratis!)} dari {it.pertemuan_gratis}</strong>. {it.hadir >= it.pertemuan_gratis! ? 'Jatahnya sudah habis. Lanjutkan berbayar, atau hentikan programnya di tab Program dan jadwal.' : 'Biaya kursus belum ditagih.'}</p>
         {lanjut ? <form className="stack" onSubmit={berbayar} noValidate>
@@ -99,9 +98,9 @@ function Kartu({ siswaId, it, canDiskon, reload }: { siswaId: string; it: Item; 
         </form>
       ) : <div className="actions"><button onClick={() => setEdit(true)}>Atur diskon</button></div>)}
       {it.privat && it.privat_belum_lunas !== null && <p className="muted">Paket berikutnya bisa ditagihkan setelah paket ini lunas.</p>}
-      {(it.privat || it.tarif_privat !== null) && <div className="actions">
-        {it.privat && it.privat_belum_lunas === null && it.tarif_privat !== null && <button className={it.privat_sisa <= 2 ? 'primary' : ''} onClick={beli}>Tagihkan paket berikutnya</button>}
-        <button onClick={ubahPrivat}>{it.privat ? 'Jadikan kelas biasa' : 'Jadikan kelas privat'}</button>
+      {it.privat && <div className="actions">
+        {it.privat_belum_lunas === null && it.tarif_privat !== null && <button className={it.privat_sisa <= 2 ? 'primary' : ''} onClick={beli}>Tagihkan paket berikutnya</button>}
+        {!it.level_privat && <button onClick={jadiBiasa}>Jadikan kelas biasa</button>}
       </div>}
       <div className="actions">
         <select aria-label={`Level ${it.program}`} value={level} onChange={(e) => setLevel(e.target.value)}>{it.levels.map((l) => <option key={l.id} value={l.id}>{l.nama}</option>)}</select>

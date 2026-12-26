@@ -155,6 +155,7 @@ export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TipeBa
   return row!.id;
 }
 
+export const levelPrivat = async (db: Db, levelId: string) => !!(await db.query('SELECT 1 FROM levels WHERE id = $1 AND privat', [levelId])).length;
 /** Kelas privat hanya untuk level sebenarnya yang tarif privatnya sudah ada. */
 export async function cekTarifPrivat(db: Db, programId: number, levelId: string) {
   const [l] = await db.query<{ nama: string }>('SELECT nama FROM levels WHERE id = $1', [levelId]);
@@ -168,8 +169,8 @@ export async function cekTarifPrivat(db: Db, programId: number, levelId: string)
  */
 export async function createPaketPrivat(db: Db, o: { enrollment: Enr; actor: string | null }): Promise<string> {
   const e = o.enrollment;
-  const [k] = await db.query<{ privat: boolean }>('SELECT privat FROM enrollment WHERE id = $1 FOR UPDATE', [e.id]);
-  if (!k?.privat) throw conflict('Siswa ini ikut kelas biasa. Ubah dulu menjadi kelas privat di Biaya siswa.', 'tipe');
+  const [k] = await db.query<{ privat: boolean; level: boolean }>('SELECT e.privat, l.privat AS level FROM enrollment e JOIN levels l ON l.id = e.level_id WHERE e.id = $1 FOR UPDATE OF e', [e.id]);
+  if (!k?.privat) throw conflict('Siswa ini ikut kelas biasa. Ubah dulu levelnya menjadi level privat.', 'tipe');
   const [paket] = await db.query<{ belum: boolean; sisa: number }>(
     `SELECT EXISTS (SELECT 1 FROM (${TAGIHAN_SQL}) t WHERE t.enrollment_id = e.id AND t.pertemuan IS NOT NULL AND NOT t.batal AND t.sisa > 0) AS belum, ${privatSisa('e')} AS sisa FROM enrollment e WHERE e.id = $1`, [e.id]);
   if (paket!.belum) throw conflict('Paket privat sebelumnya belum lunas. Lunasi atau batalkan tagihannya lebih dulu.', 'tipe');
@@ -179,7 +180,7 @@ export async function createPaketPrivat(db: Db, o: { enrollment: Enr; actor: str
   const [row] = await db.query<{ id: string }>(
     `INSERT INTO tagihan (nomor, siswa_id, jenis, enrollment_id, pertemuan, deskripsi, jumlah_kotor, diskon, diskon_alasan, jumlah, jatuh_tempo, created_by)
      VALUES ($1,$2,'course_fee',$3,$4,$5,$6::bigint,$7::bigint,$8,$6::bigint-$7::bigint,(now() AT TIME ZONE 'Asia/Jakarta')::date + 7,$9) RETURNING id`,
-    [await nextNomor(db), e.siswa_id, e.id, PRIVAT_PERTEMUAN, `Kelas privat ${e.program} ${e.level}, ${PRIVAT_PERTEMUAN} pertemuan`, harga, e.gratis ? harga : 0, e.gratis ? 'Gratis program' : null, o.actor]);
+    [await nextNomor(db), e.siswa_id, e.id, PRIVAT_PERTEMUAN, `${k.level ? '' : 'Kelas privat '}${e.program} ${e.level}, ${PRIVAT_PERTEMUAN} pertemuan`, harga, e.gratis ? harga : 0, e.gratis ? 'Gratis program' : null, o.actor]);
   return row!.id;
 }
 
@@ -396,7 +397,8 @@ export async function alokasiPembayaran(db: Db, ids: string[], jumlah: number, o
  * setelah itu tagihan bulanan memakai tarif level baru (dikurangi diskon enrollment) lewat generate bulanan.
  */
 export async function gantiLevel(db: Db, eid: string, levelId: string, o: { actor: string | null; periode?: string; buku?: Map<string, PilihanBuku>; alasanGratis?: string }): Promise<{ tagihan_baru: number; peringatan: string[] }> {
-  // pertemuan gratis hanya untuk level asalnya
+  const [lama] = await db.query<{ privat: boolean }>('SELECT privat FROM enrollment WHERE id = $1 FOR UPDATE', [eid]);
+  // pertemuan gratis hanya untuk level asalnya; tanda privat mengikuti level barunya (trigger di migrasi 036)
   await db.query(`UPDATE enrollment SET level_id = $2, berbayar_sejak = CASE WHEN pertemuan_gratis IS NOT NULL THEN COALESCE(berbayar_sejak, (now() AT TIME ZONE 'Asia/Jakarta')::date) END WHERE id = $1`, [eid, levelId]);
   const [e] = await db.query<Enr>(
     `SELECT e.id, e.siswa_id, e.program_id, e.level_id, e.gratis, e.privat, p.name AS program, l.nama AS level FROM enrollment e
@@ -405,6 +407,9 @@ export async function gantiLevel(db: Db, eid: string, levelId: string, o: { acto
   await db.query('DELETE FROM enrollment_jadwal ej USING jadwal j WHERE j.id = ej.jadwal_id AND ej.enrollment_id = $1 AND j.level_id <> $2', [eid, levelId]);
   if (!e || e.level === 'Placement Test') return { tagihan_baru: 0, peringatan: [] };
   const [ada] = await db.query(`SELECT 1 FROM tagihan WHERE enrollment_id = $1 AND jenis = 'course_fee' AND NOT batal LIMIT 1`, [eid]);
-  const r = await billEnrollment(db, e, { periode: o.periode ? `${o.periode.slice(0, 7)}-01` : defaultPeriode(), actor: o.actor, courseFee: !ada, buku: o.buku, alasanGratis: o.alasanGratis });
+  // baru pindah ke privat: paket pertama ditagih walau dulu sudah pernah membayar bulanan, kecuali paket lamanya masih bersisa
+  const mulaiPrivat = !!e.privat && !lama!.privat;
+  const [paket] = mulaiPrivat ? await db.query<{ sisa: number }>(`SELECT ${privatSisa('e')} AS sisa FROM enrollment e WHERE e.id = $1`, [eid]) : [];
+  const r = await billEnrollment(db, e, { periode: o.periode ? `${o.periode.slice(0, 7)}-01` : defaultPeriode(), actor: o.actor, courseFee: mulaiPrivat ? paket!.sisa <= 0 : !ada, buku: o.buku, alasanGratis: o.alasanGratis });
   return { tagihan_baru: r.ids.length, peringatan: [...r.peringatan, ...r.bukuHabis.map((j) => `Stok buku ${j} habis, bukunya belum ditagihkan. Buat tagihannya setelah stok ada.`)] };
 }

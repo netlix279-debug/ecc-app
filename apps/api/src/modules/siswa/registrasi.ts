@@ -1,4 +1,4 @@
-import { approverPerProgram, canCreateRequest, canDecide, can, BULAN_TIPE, PRIVAT, TIPE_BAYAR, TIDAK_SEKOLAH, TIPE_DAFTAR, type MetodeBayar, type Role } from '@ecc/shared';
+import { ALAMAT_MIN, approverPerProgram, canCreateRequest, canDecide, can, BULAN_TIPE, PRIVAT, TIPE_BAYAR, TIDAK_SEKOLAH, TIPE_DAFTAR, type MetodeBayar, type Role } from '@ecc/shared';
 import { Router, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
@@ -12,7 +12,7 @@ import { authorize } from '../../core/rbac';
 import { batas, tahuJumlahSiswa } from '../../core/scope';
 import { metodeBayar, passwordBaru } from '../../core/validators';
 import {
-  alokasiPembayaran, billEnrollment, bukuTanpaHarga, bukuUntuk, createRegistrasiTagihan, defaultPeriode, findTarif, isPlacement, jatahGratis, periksaPilihanBuku, pilihanBuku, pilihanBukuSchema, TIPE_LABEL, type PilihanBuku, type TarifTipe,
+  alokasiPembayaran, billEnrollment, bukuTanpaHarga, bukuUntuk, createRegistrasiTagihan, defaultPeriode, findTarif, isPlacement, jatahGratis, levelPrivat, periksaPilihanBuku, pilihanBuku, pilihanBukuSchema, TIPE_LABEL, type PilihanBuku, type TarifTipe,
 } from '../keuangan/service';
 import { jadwalUntuk, setJadwal } from './jadwal';
 import {
@@ -55,13 +55,21 @@ const createSchema = z.object({
 });
 
 async function insertRegistrasi(db: Db, input: z.infer<typeof createSchema>, requestedBy: string | null, ip?: string) {
-  const { programs, password, bukti, metode, buku_beli, setuju_promosi, ...bio } = input;
+  const { programs: pilihanProgram, password, bukti, metode, buku_beli, setuju_promosi, ...bio } = input;
   validateBiodata(bio as Biodata);
   if (!bio.kelas_sekolah) throw invalid('Pilih kelasnya, atau Lainnya bila tidak bersekolah.', 'kelas_sekolah');
   if (!bio.sekolah && bio.kelas_sekolah !== TIDAK_SEKOLAH) throw invalid('Wajib diisi', 'sekolah');
   if (ageOn(bio.tgl_lahir) >= 18 && !bio.hp) throw invalid('Wajib diisi untuk pendaftar dewasa (agar admin bisa menghubungi).', 'hp');
+  if (!bio.alamat || (bio.alamat as string).length < ALAMAT_MIN) throw invalid(bio.alamat ? `Minimal ${ALAMAT_MIN} karakter` : 'Wajib diisi', 'alamat');
   bio.sekolah = await namaResmi(db, bio.sekolah as string | null);
-  await assertLevelsValid(db, programs);
+  await assertLevelsValid(db, pilihanProgram);
+  // level privat selalu dibayar per paket pertemuan
+  const programs: typeof pilihanProgram = [];
+  for (const p of pilihanProgram) {
+    const privat = await levelPrivat(db, p.level_id);
+    if (p.tipe === PRIVAT && !privat) throw invalid(`${TIPE_LABEL[PRIVAT]} tidak tersedia untuk level ini.`, 'programs');
+    programs.push({ ...p, tipe: privat ? PRIVAT : p.tipe });
+  }
   const rincian = await ringkasanBiaya(db, programs);
   for (const [i, p] of programs.entries())
     if (p.tipe !== 'bulanan' && hargaTipe(rincian.items[i]!, p.tipe) === null) throw invalid(`${TIPE_LABEL[p.tipe]} tidak tersedia untuk program ini.`, 'programs');
@@ -113,26 +121,32 @@ function totalPendaftaran(r: Awaited<ReturnType<typeof ringkasanBiaya>>, pilihan
     + i.buku.reduce((s, b) => s + (pilihanBuku(b, pilihan) === 'beli' ? b.harga : 0), 0), registrasi);
 }
 
+/** Level yang pertemuan awalnya gratis bagi siswa level ber-`dapat_coding`, atau null bila belum ada. */
+async function codingGratis(db: Db): Promise<{ level: string; pertemuan: number } | null> {
+  const [l] = await db.query<{ level: string; pertemuan: number }>(`SELECT nama AS level, pertemuan_gratis AS pertemuan FROM levels WHERE status = 'approved' AND pertemuan_gratis > 0 ORDER BY program_id, urutan LIMIT 1`);
+  return l ?? null;
+}
+
 /** Ringkasan biaya per program: registrasi (sekali), course fee (bulanan, paket, dan paket privat yang tarifnya ada), dan buku. Placement Test hanya membayar registrasi. */
 export async function ringkasanBiaya(db: Db, picks: { program_id: number; level_id: string; tipe?: TarifTipe }[]) {
   const items = [];
   for (const p of picks) {
-    const [row] = await db.query<{ program: string; level: string; dapat_coding: boolean }>(
-      `SELECT pr.name AS program, l.nama AS level, l.dapat_coding FROM programs pr JOIN levels l ON l.program_id = pr.id WHERE pr.id = $1 AND l.id = $2`, [p.program_id, p.level_id]);
+    const [row] = await db.query<{ program: string; level: string; dapat_coding: boolean; level_privat: boolean }>(
+      `SELECT pr.name AS program, l.nama AS level, l.dapat_coding, l.privat AS level_privat FROM programs pr JOIN levels l ON l.program_id = pr.id WHERE pr.id = $1 AND l.id = $2`, [p.program_id, p.level_id]);
     if (!row) throw invalid('Program atau level tidak valid.', 'programs');
     const placement = isPlacement(row.level);
     const opsi: { tipe: TarifTipe; bulan: number; harga: number }[] = [];
     // pertemuan gratis: belum ada biaya kursus sampai siswa memilih lanjut berbayar
     const gratis = placement ? null : await jatahGratis(db, p.level_id, picks.map((x) => x.level_id));
     if (gratis) opsi.push({ tipe: 'bulanan', bulan: 1, harga: 0 });
-    else if (!placement) for (const tipe of TIPE_BAYAR) {
+    else if (!placement && !row.level_privat) for (const tipe of TIPE_BAYAR) {
       const harga = await findTarif(db, p.program_id, p.level_id, tipe);
       if (harga !== null) opsi.push({ tipe, bulan: BULAN_TIPE[tipe], harga });
     }
     // terpisah dari opsi, karena opsi hanya berisi pilihan jumlah bulan
-    const privat = placement ? null : await findTarif(db, p.program_id, p.level_id, PRIVAT);
+    const privat = !row.level_privat && p.tipe !== PRIVAT ? null : await findTarif(db, p.program_id, p.level_id, PRIVAT);
     items.push({
-      ...p, tipe: p.tipe ?? 'bulanan', opsi, privat, program: row.program, level: row.level, placement, dapat_coding: row.dapat_coding, pertemuan_gratis: gratis,
+      ...p, tipe: p.tipe ?? (row.level_privat ? PRIVAT : 'bulanan'), opsi, privat, program: row.program, level: row.level, placement, coding_gratis: row.dapat_coding ? await codingGratis(db) : null, pertemuan_gratis: gratis,
       course_fee: opsi.find((o) => o.tipe === 'bulanan')?.harga ?? null,
       buku: placement ? [] : (await bukuUntuk(db, p.program_id, p.level_id)).map(({ id, judul, harga_jual }) => ({ id, judul, harga: harga_jual })),
       buku_tanpa_harga: placement ? [] : await bukuTanpaHarga(db, p.program_id, p.level_id),
@@ -156,8 +170,9 @@ export function publicRoutes(db: Db) {
   r.get('/info', h(async (_req, res) => {
     res.json({
       programs: await db.query('SELECT id, code, name FROM programs ORDER BY id'),
-      levels: await db.query(`SELECT l.id, l.program_id, l.nama, l.nama <> 'Placement Test' AND EXISTS (SELECT 1 FROM tarif t WHERE t.program_id = l.program_id AND t.tipe = '${PRIVAT}' AND (t.level_id = l.id OR t.level_id IS NULL)) AS privat
-                                FROM levels l WHERE l.status = 'approved' ORDER BY l.program_id, l.urutan`),
+      levels: await db.query(`SELECT l.id, l.program_id, l.nama, l.privat, l.dapat_coding FROM levels l
+                               WHERE l.status = 'approved' AND (NOT l.privat OR EXISTS (SELECT 1 FROM tarif t WHERE t.program_id = l.program_id AND t.tipe = '${PRIVAT}' AND (t.level_id = l.id OR t.level_id IS NULL))) ORDER BY l.program_id, l.urutan`),
+      coding_gratis: await codingGratis(db),
       biaya_registrasi: Number(await getSetting(db, 'biaya_registrasi')) || 0,
       info_pembayaran: await getSetting(db, 'info_pembayaran'),
       kontak_wa: await getSetting(db, 'kontak_wa'),

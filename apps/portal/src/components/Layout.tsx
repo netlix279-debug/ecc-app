@@ -88,13 +88,17 @@ function LayoutInner() {
     labelCells(el, mobile);
     const mo = new MutationObserver(() => labelCells(el, mobile));
     mo.observe(el, { childList: true, subtree: true });
+    // di layar sempit tab bisa digulir ke samping; yang dipilih digeser supaya terlihat utuh
+    const tab = (e: Event) => (e.target as HTMLElement).closest('[role=tab]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    document.addEventListener('click', tab);
     el.addEventListener('click', lipat); el.addEventListener('keydown', lipat);
-    return () => { mo.disconnect(); el.removeEventListener('click', lipat); el.removeEventListener('keydown', lipat); };
+    return () => { mo.disconnect(); document.removeEventListener('click', tab); el.removeEventListener('click', lipat); el.removeEventListener('keydown', lipat); };
   }, [mobile]);
   const isCollapsed = collapsed && !mobile;
   const total = totalAntrean(antrean);
   // jumlah antrean juga di judul tab browser, agar terlihat walau tab sedang di latar belakang
-  useEffect(() => { document.title = (total > 0 ? `(${total}) ` : '') + 'ECC Portal'; }, [total]);
+  const judul = titleFor(pathname, auth);
+  useEffect(() => { document.title = (total > 0 ? `(${total}) ` : '') + (judul === 'ECC Portal' ? judul : `${judul} - ECC Portal`); return () => { document.title = 'ECC Portal'; }; }, [total, judul]);
 
   const toggleSidebar = () => setCollapsed((c) => {
     try { localStorage.setItem(KEY, c ? '0' : '1'); } catch { /* abaikan */ }
@@ -103,6 +107,7 @@ function LayoutInner() {
 
   return (
     <div className={'shell' + (isCollapsed ? ' collapsed' : '') + (drawer ? ' drawer-open' : '')}>
+      <a className="lewati" href="#isi" onClick={(e) => { e.preventDefault(); document.getElementById('isi')?.focus(); }}>Lewati ke isi halaman</a>
       {drawer && <div className="scrim" onClick={() => setDrawer(false)} />}
       <aside className="sidebar" id="sidebar" data-tur={mobile ? undefined : 'menu'}>
         <div className="brand">
@@ -145,12 +150,12 @@ function LayoutInner() {
             {mobile
               ? <button className="icon-btn" data-tur="menu" onClick={() => setDrawer(true)} aria-label="Buka menu" aria-controls="sidebar" aria-expanded={drawer}><Menu size={22} /></button>
               : <button className="icon-btn" onClick={toggleSidebar} aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}>{collapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}</button>}
-            <h1 className="page-title">{titleFor(pathname, auth)}</h1>
+            <h1 className="page-title">{judul}</h1>
           </div>
           <CariPortal />
           <div className="nav-right"><Link className="icon-btn" data-tur="manual" to={panduan} aria-label="User manual" title="User manual"><CircleHelp size={20} /></Link><NotifBell /><UserMenu onTur={() => { setDrawer(false); setTur(true); }} /></div>
         </header>
-        <main className="page"><Suspense fallback={<Loading />}><Outlet key={(state as { cari?: number } | null)?.cari} /></Suspense></main>
+        <main className="page" id="isi" tabIndex={-1}><Suspense fallback={<Loading />}><Outlet key={(state as { cari?: number } | null)?.cari} /></Suspense></main>
       </div>
       {tur && <Tur userId={userId} mobile={mobile} onSelesai={() => setTur(false)} />}
     </div>

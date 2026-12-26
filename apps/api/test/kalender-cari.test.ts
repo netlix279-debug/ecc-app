@@ -114,6 +114,13 @@ describe('pencarian mengikuti hak akses', () => {
     await request(app).get('/api/cari?q=melati').expect(401);
     await api('get', '/api/cari?q=a', 'sa').expect(400);
   });
+  it('nama siswa yang salah ketik tetap ditemukan, dengan batas data yang sama', async () => {
+    expect((await cari('admin', 'melaty')).siswa.map((x: any) => x.judul)).toEqual(['Murid Melati']);
+    expect((await cari('admin', 'murit melaty')).siswa.map((x: any) => x.judul)).toEqual(['Murid Melati']);
+    expect((await cari('admin', 'zzzzzz')).siswa ?? []).toEqual([]);
+    expect((await cari('gurub', 'melaty')).siswa ?? []).toEqual([]);
+    expect((await cari('siswaa', 'melaty')).siswa ?? []).toEqual([]);
+  });
   it('Admin/SA menemukan siswa, guru, jadwal, dan tagihan; akun juga', async () => {
     const r = await cari('admin', 'melati');
     expect(r.siswa[0].judul).toBe('Murid Melati'); expect(r.guru).toHaveLength(1); expect(r.jadwal).toHaveLength(1); expect(r.tagihan[0].kunci).toBe('INV-Melati');

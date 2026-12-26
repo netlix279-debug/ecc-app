@@ -104,7 +104,7 @@ export default function Approvals() {
   return (
     <section className="stack">
       <div className="jenis-bar">
-        <div className="tabs" role="tablist" aria-label="Jenis data">
+        <div className="tabs semua" role="tablist" aria-label="Jenis data">
           {(['', ...URUTAN] as (Jenis | '')[]).map((k) => <button key={k} role="tab" aria-selected={jenis === k} className={jenis === k ? 'active' : ''} onClick={() => setJenis(k)}>{k ? RESOURCES[k].title : 'Semua'}<span className="jml">{k ? jumlah[k] ?? 0 : semua}</span></button>)}
         </div>
         {view === 'pending' && <button className="primary" disabled={busy || !(jenis ? jumlah[jenis] : semua)} onClick={setujuiSemua}>{jenis ? `Setujui semua ${RESOURCES[jenis].title.toLowerCase()}` : 'Setujui semua'}</button>}

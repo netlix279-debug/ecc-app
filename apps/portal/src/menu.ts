@@ -55,7 +55,7 @@ export const MENU: MenuSegment[] = [
   {
     segment: 'Keuangan',
     items: [
-      { label: 'Tagihan', kata: 'pembayaran invoice kwitansi pengingat tagihan kirim tagihan blast', to: '/tagihan', icon: Receipt, visible: read('tagihan') },
+      { label: 'Tagihan', kata: 'spp iuran uang kursus bayar pembayaran invoice kwitansi pengingat tagihan kirim tagihan blast', to: '/tagihan', icon: Receipt, visible: read('tagihan') },
       { label: 'Pengeluaran', kata: 'uang keluar biaya belanja nota kas expenses', to: '/pengeluaran', icon: Banknote, visible: read('pengeluaran') },
       { label: 'Tutup buku', kata: 'kas loket harian selisih setor closing hitung uang', to: '/tutup-buku', icon: LockKeyhole, visible: read('tutup_buku') },
       { label: 'Payroll', kata: 'gaji honor insentif bpjs kasbon tarif guru pegawai thr tunjangan hari raya lebaran', to: '/payroll', icon: HandCoins, visible: read('payroll') },

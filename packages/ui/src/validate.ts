@@ -21,6 +21,7 @@ export function validateField(el: El): string {
     }
     if (el.dataset.kind === 'lahir') return checkTglLahir(value) ?? '';
     if (el.dataset.kind === 'password') return checkPassword(value, Number(el.dataset.min)) ?? '';
+    if (!el.dataset.kind && el.dataset.min && value.trim().length < Number(el.dataset.min)) return `Minimal ${el.dataset.min} karakter`;
     if (el.dataset.kind === 'nama') { const m = checkNama(value, el.dataset.label ?? 'Nama'); if (m) return m; }
     else if (isPhone(el)) { const m = checkPhone(value); if (m) return m; }
     else if (el instanceof HTMLInputElement && el.type === 'email') { const m = checkEmail(value); if (m) return m; }

@@ -81,7 +81,7 @@ export function kalenderRoutes(db: Db) {
               CASE WHEN pt.id IS NULL THEN NULL WHEN $4::boolean OR j.program_id = ANY($6::int[]) THEN coalesce('Digantikan ' || gp.nama || '. ', '') || 'Alasan: ' || pt.alasan
                    WHEN gp.id IS NULL THEN NULL WHEN $5::boolean THEN 'Guru pengganti: ' || gp.nama
                    WHEN gp.user_id = $3::uuid THEN 'Menggantikan ' || g.nama ELSE 'Digantikan ' || gp.nama END AS catatan,
-              j.id || ':' || d.tgl::date::text AS id, 'kelas' AS tipe, d.tgl::date::text AS tanggal, d.tgl::date::text AS selesai, p.name || ' - ' || l.nama || CASE WHEN j.privat THEN ' (privat)' ELSE '' END AS judul,
+              j.id || ':' || d.tgl::date::text AS id, 'kelas' AS tipe, d.tgl::date::text AS tanggal, d.tgl::date::text AS selesai, p.name || ' - ' || l.nama || CASE WHEN j.privat AND NOT l.privat THEN ' (privat)' ELSE '' END AS judul,
               j.privat, ju.tanggal_mulai::text AS dipindah, j.pengganti_tanggal::text AS pengganti_dari,
               'Guru ' || g.nama || ', ruang ' || r.kode AS keterangan, left(j.jam_mulai::text, 5) || '-' || left(j.jam_selesai::text, 5) AS jam,
               concat_ws(':', j.level_id, j.guru_id, j.jam_mulai, j.jam_selesai, CASE WHEN j.privat THEN 'privat' END) AS kunci, json_build_object('kode', p.code, 'nama', p.name) AS program, l.nama AS level, g.nama AS guru, r.kode AS ruang,

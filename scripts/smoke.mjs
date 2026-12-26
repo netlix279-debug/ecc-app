@@ -42,12 +42,12 @@ await step('info publik: program dan level Placement Test', async () => {
 });
 await step('pendaftaran tanpa persetujuan data ditolak (400)', async () => {
   const prog = info.programs[0]; const lv = info.levels.find((l) => l.program_id === prog.id);
-  const r = await call('POST', '/api/public/registrasi', { body: { nama: 'Uji', tgl_lahir: '2000-01-01', hp: '081200000000', email, password, programs: [{ program_id: prog.id, level_id: lv.id }] } });
+  const r = await call('POST', '/api/public/registrasi', { body: { nama: 'Uji', tgl_lahir: '2000-01-01', alamat: 'Jl. Uji 1', kelas_sekolah: 'Lainnya', hp: '081200000000', email, password, programs: [{ program_id: prog.id, level_id: lv.id }] } });
   expectStatus(r, 400);
 });
 await step('daftar siswa uji (publik)', async () => {
   const prog = info.programs[0]; const lv = info.levels.find((l) => l.program_id === prog.id && l.nama === 'Placement Test');
-  const r = await call('POST', '/api/public/registrasi', { body: { nama: `Smoke ${stamp}`, tgl_lahir: '2000-01-01', hp: '081200000000', email, password, setuju: true, programs: [{ program_id: prog.id, level_id: lv.id }], bukti: info.biaya_registrasi > 0 ? png : undefined } });
+  const r = await call('POST', '/api/public/registrasi', { body: { nama: `Smoke ${stamp}`, tgl_lahir: '2000-01-01', alamat: 'Jl. Uji 1', kelas_sekolah: 'Lainnya', hp: '081200000000', email, password, setuju: true, programs: [{ program_id: prog.id, level_id: lv.id }], bukti: info.biaya_registrasi > 0 ? png : undefined } });
   expectStatus(r, 201); kode = r.json.kode; expect(kode, 'kode kosong');
 });
 await step('status pendaftaran = menunggu', async () => { const r = await call('POST', '/api/public/registrasi/status', { body: { kode, email } }); expectStatus(r, 200); expect(r.json.status === 'pending', `status ${r.json.status}`); });

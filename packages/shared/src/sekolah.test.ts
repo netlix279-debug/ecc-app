@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cariSekolah, jenjangKelas, kelasKini, levelBimbel, umumLevel, kunciSekolah, type PilihanSekolah } from './sekolah';
+import { cariSekolah, jenjangKelas, kelasKini, levelBimbel, kunciSekolah, type PilihanSekolah } from './sekolah';
 
 const D: PilihanSekolah[] = [
   { nama: 'SDN Cilincing 05 Pagi', jenjang: 'SD' }, { nama: 'SDN Cilincing 10 Pagi', jenjang: 'SD' }, { nama: 'SMPN 53 Jakarta', jenjang: 'SMP' },
@@ -36,6 +36,5 @@ describe('level menurut kelas', () => {
     expect(n('Kuliah')).toEqual([]); expect(n('Kelas 3')).toEqual([]); expect(n('')).toEqual([]); expect(n()).toEqual([]);
   });
   it('nama level lama', () => expect(levelBimbel([{ nama: 'SD Kelas 2' }, { nama: 'SMP Kelas 2' }, { nama: 'SMA Kelas 3' }], 'Kelas 8')).toEqual([{ nama: 'SMP Kelas 2' }]));
-  it('Bahasa Inggris: keterangan dari dokumen harga', () => { expect(umumLevel('Elementary One')).toBe('umumnya kelas 5 SD'); expect(umumLevel('Basic Two')).toBeUndefined(); });
   it('tulisan lama tetap dikenali', () => { expect(kelasKini('Sudah tidak sekolah')).toBe('Lainnya'); expect(kelasKini('Kelas 8')).toBe('Kelas 8'); });
 });

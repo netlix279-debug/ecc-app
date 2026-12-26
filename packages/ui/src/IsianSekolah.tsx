@@ -61,7 +61,7 @@ function PilihSekolah({ value, daftar, onPilih, ...props }: InputProps & { value
         onFocus={() => setBuka(true)} onClick={() => setBuka(true)} onKeyDown={onKey}
         onBlur={() => { setBuka(false); if (belum && resmi) { onPilih(resmi.nama); setBelum(false); } }} />
       {tampil && (
-        <div className="rf-sekolah-pop" onMouseDown={(e) => e.preventDefault()}>
+        <div className="rf-sekolah-pop" tabIndex={-1} onMouseDown={(e) => e.preventDefault()}>
           <div id={`${id}-list`} role="listbox" aria-label="Pilihan sekolah">
             {cocok.map((s, i) => baris(i, s.nama, s.nama))}
             {lain && baris(cocok.length, teks, `Sekolah lain: “${teks}”`, 'Pakai nama yang Anda ketik. Tulis lengkap.')}
