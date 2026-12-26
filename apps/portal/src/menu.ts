@@ -1,5 +1,5 @@
 import {
-  Award, BadgeCheck, Banknote, FileText, HandCoins, DoorOpen, LockKeyhole, BookOpen, CalendarDays, CalendarOff, CalendarRange, ClipboardCheck, ClipboardList, GraduationCap, Layers, LayoutDashboard,
+  Award, BadgeCheck, Banknote, FileText, HandCoins, DoorOpen, LockKeyhole, School, BookOpen, CalendarDays, CalendarOff, CalendarRange, ClipboardCheck, ClipboardList, GraduationCap, Layers, LayoutDashboard,
   MessageSquare, Settings, UserPlus, Presentation, Receipt, ScrollText, ShieldCheck, Tag, Users, type LucideIcon,
 } from 'lucide-react';
 import { namaJenisUjian } from '@ecc/shared';
@@ -71,6 +71,7 @@ export const MENU: MenuSegment[] = [
       { label: 'Jadwal', to: '/jadwal', icon: CalendarDays, visible: read('jadwal') },
       { label: 'Level', to: '/level', icon: Layers, visible: read('level') },
       { label: 'Buku', kata: 'stok stock opname hitung rak pembelian pesan buku datang penerbit', to: '/buku', icon: BookOpen, visible: read('buku') },
+      { label: 'Sekolah', kata: 'asal sekolah sd smp sma smk madrasah gabungkan', to: '/sekolah', icon: School, visible: read('sekolah') },
       { label: 'Ruang', to: '/ruang', icon: DoorOpen, visible: read('ruang') },
     ],
   },

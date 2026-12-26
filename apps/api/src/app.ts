@@ -27,6 +27,7 @@ import { payrollRoutes } from './modules/payroll/routes';
 import { pertemuanRoutes } from './modules/pertemuan/routes';
 import { akademikRoutes } from './modules/akademik/routes';
 import { publicRoutes, registrasiRoutes } from './modules/siswa/registrasi';
+import { sekolahRoutes } from './modules/sekolah/routes';
 import { siswaRoutes } from './modules/siswa/routes';
 import { approvalRoutes, masterRoutes } from './modules/master/routes';
 
@@ -52,6 +53,7 @@ export function createApp({ db, tahanMs }: { db: Db; tahanMs?: number }) {
   app.use('/api/public', publicRoutes(db));
   app.use('/api/registrasi', registrasiRoutes(db));
   app.use('/api/siswa', siswaRoutes(db));
+  app.use('/api/sekolah', sekolahRoutes(db));
   app.use('/api/akademik', akademikRoutes(db));
   app.use('/api/keuangan', keuanganRoutes(db));
   app.use('/api/pengeluaran', pengeluaranRoutes(db));

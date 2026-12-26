@@ -97,8 +97,8 @@ describe('data pendaftaran dan persetujuan', () => {
   const isi = (email: string, x: object = {}) => ({ nama: 'Pendaftar Baru', tgl_lahir: '2000-01-01', email, hp: '081200000000', programs: [{ program_id: prog, level_id: A }], metode: 'tunai', ...x });
   it('persetujuan wajib di portal dan web, dan tercatat caranya', async () => {
     expect((await api('post', '/registrasi', 'front', isi('p1@x.id')).expect(400)).body.error.details.setuju).toBeTruthy();
-    const { id } = (await api('post', '/registrasi', 'front', isi('p1@x.id', { setuju: true, kecamatan: 'Tebet', asal_info: 'Media sosial', tujuan_kursus: '' })).expect(201)).body;
-    expect((await api('get', `/registrasi/${id}`, 'front').expect(200)).body.item).toMatchObject({ setuju_cara: 'lisan', setuju_petugas: 'front', setuju_nama: 'Pendaftar Baru', setuju_promosi: false, kecamatan: 'Tebet', asal_info: 'Media sosial', tujuan_kursus: null });
+    const { id } = (await api('post', '/registrasi', 'front', isi('p1@x.id', { setuju: true, asal_info: 'Media sosial', tujuan_kursus: '' })).expect(201)).body;
+    expect((await api('get', `/registrasi/${id}`, 'front').expect(200)).body.item).toMatchObject({ setuju_cara: 'lisan', setuju_petugas: 'front', setuju_nama: 'Pendaftar Baru', setuju_promosi: false, asal_info: 'Media sosial', tujuan_kursus: null });
     const web = (x: object) => request(ctx.app).post('/api/public/registrasi').send(isi('p2@x.id', { password: 'kopi-pagi-hujan', tgl_lahir: geser(-3650), wali_nama: 'Ibu Wali', wali_hp: '081211112222', wali_hubungan: 'Orang tua', ...x }));
     await web({}).expect(400);
     await web({ setuju: true, asal_info: 'Ngarang' }).expect(400);
@@ -115,7 +115,7 @@ describe('data pendaftaran dan persetujuan', () => {
     await api('put', `/siswa/${s.budi}/promosi`, 'ana', { setuju: true }).expect(404);
     for (const w of ['gi', 'kl', 'principal']) await api('put', `/siswa/${s.ana}/promosi`, w, { setuju: false }).expect(403);
     await api('put', `/siswa/${s.ana}/promosi`, 'staff', { setuju: false }).expect(204);
-    await api('patch', `/siswa/${s.ana}`, 'staff', { kecamatan: 'Pancoran', tujuan_kursus: 'Pekerjaan' }).expect(204);
+    await api('patch', `/siswa/${s.ana}`, 'staff', { alamat: 'Jl. Baru', tujuan_kursus: 'Pekerjaan' }).expect(204);
     await api('patch', `/siswa/${s.ana}`, 'staff', { setuju_promosi: true }).expect(400);
     await api('post', '/siswa-perubahan', 'ana', { kelas_sekolah: '2 SMA' }).expect(201);
   });

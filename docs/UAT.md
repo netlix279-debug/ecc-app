@@ -5,7 +5,8 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 
 ## Web publik (HP dan desktop)
 - [ ] Header: Home, Daftar, Cek status, dan Masuk untuk pengunjung; hanya Home untuk siswa yang sudah masuk, menuju beranda akunnya. Kartu program tanpa teks harga dan jadwal.
-- [ ] Persetujuan data dan info promo terpisah; info promo boleh kosong. Kelas di sekolah, kecamatan, tahu ECC dari mana, dan tujuan kursus boleh kosong.
+- [ ] Persetujuan data dan info promo terpisah; info promo boleh kosong. Kelas, sekolah, tahu ECC dari mana, dan tujuan kursus boleh kosong.
+- [ ] Kelas 8 hanya menampilkan SMP dan MTs; ketik "53" menemukan SMPN 53 Jakarta; sekolah yang tidak ada bisa dikirim lewat Sekolah lain, lalu dirapikan staf di menu Sekolah.
 - [ ] Daftar dewasa: HP wajib; tanpa centang persetujuan ditolak; password minimal 8 karakter.
 - [ ] Daftar anak (< 18 tahun): data wali muncul dan wajib; sekolah muncul.
 - [ ] Isian formulir portal (Pendaftaran baru) sama dengan web publik; cara bayar wajib dipilih di keduanya.

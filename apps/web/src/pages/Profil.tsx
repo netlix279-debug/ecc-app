@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ASAL_INFO, PASSWORD_MIN_SISWA, TUJUAN_KURSUS, WALI_HUBUNGAN, batasLahir } from '@ecc/shared';
-import { PasswordInput, useRealtime } from '@ecc/ui';
+import { IsianSekolah, PasswordInput, useRealtime, useSekolah } from '@ecc/ui';
 import { api, setToken } from '../api';
 import type { Me } from '../App';
 import Field from '../Field';
@@ -8,16 +8,17 @@ import { useForm } from '../form';
 import Loading from '../Loading';
 
 interface S { nama: string; tgl_lahir: string; jenis_kelamin: string | null; alamat: string | null; hp: string | null; sekolah: string | null; wali_nama: string | null; wali_hp: string | null; wali_hubungan: string | null; email: string;
-  kelas_sekolah: string | null; kecamatan: string | null; asal_info: string | null; tujuan_kursus: string | null; setuju_promosi: boolean }
+  kelas_sekolah: string | null; asal_info: string | null; tujuan_kursus: string | null; setuju_promosi: boolean }
 interface Res { siswa: S & { id: string }; pending: { id: string; payload: Record<string, string | null> } | null; terakhir: { status: string; reason: string | null } | null }
-const KEYS = ['nama', 'tgl_lahir', 'jenis_kelamin', 'alamat', 'hp', 'sekolah', 'kelas_sekolah', 'kecamatan', 'asal_info', 'tujuan_kursus', 'wali_nama', 'wali_hp', 'wali_hubungan'] as const;
-const LABEL: Record<string, string> = { nama: 'nama', tgl_lahir: 'tanggal lahir', jenis_kelamin: 'jenis kelamin', alamat: 'alamat', hp: 'nomor HP', sekolah: 'sekolah', kelas_sekolah: 'kelas di sekolah', kecamatan: 'kecamatan', asal_info: 'tahu ECC dari', tujuan_kursus: 'tujuan kursus', wali_nama: 'nama wali', wali_hp: 'nomor HP wali', wali_hubungan: 'hubungan wali' };
+const KEYS = ['nama', 'tgl_lahir', 'jenis_kelamin', 'alamat', 'hp', 'sekolah', 'kelas_sekolah', 'asal_info', 'tujuan_kursus', 'wali_nama', 'wali_hp', 'wali_hubungan'] as const;
+const LABEL: Record<string, string> = { nama: 'nama', tgl_lahir: 'tanggal lahir', jenis_kelamin: 'jenis kelamin', alamat: 'alamat', hp: 'nomor HP', sekolah: 'sekolah', kelas_sekolah: 'kelas di sekolah', asal_info: 'tahu ECC dari', tujuan_kursus: 'tujuan kursus', wali_nama: 'nama wali', wali_hp: 'nomor HP wali', wali_hubungan: 'hubungan wali' };
 
 function DataSaya() {
   const [d, setD] = useState<Res | null>(null);
   const [f, setF] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState('');
   const fm = useForm();
+  const sekolah = useSekolah(api);
   const load = () => api<Res>('/siswa-perubahan/saya').then((r) => { setD(r); setF(Object.fromEntries(KEYS.map((k) => [k, (r.siswa as unknown as Record<string, string | null>)[k] ?? '']))); });
   useEffect(() => { load(); }, []);
   // hanya selama menunggu keputusan, supaya isian yang sedang diketik tidak tertimpa
@@ -49,10 +50,8 @@ function DataSaya() {
             <Field label="Tanggal lahir" name="tgl_lahir" error={fm.errors.tgl_lahir}><input type="date" {...((f.tgl_lahir ?? '') !== d.siswa.tgl_lahir ? { 'data-kind': 'lahir', required: true } : {})} {...batasLahir()} value={f.tgl_lahir ?? ''} onChange={set('tgl_lahir')} /></Field>
             <Field label="Jenis kelamin" name="jenis_kelamin" error={fm.errors.jenis_kelamin}><select value={f.jenis_kelamin ?? ''} onChange={set('jenis_kelamin')}><option value="">Pilih</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></Field>
             <Field label="No. HP" name="hp" error={fm.errors.hp}><input type="tel" value={f.hp ?? ''} onChange={set('hp')} /></Field>
-            <Field label="Sekolah" name="sekolah" error={fm.errors.sekolah}><input value={f.sekolah ?? ''} onChange={set('sekolah')} /></Field>
-            <Field label="Kelas di sekolah" name="kelas_sekolah" error={fm.errors.kelas_sekolah}><input maxLength={60} value={f.kelas_sekolah ?? ''} onChange={set('kelas_sekolah')} /></Field>
+            <IsianSekolah kelas={f.kelas_sekolah ?? ''} sekolah={f.sekolah ?? ''} daftar={sekolah} errors={fm.errors} onChange={(v) => setF({ ...f, ...v })} />
             <Field label="Alamat" name="alamat" error={fm.errors.alamat}><input value={f.alamat ?? ''} onChange={set('alamat')} /></Field>
-            <Field label="Kecamatan" name="kecamatan" error={fm.errors.kecamatan}><input maxLength={80} value={f.kecamatan ?? ''} onChange={set('kecamatan')} /></Field>
             <Field label="Tahu ECC dari mana" name="asal_info" error={fm.errors.asal_info}><select value={f.asal_info ?? ''} onChange={set('asal_info')}><option value="">Belum diisi</option>{ASAL_INFO.map((x) => <option key={x} value={x}>{x}</option>)}</select></Field>
             <Field label="Tujuan kursus" name="tujuan_kursus" error={fm.errors.tujuan_kursus}><select value={f.tujuan_kursus ?? ''} onChange={set('tujuan_kursus')}><option value="">Belum diisi</option>{TUJUAN_KURSUS.map((x) => <option key={x} value={x}>{x}</option>)}</select></Field>
             <Field label="Nama wali" name="wali_nama" error={fm.errors.wali_nama}><input data-kind="nama" data-label="Nama wali" maxLength={100} value={f.wali_nama ?? ''} onChange={set('wali_nama')} /></Field>

@@ -33,6 +33,7 @@ import GantiPasswordAwal from './pages/GantiPasswordAwal';
 import Placeholder from './pages/Placeholder';
 import Profile from './pages/Profile';
 import ResourcePage from './pages/Resource';
+import Sekolah from './pages/Sekolah';
 import Ruang from './pages/Ruang';
 import { UiProvider } from './components/Ui';
 import VersiBaru from './components/VersiBaru';
@@ -82,6 +83,7 @@ function Shell() {
         <Route path="kalender" element={<Guarded visible={item('/kalender').visible(auth)}><Kalender /></Guarded>} />
         <Route path="pesan" element={<Guarded visible={item('/pesan').visible(auth)}><Pesan jenis="umum" /></Guarded>} />
         {PINDAH.map(([lama, baru]) => <Route key={lama} path={lama} element={<Navigate to={baru} replace />} />)}
+        <Route path="sekolah" element={<Guarded visible={item('/sekolah').visible(auth)}><Sekolah /></Guarded>} />
         <Route path="ruang" element={<Guarded visible={item('/ruang').visible(auth)}><Ruang /></Guarded>} />
         <Route path="approval" element={<Guarded visible={item('/approval').visible(auth)}><Persetujuan /></Guarded>} />
         <Route path="panduan/:modul?" element={<Panduan />} />
