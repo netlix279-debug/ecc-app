@@ -14,6 +14,7 @@ import SetujuiSemua from '../components/SetujuiSemua';
 import { Drawer, ui } from '../components/Ui';
 import { useAuth } from '../auth';
 import { useForm } from '../form';
+import { ketBuku, labelKategori } from '../kas';
 import { dariUrl, Pager, SearchBox, usePaged } from '../paging';
 import { useLookups } from './Lookups';
 
@@ -27,9 +28,6 @@ type Isian = { kategori: string; jumlah: string; sumber: string; keterangan: str
 const STATUS: Record<string, [string, string]> = { pending: ['Menunggu persetujuan', 'pending'], approved: ['Belum dibayar', 'pending'], paid: ['Sudah dibayar', 'approved'], rejected: ['Ditolak', 'rejected'], cancelled: ['Dibatalkan', 'cancelled'] };
 const KATEGORI = Object.entries(KATEGORI_PENGELUARAN) as [KategoriPengeluaran, string][];
 const SUMBER = Object.entries(SUMBER_KAS) as [SumberKas, string][];
-export const labelKategori = (k: string) => KATEGORI_PENGELUARAN[k as KategoriPengeluaran] ?? k;
-/** Uang yang dicatat setelah harinya ditutup masuk hari buku berikutnya. */
-export const ketBuku = (x: { tanggal: string; tanggal_buku: string }) => (x.tanggal_buku !== x.tanggal ? ` Hari itu sudah ditutup, jadi masuk buku ${tgl(x.tanggal_buku)}.` : '');
 
 /** Mengirim lampiran setelah pengeluarannya tersimpan. Gagal mengirim lampiran tidak membatalkan pengeluarannya. */
 async function kirimLampiran(id: string, file: File) {

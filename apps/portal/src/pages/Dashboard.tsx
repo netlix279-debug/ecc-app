@@ -8,7 +8,7 @@ import Grafik, { bulanPendek, Peringkat, persen, Stat } from '../components/Graf
 import DashboardKoordinator from '../components/DashboardKoordinator';
 import LaporanPrincipal from '../components/LaporanPrincipal';
 import HariIni from '../components/HariIni';
-import { labelKategori } from './Pengeluaran';
+import { labelKategori } from '../kas';
 import { METODE_LABEL, type MetodeBayar } from '@ecc/shared';
 
 const KAT: [string, string][] = [['course_fee', 'Biaya kursus'], ['buku', 'Buku'], ['ujian', 'Ujian / try out'], ['registrasi', 'Registrasi'], ['lainnya', 'Lain-lain']];

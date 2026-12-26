@@ -12,7 +12,7 @@ export const bulanLabel = (iso: string) => `${BULAN_ID[Number(iso.slice(5, 7)) -
 
 /** Status turunan: batal > lunas > sebagian > belum_bayar. Dipakai sebagai subquery `t`. */
 /** Tagihan lama tersimpan dengan awalan "Course fee"; dibaca sebagai "Biaya kursus" supaya istilahnya sama di semua halaman. */
-export const TAGIHAN_SQL = `SELECT t.id, t.nomor, t.siswa_id, t.jenis, t.enrollment_id, t.buku_id, t.ujian_id, t.qty, t.periode_mulai::text AS periode_mulai, t.periode_bulan,
+const tagihanSql = (dibayar: string) => `SELECT t.id, t.nomor, t.siswa_id, t.jenis, t.enrollment_id, t.buku_id, t.ujian_id, t.qty, t.periode_mulai::text AS periode_mulai, t.periode_bulan,
     regexp_replace(t.deskripsi, '^Course fee', 'Biaya kursus') AS deskripsi, t.jumlah_kotor::float8 AS jumlah_kotor, t.diskon::float8 AS diskon, t.diskon_alasan, t.jumlah::float8 AS jumlah, t.jatuh_tempo::text AS jatuh_tempo,
     t.batal, t.batal_alasan, t.created_at,
     COALESCE(t.program_id, (SELECT et.program_id FROM enrollment et WHERE et.id = t.enrollment_id), (SELECT bt.program_id FROM buku bt WHERE bt.id = t.buku_id), (SELECT ut.program_id FROM ujian ut WHERE ut.id = t.ujian_id))::int AS program_id,
@@ -20,7 +20,11 @@ export const TAGIHAN_SQL = `SELECT t.id, t.nomor, t.siswa_id, t.jenis, t.enrollm
     CASE WHEN t.batal THEN 'batal' WHEN COALESCE(p.total, 0) >= t.jumlah THEN 'lunas' WHEN COALESCE(p.total, 0) > 0 THEN 'sebagian' ELSE 'belum_bayar' END AS status,
     s.nama AS siswa_nama, s.no_induk, s.user_id AS siswa_user_id
   FROM tagihan t JOIN siswa s ON s.id = t.siswa_id
-  LEFT JOIN (SELECT tagihan_id, sum(jumlah) AS total FROM pembayaran GROUP BY tagihan_id) p ON p.tagihan_id = t.id`;
+  LEFT JOIN ${dibayar}`;
+/** Untuk membaca banyak tagihan sekaligus: semua pembayaran dijumlah satu kali. */
+export const TAGIHAN_SQL = tagihanSql('(SELECT tagihan_id, sum(jumlah) AS total FROM pembayaran GROUP BY tagihan_id) p ON p.tagihan_id = t.id');
+/** Isinya sama dengan TAGIHAN_SQL, untuk beberapa tagihan saja (satu tagihan, satu siswa, satu halaman): hanya pembayaran tagihan itu yang dijumlah. */
+export const TAGIHAN_SEDIKIT_SQL = tagihanSql('LATERAL (SELECT sum(b.jumlah) AS total FROM pembayaran b WHERE b.tagihan_id = t.id) p ON true');
 
 /** Mengunci baris tagihan sampai transaksi selesai, supaya dua permintaan bersamaan tidak sama-sama membaca sisa atau status yang lama. */
 export const kunciTagihan = (tx: Db, id: string) => tx.query('SELECT 1 FROM tagihan WHERE id = $1 FOR UPDATE', [id]);
@@ -180,7 +184,7 @@ export async function createCourseFeeBulanan(db: Db, o: { periode: string; actor
 /** Memasang diskon tagihan, mengganti diskon sebelumnya. 'gratis' = sebesar nilai tagihannya. Hak pengguna diperiksa pemanggilnya. */
 export async function aturDiskon(tx: Db, o: { id: string; diskon: number | 'gratis'; alasan: string; actor: string; ip?: string }) {
   await kunciTagihan(tx, o.id);
-  const [t] = await tx.query<{ jumlah_kotor: number; dibayar: number; batal: boolean; periode_bulan: number | null }>(`SELECT t.jumlah_kotor, t.dibayar, t.batal, t.periode_bulan FROM (${TAGIHAN_SQL}) t WHERE t.id = $1`, [o.id]);
+  const [t] = await tx.query<{ jumlah_kotor: number; dibayar: number; batal: boolean; periode_bulan: number | null }>(`SELECT t.jumlah_kotor, t.dibayar, t.batal, t.periode_bulan FROM (${TAGIHAN_SEDIKIT_SQL}) t WHERE t.id = $1`, [o.id]);
   if (!t) throw new AppError(404, 'NOT_FOUND', 'Tagihan tidak ditemukan.');
   if (t.batal) throw conflict('Tagihan sudah dibatalkan.');
   const diskon = o.diskon === 'gratis' ? t.jumlah_kotor : o.diskon;

@@ -10,7 +10,7 @@ import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import { batasTagihan } from '../../core/scope';
 import { metodeBayar, tanggalBayar } from '../../core/validators';
-import { kunciTagihan, TAGIHAN_SQL } from './service';
+import { kunciTagihan, TAGIHAN_SEDIKIT_SQL } from './service';
 
 const idSchema = z.guid();
 
@@ -63,10 +63,10 @@ export function klaimRoutes(db: Db, r: Router, loadOne: (req: Request, id: strin
     const riwayat = f.status === 'pending' ? null : batasTagihan(req.auth!, scopesOf(req.auth!.roles, 'unduh_tagihan', 'read'), args);
     if (riwayat) q += ` AND (${riwayat} OR (k.diputuskan_at AT TIME ZONE 'Asia/Jakarta')::date = (now() AT TIME ZONE 'Asia/Jakarta')::date)`;
     if (pq.q) { args.push(likePattern(pq.q)); q += ` AND (t.nomor ILIKE $${args.length} OR t.siswa_nama ILIKE $${args.length} OR t.no_induk ILIKE $${args.length})`; }
-    const from = `FROM pembayaran_klaim k JOIN (${TAGIHAN_SQL}) t ON t.id = k.tagihan_id WHERE k.status = $1 ${q}`;
+    const from = `FROM pembayaran_klaim k JOIN (${TAGIHAN_SEDIKIT_SQL}) t ON t.id = k.tagihan_id WHERE k.status = $1 ${q}`;
     const [c] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
     const items = await db.query(
-      `SELECT ${KLAIM_COLS}, t.nomor, t.siswa_nama, t.no_induk, t.deskripsi, t.sisa::float8 AS sisa ${from} ORDER BY k.created_at ASC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+      `SELECT ${KLAIM_COLS}, t.nomor, t.siswa_nama, t.no_induk, t.deskripsi, t.sisa::float8 AS sisa ${from} ORDER BY k.created_at ASC, k.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     res.json(paged(items, c!.n, pq));
   }));
 
@@ -94,7 +94,7 @@ export function klaimRoutes(db: Db, r: Router, loadOne: (req: Request, id: strin
         return;
       }
       await kunciTagihan(tx, k.tagihan_id);
-      const [t] = await tx.query<{ sisa: number; batal: boolean }>(`SELECT t.sisa::float8 AS sisa, t.batal FROM (${TAGIHAN_SQL}) t WHERE t.id = $1`, [k.tagihan_id]);
+      const [t] = await tx.query<{ sisa: number; batal: boolean }>(`SELECT t.sisa::float8 AS sisa, t.batal FROM (${TAGIHAN_SEDIKIT_SQL}) t WHERE t.id = $1`, [k.tagihan_id]);
       if (!t || t.batal) throw conflict('Tagihan sudah dibatalkan.');
       if (k.jumlah > t.sisa) throw conflict(`Jumlah melebihi sisa tagihan (Rp ${t.sisa.toLocaleString('id-ID')}). Tolak atau minta siswa mengajukan ulang.`);
       const [p] = await tx.query<{ id: string }>(

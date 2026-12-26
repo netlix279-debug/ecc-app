@@ -15,7 +15,7 @@ import { listApprovable } from '../approval/engine';
 import { batasPutusPegawai } from '../cuti/routes';
 import { antreanPengeluaran } from '../kas/pengeluaran';
 import { belumDitutup, PENGELUARAN_BULANAN, tutupSampai } from '../kas/service';
-import { hadirSejakMulai, masihGratis, TAGIHAN_SQL } from '../keuangan/service';
+import { hadirSejakMulai, masihGratis, TAGIHAN_SEDIKIT_SQL } from '../keuangan/service';
 import { antreanPayroll } from '../payroll/routes';
 import { sedangCuti } from '../siswa/jadwal';
 import { jumlahTanpaPengganti } from '../cuti/service';
@@ -65,8 +65,8 @@ export function dashboardRoutes(db: Db) {
     const [piutang] = await db.query<{ total: number; n: number; lewat_n: number; lewat_total: number }>(
       `SELECT COALESCE(sum(t.sisa),0)::float8 AS total, count(*)::int AS n,
               count(*) FILTER (WHERE t.jatuh_tempo::date < ${WIB})::int AS lewat_n, COALESCE(sum(t.sisa) FILTER (WHERE t.jatuh_tempo::date < ${WIB}),0)::float8 AS lewat_total
-         FROM (SELECT t.jatuh_tempo::text AS jatuh_tempo, (t.jumlah - COALESCE((SELECT sum(jumlah) FROM pembayaran p WHERE p.tagihan_id = t.id),0))::float8 AS sisa
-                 FROM tagihan t WHERE NOT t.batal) t WHERE t.sisa > 0`);
+         FROM (SELECT t.jatuh_tempo::text AS jatuh_tempo, (t.jumlah - COALESCE(p.total, 0))::float8 AS sisa
+                 FROM tagihan t LEFT JOIN (SELECT tagihan_id, sum(jumlah) AS total FROM pembayaran GROUP BY tagihan_id) p ON p.tagihan_id = t.id WHERE NOT t.batal) t WHERE t.sisa > 0`);
     res.json({
       ...(await rincianUang(db, bulan)),
       bulan, bulan_ini: { akrual: A[bulan] ?? zero(), kas: K[bulan] ?? zero() },
@@ -166,7 +166,7 @@ export function dashboardRoutes(db: Db) {
     const uang = !rekapUang && !sudahTutup ? null : bila('pembayaran', async (s, args) => {
       const b = dan(batasTagihan(auth, s, args));
       const rows = await db.query<{ metode: string; jenis: string; total: number; n: number }>(
-        `SELECT p.metode, t.jenis, sum(p.jumlah)::float8 AS total, (count(*) FILTER (WHERE p.jumlah > 0))::int AS n FROM pembayaran p JOIN (${TAGIHAN_SQL}) t ON t.id = p.tagihan_id WHERE p.tanggal_buku = ${WIB} ${b} GROUP BY p.metode, t.jenis`, args);
+        `SELECT p.metode, t.jenis, sum(p.jumlah)::float8 AS total, (count(*) FILTER (WHERE p.jumlah > 0))::int AS n FROM pembayaran p JOIN (${TAGIHAN_SEDIKIT_SQL}) t ON t.id = p.tagihan_id WHERE p.tanggal_buku = ${WIB} ${b} GROUP BY p.metode, t.jenis`, args);
       const per = (k: 'metode' | 'jenis') => Object.entries(rows.reduce<Record<string, number>>((o, x) => ({ ...o, [x[k]]: (o[x[k]] ?? 0) + x.total }), {})).map(([nama, total]) => ({ nama, total })).sort((x, y) => y.total - x.total);
       return { total: rows.reduce((n, x) => n + x.total, 0), jumlah: rows.reduce((n, x) => n + x.n, 0), per_metode: per('metode'), per_jenis: per('jenis') };
     });
@@ -218,7 +218,7 @@ export function dashboardRoutes(db: Db) {
     const ubahJadwal = scopesOf(a.roles, 'jadwal', 'update'), periksaBayar = scopesOf(a.roles, 'pembayaran', 'update');
     // hanya bagi yang boleh mengisi absensi baru: guru untuk kelasnya, SA, Admin, dan Staff untuk semua kelas
     const isiAbsensi = scopesOf(a.roles, 'absensi', 'create');
-    const klaim = async () => { const args: unknown[] = []; const b = batasTagihan(a, periksaBayar, args); return n(`SELECT count(*)::int AS n FROM pembayaran_klaim k JOIN (${TAGIHAN_SQL}) t ON t.id = k.tagihan_id WHERE k.status = 'pending' ${b ? `AND ${b}` : ''}`, args); };
+    const klaim = async () => { const args: unknown[] = []; const b = batasTagihan(a, periksaBayar, args); return n(`SELECT count(*)::int AS n FROM pembayaran_klaim k JOIN (${TAGIHAN_SEDIKIT_SQL}) t ON t.id = k.tagihan_id WHERE k.status = 'pending' ${b ? `AND ${b}` : ''}`, args); };
     const out = {
       ...(await antreanPengeluaran(db, a)),
       ...(await antreanPayroll(db, a)),

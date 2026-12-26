@@ -25,3 +25,4 @@ export { mulaiRealtime, useRealtime, satuPerSatu } from './realtime';
 export type { Kabar } from './realtime';
 export { default as IsianSekolah } from './IsianSekolah';
 export { useDataPendaftaran, useSekolah } from './dataPendaftaran';
+export { halaman, siapkanHalaman } from './halaman';

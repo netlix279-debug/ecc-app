@@ -119,6 +119,43 @@ describe('kabar langsung', () => {
   it('kursor lama, asal, atau dari server sebelumnya: muat ulang semuanya', async () => {
     for (const k of ['lama.3', 'x', '%00.1']) expect((await kabar('admin', k)).body.topik).toEqual(['semua']);
   });
+  it('siswa hanya dikabari bila datanya sendiri yang berubah; staf tetap dikabari', async () => {
+    const lain = await addUser(ctx.db, { email: 'lain@x.id', roles: ['Siswa'] });
+    tok.lain = (await loginAs(ctx.app, 'lain@x.id')).token;
+    await ctx.db.query(`INSERT INTO siswa (no_induk, user_id, nama, tgl_lahir, email) VALUES ('ECC-LAIN',$1,'Murid Lain','2000-01-01','lain@x.id')`, [lain]);
+    const app = createApp({ db: ctx.db, tahanMs: 300 });
+    const kursor = async () => (await kabar('sa', undefined, app)).body.kursor as string;
+    const topik = async (k: string, sejak: string) => (await kabar(k, sejak, app)).body;
+
+    let k = await kursor();
+    await request(app).patch(`/api/siswa/${siswaId}`).set(bearer(tok.sa!)).send({ hp: '081299999998' }).expect(204);
+    expect(await topik('siswa', k)).toMatchObject({ topik: ['siswa'], lain: true, luas: false });
+    expect((await topik('lain', k)).topik).toEqual([]);
+    expect((await topik('admin', k)).topik).toEqual(['siswa']);
+
+    // pengajuan siswa sampai ke dirinya sendiri dan ke staf, begitu juga keputusannya
+    k = await kursor();
+    const { body } = await request(app).post('/api/siswa-perubahan').set(bearer(tok.siswa!)).send({ sekolah: 'Homeschooling' }).expect(201);
+    expect((await topik('lain', k)).topik).toEqual([]);
+    expect(await topik('siswa', k)).toMatchObject({ topik: ['siswa-perubahan'], lain: false });
+    k = await kursor();
+    await request(app).post(`/api/siswa-perubahan/${body.id}/decide`).set(bearer(tok.sa!)).send({ decision: 'approve' }).expect(204);
+    expect(await topik('siswa', k)).toMatchObject({ topik: ['siswa-perubahan'], lain: true });
+    expect((await topik('lain', k)).topik).toEqual([]);
+  });
+  it('tagihan satu siswa hanya untuk siswa itu, tagihan massal untuk semua siswa dengan jeda', async () => {
+    const app = createApp({ db: ctx.db, tahanMs: 300 });
+    const kursor = async () => (await kabar('sa', undefined, app)).body.kursor as string;
+    let k = await kursor();
+    await request(app).post('/api/keuangan/tagihan').set(bearer(tok.sa!)).send({ siswa_id: siswaId, jenis: 'lainnya', keterangan: 'Kaos kelas', jumlah: 50000 }).expect(201);
+    expect((await kabar('siswa', k, app)).body.topik).toEqual(['keuangan']);
+    expect((await kabar('lain', k, app)).body.topik).toEqual([]);
+    expect((await kabar('guru', k, app)).body.topik).toEqual([]);
+    expect((await kabar('staff', k, app)).body.topik).toEqual(['keuangan']);
+    k = await kursor();
+    await request(app).post('/api/keuangan/tagihan/generate-bulanan').set(bearer(tok.sa!)).send({ periode: hariWib().slice(0, 7) }).expect(200);
+    for (const x of ['siswa', 'lain']) expect((await kabar(x, k, app)).body).toMatchObject({ topik: ['keuangan'], luas: true });
+  });
   it('yang tidak perlu dikabarkan', () => {
     for (const p of ['/api/auth/login', '/api/auth/refresh', '/api/public/registrasi/status', '/api/pesan/preview', '/api/pesan/inbox/1/baca', '/api/akademik/nilai', '/lain']) expect(topikDari(p)).toBeNull();
     expect(topikDari('/api/akademik/absensi')).toBe('absensi'); // memperbarui hitungan absensi belum disimpan

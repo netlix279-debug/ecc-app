@@ -14,7 +14,7 @@ import { metodeBayar, tanggalBayar, tanggalId } from '../../core/validators';
 import { koreksiRoutes } from '../kas/koreksi';
 import { klaimRoutes } from './klaim';
 import { kartuBayaran } from './kartu';
-import { BULAN, bukuUntuk, jualBuku, KWITANSI_SQL, createCourseFee, createCourseFeeBulanan, defaultPeriode, findTarif, gantiLevel, hadirSejakMulai, isPlacement, masihGratis, aturDiskon, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, TAGIHAN_SQL, tanggalDaftar, TIPE_LABEL, type Enr, type TarifTipe } from './service';
+import { BULAN, bukuUntuk, jualBuku, KWITANSI_SQL, createCourseFee, createCourseFeeBulanan, defaultPeriode, findTarif, gantiLevel, hadirSejakMulai, isPlacement, masihGratis, aturDiskon, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, TAGIHAN_SEDIKIT_SQL, TAGIHAN_SQL, tanggalDaftar, TIPE_LABEL, type Enr, type TarifTipe } from './service';
 import { assertLevelsValid } from '../siswa/service';
 
 const idSchema = z.guid();
@@ -34,7 +34,7 @@ export function keuanganRoutes(db: Db) {
   async function cekTagihan(d: Db, req: Request, id: string, modul: 'tagihan' | 'pembayaran' | 'keringanan') {
     const args: unknown[] = [id];
     const b = batasTagihan(actorOf(req), scopesOf(actorOf(req).roles, modul, 'update'), args);
-    const [t] = await d.query(`SELECT 1 FROM (${TAGIHAN_SQL}) t WHERE t.id = $1 ${b ? `AND ${b}` : ''}`, args);
+    const [t] = await d.query(`SELECT 1 FROM (${TAGIHAN_SEDIKIT_SQL}) t WHERE t.id = $1 ${b ? `AND ${b}` : ''}`, args);
     if (!t) throw new AppError(404, 'NOT_FOUND', 'Tagihan tidak ditemukan.');
   }
   /** Siswa yang boleh dibuatkan tagihan: koordinator hanya siswa programnya. */
@@ -206,17 +206,18 @@ export function keuanganRoutes(db: Db) {
     const { where: w0, args } = saringTagihan(req, pq.q, f);
     const bd = f.siswa_id ? null : batasDaftar(req, args);
     const where = bd ? `${w0 ? `${w0} AND` : 'WHERE'} (${bd} OR t.nomor = $${args.push(pq.q)})` : w0;
-    const [{ n, total_sisa, telat_n, telat_sisa }] = await db.query<{ n: number; total_sisa: number; telat_n: number; telat_sisa: number }>(
-      `SELECT count(*)::int AS n, COALESCE(sum(CASE WHEN t.status IN ('belum_bayar','sebagian') THEN t.sisa END), 0)::float8 AS total_sisa,
+    // yang belum lunas selalu di atas, mulai dari jatuh tempo paling lama; sisanya yang terbaru dulu
+    const urut = `(t.status IN ('belum_bayar','sebagian')) DESC, CASE WHEN t.status IN ('belum_bayar','sebagian') THEN t.jatuh_tempo END ASC, t.created_at DESC, t.nomor DESC`;
+    // satu kali baca untuk jumlah, total, dan urutannya; rincian hanya dibaca untuk halaman yang tampil
+    const [{ ids, n, total_sisa, telat_n, telat_sisa }] = await db.query<{ ids: string[]; n: number; total_sisa: number; telat_n: number; telat_sisa: number }>(
+      `WITH t AS MATERIALIZED (SELECT t.id, t.nomor, t.status, t.sisa, t.jatuh_tempo, t.created_at FROM (${req.scope === 'own' || f.siswa_id ? TAGIHAN_SEDIKIT_SQL : TAGIHAN_SQL}) t ${where})
+       SELECT count(*)::int AS n, COALESCE(sum(CASE WHEN t.status IN ('belum_bayar','sebagian') THEN t.sisa END), 0)::float8 AS total_sisa,
               count(*) FILTER (WHERE t.status IN ('belum_bayar','sebagian') AND ${TELAT})::int AS telat_n,
-              COALESCE(sum(t.sisa) FILTER (WHERE t.status IN ('belum_bayar','sebagian') AND ${TELAT}), 0)::float8 AS telat_sisa FROM (${TAGIHAN_SQL}) t ${where}`, args) as any;
+              COALESCE(sum(t.sisa) FILTER (WHERE t.status IN ('belum_bayar','sebagian') AND ${TELAT}), 0)::float8 AS telat_sisa,
+              ARRAY(SELECT t.id FROM t ORDER BY ${urut} LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)})::text[] AS ids FROM t`, args) as any;
     // total uang semua siswa bukan untuk Front Office; total satu siswa tetap perlu saat menerima pembayarannya
     const rekap = req.scope === 'own' || !!f.siswa_id || !!can(actorOf(req).roles, 'unduh_tagihan', 'read');
-    // yang belum lunas selalu di atas, mulai dari jatuh tempo paling lama; sisanya yang terbaru dulu
-    const urut = `(t.status IN ('belum_bayar','sebagian')) DESC, CASE WHEN t.status IN ('belum_bayar','sebagian') THEN t.jatuh_tempo END ASC, `;
-    const items = await db.query(
-      `SELECT t.* FROM (${TAGIHAN_SQL}) t ${where} ORDER BY ${urut}t.created_at DESC, t.nomor DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
-    const ids = items.map((x: any) => x.id);
+    const items = ids.length ? await db.query(`SELECT t.* FROM (${TAGIHAN_SEDIKIT_SQL}) t WHERE t.id = ANY($1::uuid[]) ORDER BY array_position($1::uuid[], t.id)`, [ids]) : [];
     const kl = ids.length ? await db.query<{ tagihan_id: string; status: string; alasan_tolak: string | null }>(
       `SELECT DISTINCT ON (tagihan_id) tagihan_id, status, alasan_tolak FROM pembayaran_klaim WHERE tagihan_id = ANY($1::uuid[]) ORDER BY tagihan_id, created_at DESC`, [ids]) : [];
     const klMap = new Map(kl.map((k) => [k.tagihan_id, k]));
@@ -234,7 +235,7 @@ export function keuanganRoutes(db: Db) {
   async function loadOne(req: Request, id: string) {
     const args: unknown[] = [id];
     const bt = batasTagihan(actorOf(req), req.scopes!, args);
-    const [t] = await db.query<any>(`SELECT t.* FROM (${TAGIHAN_SQL}) t WHERE t.id = $1 ${bt ? `AND ${bt}` : ''}`, args);
+    const [t] = await db.query<any>(`SELECT t.* FROM (${TAGIHAN_SEDIKIT_SQL}) t WHERE t.id = $1 ${bt ? `AND ${bt}` : ''}`, args);
     if (!t) throw new AppError(404, 'NOT_FOUND', 'Tagihan tidak ditemukan.');
     return untukPembaca(t, req);
   }
@@ -261,10 +262,19 @@ export function keuanganRoutes(db: Db) {
     if (bd) w.push(`(${bd} OR p.tanggal = ${HARI_INI}::text OR (p.created_at AT TIME ZONE 'Asia/Jakarta')::date = ${HARI_INI} OR p.nomor = $${args.push(pq.q)})`);
     if (f.metode) { args.push(f.metode); w.push(`p.metode = $${args.length}`); }
     if (pq.q) { args.push(likePattern(pq.q)); w.push(`(p.nomor ILIKE $${args.length} OR t.siswa_nama ILIKE $${args.length} OR t.no_induk ILIKE $${args.length} OR t.deskripsi ILIKE $${args.length})`); }
-    const from = `FROM (${KWITANSI_SQL}) p JOIN (${TAGIHAN_SQL}) t ON t.id = p.tagihan_id WHERE ${w.join(' AND ')}`;
-    const [c] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
-    const items = await db.query(
-      `SELECT p.*, t.siswa_nama, t.no_induk, t.deskripsi, t.jumlah AS total_tagihan ${from} ORDER BY p.tanggal DESC, p.created_at DESC, p.nomor DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+    // nomor kwitansi dihitung per tagihan, jadi untuk satu siswa cukup dari tagihannya sendiri
+    if (req.scope === 'own' || f.siswa_id) {
+      const milik = await db.query<{ id: string }>(`SELECT t.id FROM tagihan t JOIN siswa s ON s.id = t.siswa_id WHERE ${f.siswa_id ? 's.id' : 's.user_id'} = $1`, [f.siswa_id ?? actorOf(req).userId]);
+      w.push(`p.tagihan_id = ANY($${args.push(milik.map((x) => x.id))}::uuid[])`);
+    }
+    // satu kali baca untuk jumlah dan urutannya; rincian hanya dibaca untuk halaman yang tampil
+    const [c] = await db.query<{ n: number; ids: string[] }>(
+      `WITH x AS MATERIALIZED (SELECT p.id, p.tanggal, p.created_at, p.nomor FROM (${KWITANSI_SQL}) p JOIN (${TAGIHAN_SQL}) t ON t.id = p.tagihan_id WHERE ${w.join(' AND ')})
+       SELECT count(*)::int AS n, ARRAY(SELECT x.id FROM x ORDER BY x.tanggal DESC, x.created_at DESC, x.nomor DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)})::text[] AS ids FROM x`, args);
+    const induk = c!.ids.length ? (await db.query<{ id: string }>('SELECT DISTINCT tagihan_id AS id FROM pembayaran WHERE id = ANY($1::uuid[])', [c!.ids])).map((x) => x.id) : [];
+    const items = induk.length ? await db.query(
+      `SELECT p.*, t.siswa_nama, t.no_induk, t.deskripsi, t.jumlah AS total_tagihan FROM (${KWITANSI_SQL}) p JOIN (${TAGIHAN_SEDIKIT_SQL}) t ON t.id = p.tagihan_id
+        WHERE p.tagihan_id = ANY($1::uuid[]) AND p.id = ANY($2::uuid[]) ORDER BY array_position($2::uuid[], p.id)`, [induk, c!.ids]) : [];
     res.json({ ...paged(items.map((x) => kwitansiUntukPembaca(x, req)), c!.n, pq), hari_ini: perSiswa(req) && !f.siswa_id });
   }));
 
@@ -366,7 +376,7 @@ export function keuanganRoutes(db: Db) {
       return ids;
     });
     const kwitansi = bayar ? await db.query(
-      `SELECT p.*, t.siswa_nama, t.no_induk, t.deskripsi, t.jumlah AS total_tagihan FROM (${KWITANSI_SQL}) p JOIN (${TAGIHAN_SQL}) t ON t.id = p.tagihan_id WHERE p.tagihan_id = ANY($1::uuid[]) ORDER BY t.nomor`, [ids]) : [];
+      `SELECT p.*, t.siswa_nama, t.no_induk, t.deskripsi, t.jumlah AS total_tagihan FROM (${KWITANSI_SQL}) p JOIN (${TAGIHAN_SEDIKIT_SQL}) t ON t.id = p.tagihan_id WHERE p.tagihan_id = ANY($1::uuid[]) ORDER BY t.nomor`, [ids]) : [];
     res.status(201).json({ id: ids[0], ids, kwitansi });
   }));
 
@@ -397,7 +407,7 @@ export function keuanganRoutes(db: Db) {
     const catat = await db.transaction(async (tx) => {
       await kunciTagihan(tx, id);
       await cekTagihan(tx, req, id, 'pembayaran');
-      const [t] = await tx.query<{ sisa: number; batal: boolean }>(`SELECT t.sisa, t.batal FROM (${TAGIHAN_SQL}) t WHERE t.id = $1`, [id]);
+      const [t] = await tx.query<{ sisa: number; batal: boolean }>(`SELECT t.sisa, t.batal FROM (${TAGIHAN_SEDIKIT_SQL}) t WHERE t.id = $1`, [id]);
       if (!t) throw new AppError(404, 'NOT_FOUND', 'Tagihan tidak ditemukan.');
       if (t.batal) throw conflict('Tagihan sudah dibatalkan.');
       if (b.jumlah > t.sisa) throw invalid(`Melebihi sisa tagihan (Rp ${t.sisa.toLocaleString('id-ID')}).`, 'jumlah');
@@ -436,7 +446,7 @@ export function keuanganRoutes(db: Db) {
       const [ada] = await tx.query<{ id: string }>('SELECT id FROM tagihan WHERE id = $1 FOR UPDATE', [id]);
       if (!ada) throw new AppError(404, 'NOT_FOUND', 'Tagihan tidak ditemukan.');
       await cekTagihan(tx, req, id, 'keringanan');
-      const [t] = await tx.query<any>(`SELECT t.* FROM (${TAGIHAN_SQL}) t WHERE t.id = $1`, [id]);
+      const [t] = await tx.query<any>(`SELECT t.* FROM (${TAGIHAN_SEDIKIT_SQL}) t WHERE t.id = $1`, [id]);
       if (t.batal) throw conflict('Tagihan sudah dibatalkan.');
       if (t.dibayar > 0) throw conflict('Tagihan sudah memiliki pembayaran, tidak dapat diubah.');
       const [k] = await tx.query(`SELECT 1 FROM pembayaran_klaim WHERE tagihan_id = $1 AND status = 'pending'`, [id]);
@@ -463,7 +473,7 @@ export function keuanganRoutes(db: Db) {
     await db.transaction(async (tx) => {
       await kunciTagihan(tx, id);
       await cekTagihan(tx, req, id, 'keringanan');
-      const [t] = await tx.query<{ batal: boolean; dibayar: number; jenis: string; buku_id: string | null; qty: number }>(`SELECT t.batal, t.dibayar, t.jenis, t.buku_id, t.qty FROM (${TAGIHAN_SQL}) t WHERE t.id = $1`, [id]);
+      const [t] = await tx.query<{ batal: boolean; dibayar: number; jenis: string; buku_id: string | null; qty: number }>(`SELECT t.batal, t.dibayar, t.jenis, t.buku_id, t.qty FROM (${TAGIHAN_SEDIKIT_SQL}) t WHERE t.id = $1`, [id]);
       if (!t) throw new AppError(404, 'NOT_FOUND', 'Tagihan tidak ditemukan.');
       if (t.batal) throw conflict('Tagihan sudah dibatalkan.');
       if (t.dibayar > 0) throw conflict('Tagihan sudah memiliki pembayaran, tidak dapat dibatalkan.');

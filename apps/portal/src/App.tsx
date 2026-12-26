@@ -1,43 +1,55 @@
 import Loading from './components/Loading';
-import type { ReactElement } from 'react';
+import { Suspense, useEffect, type ReactElement } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { PORTAL_ROLES } from '@ecc/shared';
+import { halaman, siapkanHalaman } from '@ecc/ui';
 import { AuthProvider, useAuth } from './auth';
 import Layout from './components/Layout';
 import { MENU } from './menu';
-import AccessUsers from './pages/AccessUsers';
-import Audit from './pages/Audit';
-import Dashboard from './pages/Dashboard';
 import Login from './pages/Login';
-import Kalender from './pages/Kalender';
-import { AturPassword, LupaPassword } from './pages/LupaPassword';
-import Panduan from './pages/Panduan';
-import Absensi from './pages/Absensi';
-import Nilai from './pages/Nilai';
-import Pengaturan from './pages/Pengaturan';
-import Registrasi from './pages/Registrasi';
-import Siswa from './pages/Siswa';
-import Ujian from './pages/Ujian';
-import Raport from './pages/Raport';
-import Pesan from './pages/Pesan';
-import Cuti from './pages/Cuti';
-import Tagihan from './pages/Tagihan';
-import Tarif from './pages/Tarif';
-import Pengeluaran from './pages/Pengeluaran';
-import Payroll from './pages/Payroll';
-import SlipGaji from './pages/SlipGaji';
-import TutupBuku from './pages/TutupBuku';
-import Persetujuan from './pages/Persetujuan';
-import GantiPasswordAwal from './pages/GantiPasswordAwal';
-import Placeholder from './pages/Placeholder';
-import Profile from './pages/Profile';
-import ResourcePage from './pages/Resource';
-import Sekolah from './pages/Sekolah';
-import Ruang from './pages/Ruang';
 import { UiProvider } from './components/Ui';
 import VersiBaru from './components/VersiBaru';
 import './styles.css';
 import '@ecc/ui/ui.css';
+
+const AccessUsers = halaman(() => import('./pages/AccessUsers'));
+const Audit = halaman(() => import('./pages/Audit'));
+const Dashboard = halaman(() => import('./pages/Dashboard'));
+const Kalender = halaman(() => import('./pages/Kalender'));
+const Panduan = halaman(() => import('./pages/Panduan'));
+const Absensi = halaman(() => import('./pages/Absensi'));
+const Nilai = halaman(() => import('./pages/Nilai'));
+const Pengaturan = halaman(() => import('./pages/Pengaturan'));
+const Registrasi = halaman(() => import('./pages/Registrasi'));
+const Siswa = halaman(() => import('./pages/Siswa'));
+const Ujian = halaman(() => import('./pages/Ujian'));
+const Raport = halaman(() => import('./pages/Raport'));
+const Pesan = halaman(() => import('./pages/Pesan'));
+const Cuti = halaman(() => import('./pages/Cuti'));
+const Tagihan = halaman(() => import('./pages/Tagihan'));
+const Tarif = halaman(() => import('./pages/Tarif'));
+const Pengeluaran = halaman(() => import('./pages/Pengeluaran'));
+const Payroll = halaman(() => import('./pages/Payroll'));
+const SlipGaji = halaman(() => import('./pages/SlipGaji'));
+const TutupBuku = halaman(() => import('./pages/TutupBuku'));
+const Persetujuan = halaman(() => import('./pages/Persetujuan'));
+const GantiPasswordAwal = halaman(() => import('./pages/GantiPasswordAwal'));
+const Placeholder = halaman(() => import('./pages/Placeholder'));
+const Profile = halaman(() => import('./pages/Profile'));
+const ResourcePage = halaman(() => import('./pages/Resource'));
+const Sekolah = halaman(() => import('./pages/Sekolah'));
+const Ruang = halaman(() => import('./pages/Ruang'));
+const AturPassword = halaman(() => import('./pages/LupaPassword').then((m) => ({ default: m.AturPassword })));
+const LupaPassword = halaman(() => import('./pages/LupaPassword').then((m) => ({ default: m.LupaPassword })));
+
+/** Halaman per alamat, diunduh lebih dulu saat portal dibuka langsung di alamat itu. */
+const AWAL: Record<string, { muat: () => Promise<void> }> = {
+  '': Dashboard, access: AccessUsers, audit: Audit, guru: ResourcePage, level: ResourcePage, buku: ResourcePage, jadwal: ResourcePage, siswa: Siswa, registrasi: Registrasi, absensi: Absensi, nilai: Nilai,
+  ujian: Ujian, raport: Raport, cuti: Cuti, tagihan: Tagihan, tarif: Tarif, pengeluaran: Pengeluaran, 'tutup-buku': TutupBuku, payroll: Payroll, 'slip-gaji': SlipGaji, pengaturan: Pengaturan, kalender: Kalender,
+  pesan: Pesan, sekolah: Sekolah, ruang: Ruang, approval: Persetujuan, panduan: Panduan, profile: Profile, 'atur-password': AturPassword, 'lupa-password': LupaPassword,
+};
+// bersamaan dengan pemeriksaan sesi, supaya halamannya tidak menunggu giliran
+void AWAL[window.location.pathname.split('/')[1] ?? '']?.muat();
 
 const PLACEHOLDER_ROUTES = MENU.flatMap((s) => s.items).filter((i) => i.phase);
 
@@ -52,6 +64,8 @@ function Shell() {
   const auth = useAuth();
   const { user, loading, logout, hasRole } = auth;
   const { pathname } = useLocation();
+  const masuk = !!user && hasRole(...PORTAL_ROLES);
+  useEffect(() => (masuk ? siapkanHalaman(Object.values(AWAL)) : undefined), [masuk]);
   if (pathname === '/atur-password') return <AturPassword />;
   if (loading) return <div className="center"><Loading /></div>;
   if (!user) return pathname === '/lupa-password' ? <LupaPassword /> : <Login />;
@@ -97,5 +111,5 @@ function Shell() {
 }
 
 export default function App() {
-  return <AuthProvider><UiProvider><VersiBaru /><Shell /></UiProvider></AuthProvider>;
+  return <AuthProvider><UiProvider><VersiBaru /><Suspense fallback={<div className="center"><Loading /></div>}><Shell /></Suspense></UiProvider></AuthProvider>;
 }

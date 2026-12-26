@@ -69,7 +69,8 @@ export function batasTagihan(auth: AuthContext, scopes: readonly Scope[], args: 
   if (scopes.includes('program')) {
     args.push(auth.program_ids);
     const p = `$${args.length}::int[]`;
-    const ikut = (cocok: string) => `EXISTS (SELECT 1 FROM enrollment et WHERE et.siswa_id = t.siswa_id AND ${cocok})`;
+    // IN, bukan EXISTS: daftar siswanya dihitung sekali, bukan sekali per tagihan
+    const ikut = (cocok: string) => `t.siswa_id IN (SELECT et.siswa_id FROM enrollment et WHERE ${cocok})`;
     boleh.push(`(t.program_id = ANY(${p}) OR (t.program_id IS NULL AND ${ikut(`et.program_id = ANY(${p})`)} AND (t.jenis = 'registrasi' OR NOT ${ikut(`et.program_id <> ALL(${p})`)})))`);
   }
   if (scopes.includes('own')) { args.push(auth.userId); boleh.push(`t.siswa_user_id = $${args.length}`); }

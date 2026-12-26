@@ -40,9 +40,9 @@ export function createApp({ db, tahanMs }: { db: Db; tahanMs?: number }) {
   app.use(express.json({ limit: '4mb' }));
   app.use(cookieParser());
   app.get('/health', (_req, res) => res.json({ ok: true }));
-  const realtime = createRealtime(tahanMs);
+  const realtime = createRealtime(db, tahanMs);
   app.use(realtime.catat);
-  app.use('/api/realtime', realtime.rute(db));
+  app.use('/api/realtime', realtime.rute());
   app.use('/api/auth', authRoutes(db));
   app.use('/api/access', accessRoutes(db));
   app.use('/api/audit', auditRoutes(db));

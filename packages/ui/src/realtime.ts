@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react';
 
-/** `topik` = jenis data yang berubah ('semua' = muat ulang semuanya). `lain` = ada perubahan dari orang lain, bukan dari akun ini sendiri. */
-export interface Kabar { kursor: string; topik: string[]; lain: boolean }
+/** `topik` = jenis data yang berubah ('semua' = muat ulang semuanya). `lain` = ada perubahan dari orang lain, bukan dari akun ini sendiri. `luas` = banyak pengguna dikabari bersamaan. */
+export interface Kabar { kursor: string; topik: string[]; lain: boolean; luas?: boolean }
 type Pendengar = (k: Kabar) => void;
 const pendengar = new Set<Pendengar>();
 const BATAS_MS = 40_000;
+/** Kabar untuk banyak pengguna dimuat ulang pada saat yang acak dalam rentang ini, supaya server tidak menerima semuanya sekaligus. */
+const SEBAR_MS = 5_000;
 
 /** Menunggu kabar perubahan dari server selama halaman terbuka. Mengembalikan fungsi untuk berhenti. Putus koneksi: mencoba lagi dengan jeda yang makin panjang. */
 export function mulaiRealtime(ambil: (path: string, signal: AbortSignal) => Promise<Kabar>): () => void {
@@ -26,8 +28,10 @@ export function mulaiRealtime(ambil: (path: string, signal: AbortSignal) => Prom
         gagal = 0;
         const pertama = !kursor;
         kursor = k.kursor;
-        if (k.topik.length) for (const f of [...pendengar]) f(k);
-        else if (!pertama && Date.now() - awal < 1000) await jeda(2000);
+        if (k.topik.length) {
+          if (k.luas) await jeda(Math.random() * SEBAR_MS);
+          if (hidup) for (const f of [...pendengar]) f(k);
+        } else if (!pertama && Date.now() - awal < 1000) await jeda(2000);
       } catch {
         if (hidup) await jeda(Math.min(60_000, 1000 * 2 ** ++gagal));
       } finally { clearTimeout(batas); }

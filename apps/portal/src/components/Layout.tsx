@@ -1,10 +1,10 @@
 import { ChevronDown, CircleHelp, Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth';
-import { MENU_BANYAK, SEGMEN_TERBUKA, titleFor, visibleMenu } from '../menu';
-import { alamatPanduan } from '../pages/Panduan';
-import { PANDUAN } from '../panduan';
+import { MENU, MENU_BANYAK, SEGMEN_TERBUKA, titleFor, visibleMenu } from '../menu';
+import { alamatPanduan } from '../alamatPanduan';
+import Loading from './Loading';
 import UserMenu from './UserMenu';
 import CariPortal from './CariPortal';
 import NotifBell from './NotifBell';
@@ -74,7 +74,7 @@ function LayoutInner() {
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [segmen, setSegmen] = useState(segmenAwal);
   // tombol panduan membuka panduan halaman yang sedang dibuka
-  const panduan = PANDUAN[pathname] ? alamatPanduan(pathname) : '/panduan';
+  const panduan = MENU.some((s) => s.items.some((i) => i.to === pathname)) ? alamatPanduan(pathname) : '/panduan';
   const segments = visibleMenu(auth);
   const banyak = segments.reduce((n, s) => n + s.items.length, 0) > MENU_BANYAK;
   const iniHalaman = (to: string) => (to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(to + '/'));
@@ -150,7 +150,7 @@ function LayoutInner() {
           <CariPortal />
           <div className="nav-right"><Link className="icon-btn" data-tur="manual" to={panduan} aria-label="User manual" title="User manual"><CircleHelp size={20} /></Link><NotifBell /><UserMenu onTur={() => { setDrawer(false); setTur(true); }} /></div>
         </header>
-        <main className="page"><Outlet key={(state as { cari?: number } | null)?.cari} /></main>
+        <main className="page"><Suspense fallback={<Loading />}><Outlet key={(state as { cari?: number } | null)?.cari} /></Suspense></main>
       </div>
       {tur && <Tur userId={userId} mobile={mobile} onSelesai={() => setTur(false)} />}
     </div>
