@@ -38,6 +38,8 @@ export const RESOURCES: Record<Resource['key'], Resource> = {
       { key: 'program_id', label: 'Program', type: 'select', source: 'programs', required: true },
       { key: 'nama', label: 'Nama level', type: 'text', required: true },
       { key: 'urutan', label: 'Urutan', type: 'number' },
+      { key: 'dapat_coding', label: 'Dapat Coding gratis', type: 'bool', hint: 'Siswa level ini mendapat pertemuan gratis di level Coding yang jumlah pertemuan gratisnya diisi' },
+      { key: 'pertemuan_gratis', label: 'Jumlah pertemuan gratis', type: 'number', hideInTable: true, hint: 'Hanya untuk level yang digratiskan, misalnya Coding Level 1. Isi 0 bila tidak ada' },
     ],
   },
   buku: {

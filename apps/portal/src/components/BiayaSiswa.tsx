@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { InputRupiah } from '@ecc/ui';
+import { hariIniWib, InputRupiah } from '@ecc/ui';
 import { api } from '../api';
 import { useForm } from '../form';
 import Field from './Field';
@@ -8,7 +8,7 @@ import Loading from './Loading';
 import { ui } from './Ui';
 
 interface Item {
-  id: string; program: string; level: string; level_id: string; placement: boolean; gratis: boolean; diskon: number; alasan: string | null;
+  id: string; program: string; level: string; level_id: string; placement: boolean; gratis: boolean; masa_gratis: boolean; pertemuan_gratis: number | null; hadir: number; diskon: number; alasan: string | null;
   tarif: number | null; bayar_per_bulan: number | null; levels: { id: string; nama: string }[];
   buku: { id: string; judul: string; harga: number; ditagih: boolean }[];
 }
@@ -37,7 +37,13 @@ function Kartu({ it, canDiskon, reload }: { it: Item; canDiskon: boolean; reload
   const [f, setF] = useState({ diskon: String(it.diskon), alasan: it.alasan ?? '' });
   const [level, setLevel] = useState(it.level_id);
   const [ganti, setGanti] = useState(false);
-  const fm = useForm();
+  const [periode, setPeriode] = useState(hariIniWib().slice(0, 7));
+  const [lanjut, setLanjut] = useState(false);
+  const fm = useForm(), fl = useForm();
+  const berbayar = fl.submit(async () => {
+    await api(`/keuangan/enrollment/${it.id}/berbayar`, { method: 'POST', body: JSON.stringify({ periode }) });
+    ui.toast('Tagihan pertama dibuat.'); setLanjut(false); await reload();
+  });
   const simpan = fm.submit(async () => {
     await api(`/keuangan/enrollment/${it.id}/biaya`, { method: 'PUT', body: JSON.stringify({ diskon: Number(f.diskon) || 0, alasan: f.alasan || undefined }) });
     ui.toast('Diskon disimpan. Berlaku untuk tagihan bulanan berikutnya.'); setEdit(false); await reload();
@@ -45,6 +51,14 @@ function Kartu({ it, canDiskon, reload }: { it: Item; canDiskon: boolean; reload
   return (
     <div className="card-lite">
       <p><strong>{it.program}</strong> - {it.level}{it.gratis && <span className="badge">gratis</span>}</p>
+      {it.masa_gratis && <div className="stack">
+        <p style={{ margin: 0 }}>Pertemuan gratis terpakai <strong>{Math.min(it.hadir, it.pertemuan_gratis!)} dari {it.pertemuan_gratis}</strong>. {it.hadir >= it.pertemuan_gratis! ? 'Jatahnya sudah habis. Lanjutkan berbayar, atau hentikan programnya di tabel Program.' : 'Biaya kursus belum ditagih.'}</p>
+        {lanjut ? <form className="stack" onSubmit={berbayar} noValidate>
+          <Field label="Mulai ditagih bulan" name="periode" error={fl.errors.periode} hint="Dibuat sebagai tagihan bulanan. Untuk membayar paket, batalkan tagihan ini lalu buat tagihan paket."><input type="month" required value={periode} onChange={(e) => setPeriode(e.target.value)} /></Field>
+          {fl.error && <p className="error" role="alert">{fl.error}</p>}
+          <div className="actions"><button className="primary" disabled={fl.busy}>Buat tagihan pertama</button><button type="button" onClick={() => { fl.clear(); setLanjut(false); }}>Batal</button></div>
+        </form> : <div className="actions"><button onClick={() => setLanjut(true)}>Lanjut berbayar</button></div>}
+      </div>}
       {it.placement ? <p className="muted">Level masih Placement Test. Tetapkan level setelah tes untuk menagih biaya kursus dan buku.</p> : (
         <dl className="kv">
           <div><dt>Tarif bulanan</dt><dd>{it.tarif === null ? 'Belum diatur' : rp(it.tarif)}</dd></div>

@@ -1,4 +1,4 @@
-import { can, canCreateRequest, canDecide, isApprover, scopesOf } from '@ecc/shared';
+import { can, canCreateRequest, canDecide, isApprover, JENIS_TARIF, scopesOf, TIPE_BAYAR } from '@ecc/shared';
 import { Router, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
@@ -14,11 +14,11 @@ import { metodeBayar, tanggalBayar, tanggalId } from '../../core/validators';
 import { koreksiRoutes } from '../kas/koreksi';
 import { klaimRoutes } from './klaim';
 import { kartuBayaran } from './kartu';
-import { BULAN, bukuUntuk, jualBuku, KWITANSI_SQL, createCourseFee, createCourseFeeBulanan, defaultPeriode, findTarif, gantiLevel, isPlacement, aturDiskon, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, TAGIHAN_SQL, tanggalDaftar, TIPE_LABEL, type TarifTipe } from './service';
+import { BULAN, bukuUntuk, jualBuku, KWITANSI_SQL, createCourseFee, createCourseFeeBulanan, defaultPeriode, findTarif, gantiLevel, hadirSejakMulai, isPlacement, masihGratis, aturDiskon, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, TAGIHAN_SQL, tanggalDaftar, TIPE_LABEL, type Enr, type TarifTipe } from './service';
 import { assertLevelsValid } from '../siswa/service';
 
 const idSchema = z.guid();
-const tipeSchema = z.enum(['bulanan', 'paket4', 'paket6']);
+const tipeSchema = z.enum(TIPE_BAYAR);
 const periodeSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])(-01)?$/, 'Format periode YYYY-MM');
 const rupiah = z.coerce.number({ error: 'Harus berupa angka' }).int('Harus bilangan bulat').min(0, 'Tidak boleh negatif').max(10_000_000_000);
 const actorOf = (req: Request) => req.auth!;
@@ -55,7 +55,7 @@ export function keuanganRoutes(db: Db) {
   }
 
   /* ===================== TARIF ===================== */
-  const tarifSchema = z.object({ program_id: z.coerce.number().int().positive(), level_id: idSchema.nullable().optional(), tipe: tipeSchema, harga: rupiah });
+  const tarifSchema = z.object({ program_id: z.coerce.number().int().positive(), level_id: idSchema.nullable().optional(), tipe: z.enum(JENIS_TARIF), harga: rupiah });
   const TANPA_LEVEL = `'00000000-0000-0000-0000-000000000000'::uuid`;
   async function periksaTarif(req: Request, b: { program_id: number; level_id?: string | null }) {
     if (!bolehProgram(actorOf(req), 'tarif', 'create', b.program_id)) throw invalid('Program ini di luar yang Anda pegang.', 'program_id');
@@ -480,7 +480,7 @@ export function keuanganRoutes(db: Db) {
     await cekSiswa(db, req, id);
     const args: unknown[] = [id];
     const enrs = await db.query<any>(
-      `SELECT e.id, e.program_id, e.level_id, e.gratis, e.diskon_cf::float8 AS diskon, e.diskon_cf_alasan AS alasan, p.name AS program, l.nama AS level
+      `SELECT e.id, e.program_id, e.level_id, e.gratis, e.diskon_cf::float8 AS diskon, e.diskon_cf_alasan AS alasan, ${masihGratis('e')} AS masa_gratis, e.pertemuan_gratis, ${hadirSejakMulai('e')} AS hadir, p.name AS program, l.nama AS level
          FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
         WHERE e.siswa_id = $1 AND e.status = 'active' ${enrDitagih(req, args)} ORDER BY p.id`, args);
     const items = [];
@@ -491,7 +491,7 @@ export function keuanganRoutes(db: Db) {
         return { id: b.id, judul: b.judul, harga: b.harga_jual, ditagih: !!t };
       }));
       const levels = await db.query(`SELECT id, nama FROM levels WHERE program_id = $1 AND (status = 'approved' OR id = $2) ORDER BY urutan`, [e.program_id, e.level_id]);
-      items.push({ ...e, placement: isPlacement(e.level), tarif, bayar_per_bulan: tarif === null ? null : e.gratis ? 0 : Math.max(0, tarif - e.diskon), buku, levels });
+      items.push({ ...e, placement: isPlacement(e.level), tarif, bayar_per_bulan: tarif === null ? null : e.gratis || e.masa_gratis ? 0 : Math.max(0, tarif - e.diskon), buku, levels });
     }
     res.json({ items, periode_default: defaultPeriode(), canDiskon: bolehKeringanan(req) });
   }));
@@ -508,6 +508,24 @@ export function keuanganRoutes(db: Db) {
     await db.query('UPDATE enrollment SET diskon_cf = $2::bigint, diskon_cf_alasan = $3 WHERE id = $1', [eid, b.diskon, b.diskon > 0 ? b.alasan : null]);
     await audit(db, { actorId: actorOf(req).userId, action: 'enrollment_diskon', entity: 'enrollment', entityId: eid, meta: b, ip: req.ip });
     res.status(204).end();
+  }));
+
+  /** Siswa melanjutkan program setelah pertemuan gratisnya: biaya kursus mulai ditagih dari bulan yang dipilih. */
+  r.post('/enrollment/:eid/berbayar', authorize('tagihan', 'create'), h(async (req, res) => {
+    const eid = idSchema.parse(req.params.eid);
+    const b = z.object({ periode: periodeSchema, tipe: tipeSchema.default('bulanan') }).parse(req.body);
+    await cekEnrollment(req, eid);
+    const id = await db.transaction(async (tx) => {
+      const [e] = await tx.query<Enr>(
+        `UPDATE enrollment e SET berbayar_sejak = (now() AT TIME ZONE 'Asia/Jakarta')::date FROM programs p, levels l
+          WHERE e.id = $1 AND ${masihGratis('e')} AND p.id = e.program_id AND l.id = e.level_id
+          RETURNING e.id, e.siswa_id, e.program_id, e.level_id, e.gratis, p.name AS program, l.nama AS level`, [eid]);
+      if (!e) throw conflict('Program ini sudah berbayar.');
+      const tagihan = await createCourseFee(tx, { enrollment: e, tipe: b.tipe, periode: b.periode, actor: actorOf(req).userId });
+      await audit(tx, { actorId: actorOf(req).userId, action: 'enrollment_berbayar', entity: 'enrollment', entityId: eid, meta: b, ip: req.ip });
+      return tagihan;
+    });
+    res.status(201).json({ id });
   }));
 
   /** Buku level tujuan untuk dialog ganti level. `ditagih`: siswa sudah punya tagihan buku itu, jadi tidak ditagihkan lagi. */
@@ -555,7 +573,7 @@ export function keuanganRoutes(db: Db) {
     const bb = batas(actorOf(req), req.scopes!, argsBuku, { program: 'b.program_id' });
     const semua = await db.query<any>(
       `SELECT b.id, b.judul, b.harga_jual::float8 AS harga_jual, b.stok, concat_ws(' ', p.name, l.nama) AS untuk FROM buku b LEFT JOIN programs p ON p.id = b.program_id LEFT JOIN levels l ON l.id = b.level_id
-        WHERE b.status = 'approved' ${bb ? `AND ${bb}` : ''} ORDER BY p.id NULLS LAST, l.urutan NULLS FIRST, b.judul`, argsBuku);
+        WHERE b.status = 'approved' AND b.harga_jual IS NOT NULL ${bb ? `AND ${bb}` : ''} ORDER BY p.id NULLS LAST, l.urutan NULLS FIRST, b.judul`, argsBuku);
     res.json({ program, lain: semua.filter((b) => !tampil.has(b.id)).map((b) => ({ ...buku(b), untuk: b.untuk })) });
   }));
 

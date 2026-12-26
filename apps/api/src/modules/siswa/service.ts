@@ -6,7 +6,7 @@ import type { Db } from '../../core/db';
 import { AppError, conflict, invalid } from '../../core/errors';
 import { hashPassword } from '../../core/security';
 import { emailId, namaOrang, phoneId, tanggalId } from '../../core/validators';
-import { isPlacement } from '../keuangan/service';
+import { isPlacement, jatahGratis } from '../keuangan/service';
 
 const phone = phoneId;
 const opt = (s: z.ZodTypeAny) => z.preprocess((v) => (v === '' ? null : v), s.nullable().default(null));
@@ -101,7 +101,8 @@ export async function createSiswa(
     [noInduk, userId, b.nama, b.tgl_lahir, b.jenis_kelamin, b.alamat, b.hp, b.email, b.sekolah, b.wali_nama, b.wali_hp, b.wali_hubungan, o.actorId,
      b.kelas_sekolah, b.kecamatan, b.asal_info, b.tujuan_kursus, !!o.promosi],
   );
-  for (const p of picks) await tx.query('INSERT INTO enrollment (siswa_id, program_id, level_id) VALUES ($1,$2,$3)', [s!.id, p.program_id, p.level_id]);
+  for (const p of picks)
+    await tx.query('INSERT INTO enrollment (siswa_id, program_id, level_id, pertemuan_gratis) VALUES ($1,$2,$3,$4)', [s!.id, p.program_id, p.level_id, await jatahGratis(tx, p.level_id, picks.map((x) => x.level_id))]);
   await audit(tx, { actorId: o.actorId, action: 'siswa_create', entity: 'siswa', entityId: s!.id, ip: o.ip });
   return s!.id;
 }

@@ -1,4 +1,5 @@
 import { Trash2 } from 'lucide-react';
+import { JENIS_TARIF_LABEL } from '@ecc/shared';
 import { tglJam, useRealtime } from '@ecc/ui';
 import SetujuiSemua from '../components/SetujuiSemua';
 import Aksi from '../components/Aksi';
@@ -15,7 +16,7 @@ import { useEffect } from 'react';
 import { rp } from './Tagihan';
 
 interface Row { id: string; program_id: number; program: string; level_id: string | null; level: string | null; tipe: string; harga: number }
-const TIPE: Record<string, string> = { bulanan: 'Bulanan (per bulan)', paket4: 'Paket 4 bulan (total)', paket6: 'Paket 6 bulan (total)' };
+const TIPE: Record<string, string> = JENIS_TARIF_LABEL;
 
 interface Usulan { id: string; program: string; level: string | null; tipe: string; harga: number | null; harga_lama: number | null; status: string; reason: string | null; requested_by_name: string | null; decided_by_name: string | null; created_at: string; milik: boolean; boleh: boolean }
 const STATUS: Record<string, [string, string]> = { pending: ['Menunggu', 'pending'], approved: ['Disetujui', 'approved'], rejected: ['Ditolak', 'rejected'], cancelled: ['Dibatalkan', 'cancelled'] };
@@ -77,7 +78,7 @@ export default function Tarif() {
   return (
     <div className="stack">
       {msg && <p className="notice" role="status">{msg}</p>}
-      <p className="muted" style={{ margin: 0 }}>Tarif level tertentu didahulukan; jika tidak ada dipakai tarif umum program. Paket 4/6 bulan adalah harga total paket.</p>
+      <p className="muted" style={{ margin: 0 }}>Tarif level tertentu didahulukan; jika tidak ada dipakai tarif umum program. Harga paket adalah harga total untuk semua bulannya. Tarif ujian / try out terisi otomatis saat ujian baru dibuat.</p>
       <AdaPersetujuan jenis="tarif" isi="usulan tarif" />
       {(canDecide || canPropose) && <DaftarUsulan tick={tick} onChanged={() => setTick((t) => t + 1)} />}
       {(canWrite || canPropose) && (
