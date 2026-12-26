@@ -81,13 +81,10 @@ describe('pengeluaran: siapa mengajukan, menyetujui, dan membayar', () => {
     for (const id of [pas, kurang]) await api('post', `/pengeluaran/${id}/cancel`, 'front').expect(204);
   });
 
-  it('gaji hanya diajukan HR, disetujui Principal, satu kali per bulan, tanpa nama dan lampiran', async () => {
+  it('gaji tidak ditulis di sini, hanya datang dari Payroll; catatan lama tetap diputuskan Principal, tanpa lampiran', async () => {
     const isi = { kategori: 'gaji', jumlah: 9_000_000, sumber: 'rekening', keterangan: 'Gaji Bu Satu 9 juta', penerima: 'Bu Satu', periode: '2026-11' };
-    for (const k of ['admin', 'front', 'staff', 'kp']) await api('post', '/pengeluaran', k, isi).expect(403);
-    await api('post', '/pengeluaran', 'hr', { ...isi, sumber: 'loket' }).expect(400);
-    await api('post', '/pengeluaran', 'hr', { ...isi, periode: undefined }).expect(400);
-    const id = (await api('post', '/pengeluaran', 'hr', isi).expect(201)).body.id;
-    await api('post', '/pengeluaran', 'hr', isi).expect(409);
+    for (const k of ['admin', 'front', 'staff', 'hr', 'sa']) await api('post', '/pengeluaran', k, isi).expect(400);
+    const id = (await ctx.db.query<{ id: string }>(`INSERT INTO pengeluaran (nomor, kategori, keterangan, jumlah, sumber, periode, requested_by) SELECT 'EXP-LAMA', 'gaji', 'Gaji dan honor November 2026', $1, 'rekening', '2026-11-01', id FROM users WHERE email LIKE 'hr%' RETURNING id`, [isi.jumlah]))[0]!.id;
     const x = await get(`/pengeluaran/${id}`, 'hr');
     expect([x.keterangan, x.penerima, x.boleh_lampir]).toEqual(['Gaji dan honor November 2026', null, false]);
     await api('post', `/pengeluaran/${id}/bukti`, 'hr', { bukti: { nama: 'slip.png', tipe: 'image/png', data: PNG } }).expect(403);

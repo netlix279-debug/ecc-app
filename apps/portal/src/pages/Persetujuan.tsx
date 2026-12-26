@@ -7,6 +7,7 @@ import { tabSetuju, type JenisSetuju } from '../persetujuan';
 import Approvals from './Approvals';
 import { DaftarKoreksi } from '../components/Koreksi';
 import { CutiMenunggu } from './Cuti';
+import { PayrollMenunggu } from './Payroll';
 import { PengeluaranMenunggu } from './Pengeluaran';
 import PerubahanSiswa from './PerubahanSiswa';
 import Pesan from './Pesan';
@@ -19,6 +20,7 @@ const ISI: Record<JenisSetuju, () => ReactNode> = {
   registrasi: () => <Registrasi menunggu />,
   bayar: () => <KlaimQueue />,
   pengeluaran: () => <PengeluaranMenunggu />,
+  payroll: () => <PayrollMenunggu />,
   koreksi: () => <DaftarKoreksi menunggu />,
   selisih: () => <SelisihMenunggu />,
   siswa: () => <PerubahanSiswa />,

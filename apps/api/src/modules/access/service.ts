@@ -117,7 +117,8 @@ export async function updateUser(
   await db.transaction(async (tx) => {
     await tx.query(
       `UPDATE users SET name = COALESCE($2, name), status = COALESCE($3, status),
-              password_hash = COALESCE($4, password_hash), ganti_password = CASE WHEN $4::text IS NULL THEN ganti_password ELSE $5::boolean END, updated_at = now() WHERE id = $1`,
+              password_hash = COALESCE($4, password_hash), ganti_password = CASE WHEN $4::text IS NULL THEN ganti_password ELSE $5::boolean END,
+              slip_dibuka_at = CASE WHEN $4::text IS NOT NULL AND $5::boolean THEN NULL ELSE slip_dibuka_at END, updated_at = now() WHERE id = $1`,
       [id, patch.name?.trim() ?? null, patch.status ?? null, hash, id !== actor.userId],
     );
     if (patch.status === 'inactive' || hash) { await revokeSessions(tx, id); await clearReset(tx, id); }

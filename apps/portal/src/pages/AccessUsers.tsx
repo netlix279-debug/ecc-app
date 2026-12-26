@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Power, PowerOff, Trash2, Undo2, UserCog } from 'lucide-react';
 import Aksi from '../components/Aksi';
-import { PASSWORD_MIN_PORTAL, ROLES, ROLE_LABEL, canManageAccount, type Role } from '@ecc/shared';
+import { PASSWORD_MIN_PORTAL, ROLES, ROLE_LABEL, canManageAccount, peringatanGabungPeran, type Role } from '@ecc/shared';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import Field from '../components/Field';
@@ -49,6 +49,7 @@ function RoleDialog({ r, lk, bolehPeran, onClose, onSave }: { r: Row; lk: Lookup
           {PERAN_STAF.filter(bolehPeran).map((x) => <label key={x} className="check"><input type="checkbox" checked={roles.includes(x)} onChange={() => setRoles(roles.includes(x) ? roles.filter((y) => y !== x) : [...roles, x])} />{ROLE_LABEL[x]}</label>)}
         </fieldset>
         <PilihPegangan roles={roles} nilai={p} onChange={setP} lk={lk} />
+        {peringatanGabungPeran(roles) && <p className="peringatan" role="status">{peringatanGabungPeran(roles)}</p>}
         {kurang && <small className="field-error" role="alert">{kurang}</small>}
         <div className="actions end"><button onClick={onClose}>Batal</button><button className="primary" disabled={!!kurang || sama} onClick={() => onSave(roles, p)}>Simpan peran</button></div>
         <TutupX onClick={onClose} />
@@ -112,6 +113,7 @@ export default function AccessUsers() {
             ))}
           </fieldset>
           <PilihPegangan roles={form.roles} nilai={form} onChange={(p) => { fm.clear(); setForm({ ...form, ...p }); }} lk={lk} />
+          {peringatanGabungPeran(form.roles) && <p className="peringatan" role="status">{peringatanGabungPeran(form.roles)}</p>}
           {fm.errors.roles && <small className="field-error" role="alert">{fm.errors.roles}</small>}
           {fm.error && <p className="error" role="alert">{fm.error}</p>}
           <div className="actions"><button className="primary" disabled={!form.roles.length || fm.busy}>Simpan akun</button><button type="button" onClick={() => { fm.clear(); setCreating(false); }}>Batal</button></div>

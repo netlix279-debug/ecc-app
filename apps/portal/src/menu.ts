@@ -1,5 +1,5 @@
 import {
-  Award, BadgeCheck, Banknote, DoorOpen, LockKeyhole, BookOpen, CalendarDays, CalendarOff, CalendarRange, ClipboardCheck, ClipboardList, GraduationCap, Layers, LayoutDashboard,
+  Award, BadgeCheck, Banknote, FileText, HandCoins, DoorOpen, LockKeyhole, BookOpen, CalendarDays, CalendarOff, CalendarRange, ClipboardCheck, ClipboardList, GraduationCap, Layers, LayoutDashboard,
   MessageSquare, Settings, UserPlus, Presentation, Receipt, ScrollText, ShieldCheck, Tag, Users, type LucideIcon,
 } from 'lucide-react';
 import { namaJenisUjian } from '@ecc/shared';
@@ -56,8 +56,10 @@ export const MENU: MenuSegment[] = [
     segment: 'Keuangan',
     items: [
       { label: 'Tagihan', kata: 'pembayaran invoice kwitansi pengingat tagihan kirim tagihan blast', to: '/tagihan', icon: Receipt, visible: read('tagihan') },
-      { label: 'Pengeluaran', kata: 'uang keluar biaya belanja nota kas gaji expenses', to: '/pengeluaran', icon: Banknote, visible: read('pengeluaran') },
+      { label: 'Pengeluaran', kata: 'uang keluar biaya belanja nota kas expenses', to: '/pengeluaran', icon: Banknote, visible: read('pengeluaran') },
       { label: 'Tutup buku', kata: 'kas loket harian selisih setor closing hitung uang', to: '/tutup-buku', icon: LockKeyhole, visible: read('tutup_buku') },
+      { label: 'Payroll', kata: 'gaji honor insentif bpjs kasbon tarif guru pegawai', to: '/payroll', icon: HandCoins, visible: read('payroll') },
+      { label: 'Slip gaji', kata: 'gaji saya honor payslip', to: '/slip-gaji', icon: FileText, visible: () => true },
       { label: 'Tarif', kata: 'harga biaya kursus course fee', to: '/tarif', icon: Tag, visible: read('tarif') },
     ],
   },

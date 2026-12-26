@@ -1,3 +1,4 @@
+import { isApprover } from '@ecc/shared';
 import { Router } from 'express';
 import { authenticate } from '../../core/authenticate';
 import type { Db } from '../../core/db';
@@ -5,13 +6,13 @@ import { h } from '../../core/http';
 import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 
-/** SA dan Admin melihat semua log. */
+/** SA dan Principal melihat semua log. Catatan payroll dan slip tidak tampil bagi yang lain, juga bukan bagi Admin (keputusan pemilik). */
 export function auditRoutes(db: Db) {
   const r = Router();
   r.get('/', authenticate(db), authorize('audit', 'read'), h(async (req, res) => {
     const pq = pageQuery.parse(req.query);
     const args: unknown[] = [];
-    const w: string[] = [];
+    const w: string[] = isApprover(req.auth!.roles, 'payroll') ? [] : [`l.entity <> 'payroll'`];
     if (pq.q) { args.push(likePattern(pq.q)); w.push(`(l.action ILIKE $${args.length} OR l.entity ILIKE $${args.length} OR coalesce(u.name, '') ILIKE $${args.length})`); }
     const from = `FROM audit_logs l LEFT JOIN users u ON u.id = l.actor_id ${w.length ? 'WHERE ' + w.join(' AND ') : ''}`;
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);

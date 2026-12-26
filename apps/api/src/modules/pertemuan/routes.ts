@@ -77,7 +77,7 @@ export function pertemuanRoutes(db: Db) {
         if (b.guru_id === m.guru_id) throw invalid('Guru pengganti harus berbeda dari guru kelas ini.', 'guru_id');
         if (!b.guru_id && m.ada_absensi) throw conflict(`Absensi ${tglId(k.tanggal)} sudah diisi, jadi pertemuannya tidak bisa ditiadakan.`, 'pertemuan');
         if (b.guru_id && (await guruSibuk(tx, { tanggal: k.tanggal, mulai: m.jam_mulai, selesai: m.jam_selesai, kecuali: k.jadwal_id, denganCuti: true, guruId: b.guru_id })).size)
-          throw conflict(`Bentrok: guru ini cuti atau sudah mengajar pada ${tglId(k.tanggal)} jam ${m.jam_mulai}-${m.jam_selesai}.`, 'guru_id');
+          throw conflict(`Bentrok: guru ini cuti, mengajar, atau bertugas di ujian pada ${tglId(k.tanggal)} jam ${m.jam_mulai}-${m.jam_selesai}.`, 'guru_id');
         await tx.query(
           `INSERT INTO pertemuan (jadwal_id, tanggal, guru_pengganti_id, alasan, created_by) VALUES ($1,$2,$3,$4,$5)
            ON CONFLICT (jadwal_id, tanggal) DO UPDATE SET guru_pengganti_id = $3, alasan = $4, created_by = $5, updated_at = now()`, [k.jadwal_id, k.tanggal, b.guru_id, b.alasan, userId]);
@@ -97,7 +97,7 @@ export function pertemuanRoutes(db: Db) {
       if (m.status === 'diganti' && m.ada_absensi) throw conflict('Absensi sudah diisi atas nama guru pengganti, jadi tidak bisa dikembalikan.');
       await tx.query('SELECT 1 FROM guru WHERE id = $1 FOR UPDATE', [m.guru_id]);
       if ((await guruSibuk(tx, { tanggal: k.tanggal, mulai: m.jam_mulai, selesai: m.jam_selesai, kecuali: k.jadwal_id, denganCuti: true, guruId: m.guru_id })).size)
-        throw conflict(`${m.guru} sedang cuti atau sudah mengajar kelas lain pada jam itu.`);
+        throw conflict(`${m.guru} sedang cuti, mengajar kelas lain, atau bertugas di ujian pada jam itu.`);
       await tx.query('DELETE FROM pertemuan WHERE jadwal_id = $1 AND tanggal = $2', [k.jadwal_id, k.tanggal]);
       await audit(tx, { actorId: req.auth!.userId, action: 'pertemuan_kembalikan', entity: 'jadwal', entityId: k.jadwal_id, meta: { tanggal: k.tanggal }, ip: req.ip });
     });

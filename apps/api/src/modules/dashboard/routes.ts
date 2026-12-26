@@ -7,6 +7,7 @@ import { forbidden } from '../../core/errors';
 import { h } from '../../core/http';
 import { authorize } from '../../core/rbac';
 import { batas, batasEnrollment, batasJadwal, batasSiswa, batasTagihan, enrollmentGuru } from '../../core/scope';
+import { petugasBelumDitandai } from '../akademik/petugas';
 import { batasUjian } from '../akademik/routes';
 import { angkaDashboard } from '../alert/angka';
 import { audit } from '../../core/audit';
@@ -15,6 +16,7 @@ import { batasPutusPegawai } from '../cuti/routes';
 import { antreanPengeluaran } from '../kas/pengeluaran';
 import { belumDitutup, PENGELUARAN_BULANAN, tutupSampai } from '../kas/service';
 import { TAGIHAN_SQL } from '../keuangan/service';
+import { antreanPayroll } from '../payroll/routes';
 import { sedangCuti } from '../siswa/jadwal';
 import { jumlahTanpaPengganti } from '../cuti/service';
 import { getSetting } from '../siswa/service';
@@ -219,6 +221,8 @@ export function dashboardRoutes(db: Db) {
     const klaim = async () => { const args: unknown[] = []; const b = batasTagihan(a, periksaBayar, args); return n(`SELECT count(*)::int AS n FROM pembayaran_klaim k JOIN (${TAGIHAN_SQL}) t ON t.id = k.tagihan_id WHERE k.status = 'pending' ${b ? `AND ${b}` : ''}`, args); };
     const out = {
       ...(await antreanPengeluaran(db, a)),
+      ...(await antreanPayroll(db, a)),
+      petugas_ujian: await petugasBelumDitandai(db, a),
       koreksi_kas: await hitung('koreksi_kas', (args) => `SELECT count(*)::int AS n FROM koreksi_kas WHERE status = 'pending' ${bukanSendiri('koreksi_kas', 'requested_by', args)}`),
       selisih_kas: await hitung('selisih_kas', (args) => `SELECT count(*)::int AS n FROM tutup_buku WHERE status = 'perlu_diperiksa' ${bukanSendiri('selisih_kas', 'ditutup_oleh', args)}`),
       tutup_buku: can(a.roles, 'tutup_buku', 'create') ? await belumDitutup(db) : 0,
