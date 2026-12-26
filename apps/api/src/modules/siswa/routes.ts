@@ -11,12 +11,13 @@ import { authorize } from '../../core/rbac';
 import { batas, bolehProgram, siswaLengkap, siswaScopeSql, tahuJumlahSiswa } from '../../core/scope';
 import { assertLevelsValid, biodataSchema, emailTaken, validateBiodata } from './service';
 import { gantiLevel, hadirSejakMulai, jatahGratis, masihGratis } from '../keuangan/service';
+import { namaResmi } from '../sekolah/service';
 import { daftarUlangBilaPerlu } from '../cuti/service';
 import { metodeBayar, parseSebagian } from '../../core/validators';
 import { jadwalUntuk, sedangCuti, setJadwal } from './jadwal';
 
 const idSchema = z.guid();
-const COLS = `s.id, s.no_induk, s.nama, s.tgl_lahir::text AS tgl_lahir, s.jenis_kelamin, s.alamat, s.hp, s.email, s.sekolah, s.wali_nama, s.wali_hp, s.wali_hubungan, s.kelas_sekolah, s.kecamatan, s.asal_info, s.tujuan_kursus, s.setuju_promosi, s.setuju_promosi_at, s.status, date_part('year', age((now() AT TIME ZONE 'Asia/Jakarta')::date, s.tgl_lahir))::int AS umur, s.user_id IS NOT NULL AS punya_akun, s.created_at,
+const COLS = `s.id, s.no_induk, s.nama, s.tgl_lahir::text AS tgl_lahir, s.jenis_kelamin, s.alamat, s.hp, s.email, s.sekolah, s.wali_nama, s.wali_hp, s.wali_hubungan, s.kelas_sekolah, s.asal_info, s.tujuan_kursus, s.setuju_promosi, s.setuju_promosi_at, s.status, date_part('year', age((now() AT TIME ZONE 'Asia/Jakarta')::date, s.tgl_lahir))::int AS umur, s.user_id IS NOT NULL AS punya_akun, s.created_at,
   ${sedangCuti('s.id', `(now() AT TIME ZONE 'Asia/Jakarta')`)} AS cuti, EXISTS (SELECT 1 FROM cuti_siswa x WHERE x.siswa_id = s.id AND x.nonaktif_at IS NOT NULL AND x.daftar_ulang_at IS NULL) AS perlu_daftar_ulang`;
 /** Yang diperlukan untuk mengajar dan menghubungi wali. Guru dan Koordinator Level hanya menerima ini. */
 const RINGKAS = ['id', 'no_induk', 'nama', 'umur', 'kelas_sekolah', 'tujuan_kursus', 'wali_nama', 'wali_hp', 'status', 'cuti', 'program_aktif'];
@@ -109,6 +110,7 @@ export function siswaRoutes(db: Db) {
     const id = idSchema.parse(req.params.id);
     const cur = await load(req, id);
     const patch = parseSebagian(biodataSchema.strict(), req.body);
+    if (patch.sekolah) patch.sekolah = await namaResmi(db, patch.sekolah as string);
     const legacy = (WALI_HUBUNGAN as readonly string[]).includes(cur.wali_hubungan) ? cur.wali_hubungan : null; // data lama (teks bebas) dianggap kosong
     const merged = biodataSchema.parse({ ...cur, wali_hubungan: legacy, ...patch });
     validateBiodata(merged, merged.tgl_lahir === cur.tgl_lahir);

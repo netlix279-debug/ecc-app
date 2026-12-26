@@ -12,7 +12,7 @@ export const dariUrl = (kunci: string, bawaan = '') => new URLSearchParams(windo
 /** Daftar yang memuat ulang sendiri saat datanya berubah di server. Halaman yang sedang diisi (absensi, nilai, peserta ujian) sengaja tidak ada di sini. */
 const SEGAR: [RegExp, string[]][] = [
   [/^\/registrasi$/, ['registrasi']], [/^\/approvals$/, ['approvals', 'master']], [/^\/master\//, ['master', 'approvals']], [/^\/siswa-perubahan$/, ['siswa-perubahan']],
-  [/^\/siswa$/, ['siswa', 'cuti', 'registrasi', 'siswa-perubahan', 'keuangan']], [/^\/keuangan\/tagihan$/, ['keuangan', 'cuti', 'registrasi', 'ujian', 'siswa']], [/^\/pesan$/, ['pesan']],
+  [/^\/sekolah$/, ['sekolah']], [/^\/siswa$/, ['siswa', 'cuti', 'registrasi', 'siswa-perubahan', 'keuangan']], [/^\/keuangan\/tagihan$/, ['keuangan', 'cuti', 'registrasi', 'ujian', 'siswa']], [/^\/pesan$/, ['pesan']],
   [/^\/pengeluaran$/, ['pengeluaran', 'keuangan']], [/^\/payroll(\/thr)?$/, ['payroll', 'pengeluaran']], [/^\/payroll\/pegawai$/, ['payroll', 'access']], [/^\/tutup-buku$/, ['tutup-buku', 'keuangan']], [/^\/keuangan\/koreksi$/, ['keuangan']],
   [/^\/cuti\//, ['cuti', 'pertemuan', 'keuangan']], [/^\/raport$/, ['raport']], [/^\/akademik\/ujian$/, ['ujian']], [/^\/access\/users$/, ['access', 'master', 'approvals', 'registrasi', 'siswa']],
 ];

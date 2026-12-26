@@ -47,6 +47,8 @@ export const MATRIX = {
   harga_buku: { ...PENUH, Principal: 'R', KoorProgram: 'CRU@program', FrontOffice: 'R', HRKeuangan: 'R', Siswa: 'R' },
   jadwal: { ...PENUH, Principal: 'R', KoorProgram: 'CRU@program', KoorLevel: 'R@level', Guru: 'R@own', FrontOffice: 'R', Staff: 'CRU', Siswa: 'R@own' },
   ruang: { ...PENUH, Principal: 'R', KoorProgram: 'R', KoorLevel: 'R', Guru: 'R', FrontOffice: 'R', Staff: 'CRU' },
+  // daftar sekolah asal siswa; menggabungkan nama mengubah data semua siswa, jadi hanya peran yang mengurus semua program
+  sekolah: { ...PENUH, Principal: 'R', FrontOffice: 'CRU', Staff: 'CRU' },
   // libur & kegiatan akademik, terbuka untuk semua; pertemuan kelas di kalender mengikuti hak modul jadwal
   kalender: { ...PENUH, Principal: 'R', KoorProgram: 'CRU', KoorLevel: 'R', Guru: 'R', FrontOffice: 'R', HRKeuangan: 'R', Staff: 'CRU', Siswa: 'R', Publik: 'R' },
   absensi: { ...PENUH, Principal: 'R', KoorProgram: 'R@program', KoorLevel: 'R@level', Guru: 'CRU@kelas', FrontOffice: 'R', Staff: 'CRU', Siswa: 'R@own' },

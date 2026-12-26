@@ -10,7 +10,7 @@ export interface Saved { kode: string; email: string }
 export const loadSaved = (): Saved | null => { try { return JSON.parse(localStorage.getItem(SAVED_KEY) ?? 'null'); } catch { return null; } };
 
 export default function Daftar() {
-  const { info, jadwal, loadBiaya, error: loadError, muat } = useDataPendaftaran(api);
+  const { info, jadwal, sekolah, loadBiaya, error: loadError, muat } = useDataPendaftaran(api);
   const [done, setDone] = useState<{ kode: string; total: number; email: string; metode: string; bukti: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
   const [sp] = useSearchParams();
@@ -40,7 +40,7 @@ export default function Daftar() {
   return (
     <div className="card">
       <h2>Formulir pendaftaran siswa baru</h2>
-      <RegistrasiForm mode="publik" info={info} jadwal={jadwal} programAwal={Number(sp.get('program')) || undefined} draf="ecc.pendaftaran.draf" loadBiaya={loadBiaya} onSubmit={async (body) => {
+      <RegistrasiForm mode="publik" info={info} jadwal={jadwal} sekolah={sekolah} programAwal={Number(sp.get('program')) || undefined} draf="ecc.pendaftaran.draf" loadBiaya={loadBiaya} onSubmit={async (body) => {
         const r = await api<{ kode: string; biaya: number; total?: number }>('/public/registrasi', { method: 'POST', body: JSON.stringify(body) });
         const email = String(body.email ?? '');
         try { localStorage.setItem(SAVED_KEY, JSON.stringify({ kode: r.kode, email })); } catch { /* penyimpanan tidak tersedia */ }

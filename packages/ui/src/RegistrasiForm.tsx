@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type InputHTMLAttributes } from 'react';
-import { ASAL_INFO, PASSWORD_MIN_SISWA, TEKS_SETUJU_DATA, TUJUAN_KURSUS, WALI_HUBUNGAN, batasLahir, isMinor } from '@ecc/shared';
+import { type PilihanSekolah, ASAL_INFO, PASSWORD_MIN_SISWA, TEKS_SETUJU_DATA, TUJUAN_KURSUS, WALI_HUBUNGAN, batasLahir, isMinor } from '@ecc/shared';
 import { prepareBukti, type Upload } from './image';
 import Field from './Field';
+import IsianSekolah from './IsianSekolah';
 import { collectErrors } from './validate';
 import JadwalLevel, { type JadwalPublik } from './JadwalLevel';
 import PilihMetode from './PilihMetode';
@@ -27,6 +28,8 @@ export interface RegistrasiFormProps {
   loadBiaya?: (picks: Pick[]) => Promise<BiayaResp>;
   /** Pilihan hari dan jam per level, ditampilkan setelah level dipilih. */
   jadwal?: JadwalPublik[];
+  /** Pilihan kolom Sekolah. */
+  sekolah?: PilihanSekolah[];
   /** Program yang sudah dipilih sejak halaman depan. */
   programAwal?: number;
   /** Kunci penyimpanan draf di perangkat (kecuali password dan bukti). Kosong = tidak disimpan. */
@@ -65,7 +68,7 @@ export function PasswordInput(props: InputHTMLAttributes<HTMLInputElement>) {
   );
 }
 
-export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBiaya, jadwal, programAwal, draf }: RegistrasiFormProps) {
+export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBiaya, jadwal, sekolah = [], programAwal, draf }: RegistrasiFormProps) {
   const staf = mode === 'staf';
   const [awal] = useState(() => bacaDraf(draf, info));
   const [pulih, setPulih] = useState(!!awal);
@@ -196,10 +199,9 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
         <fieldset><legend>Data tambahan (opsional)</legend>
           <div className="rf-grid">
             <Field label="Jenis kelamin" name="jenis_kelamin" error={errors.jenis_kelamin}><select value={f.jenis_kelamin ?? ''} onChange={set('jenis_kelamin')}><option value="">Belum diisi</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></Field>
-            <Field label={minor ? 'Sekolah' : 'Sekolah / instansi'} name="sekolah" error={errors.sekolah}><input maxLength={120} value={f.sekolah ?? ''} onChange={set('sekolah')} /></Field>
-            <Field label="Kelas di sekolah" name="kelas_sekolah" error={errors.kelas_sekolah}><input maxLength={60} value={f.kelas_sekolah ?? ''} onChange={set('kelas_sekolah')} placeholder="Contoh: 5 SD" /></Field>
+            <IsianSekolah kelas={f.kelas_sekolah ?? ''} sekolah={f.sekolah ?? ''} daftar={sekolah} errors={errors}
+              onChange={(v) => { setF({ ...f, ...v }); if (errors.sekolah || errors.kelas_sekolah) setErrors({ ...errors, sekolah: '', kelas_sekolah: '' }); }} />
             <Field label="Alamat" name="alamat" error={errors.alamat}><input maxLength={300} value={f.alamat ?? ''} onChange={set('alamat')} autoComplete="street-address" /></Field>
-            <Field label="Kecamatan" name="kecamatan" error={errors.kecamatan}><input maxLength={80} value={f.kecamatan ?? ''} onChange={set('kecamatan')} /></Field>
             <Field label="Tahu ECC dari mana" name="asal_info" error={errors.asal_info}><select value={f.asal_info ?? ''} onChange={set('asal_info')}><option value="">Belum diisi</option>{ASAL_INFO.map((x) => <option key={x} value={x}>{x}</option>)}</select></Field>
             <Field label="Tujuan kursus" name="tujuan_kursus" error={errors.tujuan_kursus}><select value={f.tujuan_kursus ?? ''} onChange={set('tujuan_kursus')}><option value="">Belum diisi</option>{TUJUAN_KURSUS.map((x) => <option key={x} value={x}>{x}</option>)}</select></Field>
           </div>

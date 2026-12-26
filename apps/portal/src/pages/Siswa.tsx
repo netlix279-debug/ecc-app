@@ -6,7 +6,7 @@ import DaftarUlang from '../components/DaftarUlang';
 import JadwalSiswa from '../components/JadwalSiswa';
 import { Drawer, ui } from '../components/Ui';
 import { KartuSiswa } from './Tagihan';
-import { tgl } from '@ecc/ui';
+import { IsianSekolah, tgl, useSekolah } from '@ecc/ui';
 import { BarisKosong } from '../components/Kosong';
 import Loading from '../components/Loading';
 import { useEffect, useState } from 'react';
@@ -24,18 +24,18 @@ import { useLookups } from './Lookups';
 interface Siswa {
   umur: number | null;  id: string; no_induk: string; nama: string; tgl_lahir: string; jenis_kelamin: 'L' | 'P' | null; alamat: string | null; hp: string | null; email: string;
   sekolah: string | null; wali_nama: string | null; wali_hp: string | null; wali_hubungan: string | null;
-  kelas_sekolah: string | null; kecamatan: string | null; asal_info: string | null; tujuan_kursus: string | null; setuju_promosi: boolean; status: 'active' | 'inactive'; punya_akun: boolean; cuti: boolean; perlu_daftar_ulang: boolean; program_aktif?: string | null;
+  kelas_sekolah: string | null; asal_info: string | null; tujuan_kursus: string | null; setuju_promosi: boolean; status: 'active' | 'inactive'; punya_akun: boolean; cuti: boolean; perlu_daftar_ulang: boolean; program_aktif?: string | null;
 }
 interface Enr { id: string; program_id: number; program: string; level_id: string; level: string; status: string; gratis: boolean; masa_gratis: boolean; mulai: string }
 
 const ENR_STATUS: Record<string, string> = { active: 'Aktif', berhenti: 'Berhenti', selesai: 'Selesai' };
 const FIELDS: [keyof Siswa, string, string][] = [
-  ['nama', 'Nama', 'text'], ['tgl_lahir', 'Tanggal lahir', 'date'], ['email', 'Email', 'email'], ['hp', 'No. HP', 'tel'], ['sekolah', 'Sekolah', 'text'], ['kelas_sekolah', 'Kelas di sekolah', 'text'], ['alamat', 'Alamat', 'text'], ['kecamatan', 'Kecamatan', 'text'],
+  ['nama', 'Nama', 'text'], ['tgl_lahir', 'Tanggal lahir', 'date'], ['email', 'Email', 'email'], ['hp', 'No. HP', 'tel'], ['kelas_sekolah', 'Kelas di sekolah', 'text'], ['sekolah', 'Sekolah', 'text'], ['alamat', 'Alamat', 'text'],
   ['asal_info', 'Tahu ECC dari', 'pilih'], ['tujuan_kursus', 'Tujuan kursus', 'pilih'],
   ['wali_nama', 'Nama wali', 'text'], ['wali_hp', 'HP wali', 'tel'], ['wali_hubungan', 'Hubungan wali', 'pilih'],
 ];
 const PILIHAN: Partial<Record<keyof Siswa, readonly string[]>> = { wali_hubungan: WALI_HUBUNGAN, asal_info: ASAL_INFO, tujuan_kursus: TUJUAN_KURSUS };
-const PANJANG: Partial<Record<keyof Siswa, number>> = { alamat: 300, kelas_sekolah: 60, kecamatan: 80 };
+const PANJANG: Partial<Record<keyof Siswa, number>> = { alamat: 300 };
 
 const adaBiodata = (s: Siswa) => 'email' in s;
 const labelStatus = (s: Siswa) => (s.status !== 'active' ? 'Nonaktif' : s.cuti ? 'Cuti' : 'Aktif');
@@ -54,6 +54,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
   const [kartu, setKartu] = useState(false);
   const [daftarUlang, setDaftarUlang] = useState(false);
   const lk = useLookups();
+  const sekolah = useSekolah(api);
   const canEdit = mengurusSiswa(auth);
   // ganti level ikut membuat tagihan, jadi hanya yang boleh menagih
   const canTagih = allowed('tagihan', 'create');
@@ -97,7 +98,9 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
       {daftarUlang && <DaftarUlang id={id} nama={s.nama} onClose={() => setDaftarUlang(false)} onDone={() => run(async () => setDaftarUlang(false))} />}
       {form ? (
         <form onSubmit={save} className="stack" noValidate>
-          <div className="grid2">{FIELDS.map(([k, label, type]) => <Field key={k} label={label} name={k} hint={k === 'email' && !isAdmin ? 'Dipakai siswa untuk masuk. Hanya Admin atau SA yang dapat mengubahnya.' : undefined} error={fm.errors[k]}>{type === 'pilih'
+          <div className="grid2">{FIELDS.map(([k, label, type]) => k === 'sekolah' ? null : k === 'kelas_sekolah'
+            ? <IsianSekolah key={k} kelas={form.kelas_sekolah ?? ''} sekolah={form.sekolah ?? ''} daftar={sekolah} errors={fm.errors} onChange={(v) => setForm({ ...form, ...v })} />
+            : <Field key={k} label={label} name={k} hint={k === 'email' && !isAdmin ? 'Dipakai siswa untuk masuk. Hanya Admin atau SA yang dapat mengubahnya.' : undefined} error={fm.errors[k]}>{type === 'pilih'
             ? <select value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })}><option value="">—</option>{PILIHAN[k]!.map((h) => <option key={h} value={h}>{h}</option>)}</select>
             : <input type={type} disabled={k === 'email' && !isAdmin} {...(k === 'tgl_lahir' ? batasLahir() : {})} required={k === 'tgl_lahir'} data-kind={k === 'tgl_lahir' && form[k] !== s.tgl_lahir ? 'lahir' : k === 'nama' || k === 'wali_nama' ? 'nama' : undefined} data-label={k === 'wali_nama' ? 'Nama wali' : undefined} maxLength={PANJANG[k] ?? 120} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />}</Field>)}</div>
           {fm.error && <p className="error" role="alert">{fm.error}</p>}

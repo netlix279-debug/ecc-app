@@ -80,10 +80,10 @@ export async function rapikanDummy(db: Db) {
  * yang sedikit lebih tinggi supaya perbandingannya terlihat. Hanya mengisi yang masih kosong, jadi aman dijalankan berulang.
  */
 export async function lengkapiDummy(db: Db) {
-  const siswa = await db.query<{ id: string }>(`SELECT id FROM siswa WHERE email LIKE '%${DUMMY_DOMAIN}' AND kecamatan IS NULL AND asal_info IS NULL ORDER BY email`);
+  const siswa = await db.query<{ id: string }>(`SELECT id FROM siswa WHERE email LIKE '%${DUMMY_DOMAIN}' AND asal_info IS NULL ORDER BY email`);
   for (const [i, s] of siswa.entries())
-    await db.query('UPDATE siswa SET kelas_sekolah = $2, kecamatan = $3, asal_info = $4, tujuan_kursus = $5, setuju_promosi = $6, setuju_promosi_at = CASE WHEN $6 THEN now() END WHERE id = $1',
-      [s.id, `Kelas ${1 + (i % 12)}`, ['Tebet', 'Cilandak', 'Kebayoran Baru', 'Pancoran'][i % 4], ASAL_INFO[i % ASAL_INFO.length], TUJUAN_KURSUS[i % TUJUAN_KURSUS.length], i % 3 === 0]);
+    await db.query('UPDATE siswa SET kelas_sekolah = $2, asal_info = $3, tujuan_kursus = $4, setuju_promosi = $5, setuju_promosi_at = CASE WHEN $5 THEN now() END WHERE id = $1',
+      [s.id, `Kelas ${1 + (i % 12)}`, ASAL_INFO[i % ASAL_INFO.length], TUJUAN_KURSUS[i % TUJUAN_KURSUS.length], i % 3 === 0]);
   const nilai = await db.query(`INSERT INTO nilai_bulanan (siswa_id, komponen_id, bulan, nilai)
     SELECT n.siswa_id, n.komponen_id, (date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta') - g.mundur)::date, CASE WHEN g.dulu THEN least(100, n.nilai + 6) ELSE n.nilai END
       FROM nilai n JOIN siswa s ON s.id = n.siswa_id AND s.email LIKE '%${DUMMY_DOMAIN}' CROSS JOIN (VALUES (interval '0 months', false), (interval '1 year', true)) AS g(mundur, dulu)
