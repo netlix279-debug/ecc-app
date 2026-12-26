@@ -17,6 +17,8 @@ import { dashboardRoutes } from './modules/dashboard/routes';
 import { keuanganRoutes } from './modules/keuangan/routes';
 import { pengeluaranRoutes } from './modules/kas/pengeluaran';
 import { tutupBukuRoutes } from './modules/kas/tutup';
+import { opnameRoutes } from './modules/buku/opname';
+import { pembelianRoutes } from './modules/buku/pembelian';
 import { cutiRoutes } from './modules/cuti/routes';
 import { alertRoutes } from './modules/alert/routes';
 import { cariRoutes } from './modules/cari/routes';
@@ -55,6 +57,8 @@ export function createApp({ db, tahanMs }: { db: Db; tahanMs?: number }) {
   app.use('/api/pengeluaran', pengeluaranRoutes(db));
   app.use('/api/payroll', payrollRoutes(db));
   app.use('/api/tutup-buku', tutupBukuRoutes(db));
+  app.use('/api/opname-buku', opnameRoutes(db));
+  app.use('/api/pembelian-buku', pembelianRoutes(db));
   app.use('/api/raport', raportRoutes(db));
   app.use('/api/dashboard', dashboardRoutes(db));
   app.use('/api/pesan', pesanRoutes(db));

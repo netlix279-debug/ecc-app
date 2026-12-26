@@ -1,8 +1,20 @@
+import type { KategoriPengeluaran, SumberKas } from '@ecc/shared';
+import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
 import { hariIni } from '../../core/validators';
 
 export const rp = (n: number) => `Rp ${n.toLocaleString('id-ID')}`;
 export const plusHari = (iso: string, n: number) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
+
+/** Pengeluaran baru yang menunggu persetujuan, dengan nomornya. */
+export async function buatPengeluaran(tx: Db, x: { kategori: KategoriPengeluaran; program_id: number | null; keterangan: string; penerima: string | null; jumlah: number; sumber: SumberKas }, oleh: string, ip?: string): Promise<string> {
+  const [row] = await tx.query<{ id: string; nomor: string }>(
+    `INSERT INTO pengeluaran (nomor, kategori, program_id, keterangan, penerima, jumlah, sumber, requested_by)
+     VALUES ('EXP-' || to_char(now() AT TIME ZONE 'Asia/Jakarta', 'YYYY') || '-' || lpad(nextval('pengeluaran_no_seq')::text, 6, '0'), $1,$2,$3,$4,$5,$6,$7) RETURNING id, nomor`,
+    [x.kategori, x.program_id, x.keterangan, x.penerima, x.jumlah, x.sumber, oleh]);
+  await audit(tx, { actorId: oleh, action: 'pengeluaran_ajukan', entity: 'pengeluaran', entityId: row!.id, meta: { nomor: row!.nomor, kategori: x.kategori, jumlah: x.jumlah }, ip });
+  return row!.id;
+}
 
 /** Hari terakhir yang sudah ditutup, atau null bila belum pernah. `kunci` mengunci barisnya sampai transaksi selesai: UPDATE saat menutup, SHARE saat mencatat. */
 export async function tutupSampai(db: Db, kunci?: 'UPDATE' | 'SHARE'): Promise<string | null> {

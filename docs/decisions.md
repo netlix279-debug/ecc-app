@@ -286,7 +286,7 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Aturan pemilik: Koordinator Program tidak bisa mengakses di luar programnya dan Koordinator Level tidak di luar levelnya. Ditegakkan di API lewat `scopesOf` dan `core/scope.ts`; data di luar batas dijawab 404 atau tidak ikut di daftar.
 - Buku menempel pada level dan level pada program, jadi buku baru wajib punya level. Kalender libur dan kegiatan terbuka untuk semua. Siswa di dua program terlihat oleh kedua koordinatornya, tetapi tagihan, absensi, dan nilai hanya dari program masing-masing; cuti dan ubah datanya cukup diputuskan salah satu.
 - Uang dicatat Front Office. Koordinator Program boleh mencatat dan memeriksa pembayaran di programnya sebagai cadangan, selalu terbuka; nama penerima tercatat di setiap pembayaran.
-- Koordinator Program boleh menyetujui buatannya sendiri untuk jadwal, stok buku, dan pengingat tagihan (`canApproveOwn`). Selain itu tetap orang lain.
+- Koordinator Program boleh menyetujui buatannya sendiri untuk jadwal, stok buku (kini lewat stock opname), dan pengingat tagihan (`canApproveOwn`). Selain itu tetap orang lain.
 - Tarif dari Koordinator Program berupa usulan (`tarif_usulan`), berlaku setelah disetujui Principal, Admin, atau SA.
 - Staff menginput data master tanpa data uang: buku diajukan tanpa harga, dan harga diisi penyetuju. Staff tidak mengganti level siswa karena itu membuat tagihan.
 - Laporan Principal semula hanya untuk Principal dan SA; sejak migrasi 025 Admin juga boleh. Dashboard keuangan untuk HR & Keuangan, Admin, Principal, dan SA. Batas di "Perlu diputuskan" (80%, 50%, 90%) dan stok 5 adalah pilihan Claude.
@@ -348,7 +348,7 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Pilihan Claude yang menunggu tinjauan pemilik: batas pengeluaran besar Rp 1.000.000 (diatur di Pengaturan, "mulai dari"), pengeluaran disetujui sebelum dibayar, satu laci kas untuk seluruh Front Office, dan gaji dicatat satu angka per bulan.
 - Pengeluaran: diajukan, disetujui satu kali, lalu dibayar satu kali paling banyak sebesar yang disetujui. Yang sudah diajukan tidak bisa diubah, supaya yang disetujui sama dengan yang dibaca. Penyetuju menurut `objekPengeluaran`: biasa, besar, atau gaji.
 - Gaji di sini satu angka per bulan tanpa nama dan lampiran, dan hanya datang dari Payroll. Rincian per orang tidak terbuka untuk Admin.
-- Pembelian buku yang dicatat sebagai pengeluaran belum mengubah stok.
+- Pembelian buku hanya datang dari menu Buku; lihat "Stock opname dan pembelian buku".
 - `tanggal` adalah kapan uang dibayar, `tanggal_buku` adalah hari buku yang memuatnya. Trigger `isi_tanggal_buku` mendorong uang yang dicatat setelah harinya ditutup ke hari terbuka berikutnya, jadi tidak ada jalur yang bisa mengubah hari tertutup. Laporan uang dan tutup buku memakai `tanggal_buku`; kwitansi memakai `tanggal`.
 - `kas_kunci` satu baris. Mencatat uang menguncinya FOR SHARE, menutup dan membuka buku FOR UPDATE. Urutan kunci: tagihan atau pengeluaran dulu, lalu `kas_kunci`.
 - Tutup buku menghitung uang fisik dulu. Front Office tidak menerima angka sistem sebelum menutup, termasuk di Beranda, dan sesudah hari itu hanya melihat selisih serta statusnya. Hari yang terlewat ikut ditutup sekaligus.
@@ -381,3 +381,13 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Riwayat ber-entity `payroll` tidak memuat nominal dan hanya terbaca Principal dan SA.
 - Potongan paling banyak 50% (PP 36/2021). PPh diisi manual karena status pajak pengajar perlu jawaban konsultan. Persen BPJS ada di pengaturan Payroll.
 - Petugas ujian ditunjuk Koordinator Program, Admin, atau SA. Insentif: naskah yang ditandai selesai, siswa yang nilainya terisi, dan kehadiran pengawas yang ditandai. Mengawas kelas sendiri pada jamnya hanya dibayar honor. Penguji kelas sendiri diperbolehkan dengan tanda. Nominal tidak pernah dikirim ke menu Ujian, dan naskah soal tidak disimpan di portal.
+
+## Stock opname dan pembelian buku (2026-12-26, migrasi 032)
+- Keduanya tab di menu Buku. Stok buku yang sudah disetujui hanya berubah lewat penjualan (tagihan), buku datang, dan stock opname; isian Stok hanya ada saat buku dibuat. Pengajuan stok lama yang masih menunggu tetap bisa diputuskan.
+- Stock opname dihitung per program, satu yang berjalan per program. Setiap judul tersimpan sendiri bersama stok di aplikasi pada saat itu (`stok_sistem`), dan yang diterapkan saat disetujui adalah selisihnya, jadi penjualan sebelum atau sesudah menghitung tidak menjadi selisih palsu. Judul yang tidak dihitung tidak berubah. Stok di aplikasi baru tampil setelah hitungannya diisi.
+- Setiap selisih wajib beralasan. Semua cocok berarti langsung selesai tanpa persetujuan. Persetujuan (`APPROVAL_RULES.stok_opname`) mengikuti aturan stok yang lama: Koordinator Program boleh menyetujui hitungannya sendiri. Dikembalikan berarti kembali ke tahap menghitung.
+- Pembelian: uang, nomor, persetujuan, nota, dan pembayarannya adalah satu baris `pengeluaran` berjenis buku; `pembelian_buku` hanya memuat judul, jumlah, dan harganya. Jadi disetujui satu kali dan total bulanan tidak dobel. Jenis buku tidak bisa lagi diajukan langsung dari Pengeluaran.
+- Status pembelian dihitung dari status pengeluaran dan jumlah yang datang, tidak disimpan. Buku boleh datang sebelum dibayar dan boleh sebagian, tetapi tidak sebelum disetujui dan tidak melebihi pesanan. Pembelian yang bukunya sudah masuk stok tidak bisa dibatalkan dari Pengeluaran.
+- Buku datang memperbarui `buku.harga_beli` dengan harga pembelian itu. Harga jual tidak ikut berubah.
+- Catatan buku datang yang salah dibatalkan oleh yang boleh memesan, kecuali judulnya sudah dihitung di stock opname sesudahnya, supaya stok tidak berkurang dua kali.
+- Pilihan Claude: Staff mencatat buku datang dan menghitung stok tanpa melihat harga beli; memesan hanya Koordinator Program (programnya), Admin, dan SA; HR & Keuangan dan Principal membaca.

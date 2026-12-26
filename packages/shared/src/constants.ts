@@ -28,6 +28,9 @@ export type KategoriPengeluaran = keyof typeof KATEGORI_PENGELUARAN;
 export const SUMBER_KAS = { loket: 'Kas loket', kas_kantor: 'Kas kantor', rekening: 'Rekening bank' } as const;
 export type SumberKas = keyof typeof SUMBER_KAS;
 
+/** Alasan selisih stock opname yang sering dipakai; selain ini diketik sendiri. */
+export const ALASAN_SELISIH = ['Stok awal', 'Hilang', 'Rusak', 'Dipakai guru atau contoh', 'Salah catat sebelumnya'] as const;
+
 /** Tugas di satu ujian atau try out. */
 export const TUGAS_UJIAN = { soal: 'Pembuat soal', penguji: 'Penguji', pengawas: 'Pengawas' } as const;
 export type TugasUjian = keyof typeof TUGAS_UJIAN;

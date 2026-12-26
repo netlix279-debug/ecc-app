@@ -165,6 +165,7 @@ export async function updateEntity(db: Db, def: EntityDef, actor: Actor, id: str
   const data = def.schema.parse(merged) as Data;
   const changed = Object.fromEntries(def.columns.filter((c) => c in patch && beda(data[c], e[c])).map((c) => [c, data[c] ?? null]));
   if (!Object.keys(changed).length) throw new AppError(400, 'VALIDATION', 'Tidak ada perubahan.');
+  if (def.type === 'buku' && e.status === 'approved' && 'stok' in changed) throw invalid('Stok diubah lewat tab Stock opname atau Pembelian.', 'stok');
   def.wajib?.(data);
   // harga yang belum diisi boleh dibiarkan kosong, tetapi harga yang sudah ada tidak boleh dikosongkan
   if (def.type === 'buku' && e.status === 'approved') for (const k of HARGA) if (k in changed && data[k] == null) throw invalid('Wajib diisi', k);
@@ -212,7 +213,7 @@ export interface RequestRow {
 
 const TIPE_APPROVAL = Object.keys(ENTITIES) as EntityKey[];
 const penyetujuData = (roles: readonly Role[]) => TIPE_APPROVAL.some((t) => isApprover(roles, t));
-/** Perubahan stok saja; pekerjaan harian yang boleh disetujui Koordinator Program walau buatannya sendiri. */
+/** Perubahan stok saja, dari sebelum ada stock opname; kini stok tidak diajukan lewat sini lagi. Pekerjaan harian yang boleh disetujui Koordinator Program walau buatannya sendiri. */
 const hanyaStok = (r: Pick<RequestRow, 'entity_type' | 'action' | 'payload_after'>) => r.entity_type === 'buku' && r.action === 'update' && Object.keys(r.payload_after ?? {}).every((k) => k === 'stok');
 
 /** Pengajuan `a` untuk data di program yang dipegang, atau null bila penyetuju untuk semua program. */

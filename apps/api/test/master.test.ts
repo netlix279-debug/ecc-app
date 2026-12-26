@@ -153,12 +153,23 @@ describe('buku', () => {
   });
 });
 
+/** Pengajuan stok dari sebelum ada stock opname, yang masih mungkin menunggu di database. */
+const pengajuanStokLama = (id: string, sebelum: number, isi: object) => db.query(
+  `INSERT INTO approval_requests (entity_type, entity_id, action, summary, payload_before, payload_after, requested_by) SELECT 'buku', $1, 'update', 'Buku uji', $2::jsonb, $3::jsonb, id FROM users WHERE email = 'admin@x.id'`,
+  [id, JSON.stringify({ stok: sebelum }), JSON.stringify(isi)]);
+
 describe('perubahan stok lewat approval', () => {
+  it('stok buku aktif tidak diubah dari formulir buku', async () => {
+    const [b] = await db.query<{ id: string }>(`INSERT INTO buku (judul, penerbit, harga_jual, harga_beli, stok, status, program_id, level_id) VALUES ('Buku Kunci','Uji',1000,500,10,'approved',$1,$2) RETURNING id`, [level.program_id, level.id]);
+    const r = await api('patch', `/api/master/buku/${b!.id}`, 'admin', { stok: 11 }).expect(400);
+    expect(r.body.error.details.stok[0]).toContain('Stock opname');
+    await api('patch', `/api/master/buku/${b!.id}`, 'admin', { stok: 10, penerbit: 'Lain' }).expect(202); // nilainya sama, bukan perubahan
+  });
   it('menerapkan selisih sehingga penjualan selagi menunggu tetap dihitung; hasil minus ditolak', async () => {
     const [{ id }] = await db.query<{ id: string }>(`INSERT INTO buku (judul, penerbit, harga_jual, harga_beli, stok, status, program_id, level_id) VALUES ('Buku Selisih','Uji',1000,500,10,'approved',$1,$2) RETURNING id`, [level.program_id, level.id]) as [{ id: string }];
     const stok = async () => (await api('get', `/api/master/buku/${id}`, 'admin')).body.item.stok;
     const ajukan = async (body: object) => {
-      await api('patch', `/api/master/buku/${id}`, 'admin', body).expect(202);
+      await pengajuanStokLama(id, await stok(), body);
       return ((await api('get', '/api/approvals?view=pending&pageSize=500', 'admin')).body.items as any[]).find((x) => x.entity_id === id).id;
     };
     const naik = await ajukan({ stok: 30, harga_jual: 2000 });
@@ -383,7 +394,7 @@ describe('setujui banyak', () => {
     const buku = (await api('post', '/api/master/buku?submit=1', 'admin', { judul: 'Buku Massal', penerbit: 'Penerbit', harga_jual: 1, harga_beli: 1, stok: 5, program_id: level.program_id, level_id: level.id })).body.id;
     const b1 = (await bisa('admin2', 'buku')).items.map((i) => i.id);
     await api('post', '/api/approvals/setujui-banyak', 'admin2', { ids: b1 });
-    await api('patch', `/api/master/buku/${buku}`, 'admin', { stok: 0 }).expect(202);
+    await pengajuanStokLama(buku, 5, { stok: 0 });
     await db.query('UPDATE buku SET stok = 2 WHERE id = $1', [buku]);
     const p = await bisa('admin2');
     const r = (await api('post', '/api/approvals/setujui-banyak', 'admin2', { ids: p.items.map((i) => i.id) }).expect(200)).body;

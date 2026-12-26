@@ -180,10 +180,8 @@ describe('Koordinator Program: data di luar programnya tidak terlihat dan tidak 
 });
 
 describe('Koordinator Program: persetujuan', () => {
-  it('jadwal dan stok buatannya sendiri boleh; harga buku, level, dan guru harus orang lain', async () => {
-    await api('patch', `/api/master/buku/${bk.ing}`, 'kpi', { stok: 20 }).expect(202);
-    await (await setujui(bk.ing!, 'kpi')).status === 204 || expect.fail('stok sendiri harus bisa disetujui');
-    await api('patch', `/api/master/buku/${bk.ing}`, 'kpi', { stok: 25, harga_jual: 1 }).expect(202);
+  it('jadwal buatannya sendiri boleh; harga buku, level, dan guru harus orang lain', async () => {
+    await api('patch', `/api/master/buku/${bk.ing}`, 'kpi', { harga_jual: 1 }).expect(202);
     expect((await setujui(bk.ing!, 'kpi')).status).toBe(403);
     expect((await setujui(bk.ing!, 'kpb')).status).toBe(404); // program lain
     expect((await setujui(bk.ing!, 'principal')).status).toBe(204);
@@ -193,8 +191,8 @@ describe('Koordinator Program: persetujuan', () => {
     expect((await setujui(lv, 'kpi')).status).toBe(403);
   });
   it('antrean berisi data programnya saja, termasuk "Setujui semua"', async () => {
-    await api('patch', `/api/master/buku/${bk.cod}`, 'staff', { stok: 9 }).expect(202);
-    await api('patch', `/api/master/buku/${bk.ing2}`, 'staff', { stok: 9 }).expect(202);
+    await api('patch', `/api/master/buku/${bk.cod}`, 'staff', { penerbit: 'Baru' }).expect(202);
+    await api('patch', `/api/master/buku/${bk.ing2}`, 'staff', { penerbit: 'Baru' }).expect(202);
     const ids = (d: any) => d.items.map((x: any) => x.summary).filter((x: string) => x.includes('Buku'));
     expect(ids((await api('get', '/api/approvals/bisa-disetujui', 'kpi').expect(200)).body)).toEqual([expect.stringContaining('Buku ing2')]);
     const lain = await one(`SELECT id FROM approval_requests WHERE entity_id = $1 AND status = 'pending'`, [bk.cod]);

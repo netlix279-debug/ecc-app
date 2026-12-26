@@ -70,7 +70,7 @@ export const MENU: MenuSegment[] = [
       { label: 'Guru', to: '/guru', icon: Presentation, visible: read('guru') },
       { label: 'Jadwal', to: '/jadwal', icon: CalendarDays, visible: read('jadwal') },
       { label: 'Level', to: '/level', icon: Layers, visible: read('level') },
-      { label: 'Buku', to: '/buku', icon: BookOpen, visible: read('buku') },
+      { label: 'Buku', kata: 'stok stock opname hitung rak pembelian pesan buku datang penerbit', to: '/buku', icon: BookOpen, visible: read('buku') },
       { label: 'Ruang', to: '/ruang', icon: DoorOpen, visible: read('ruang') },
     ],
   },
