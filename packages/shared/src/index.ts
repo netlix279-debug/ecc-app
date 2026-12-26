@@ -5,3 +5,4 @@ export * from './validation';
 export * from './password';
 export * from './alert';
 export * from './tarif';
+export * from './sekolah';

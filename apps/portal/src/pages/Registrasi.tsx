@@ -54,7 +54,7 @@ function DetailPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
   const periksa = (
     <>
       <dl className="kv">
-        {[...(ada('email') ? [['Email', r.email], ['HP', r.hp], ['Tanggal lahir', tgl(r.tgl_lahir)], ['Jenis kelamin', { L: 'Laki-laki', P: 'Perempuan' }[r.jenis_kelamin as string]], ['Sekolah', r.sekolah], ['Kelas di sekolah', r.kelas_sekolah], ['Alamat', r.alamat], ['Kecamatan', r.kecamatan], ['Tahu ECC dari', r.asal_info], ['Tujuan kursus', r.tujuan_kursus], ['Wali', r.wali_nama ? `${r.wali_nama} (${r.wali_hubungan ?? '-'}) ${r.wali_hp ?? ''}` : null]] : []), ...(ada('biaya') ? [['Biaya registrasi', r.dibebaskan ? 'Dibebaskan' : rp(r.biaya)]] : []), ['Dibuat oleh', r.requested_by_name ?? 'Pendaftar (web)'],
+        {[...(ada('email') ? [['Email', r.email], ['HP', r.hp], ['Tanggal lahir', tgl(r.tgl_lahir)], ['Jenis kelamin', { L: 'Laki-laki', P: 'Perempuan' }[r.jenis_kelamin as string]], ['Sekolah', r.sekolah], ['Kelas di sekolah', r.kelas_sekolah], ['Alamat', r.alamat], ['Tahu ECC dari', r.asal_info], ['Tujuan kursus', r.tujuan_kursus], ['Wali', r.wali_nama ? `${r.wali_nama} (${r.wali_hubungan ?? '-'}) ${r.wali_hp ?? ''}` : null]] : []), ...(ada('biaya') ? [['Biaya registrasi', r.dibebaskan ? 'Dibebaskan' : rp(r.biaya)]] : []), ['Dibuat oleh', r.requested_by_name ?? 'Pendaftar (web)'],
           ...(ada('email') ? [['Persetujuan data', !r.setuju_at ? 'Belum tercatat' : r.setuju_cara === 'lisan' ? `Lisan oleh ${r.setuju_nama ?? '-'}, ${tgl(r.setuju_at)}, dibacakan ${r.setuju_petugas ?? 'petugas'}` : `Lewat formulir oleh ${r.setuju_nama ?? '-'}, ${tgl(r.setuju_at)}`], ['Info promo', r.setuju_promosi ? 'Bersedia' : 'Tidak bersedia']] : [])]
           .map(([k, v]) => <div key={k as string}><dt>{k}</dt><dd>{(v as string) || '-'}</dd></div>)}
         <div><dt>Program</dt><dd>{d.programs.map((p) => `${p.program} - ${p.level} (${TIPE_LABEL[p.tipe as TipeBayar] ?? 'Bulanan'})`).join(', ')}</dd></div>
@@ -90,12 +90,12 @@ function DetailPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
 }
 
 function CreateForm({ onDone }: { onDone: () => void }) {
-  const { info, jadwal, loadBiaya, error, muat } = useDataPendaftaran(api);
+  const { info, jadwal, sekolah, loadBiaya, error, muat } = useDataPendaftaran(api);
   return (
     <div className="panel stack">
       <h2>Pendaftaran baru</h2>
       {!info ? (error ? <div className="stack"><p className="error" role="alert">{error}</p><div><button onClick={muat}>Coba lagi</button></div></div> : <Loading />) : (
-        <RegistrasiForm mode="staf" info={info} jadwal={jadwal} loadBiaya={loadBiaya} onCancel={onDone} onSubmit={async (body) => {
+        <RegistrasiForm mode="staf" info={info} jadwal={jadwal} sekolah={sekolah} loadBiaya={loadBiaya} onCancel={onDone} onSubmit={async (body) => {
           const r = await api<{ kode: string }>('/registrasi', { method: 'POST', body: JSON.stringify(body) });
           ui.toast(`Pendaftaran dibuat. Kode ${r.kode ?? ''}`.trim());
           onDone();

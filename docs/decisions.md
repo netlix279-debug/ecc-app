@@ -305,7 +305,7 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Nilai bulanan disimpan di `nilai_bulanan` setiap kali nilai diubah. Tanpa data tahun lalu, pembandingnya 3 bulan sebelumnya.
 - Unduh memakai endpoint sendiri dengan hak `unduh_siswa` dan `unduh_tagihan` dan tercatat di audit. CSV siswa hanya berisi nomor induk, nama, program, status. CSV absensi dihapus. Daftar biasa dibatasi 50 baris per halaman di API.
 - Front Office dan Staff tidak melihat rekap bulanan dan jumlah siswa. Front Office tetap melihat uang hari ini untuk mencocokkan kas.
-- Pendaftaran mencatat persetujuan data: cara (web atau lisan), waktu, nama pemberi, dan petugas. Persetujuan promo terpisah dan bisa dihentikan. Isian baru (kelas di sekolah, kecamatan, asal info, tujuan) boleh kosong.
+- Pendaftaran mencatat persetujuan data: cara (web atau lisan), waktu, nama pemberi, dan petugas. Persetujuan promo terpisah dan bisa dihentikan. Isian baru (kelas di sekolah, asal info, tujuan; kecamatan sudah dihapus) boleh kosong.
 - Teks harga dan jadwal di kartu program web dihapus untuk semua program (keputusan pemilik); biaya tampil di formulir pendaftaran.
 
 ## Data hanya untuk yang memerlukan (2026-12-25, migrasi 026)
@@ -381,3 +381,10 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Riwayat ber-entity `payroll` tidak memuat nominal dan hanya terbaca Principal dan SA.
 - Potongan paling banyak 50% (PP 36/2021). PPh diisi manual karena status pajak pengajar perlu jawaban konsultan. Persen BPJS ada di pengaturan Payroll.
 - Petugas ujian ditunjuk Koordinator Program, Admin, atau SA. Insentif: naskah yang ditandai selesai, siswa yang nilainya terisi, dan kehadiran pengawas yang ditandai. Mengawas kelas sendiri pada jamnya hanya dibayar honor. Penguji kelas sendiri diperbolehkan dengan tanda. Nominal tidak pernah dikirim ke menu Ujian, dan naskah soal tidak disimpan di portal.
+
+## Kolom sekolah yang bisa dicari (2026-12-26, migrasi 031)
+- Disetujui pemilik: kelas dipilih dulu, sekolah dicari dengan mengetik, ada "Sekolah lain", dan staf merapikan nama belakangan. Kelas dan sekolah memakai satu komponen (`IsianSekolah`) di formulir portal, web, data siswa, dan profil siswa.
+- Siswa dan pendaftaran tetap menyimpan nama sekolah sebagai teks, bukan id. Nama yang sama menurut `sekolah_kunci` disimpan dengan ejaan daftar. Mengubah atau menggabungkan sekolah menulis ulang nama itu di siswa, pendaftaran, dan pengajuan yang menunggu. `sekolah_kunci` (SQL) dan `kunciSekolah` (shared) harus selalu sama.
+- Kelas berupa pilihan tetap (`KELAS_SEKOLAH`); API tetap menerima teks supaya tulisan lama tidak menghalangi perubahan data lain.
+- Pilihan Claude: menu Sekolah dikelola SA, Admin, Front Office, dan Staff tanpa persetujuan; Principal hanya melihat. Koordinator Program tidak, karena penggabungan mengubah siswa semua program. Jumlah siswa per sekolah hanya untuk peran yang menerima rekap siswa.
+- Isian kecamatan dihapus dari semua halaman dan API (keputusan pemilik). Kolom databasenya dibiarkan supaya data lama tidak hilang.
