@@ -99,7 +99,7 @@ tr.dim td { opacity: .55; }
 /* ---- Fase 4-5 ---- */
 .grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px 20px; }
 .grid2 label { margin: 0; }
-@media (min-width: 1100px) { .grid2.empat { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 1100px) { .grid2.empat { grid-template-columns: repeat(5, 1fr); } }
 .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 20px; margin: 8px 0 16px; }
 .kv dt { font-size: 12px; color: var(--muted, #667); }
 .kv dd { margin: 0; }

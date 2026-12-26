@@ -1,29 +1,59 @@
 import { useEffect, useState } from 'react';
-import { Bell, CalendarDays, Receipt } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Bell, CalendarDays, Receipt, UserRound } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { PRIVAT_PERTEMUAN, PRIVAT_SISA_INGAT } from '@ecc/shared';
 import { hariIniWib, ketTempo, rupiah, selisihHari, tanggalPanjang, useRealtime, type EntriKalender } from '@ecc/ui';
 import { api } from '../api';
 import Loading from '../Loading';
 import { InfoCuti } from './Cuti';
 import type { T } from './Tagihan';
 
-interface Isi { kelas: EntriKalender | null; ujian: EntriKalender | null; tagihan: T[]; nTagihan: number; sisa: number; pesan: number }
+interface Privat { id: string; program: string; level: string; dibeli: number; terpakai: number; sisa: number; belum_lunas: number | null; harga: number | null; bisa_beli: boolean }
+interface Isi { privat: Privat[]; kelas: EntriKalender | null; ujian: EntriKalender | null; tagihan: T[]; nTagihan: number; sisa: number; pesan: number }
 const jamWib = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(11, 16);
 
 async function muat(): Promise<Isi> {
   const hari = hariIniWib();
   const sampai = new Date(Date.parse(hari) + 30 * 864e5).toISOString().slice(0, 10);
-  const [k, t, p] = await Promise.all([
+  const [k, t, p, v] = await Promise.all([
     api<{ items: EntriKalender[] }>(`/kalender?dari=${hari}&sampai=${sampai}`),
     api<{ items: T[]; total: number; total_sisa: number }>('/keuangan/tagihan?status=belum_lunas&pageSize=3'),
     api<{ belum_dibaca: number }>('/pesan/inbox?page=1'),
+    api<{ items: Privat[] }>('/keuangan/privat'),
   ]);
   const kini = jamWib();
   // kelas yang sudah selesai hari ini dan kelas yang libur dilewati
   const kelas = k.items.filter((x) => x.tipe === 'kelas' && !x.libur && (x.tanggal > hari || (x.jam?.slice(6) ?? '99') > kini))
     .sort((a, b) => (a.tanggal + a.jam).localeCompare(b.tanggal + b.jam))[0] ?? null;
   const ujian = k.items.find((x) => x.terdaftar && (x.tanggal > hari || (x.jam?.slice(6) ?? '99') > kini)) ?? null;
-  return { kelas, ujian, tagihan: t.items, nTagihan: t.total, sisa: t.total_sisa, pesan: p.belum_dibaca };
+  return { kelas, ujian, tagihan: t.items, nTagihan: t.total, sisa: t.total_sisa, pesan: p.belum_dibaca, privat: v.items };
+}
+
+/** Sisa pertemuan kelas privat, dan pembelian paket berikutnya saat hampir habis. */
+function KartuPrivat({ p }: { p: Privat }) {
+  const nav = useNavigate();
+  const [tanya, setTanya] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const beli = async () => {
+    setBusy(true); setErr('');
+    try { await api(`/keuangan/privat/${p.id}/beli`, { method: 'POST' }); nav('/akun/tagihan'); } catch (e) { setErr((e as Error).message); setBusy(false); }
+  };
+  const habis = p.sisa <= PRIVAT_SISA_INGAT;
+  return (
+    <article>
+      <h3><UserRound size={18} aria-hidden />Kelas privat {p.program} {p.level}</h3>
+      <p className="beranda-utama">{p.sisa > 0 ? `Sisa ${p.sisa} pertemuan` : 'Paket sudah habis'}</p>
+      <p>Sudah hadir {p.terpakai} dari {p.dibeli} pertemuan. Pertemuan yang tidak dihadiri tidak hangus dan dijadwal ulang.</p>
+      {p.belum_lunas !== null ? <><p>Paket terakhir belum lunas: <strong>{rupiah(p.belum_lunas)}</strong>.</p><Link to="/akun/tagihan">Bayar tagihan</Link></>
+        : habis && !p.bisa_beli ? <p>Hubungi admin untuk membeli paket berikutnya.</p>
+        : p.bisa_beli && (tanya ? <>
+          <p>Beli {PRIVAT_PERTEMUAN} pertemuan berikutnya{p.harga ? <> seharga <strong>{rupiah(p.harga)}</strong></> : ' (gratis)'}? Tagihannya dibuat sekarang.</p>
+          <div className="rf-actions"><button className="primary" disabled={busy} onClick={beli}>{busy ? 'Memproses…' : 'Ya, buat tagihan'}</button><button disabled={busy} onClick={() => setTanya(false)}>Batal</button></div>
+        </> : <><p>Beli paket berikutnya supaya kelas tidak terputus.</p><button className="primary" onClick={() => setTanya(true)}>Beli paket berikutnya</button></>)}
+      {err && <p className="error" role="alert">{err}</p>}
+    </article>
+  );
 }
 
 /** Beranda siswa: kelas berikutnya, yang perlu dibayar, dan pesan baru. */
@@ -40,6 +70,7 @@ export default function Beranda() {
     <section className="beranda">
       <h2>Beranda</h2>
       <InfoCuti />
+      {d.privat.map((p) => <KartuPrivat key={p.id} p={p} />)}
       <article>
         <h3><CalendarDays size={18} aria-hidden />Kelas berikutnya</h3>
         {kelas ? (

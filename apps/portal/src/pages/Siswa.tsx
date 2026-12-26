@@ -26,7 +26,7 @@ interface Siswa {
   sekolah: string | null; wali_nama: string | null; wali_hp: string | null; wali_hubungan: string | null;
   kelas_sekolah: string | null; asal_info: string | null; tujuan_kursus: string | null; setuju_promosi: boolean; status: 'active' | 'inactive'; punya_akun: boolean; cuti: boolean; perlu_daftar_ulang: boolean; program_aktif?: string | null;
 }
-interface Enr { id: string; program_id: number; program: string; level_id: string; level: string; status: string; gratis: boolean; masa_gratis: boolean; mulai: string }
+interface Enr { id: string; program_id: number; program: string; level_id: string; level: string; status: string; gratis: boolean; masa_gratis: boolean; privat: boolean; mulai: string }
 
 const ENR_STATUS: Record<string, string> = { active: 'Aktif', berhenti: 'Berhenti', selesai: 'Selesai' };
 const FIELDS: [keyof Siswa, string, string][] = [
@@ -48,7 +48,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
   const [form, setForm] = useState<Record<string, any> | null>(null);
   const [error, setError] = useState('');
   const fm = useForm();
-  const [add, setAdd] = useState({ program_id: '', level_id: '' });
+  const [add, setAdd] = useState({ program_id: '', level_id: '', privat: false });
   const [ver, setVer] = useState(0);
   const [ganti, setGanti] = useState<TujuanLevel | null>(null);
   const [kartu, setKartu] = useState(false);
@@ -125,7 +125,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
           {d.enrollments.length === 0 && <tr><td colSpan={6} className="muted">Belum ada program.</td></tr>}
           {d.enrollments.map((e) => (
             <tr key={e.id} className={e.status === 'active' ? '' : 'dim'}>
-              <td>{e.program}</td>
+              <td>{e.program}{e.privat && <span className="badge">privat</span>}</td>
               <td>{canTagih && e.status === 'active'
                 ? <select aria-label={`Level ${e.program}`} value={e.level_id} onChange={(ev) => setGanti({ enrollmentId: e.id, levelId: ev.target.value, levelNama: ev.target.selectedOptions[0]!.text })}>
                     {!lk.levels.some((l) => l.value === e.level_id) && <option value={e.level_id}>{e.level}</option>}
@@ -141,13 +141,14 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
         </tbody>
       </table>
       {canEdit && d.enrollments.some((e) => e.status === 'active') && <h3>Jadwal siswa</h3>}
-      {canEdit && d.enrollments.filter((e) => e.status === 'active').map((e) => <JadwalSiswa key={e.id} enrollmentId={e.id} judul={`${e.program} - ${e.level}`} version={ver} />)}
+      {canEdit && d.enrollments.filter((e) => e.status === 'active').map((e) => <JadwalSiswa key={e.id} enrollmentId={e.id} judul={`${e.program} - ${e.level}${e.privat ? ' (privat)' : ''}`} version={ver} />)}
       {canTagih && <BiayaSiswa siswaId={id} version={ver} onChanged={() => run(async () => {})} />}
       {canEdit && (
         <div className="actions">
-          <select value={add.program_id} onChange={(e) => setAdd({ program_id: e.target.value, level_id: '' })}><option value="">Program…</option>{lk.programs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select>
+          <select value={add.program_id} onChange={(e) => setAdd({ ...add, program_id: e.target.value, level_id: '' })}><option value="">Program…</option>{lk.programs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select>
           <select value={add.level_id} onChange={(e) => setAdd({ ...add, level_id: e.target.value })} disabled={!add.program_id}><option value="">Level…</option>{levels.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select>
-          <button disabled={!add.level_id} onClick={() => run(async () => { await api(`/siswa/${id}/enrollments`, { method: 'POST', body: JSON.stringify({ program_id: Number(add.program_id), level_id: add.level_id }) }); setAdd({ program_id: '', level_id: '' }); })}>Tambah program</button>
+          <select aria-label="Jenis kelas" value={add.privat ? 'privat' : 'biasa'} disabled={!add.program_id} onChange={(e) => setAdd({ ...add, privat: e.target.value === 'privat' })}><option value="biasa">Kelas biasa</option><option value="privat">Kelas privat</option></select>
+          <button disabled={!add.level_id} onClick={() => run(async () => { await api(`/siswa/${id}/enrollments`, { method: 'POST', body: JSON.stringify({ program_id: Number(add.program_id), level_id: add.level_id, privat: add.privat }) }); setAdd({ program_id: '', level_id: '', privat: false }); })}>Tambah program</button>
         </div>
       )}
     </div>
@@ -165,8 +166,8 @@ export default function SiswaPage() {
       <div className="toolbar">
         <SearchBox value={list.q} onChange={list.setQ} placeholder={biodata ? 'Cari nama, no. induk, email, HP…' : 'Cari nama, no. induk…'} />
         <div className="actions">
-          <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="all">Semua status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option><option value="gratis_habis">Pertemuan gratis habis</option></select>
-          {allowed('unduh_siswa', 'read') && <ExportButton<Pick<Siswa, 'no_induk' | 'nama' | 'status' | 'program_aktif'>> path="/siswa/unduh" params={{ status: status === 'gratis_habis' ? 'active' : status }} q={list.q} filename="siswa" columns={[
+          <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="all">Semua status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option><option value="gratis_habis">Pertemuan gratis habis</option><option value="privat_habis">Paket privat hampir habis</option></select>
+          {allowed('unduh_siswa', 'read') && <ExportButton<Pick<Siswa, 'no_induk' | 'nama' | 'status' | 'program_aktif'>> path="/siswa/unduh" params={{ status: status.endsWith('_habis') ? 'active' : status }} q={list.q} filename="siswa" columns={[
             ['No. induk', (r) => r.no_induk], ['Nama', (r) => r.nama], ['Program aktif', (r) => r.program_aktif], ['Status', (r) => (r.status === 'active' ? 'Aktif' : 'Nonaktif')],
           ]} />}
         </div>
