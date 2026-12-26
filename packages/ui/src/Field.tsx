@@ -1,4 +1,5 @@
 import { cloneElement, useEffect, useId, useState, type FocusEvent, type FormEvent, type ReactElement } from 'react';
+import InputTanggal from './InputTanggal';
 import { validateField } from './validate';
 
 type El = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
@@ -23,7 +24,8 @@ export default function Field({ label, name, error, hint, children }: {
     if (touched || e.target.type === 'checkbox' || e.target.tagName === 'SELECT') setLocal(validateField(e.target));
   };
   const shown = local || (error && error !== dismissed ? error : '');
-  const input = cloneElement(children, { id, name, 'aria-invalid': shown ? true : undefined, 'aria-describedby': shown ? `${id}-e` : undefined });
+  const isian = children.type === 'input' && children.props.type === 'date' ? <InputTanggal {...children.props} /> : children;
+  const input = cloneElement(isian as ReactElement<Record<string, unknown>>, { id, name, 'aria-invalid': shown ? true : undefined, 'aria-describedby': shown ? `${id}-e` : undefined });
   return (
     <div className={'field' + (shown ? ' has-error' : '')} onBlur={onBlur} onInput={onInput}>
       <label htmlFor={id}>{label}</label>

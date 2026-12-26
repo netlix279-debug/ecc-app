@@ -6,5 +6,5 @@ import { api } from '../api';
 export default function KalenderPage() {
   const { search } = useLocation();
   const muat = async (dari: string, sampai: string) => (await api<{ items: EntriKalender[] }>(`/kalender?dari=${dari}&sampai=${sampai}`)).items;
-  return <Kalender key={search} awal={new URLSearchParams(search).get('tanggal')} muat={muat} />;
+  return <Kalender key={search} awal={new URLSearchParams(search).get('tanggal')} muat={muat} bukaKelas />;
 }

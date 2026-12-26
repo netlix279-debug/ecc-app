@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import InputTanggal from './InputTanggal';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 export type TipeKalender = 'libur' | 'kegiatan' | 'kelas' | 'ujian' | 'tryout';
@@ -36,8 +37,10 @@ const unik = (x: (string | undefined)[]) => [...new Set(x.filter((v): v is strin
  * Kalender mingguan: kolom = hari, baris = jam kelas, warna = program. Klik satu kelas untuk menyalakan semua pertemuannya.
  * `perKelas` menambah tombol ke tampilan satu baris per kelas; `aksi` menambah tombol pada libur, kegiatan (mis. Ubah), dan pertemuan kelas yang dipilih.
  */
-export default function Kalender({ muat, awal, versi = 0, perKelas = false, aksi, onTanggal }: {
+export default function Kalender({ muat, awal, versi = 0, perKelas = false, bukaKelas = false, aksi, onTanggal }: {
   muat: (dari: string, sampai: string) => Promise<EntriKalender[]>; awal?: string | null; versi?: number; perKelas?: boolean;
+  /** di HP, yang hanya menampilkan satu hari, langsung membuka hari terdekat yang ada kelasnya */
+  bukaKelas?: boolean;
   aksi?: (e: EntriKalender) => ReactNode; onTanggal?: (iso: string) => void;
 }) {
   const hariIni = hariIniWib();
@@ -49,6 +52,7 @@ export default function Kalender({ muat, awal, versi = 0, perKelas = false, aksi
   const [guru, setGuru] = useState('');
   const [terpilih, setTerpilih] = useState('');
   const [mode, setMode] = useState<'papan' | 'kelas'>('papan');
+  const dibuka = useRef(false);
   const muatRef = useRef(muat); muatRef.current = muat;
 
   const senin = geser(tgl, -hariKe(tgl));
@@ -57,7 +61,14 @@ export default function Kalender({ muat, awal, versi = 0, perKelas = false, aksi
   useEffect(() => {
     let hidup = true;
     setError('');
-    muatRef.current(senin, sampai).then((x) => hidup && setItems(x)).catch((e) => { if (hidup) { setItems([]); setError(e instanceof Error ? e.message : 'Kalender gagal dimuat.'); } });
+    muatRef.current(senin, sampai).then((x) => {
+      if (!hidup) return;
+      setItems(x);
+      const cari = bukaKelas && !dibuka.current && !isTanggal(awal) && window.matchMedia('(max-width: 800px)').matches;
+      dibuka.current = true;
+      const dekat = cari ? x.filter((e) => e.tipe === 'kelas' && !e.libur && e.tanggal >= hariIni).map((e) => e.tanggal).sort()[0] : undefined;
+      if (dekat) setTgl(dekat);
+    }).catch((e) => { if (hidup) { setItems([]); setError(e instanceof Error ? e.message : 'Kalender gagal dimuat.'); } });
     return () => { hidup = false; };
   }, [senin, sampai, versi, ulang]);
   useEffect(() => { onTanggal?.(tgl); }, [tgl]);
@@ -153,7 +164,7 @@ export default function Kalender({ muat, awal, versi = 0, perKelas = false, aksi
           <button type="button" className="icon-btn" aria-label="Minggu berikutnya" onClick={() => setTgl(geser(tgl, 7))}><ChevronRight size={20} /></button>
         </div>
         <div className="kal-ke">
-          <input type="date" aria-label="Buka tanggal" value={tgl} onChange={(e) => isTanggal(e.target.value) && e.target.value >= '2000-01-01' && setTgl(e.target.value)} />
+          <InputTanggal aria-label="Buka tanggal" value={tgl} onChange={(e) => isTanggal(e.target.value) && e.target.value >= '2000-01-01' && setTgl(e.target.value)} />
           <button type="button" onClick={() => setTgl(hariIni)}>Hari ini</button>
         </div>
       </div>

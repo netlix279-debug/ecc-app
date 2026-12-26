@@ -95,7 +95,7 @@
 .rf-biaya td.num { text-align: right; white-space: nowrap; }
 .rf-biaya tr.prog th { padding-top: 12px; border-bottom: 1px solid #dbe3f0; }
 .rf-biaya tr.total td { border-top: 2px solid #1d4ed8; font-weight: 700; padding-top: 8px; }
-.rf-biaya .badge { font-size: .75em; white-space: nowrap; }
+.rf-biaya .badge { font-size: 13px; white-space: nowrap; }
 .rf-buku { display: flex !important; flex-direction: row !important; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-weight: 400 !important; }
 .rf-buku select { width: auto; }
 .modal .rf-buku { flex-wrap: nowrap; }
@@ -109,7 +109,7 @@
 .cari-btn, .cari-tutup { display: none !important; }
 .cari .icon-btn { background: none; border: 0; padding: 6px; color: var(--ink); cursor: pointer; }
 .cari-pop { position: absolute; z-index: 50; top: 46px; left: 0; right: 0; max-height: min(70vh, 520px); overflow-y: auto; padding: 6px; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(15,37,71,.18); }
-.cari-label { padding: 8px 10px 4px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.cari-label { padding: 8px 10px 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .cari-item { display: grid; padding: 8px 10px; border-radius: 8px; cursor: pointer; overflow-wrap: anywhere; line-height: 1.35; }
 .cari-item small { color: var(--muted); font-size: 13px; }
 .cari-item.aktif { background: #e9f0fe; }
@@ -255,3 +255,11 @@ button.kb-kotak { cursor: pointer; } button.kb-kotak[aria-pressed=true] { outlin
 .rf-sekolah { position: relative; min-width: 0; } .rf-sekolah input { width: 100%; box-sizing: border-box; }
 .rf-sekolah-pop { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; right: 0; max-height: 264px; overflow-y: auto; padding: 6px; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(15,37,71,.18); }
 @media (max-width: 800px) { .rf-sekolah-pop .cari-item { padding: 11px 10px; } }
+
+/* Tanggal selalu terbaca "25 Des 2026". Urutan bawaan browser (bisa bulan dulu) hanya tampil saat sedang diketik. */
+.tgl-isi { position: relative; display: block; } .tgl-isi input { width: 100%; }
+@supports selector(::-webkit-datetime-edit) {
+  .tgl-isi:not(:focus-within) input::-webkit-datetime-edit { opacity: 0; }
+  .tgl-isi:not(:focus-within)::before { content: attr(data-teks); position: absolute; left: 11px; top: 50%; transform: translateY(-50%); pointer-events: none; white-space: nowrap; }
+  .tgl-isi[data-kosong]::before { color: var(--muted); }
+}

@@ -61,6 +61,7 @@ export default function App() {
           {!siswa && <>
             <NavLink to="/daftar">Daftar</NavLink>
             <NavLink to="/status">Cek status</NavLink>
+            <NavLink to="/bantuan">Bantuan</NavLink>
             {me ? <NavLink to="/akun">Akun saya</NavLink> : <NavLink to="/masuk">Masuk</NavLink>}
           </>}
         </nav>

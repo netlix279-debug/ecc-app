@@ -38,7 +38,7 @@ export default function Beranda() {
   const lagi = kelas ? selisihHari(kelas.tanggal) : 0;
   return (
     <section className="beranda">
-      <h2>Beranda</h2>
+      <h2>Home</h2>
       <InfoCuti />
       <article>
         <h3><CalendarDays size={18} aria-hidden />Kelas berikutnya</h3>

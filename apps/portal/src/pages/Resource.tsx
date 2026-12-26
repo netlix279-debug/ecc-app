@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { HARI, RESOURCES, STATUS_DATA, type Field, type Resource } from '../resources';
-import { InputRupiah, rupiah, tgl } from '@ecc/ui';
+import { InputTanggal, InputRupiah, rupiah, tgl } from '@ecc/ui';
 import { BarisKosong } from '../components/Kosong';
 import FormField from '../components/Field';
 import { useForm } from '../form';
@@ -49,6 +49,7 @@ function Input({ f, value, onChange, lk, form, ...attrs }: { f: Field; value: an
   }
   if (f.type === 'bool') return <label className="check"><input {...attrs} type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />Ya</label>;
   if (f.type === 'money') return <InputRupiah {...attrs} required={f.required} value={value} onChange={(x) => onChange(x === '' ? null : Number(x))} />;
+  if (f.type === 'date') return <InputTanggal {...attrs} required={f.required} value={value ?? ''} onChange={(e) => onChange(e.target.value === '' && !f.required ? null : e.target.value)} />;
   const numeric = f.type === 'number';
   return (
     <input

@@ -4,7 +4,7 @@ Jalankan sekali di lokal (data dummy) dan sekali di server hasil deploy (databas
 Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di bawah untuk pengecekan manual oleh orang.
 
 ## Web publik (HP dan desktop)
-- [ ] Header: Home, Daftar, Cek status, dan Masuk untuk pengunjung; hanya Home untuk siswa yang sudah masuk, menuju beranda akunnya. Kartu program tanpa teks harga dan jadwal.
+- [ ] Header: Home, Daftar, Cek status, Bantuan, dan Masuk untuk pengunjung; hanya Home untuk siswa yang sudah masuk, menuju beranda akunnya. Kartu program tanpa teks harga dan jadwal.
 - [ ] Persetujuan data dan info promo terpisah; info promo boleh kosong. Kelas, sekolah, tahu ECC dari mana, dan tujuan kursus boleh kosong.
 - [ ] Kelas 8 hanya menampilkan SMP dan MTs; ketik "53" menemukan SMPN 53 Jakarta; sekolah yang tidak ada bisa dikirim lewat Sekolah lain, lalu dirapikan staf di menu Sekolah.
 - [ ] Daftar dewasa: HP wajib; tanpa centang persetujuan ditolak; password minimal 8 karakter.
@@ -112,3 +112,9 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] SA mencentang Principal dan Guru sekaligus di Ubah peran: muncul peringatan.
 - [ ] Koordinator Program menunjuk pembuat soal, penguji, dan pengawas. Orang yang mengajar pada jam itu tidak bisa dipilih sebagai pengawas. Tidak ada nominal di menu Ujian.
 - [ ] Penguji dari luar kelas bisa mengisi nilai. Setelah tugas ditandai, insentifnya ada di payroll bulan itu.
+
+## Tampilan per halaman (paket C)
+- [ ] Rincian siswa memakai tab. Front Office dan Staff melihat Kehadiran tanpa nilai; guru tidak melihat Tagihan.
+- [ ] Riwayat perubahan berupa kalimat dengan nama datanya, dan bisa dicari dengan kata seperti "menyetujui".
+- [ ] Isian tanggal terbaca "25 Des 2026" setelah dipilih, di laptop dan HP.
+- [ ] Web siswa di HP: Kalender membuka hari terdekat yang ada kelasnya; ujian yang sudah didaftar tidak muncul lagi di Yang bisa diikuti; raport satu baris per komponen.

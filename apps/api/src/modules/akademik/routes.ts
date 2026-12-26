@@ -13,6 +13,7 @@ import { tanggalId } from '../../core/validators';
 import { aturDiskon, cancelUjianTagihan, createUjianTagihan } from '../keuangan/service';
 import { angkaDashboard } from '../alert/angka';
 import { cekGuruPertemuan, hariIniWib, pertemuanAntara, pertemuanDi, pertemuanTerakhir, siswaTidakMasuk } from '../pertemuan/service';
+import { belajarRoutes } from './belajar';
 import { cekPetugas, pengujiUjian, petugasRoutes, tetapkanPenguji } from './petugas';
 import { pesertaJadwal, terdaftarDiJadwal, termasukUjian } from '../siswa/jadwal';
 
@@ -608,5 +609,6 @@ export function akademikRoutes(db: Db) {
   }));
 
   petugasRoutes(db, r);
+  belajarRoutes(db, r);
   return r;
 }

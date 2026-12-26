@@ -17,6 +17,7 @@ export type { HasilCari, KelompokCari } from './CariGlobal';
 export { default as Kalender, hariIniWib, tanggalPanjang } from './Kalender';
 export type { EntriKalender, TipeKalender } from './Kalender';
 export { tgl, tglJam, selisihHari, ketTempo, rupiah } from './format';
+export { default as InputTanggal } from './InputTanggal';
 export { default as InputRupiah } from './InputRupiah';
 export { default as KartuBayaran } from './KartuBayaran';
 export type { DataKartu } from './KartuBayaran';

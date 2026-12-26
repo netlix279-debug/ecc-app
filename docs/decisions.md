@@ -388,3 +388,10 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Kelas berupa pilihan tetap (`KELAS_SEKOLAH`); API tetap menerima teks supaya tulisan lama tidak menghalangi perubahan data lain.
 - Pilihan Claude: menu Sekolah dikelola SA, Admin, Front Office, dan Staff tanpa persetujuan; Principal hanya melihat. Koordinator Program tidak, karena penggabungan mengubah siswa semua program. Jumlah siswa per sekolah hanya untuk peran yang menerima rekap siswa.
 - Isian kecamatan dihapus dari semua halaman dan API (keputusan pemilik). Kolom databasenya dibiarkan supaya data lama tidak hilang.
+
+## Tampilan per halaman, paket C (2026-12-26, tanpa migrasi)
+- Rincian siswa memakai tab. Kehadiran dan nilai datang dari `/akademik/siswa/:id/belajar`; tiap bagian mengikuti hak modul absensi dan nilai, jadi yang tidak berhak menerima `null`.
+- Riwayat perubahan ditampilkan sebagai kalimat (`packages/shared/src/riwayat.ts`). Aksi audit baru sebaiknya menambah kalimatnya di sana, dan jenis data baru menambah namanya di `modules/audit/objek.ts`. Yang belum ditambahkan tetap terbaca.
+- Isian tanggal di dalam `Field` otomatis memakai `InputTanggal`, yang menampilkan "25 Des 2026" apa pun bahasa browsernya. Urutan browser hanya terlihat saat mengetik.
+- Tabel kecil yang harus tetap satu baris per isi di HP memakai kelas `ringkas`.
+- Web siswa: "Beranda" kini bernama Home. Kalender di HP membuka hari terdekat yang ada kelasnya.
