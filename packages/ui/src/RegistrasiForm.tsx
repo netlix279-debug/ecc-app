@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type InputHTMLAttributes } from 'react';
-import { type PilihanSekolah, type TipeDaftar, ASAL_INFO, PASSWORD_MIN_SISWA, PRIVAT, PRIVAT_MAKS_SISWA, PRIVAT_PERTEMUAN, TEKS_SETUJU_DATA, TUJUAN_KURSUS, WALI_HUBUNGAN, batasLahir, isMinor, levelBimbel, umumLevel } from '@ecc/shared';
+import { type PilihanSekolah, type TipeDaftar, ALAMAT_MIN, ASAL_INFO, PASSWORD_MIN_SISWA, PRIVAT, PRIVAT_MAKS_SISWA, PRIVAT_PERTEMUAN, TEKS_SETUJU_DATA, TUJUAN_KURSUS, WALI_HUBUNGAN, batasLahir, isMinor, levelBimbel } from '@ecc/shared';
 import Field from './Field';
 import IsianSekolah from './IsianSekolah';
 import { collectErrors } from './validate';
@@ -9,7 +9,8 @@ import RingkasanBiaya, { type BiayaResp, type Pick, type PilihanBuku } from './R
 
 export interface RegInfo {
   programs: { id: number; code?: string; name: string }[];
-  levels: { id: string; program_id: number; nama: string; /** Tarif kelas privatnya ada, jadi kelas privat bisa dipilih. */ privat?: boolean }[];
+  levels: { id: string; program_id: number; nama: string; /** Level privat: dibayar per paket pertemuan. */ privat?: boolean; /** Memberi pertemuan gratis di Coding. */ dapat_coding?: boolean }[];
+  coding_gratis?: { level: string; pertemuan: number } | null;
   biaya_registrasi?: number;
   info_pembayaran?: string;
 }
@@ -37,8 +38,7 @@ export interface RegistrasiFormProps {
 
 const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
 const STEPS = ['Data diri', 'Program', 'Akun & pembayaran'];
-/** `anak`: siswa di bawah 18 tahun, yang nomor HP-nya ada di data tambahan. */
-const stepOf = (name: string, anak: boolean) => (name === 'hp' ? (anak ? 2 : 0) : /^(program|level|jenis_kelas)/.test(name) ? 1 : /^(email|password|metode|setuju|alamat|asal_info|tujuan_kursus)$/.test(name) ? 2 : 0);
+const stepOf = (name: string) => (/^(program|level)/.test(name) ? 1 : /^(email|password|metode|setuju|asal_info|tujuan_kursus)$/.test(name) ? 2 : 0);
 
 type PickForm = { program_id: string; level_id: string; tipe: TipeDaftar };
 interface Draf { waktu: number; step: number; f: Record<string, string>; picks: PickForm[]; buku: Record<string, PilihanBuku> }
@@ -52,12 +52,14 @@ function bacaDraf(kunci: string | undefined, info: RegInfo): Draf | null {
     const picks = d.picks.filter((p) => !p.program_id || info.programs.some((x) => String(x.id) === p.program_id))
       .map((p) => {
         const l = info.levels.find((x) => x.id === p.level_id);
-        return !l ? { ...p, level_id: '', tipe: 'bulanan' as const } : p.tipe === PRIVAT && !l.privat ? { ...p, tipe: 'bulanan' as const } : p;
+        return !l ? { ...p, level_id: '', tipe: 'bulanan' as const } : (p.tipe === PRIVAT) !== !!l.privat ? { ...p, tipe: tipeAwal(info, l.id) } : p;
       });
     const lengkap = picks.length === d.picks.length && picks.every((p) => p.program_id && p.level_id);
     return { ...d, picks: picks.length ? picks : [KOSONG], step: lengkap ? d.step : Math.min(d.step, 1) };
   } catch { return null; }
 }
+/** Cara bayar saat level baru dipilih. Level privat selalu per paket pertemuan. */
+const tipeAwal = (info: RegInfo, levelId: string): TipeDaftar => (info.levels.find((l) => l.id === levelId)?.privat ? PRIVAT : 'bulanan');
 const adalah = (info: RegInfo, programId: string, code: string) => info.programs.find((p) => String(p.id) === programId)?.code === code;
 /** Level yang bisa dipilih untuk satu program. Level Bimbel mengikuti kelas di data diri. */
 const levelUntuk = (info: RegInfo, programId: string, kelas?: string) => {
@@ -105,12 +107,11 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
   const formRef = useRef<HTMLFormElement>(null);
 
   const minor = useMemo(() => isMinor(f.tgl_lahir ?? ''), [f.tgl_lahir]);
+  /** Pendaftar dewasa tidak mengisi data wali, jadi nomornya sendiri yang diminta. */
+  const dewasa = !!f.tgl_lahir && !minor;
   const set = (k: string) => (e: { target: { value: string } }) => {
-    const v = e.target.value;
-    setF({ ...f, [k]: v });
-    // No. HP tidak wajib untuk siswa di bawah 18 tahun, jadi peringatannya ikut hilang begitu tanggal lahirnya terisi
-    const bersih = [k, ...(k === 'tgl_lahir' && isMinor(v) ? ['hp'] : [])].filter((x) => errors[x]);
-    if (bersih.length) setErrors({ ...errors, ...Object.fromEntries(bersih.map((x) => [x, ''])) });
+    setF({ ...f, [k]: e.target.value });
+    if (errors[k]) setErrors({ ...errors, [k]: '' });
   };
   const selesai = useRef(false);
   useEffect(() => {
@@ -124,6 +125,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
   const biaya = info.biaya_registrasi ?? 0;
   const showBayar = staf || biaya > 0 || !!loadBiaya;
   const taken = new Set(picks.map((p) => p.program_id));
+  const coding = info.programs.find((p) => p.code === 'coding');
   const focusFirst = () => queueMicrotask(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
   const show = (n: number) => step === n;
 
@@ -142,13 +144,14 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
     const errs = collectErrors(formRef.current);
     if (Object.keys(errs).length) {
       setErrors(errs);
-      setStep(Math.min(...Object.keys(errs).map((k) => stepOf(k, minor))));
+      setStep(Math.min(...Object.keys(errs).map((k) => stepOf(k))));
       focusFirst(); return;
     }
     setErrors({}); setError(''); setBusy(true);
     selesai.current = true; // jangan menyimpan draf lagi selama dan setelah pengiriman
     try {
       const { password, jenis_kelamin: _jk, ...rest } = f; // draf lama masih bisa memuat jenis kelamin
+      if (minor) delete rest.hp; // siswa di bawah 18 tahun dihubungi lewat walinya
       await onSubmit({
         ...rest,
         ...(password ? { password } : {}),
@@ -163,7 +166,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
       const fields = ((err as { fields?: Record<string, string> }).fields) ?? {};
       if (Object.keys(fields).length) {
         setErrors(fields); setError('');
-        setStep(Math.min(...Object.keys(fields).map((k) => stepOf(k, minor))));
+        setStep(Math.min(...Object.keys(fields).map((k) => stepOf(k))));
         focusFirst();
       } else setError(err instanceof Error ? err.message : 'Terjadi kesalahan.');
     } finally { setBusy(false); }
@@ -181,12 +184,6 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
   const prog = (id: string) => info.programs.find((p) => String(p.id) === id)?.name ?? '-';
   const lvl = (id: string) => info.levels.find((l) => l.id === id)?.nama ?? '-';
 
-  const isianHp = (
-    <Field label={minor ? 'No. HP siswa' : 'No. HP *'} name="hp" hint={minor ? undefined : staf ? 'Nomor untuk menghubungi siswa.' : 'Admin menghubungi Anda lewat nomor ini.'} error={errors.hp}>
-      <input type="tel" inputMode="tel" required={!minor} value={f.hp ?? ''} onChange={set('hp')} autoComplete="tel" placeholder="08xxxxxxxxxx" />
-    </Field>
-  );
-
   return (
     <form ref={formRef} className="rf" onSubmit={submit} noValidate>
       <ol className="rf-steps" aria-label={`Langkah ${step + 1} dari 3`}>
@@ -200,8 +197,13 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
           <div className="rf-grid">
             <Field label="Nama lengkap *" name="nama" error={errors.nama}><input required data-kind="nama" maxLength={100} value={f.nama ?? ''} onChange={set('nama')} autoComplete="name" /></Field>
             <Field label="Tanggal lahir *" name="tgl_lahir" error={errors.tgl_lahir}><input type="date" data-kind="lahir" {...batasLahir()} required value={f.tgl_lahir ?? ''} onChange={set('tgl_lahir')} autoComplete="bday" /></Field>
-            {!minor && isianHp}
+            {dewasa && (
+              <Field label="No. HP *" name="hp" hint={staf ? 'Nomor untuk menghubungi siswa.' : 'Admin menghubungi Anda lewat nomor ini.'} error={errors.hp}>
+                <input type="tel" inputMode="tel" required value={f.hp ?? ''} onChange={set('hp')} autoComplete="tel" placeholder="08xxxxxxxxxx" />
+              </Field>
+            )}
             <IsianSekolah wajib kelas={f.kelas_sekolah ?? ''} sekolah={f.sekolah ?? ''} daftar={sekolah} errors={errors} onChange={gantiKelas} />
+            <Field label="Alamat *" name="alamat" error={errors.alamat}><input required data-min={ALAMAT_MIN} maxLength={300} value={f.alamat ?? ''} onChange={set('alamat')} autoComplete="street-address" /></Field>
           </div>
         </fieldset>
         {minor && (
@@ -233,20 +235,17 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
                 if (bimbel && !ada.length) return <p className="rf-level">Belum ada level {prog(p.program_id)} untuk {f.kelas_sekolah || 'kelas ini'}. Pilih program lain, atau kembali ke Data diri bila kelasnya salah.</p>;
                 if (bimbel && ada.length === 1) return <p className="rf-level">Level <strong>{ada[0]!.nama}</strong>, mengikuti kelas di Data diri.</p>;
                 return (
-                  <Field label="Level *" name={`level_${i}`} error={errors[`level_${i}`]}>
-                    <select required disabled={!p.program_id} value={p.level_id} onChange={(e) => gantiPick(i, { ...p, level_id: e.target.value, tipe: 'bulanan' })}>
+                  <Field label="Level *" name={`level_${i}`} hint={p.tipe === PRIVAT ? `Untuk 1-${PRIVAT_MAKS_SISWA} siswa, dibayar di muka untuk ${PRIVAT_PERTEMUAN} pertemuan. Hari dan jamnya disepakati dengan admin.` : undefined} error={errors[`level_${i}`]}>
+                    <select required disabled={!p.program_id} value={p.level_id} onChange={(e) => gantiPick(i, { ...p, level_id: e.target.value, tipe: tipeAwal(info, e.target.value) })}>
                       <option value="">Pilih level</option>
-                      {ada.map((l) => <option key={l.id} value={l.id}>{l.nama}{umumLevel(l.nama) && ` (${umumLevel(l.nama)})`}</option>)}
+                      {ada.map((l) => <option key={l.id} value={l.id}>{l.nama}</option>)}
                     </select>
                   </Field>
                 );
               })()}
-              {info.levels.find((l) => l.id === p.level_id)?.privat && (
-                <Field label="Jenis kelas" name={`jenis_kelas_${i}`} hint={p.tipe === PRIVAT ? `Dibayar di muka untuk ${PRIVAT_PERTEMUAN} pertemuan. Hari dan jamnya disepakati dengan admin.` : undefined}>
-                  <select value={p.tipe === PRIVAT ? 'privat' : 'biasa'} onChange={(e) => setPicks(picks.map((x, k) => (k === i ? { ...x, tipe: e.target.value === 'privat' ? PRIVAT : 'bulanan' } : x)))}>
-                    <option value="biasa">Kelas biasa</option><option value="privat">Kelas privat, 1-{PRIVAT_MAKS_SISWA} siswa</option>
-                  </select>
-                </Field>
+              {info.coding_gratis && info.levels.find((l) => l.id === p.level_id)?.dapat_coding && (
+                <p className="rf-gratis">Termasuk gratis {info.coding_gratis.pertemuan} pertemuan {info.coding_gratis.level}.
+                  {coding && !taken.has(String(coding.id)) && <> <button type="button" className="link" onClick={() => setPicks([...picks, { ...KOSONG, program_id: String(coding.id), level_id: levelAwal(info, String(coding.id)) }])}>Ikut {coding.name}</button></>}</p>
               )}
               {jadwal && p.level_id && p.tipe !== PRIVAT && !/^placement/i.test(lvl(p.level_id)) && (() => {
                 const j = jadwal.filter((x) => x.level_id === p.level_id);
@@ -280,10 +279,8 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
             {metode && metode !== 'tunai' && <p className="info-tunai">{staf ? 'Bukti pembayaran bisa diunggah di rincian pendaftaran setelah formulir ini dikirim. Boleh dikosongkan.' : 'Nomor rekening atau QRIS dan tempat mengunggah bukti tampil setelah pendaftaran dikirim.'}</p>}
           </fieldset>
         )}
-        <fieldset><legend>Data tambahan (opsional)</legend>
+        <fieldset><legend>Survey</legend>
           <div className="rf-grid">
-            {minor && isianHp}
-            <Field label="Alamat" name="alamat" error={errors.alamat}><input maxLength={300} value={f.alamat ?? ''} onChange={set('alamat')} autoComplete="street-address" /></Field>
             <Field label="Tahu ECC dari mana" name="asal_info" error={errors.asal_info}><select value={f.asal_info ?? ''} onChange={set('asal_info')}><option value="">Belum diisi</option>{ASAL_INFO.map((x) => <option key={x} value={x}>{x}</option>)}</select></Field>
             <Field label="Tujuan kursus" name="tujuan_kursus" error={errors.tujuan_kursus}><select value={f.tujuan_kursus ?? ''} onChange={set('tujuan_kursus')}><option value="">Belum diisi</option>{TUJUAN_KURSUS.map((x) => <option key={x} value={x}>{x}</option>)}</select></Field>
           </div>

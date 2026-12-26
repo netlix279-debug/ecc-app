@@ -6,7 +6,7 @@ import { addUser, bearer, loginAs, PASSWORD, setup } from './helpers';
 
 let app: Awaited<ReturnType<typeof setup>>['app']; let db: Awaited<ReturnType<typeof setup>>['db'];
 const t: Record<string, string> = {}, uid: Record<string, string> = {}, guru: Record<string, string> = {}, ruang: Record<string, string> = {};
-let prog = 0, coding = 0, level = '', level2 = '', place = '', biasa = '', privat = '', andi = '', eAndi = '';
+let prog = 0, coding = 0, level = '', level2 = '', priv = '', place = '', biasa = '', privat = '', andi = '', eAndi = '';
 const api = (m: 'get' | 'post' | 'put' | 'patch' | 'delete', url: string, who: string, body?: object) => { const r = (request(app) as any)[m](url).set(bearer(t[who]!)); return body ? r.send(body) : r; };
 const one = async <T = any>(sql: string, args: unknown[] = []) => (await db.query<T>(sql, args))[0]!;
 const wib = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
@@ -16,8 +16,8 @@ const isodow = (iso: string) => new Date(iso).getUTCDay() || 7;
 const LALU = hari(-7);
 const jadwalBaru = async (o: { hari: string; mulai: string; selesai: string; guru: string; ruang: string; privat: boolean; level?: string }) => (await one(
   `INSERT INTO jadwal (program_id, level_id, guru_id, ruang_id, hari, jam_mulai, jam_selesai, tanggal_mulai, tanggal_selesai, status, privat) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'approved',$10) RETURNING id`,
-  [prog, o.level ?? level, guru[o.guru], ruang[o.ruang], isodow(o.hari), o.mulai, o.selesai, hari(-60), hari(120), o.privat])).id as string;
-const daftar = (email: string, tipe: string, extra: object = {}) => ({ nama: 'Murid Privat', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', hp: '081234567890', email, metode: 'tunai', password: PASSWORD, programs: [{ program_id: prog, level_id: level, tipe }], setuju: true, ...extra });
+  [prog, o.level ?? (o.privat ? priv : level), guru[o.guru], ruang[o.ruang], isodow(o.hari), o.mulai, o.selesai, hari(-60), hari(120), o.privat])).id as string;
+const daftar = (email: string, tipe: string, extra: object = {}) => ({ nama: 'Murid Privat', alamat: 'Jl. Uji 1', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', hp: '081234567890', email, metode: 'tunai', password: PASSWORD, programs: [{ program_id: prog, level_id: tipe === 'privat8' ? priv : level, tipe }], setuju: true, ...extra });
 /** Mendaftar dan menyetujui; hasilnya siswa dan enrollment-nya. */
 async function terima(email: string, body: object) {
   await request(app).post('/api/public/registrasi').send(daftar(email, 'privat8')).expect(201);
@@ -43,7 +43,7 @@ beforeAll(async () => {
   await db.query('INSERT INTO user_program (user_id, program_id) VALUES ($1,$2),($3,$4)', [uid.koor, prog, uid.koorLain, coding]);
   for (const k of Object.keys(akun)) t[k] = (await loginAs(app, `${k}@x.id`)).token;
   const lv = async (n: string) => (await one('SELECT id FROM levels WHERE program_id = $1 AND nama = $2', [prog, n])).id;
-  level = await lv('Beginner'); level2 = await lv('Elementary'); place = await lv('Placement Test');
+  level = await lv('Beginner'); level2 = await lv('Elementary'); place = await lv('Placement Test'); priv = await lv('Private');
   for (const k of ['budi', 'ani']) guru[k] = (await one(`INSERT INTO guru (nama, email, user_id, status) VALUES ($1,$2,$3,'approved') RETURNING id`, [k, `${k}@x.id`, uid[k]])).id;
   for (const k of ['R1', 'R2']) ruang[k] = (await one('INSERT INTO ruang (kode, kapasitas) VALUES ($1,10) RETURNING id', [k])).id;
   await db.query(`INSERT INTO settings (key, value) VALUES ('biaya_registrasi','95000') ON CONFLICT (key) DO UPDATE SET value = '95000'`);
@@ -56,15 +56,23 @@ describe('pendaftaran kelas privat', () => {
   it('hanya bisa dipilih bila tarif privatnya ada, dan jadwal privat tidak tampil di formulir', async () => {
     const info = async () => (await request(app).get('/api/public/info').expect(200)).body.levels;
     expect((await info()).some((l: any) => l.privat)).toBe(false);
+    expect((await info()).some((l: any) => l.id === priv)).toBe(false);
     await request(app).post('/api/public/registrasi').send(daftar('x@x.id', 'privat8')).expect(400);
     await api('put', '/api/keuangan/tarif', 'admin', { program_id: prog, level_id: null, tipe: 'privat8', harga: 1200000 }).expect(204);
     const l = await info();
-    expect(l.find((x: any) => x.id === level).privat).toBe(true);
-    expect(l.find((x: any) => x.id === place).privat).toBe(false);
-    expect(l.filter((x: any) => x.program_id === coding).every((x: any) => !x.privat)).toBe(true);
+    expect(l.filter((x: any) => x.privat).map((x: any) => [x.id, x.nama])).toEqual([[priv, 'Private']]);
+    // level biasa tidak bisa didaftarkan privat, walau tarif privat programnya ada
+    await request(app).post('/api/public/registrasi').send(daftar('x@x.id', 'privat8', { programs: [{ program_id: prog, level_id: level, tipe: 'privat8' }] })).expect(400);
+    const b = (await request(app).get(`/api/public/biaya?picks=${prog}:${priv}`).expect(200)).body.items[0];
+    expect(b).toMatchObject({ tipe: 'privat8', opsi: [], privat: 1200000, course_fee: null });
     await request(app).post('/api/public/registrasi').send(daftar('x@x.id', 'privat8', { programs: [{ program_id: prog, level_id: place, tipe: 'privat8' }] })).expect(400);
     const p = (await request(app).get('/api/public/program').expect(200)).body.programs.find((x: any) => x.id === prog);
     expect(p.jadwal.map((j: any) => j.jam_mulai)).toEqual(['08:00']);
+  });
+  it('level privat selalu per paket, walau formulir mengirim bulanan', async () => {
+    const out = await request(app).post('/api/public/registrasi').send(daftar('y@x.id', 'bulanan', { programs: [{ program_id: prog, level_id: priv, tipe: 'bulanan' }] })).expect(201);
+    expect(out.body.total).toBe(1295000);
+    expect(await one(`SELECT rp.tipe FROM registrasi_program rp JOIN registrasi r ON r.id = rp.registrasi_id WHERE r.email = 'y@x.id'`)).toEqual({ tipe: 'privat8' });
   });
   it('disetujui: registrasi dan satu paket ditagih di muka, hanya jadwal privat yang bisa dipilih', async () => {
     const out = await request(app).post('/api/public/registrasi').send(daftar('andi@x.id', 'privat8')).expect(201);
@@ -101,7 +109,7 @@ describe('siswa privat terpisah dari kelas biasa', () => {
     expect((await roster(biasa, LALU)).items.map((x: any) => x.nama)).toEqual(['Biasa']);
     const p = await roster(privat, LALU);
     expect(p.items).toMatchObject([{ siswa_id: andi, sisa_privat: 8 }]);
-    expect(p.kelas.level).toBe('Beginner privat');
+    expect(p.kelas.level).toBe('Private');
   });
   it('tidak ikut tagihan bulanan dan tidak bisa ditagih per bulan atau diberi diskon', async () => {
     await api('post', '/api/keuangan/tagihan/generate-bulanan', 'admin', { periode: wib().slice(0, 7) }).expect(200);
@@ -115,10 +123,19 @@ describe('siswa privat terpisah dari kelas biasa', () => {
     expect((await api('get', '/api/dashboard/keuangan', 'sa').expect(200)).body.bulan_ini.akrual.course_fee).toBeGreaterThanOrEqual(2400000);
     const k = (await api('get', '/api/keuangan/kartu', 'andi').expect(200)).body;
     expect(k.program).toEqual([]);
-    expect(k.lainnya.map((x: any) => x.deskripsi)).toContain('Kelas privat Bahasa Inggris Beginner, 8 pertemuan');
+    expect(k.lainnya.map((x: any) => x.deskripsi)).toContain('Bahasa Inggris Private, 8 pertemuan');
   });
   it('jadwal yang sudah diikuti siswa tidak bisa diubah menjadi kelas biasa', async () => {
-    await api('patch', `/api/master/jadwal/${privat}`, 'admin', { privat: false }).expect(409);
+    await api('patch', `/api/master/jadwal/${privat}`, 'admin', { level_id: level }).expect(409);
+  });
+  it('jadwal di level Private otomatis privat; jadwal privat baru di level biasa ditolak', async () => {
+    const isi = { program_id: prog, guru_id: guru.ani, ruang_id: ruang.R1, hari: 7, jam_mulai: '06:00', jam_selesai: '07:00', tanggal_mulai: hari(200), tanggal_selesai: hari(230), catatan: null };
+    await api('post', '/api/master/jadwal?submit=1', 'admin', { ...isi, level_id: level, privat: true }).expect(400);
+    const id = (await api('post', '/api/master/jadwal', 'admin', { ...isi, level_id: priv }).expect(201)).body.id;
+    expect((await one('SELECT privat FROM jadwal WHERE id = $1', [id])).privat).toBe(true);
+    await api('patch', `/api/master/jadwal/${id}`, 'admin', { level_id: level });
+    expect((await one('SELECT privat FROM jadwal WHERE id = $1', [id])).privat).toBe(false);
+    await db.query('DELETE FROM jadwal WHERE id = $1', [id]);
   });
 });
 
@@ -203,22 +220,39 @@ describe('jadwal ulang', () => {
   });
 });
 
-describe('mengubah kelas biasa menjadi privat dan sebaliknya', () => {
+describe('pindah ke level Private dan sebaliknya', () => {
   it('paket pertama ditagih, jadwal lama dilepas, dan paket lama tidak ditagih lagi saat kembali', async () => {
     const e = await one(`SELECT e.id, s.id AS sid FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE s.email = 'biasa@x.id'`);
     const paket = () => db.query('SELECT 1 FROM tagihan WHERE enrollment_id = $1 AND pertemuan IS NOT NULL AND NOT batal', [e.id]);
+    const tandanya = async () => (await one('SELECT privat FROM enrollment WHERE id = $1', [e.id])).privat;
     await api('put', `/api/siswa/enrollments/${e.id}/jadwal`, 'staff', { jadwal_ids: [biasa] }).expect(204);
-    const ubah = (privat: boolean, who = 'front') => api('post', `/api/keuangan/enrollment/${e.id}/privat`, who, { privat });
-    await ubah(true, 'koorLain').expect(404);
-    await ubah(true).expect(200);
-    await ubah(true).expect(409);
+    const ubah = (level_id: string, who = 'front') => api('post', `/api/keuangan/enrollment/${e.id}/level`, who, { level_id });
+    await ubah(priv, 'koorLain').expect(404);
+    expect((await ubah(priv).expect(200)).body.tagihan_baru).toBe(1);
+    expect(await tandanya()).toBe(true);
     expect(await paket()).toHaveLength(1);
     expect(await db.query('SELECT 1 FROM enrollment_jadwal WHERE enrollment_id = $1', [e.id])).toEqual([]);
     expect((await roster(biasa, LALU)).items).toEqual([]);
-    await ubah(false).expect(200);
+    expect((await ubah(level).expect(200)).body.tagihan_baru).toBe(0);
+    expect(await tandanya()).toBe(false);
     expect((await roster(biasa, LALU)).items).toHaveLength(1);
-    await ubah(true).expect(200);
+    expect((await ubah(priv).expect(200)).body.tagihan_baru).toBe(0);
     expect(await paket()).toHaveLength(1);
-    await api('post', `/api/siswa/${e.sid}/enrollments`, 'staff', { program_id: coding, level_id: (await one('SELECT id FROM levels WHERE program_id = $1 LIMIT 1', [coding])).id, privat: true }).expect(400);
+    // level Private keluar lewat ganti level, bukan tombol kelas biasa
+    await api('post', `/api/keuangan/enrollment/${e.id}/privat`, 'front', { privat: false }).expect(409);
+  });
+  it('siswa privat lama di level biasa tetap privat, dan bisa dikembalikan ke kelas biasa', async () => {
+    const e = await one(`SELECT e.id FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE s.email = 'biasa@x.id'`);
+    await db.query('UPDATE enrollment SET level_id = $2 WHERE id = $1', [e.id, level]);
+    await db.query('UPDATE enrollment SET privat = true WHERE id = $1', [e.id]);
+    expect((await one('SELECT privat FROM enrollment WHERE id = $1', [e.id])).privat).toBe(true);
+    await api('post', `/api/keuangan/enrollment/${e.id}/privat`, 'front', { privat: true }).expect(400);
+    await api('post', `/api/keuangan/enrollment/${e.id}/privat`, 'front', { privat: false }).expect(204);
+    expect((await one('SELECT privat FROM enrollment WHERE id = $1', [e.id])).privat).toBe(false);
+  });
+  it('alamat wajib minimal 5 karakter saat mendaftar', async () => {
+    for (const alamat of [undefined, '', ' Jl ', 'Jl 1'])
+      expect(Object.keys((await request(app).post('/api/public/registrasi').send(daftar('z@x.id', 'bulanan', { alamat })).expect(400)).body.error.details)).toEqual(['alamat']);
+    await request(app).post('/api/public/registrasi').send(daftar('z@x.id', 'bulanan', { alamat: 'Jl. 1' })).expect(201);
   });
 });

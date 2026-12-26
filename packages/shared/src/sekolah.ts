@@ -30,14 +30,6 @@ function kelasLevel(level: string): string | null {
 export function levelBimbel<T extends { nama: string }>(levels: readonly T[], kelas: string | null | undefined): T[] {
   return levels.filter((l) => (/^calistung/i.test(l.nama) ? kelas === 'TK' || kelas === TIDAK_SEKOLAH : /utbk/i.test(l.nama) ? kelas === 'Kelas 12' || kelas === TIDAK_SEKOLAH : !!kelas && kelasLevel(l.nama) === kelas));
 }
-/** Untuk siapa level Bahasa Inggris biasanya, dari dokumen harga resmi 2026-2027. Level yang tidak disebut di dokumen tidak punya keterangan. */
-const UMUM_LEVEL: Record<string, string> = {
-  'kinder': 'umumnya TK sampai kelas 3 SD', 'pre-elementary': 'umumnya kelas 4 SD', 'elementary one': 'umumnya kelas 5 SD', 'elementary two': 'umumnya kelas 6 SD sampai 8 SMP',
-  'elementary three': 'umumnya kelas 9 SMP, atau lulus Elementary Two', 'beginner speaking': 'setelah lulus Elementary Three', 'beginner writing': 'setelah lulus Elementary Three', 'basic one': 'umumnya kelas 10 sampai 11 SMA',
-  'intermediate speaking': 'setelah lulus Beginner Writing', 'intermediate writing': 'setelah lulus Beginner Speaking', 'upper intermediate speaking': 'setelah lulus Intermediate Writing', 'upper intermediate writing': 'setelah lulus Intermediate Speaking',
-};
-export const umumLevel = (level: string): string | undefined => UMUM_LEVEL[level.trim().toLowerCase()];
-
 /** Bentuk baku untuk membandingkan nama sekolah. Harus sama dengan fungsi sekolah_kunci di migrasi 031. */
 export const kunciSekolah = (nama: string | null | undefined): string =>
   (nama ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/(^| )(sd|smp|sma|smk|ma|mi|mts) (negeri|n)( |$)/g, '$1$2n$4');

@@ -3,6 +3,8 @@ export const WALI_HUBUNGAN = ['Orang tua', 'Keluarga', 'Kerabat'] as const;
 export type WaliHubungan = (typeof WALI_HUBUNGAN)[number];
 
 /** Pertanyaan pendaftaran yang boleh dikosongkan. Pilihan tetap supaya jawabannya bisa dihitung. */
+/** Panjang alamat paling sedikit saat mendaftar. Data siswa lama tanpa alamat tetap bisa diubah. */
+export const ALAMAT_MIN = 5;
 export const ASAL_INFO = ['Teman atau keluarga', 'Media sosial', 'Pencarian internet', 'Brosur atau spanduk', 'Sekolah', 'Lewat depan ECC', 'Lainnya'] as const;
 export const TUJUAN_KURSUS = ['Nilai sekolah', 'Persiapan ujian atau seleksi', 'Kemampuan berbahasa', 'Pekerjaan', 'Minat pribadi', 'Lainnya'] as const;
 /** Teks yang disetujui pendaftar, sama di web dan yang dibacakan Front Office. */

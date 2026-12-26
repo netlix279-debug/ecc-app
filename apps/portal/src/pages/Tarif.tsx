@@ -117,7 +117,7 @@ export default function Tarif() {
   return (
     <div className="stack">
       {msg && <p className="notice" role="status">{msg}</p>}
-      <p className="muted" style={{ margin: 0 }}>Harga biaya kursus adalah harga per bulan. Untuk pembayaran 2 sampai 6 bulan, totalnya dihitung sendiri: harga per bulan dikali jumlah bulannya. Kelas privat dibayar per 8 pertemuan; kelas privat hanya bisa dipilih bila tarifnya diisi. Tarif level didahulukan; jika tidak ada dipakai tarif umum program.</p>
+      <p className="muted" style={{ margin: 0 }}>Harga biaya kursus adalah harga per bulan. Untuk pembayaran 2 sampai 6 bulan, totalnya dihitung sendiri: harga per bulan dikali jumlah bulannya. Level Private dibayar per 8 pertemuan, dan hanya bisa dipilih bila tarif privatnya diisi. Tarif level didahulukan; jika tidak ada dipakai tarif umum program.</p>
       <AdaPersetujuan jenis="tarif" isi="usulan tarif" />
       {(canDecide || canPropose) && <DaftarUsulan tick={tick} onChanged={() => setTick((t) => t + 1)} />}
       {(canWrite || canPropose) && (

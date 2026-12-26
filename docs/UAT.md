@@ -121,7 +121,12 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Riwayat perubahan berupa kalimat dengan nama datanya, dan bisa dicari dengan kata seperti "menyetujui".
 - [ ] Isian tanggal terbaca "25 Des 2026" setelah dipilih, di laptop dan HP.
 - [ ] Web siswa di HP: Kalender membuka hari terdekat yang ada kelasnya; ujian yang sudah didaftar tidak muncul lagi di Yang bisa diikuti; raport satu baris per komponen.
-- [ ] Pendaftaran di portal dan web: tiga langkah dengan isian yang sama; Data tambahan ada di langkah ketiga dan boleh kosong.
+- [ ] Pendaftaran di portal dan web: tiga langkah dengan isian yang sama; Alamat wajib di langkah pertama (minimal 5 karakter), Survey ada di langkah ketiga dan boleh kosong.
+- [ ] Pendaftaran siswa di bawah 18 tahun tidak meminta No. HP siswa; pendaftar dewasa mengisi No. HP sendiri.
+- [ ] Bahasa Inggris punya level Private: biayanya 8 pertemuan, tanpa pilihan bulan. Bimbel dan Coding tidak punya pilihan privat.
+- [ ] Level yang mendapat Coding gratis menampilkan "Termasuk gratis 5 pertemuan Coding Level 1" di bawah level dan baris Rp 0 di rincian biaya. Level lain tidak.
+- [ ] Mengubah level siswa ke Private melepas jadwalnya dan menagihkan satu paket; mengubahnya kembali membuat siswa ditagih per bulan lagi.
+- [ ] Siswa lama tanpa alamat tetap bisa diubah datanya yang lain.
 
 ## THR
 - [ ] HR & Keuangan membuka Payroll, tab THR, lalu menyiapkan THR Idul Fitri. Batas bayarnya 7 hari sebelum tanggal yang diisi.

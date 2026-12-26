@@ -64,7 +64,7 @@ const HARI = ['', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'
 export const levelDef: EntityDef = {
   type: 'level', table: 'levels', module: 'level', label: 'Level',
   columns: ['program_id', 'nama', 'urutan', 'dapat_coding', 'pertemuan_gratis'],
-  select: 'id, program_id, nama, urutan, dapat_coding, pertemuan_gratis, status, created_by, created_at',
+  select: 'id, program_id, nama, urutan, dapat_coding, pertemuan_gratis, privat, status, created_by, created_at',
   order: 't.program_id, t.urutan, t.nama',
   schema: z.object({ program_id: z.number().int().positive(), nama: z.string().trim().min(1).max(80), urutan: z.number().int().min(0).max(999).default(0),
     /** siswa level ini mendapat pertemuan gratis di level program lain yang `pertemuan_gratis`-nya terisi */
@@ -176,7 +176,7 @@ export const jadwalDef: EntityDef = {
     tanggal_mulai: date,
     tanggal_selesai: date,
     catatan: z.string().trim().max(300).nullable().default(null),
-    /** kelas 1-2 siswa yang dibayar per paket pertemuan; hanya bisa dipilih siswa privat */
+    /** kelas 1-2 siswa yang dibayar per paket pertemuan. Mengikuti levelnya (trigger di migrasi 036); di level biasa hanya tersisa dari jadwal lama */
     privat: z.boolean().default(false),
   }).refine((v) => v.jam_selesai > v.jam_mulai, { message: 'Jam selesai harus setelah jam mulai.', path: ['jam_selesai'] })
     .refine((v) => v.tanggal_selesai >= v.tanggal_mulai, { message: 'Tanggal selesai tidak boleh sebelum tanggal mulai.', path: ['tanggal_selesai'] }) as unknown as z.ZodObject<z.ZodRawShape>,
@@ -185,17 +185,19 @@ export const jadwalDef: EntityDef = {
   search: `(SELECT nama FROM guru g WHERE g.id = guru_id) || ' ' || (SELECT nama FROM levels l WHERE l.id = level_id) || ' ' || (SELECT name FROM programs p WHERE p.id = program_id) || ' ' || (SELECT kode FROM ruang r WHERE r.id = ruang_id) || CASE WHEN privat THEN ' privat' ELSE '' END`,
   summary: (d) => `Jadwal ${d.privat ? 'privat ' : ''}${HARI[d.hari as number]} ${d.jam_mulai}-${d.jam_selesai}`,
   async validate(db, d, selfId) {
-    const [lvl] = await db.query<{ program_id: number; status: string }>('SELECT program_id, status FROM levels WHERE id = $1', [d.level_id]);
+    const [lvl] = await db.query<{ program_id: number; status: string; privat: boolean }>('SELECT program_id, status, privat FROM levels WHERE id = $1', [d.level_id]);
     if (!lvl || lvl.status !== 'approved') throw conflict('Level harus sudah disetujui.');
     if (lvl.program_id !== d.program_id) throw conflict('Level tidak termasuk program yang dipilih.', 'level_id');
     const [g] = await db.query<{ status: string }>('SELECT status FROM guru WHERE id = $1', [d.guru_id]);
     if (!g || g.status !== 'approved') throw conflict('Guru harus sudah disetujui.');
     const [r] = await db.query<{ aktif: boolean }>('SELECT aktif FROM ruang WHERE id = $1', [d.ruang_id]);
     if (!r || !r.aktif) throw conflict('Ruang tidak ditemukan atau tidak aktif.');
-    if (selfId) {
-      const [beda] = await db.query(`SELECT 1 FROM jadwal j WHERE j.id = $1 AND j.privat <> $2 AND EXISTS (SELECT 1 FROM enrollment_jadwal ej JOIN enrollment e ON e.id = ej.enrollment_id WHERE ej.jadwal_id = j.id AND e.status = 'active')`, [selfId, d.privat ?? false]);
-      if (beda) throw conflict('Jadwal ini sudah dipilih siswa. Pindahkan siswanya dulu sebelum mengubah kelas biasa menjadi privat atau sebaliknya.', 'privat');
-    }
+    const [lama] = selfId ? await db.query<{ privat: boolean; level: boolean; dipakai: boolean }>(
+      `SELECT j.privat, l.privat AS level, EXISTS (SELECT 1 FROM enrollment_jadwal ej JOIN enrollment e ON e.id = ej.enrollment_id WHERE ej.jadwal_id = j.id AND e.status = 'active') AS dipakai
+         FROM jadwal j JOIN levels l ON l.id = j.level_id WHERE j.id = $1`, [selfId]) : [];
+    if (d.privat && !lvl.privat && !lama?.privat) throw invalid('Kelas privat memakai level privat. Pilih level itu.', 'level_id');
+    const privat = lvl.privat || (!!d.privat && !lama?.level);
+    if (lama?.dipakai && lama.privat !== privat) throw conflict('Jadwal ini sudah dipilih siswa. Pindahkan siswanya dulu sebelum mengubah kelas biasa menjadi privat atau sebaliknya.', 'level_id');
     const clash = await db.query<{ guru_id: string; ruang_id: string }>(
       `SELECT guru_id, ruang_id FROM jadwal
         WHERE status IN ('approved','pending') AND ($1::uuid IS NULL OR id <> $1::uuid)

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bell, CalendarDays, Receipt, UserRound } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import { PRIVAT_PERTEMUAN, PRIVAT_SISA_INGAT } from '@ecc/shared';
+import { PRIVAT_PERTEMUAN, PRIVAT_SISA_INGAT, tandaPrivat } from '@ecc/shared';
 import { hariIniWib, ketTempo, rupiah, selisihHari, tanggalPanjang, useRealtime, type EntriKalender } from '@ecc/ui';
 import { api } from '../api';
 import Loading from '../Loading';
@@ -42,7 +42,7 @@ function KartuPrivat({ p }: { p: Privat }) {
   const habis = p.sisa <= PRIVAT_SISA_INGAT;
   return (
     <article>
-      <h3><UserRound size={18} aria-hidden />Kelas privat {p.program} {p.level}</h3>
+      <h3><UserRound size={18} aria-hidden />{tandaPrivat(true, p.level) && 'Kelas privat '}{p.program} {p.level}</h3>
       <p className="beranda-utama">{p.sisa > 0 ? `Sisa ${p.sisa} pertemuan` : 'Paket sudah habis'}</p>
       <p>Sudah hadir {p.terpakai} dari {p.dibeli} pertemuan. Pertemuan yang tidak dihadiri tidak hangus dan dijadwal ulang.</p>
       {p.belum_lunas !== null ? <><p>Paket terakhir belum lunas: <strong>{rupiah(p.belum_lunas)}</strong>.</p><Link to="/akun/tagihan">Bayar tagihan</Link></>

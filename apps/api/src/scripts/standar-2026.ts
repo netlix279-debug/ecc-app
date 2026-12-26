@@ -117,7 +117,7 @@ export async function isiStandar(tx: Db): Promise<HasilStandar | null> {
     `SELECT l.id, (EXISTS (SELECT 1 FROM enrollment x WHERE x.level_id = l.id) OR EXISTS (SELECT 1 FROM registrasi_program x WHERE x.level_id = l.id) OR EXISTS (SELECT 1 FROM jadwal x WHERE x.level_id = l.id)
         OR EXISTS (SELECT 1 FROM ujian x WHERE x.level_id = l.id) OR EXISTS (SELECT 1 FROM raport x WHERE x.level_id = l.id) OR EXISTS (SELECT 1 FROM buku x WHERE x.level_id = l.id)
         OR EXISTS (SELECT 1 FROM komponen_nilai k JOIN nilai v ON v.komponen_id = k.id WHERE k.level_id = l.id)) AS terpakai
-       FROM levels l WHERE l.id <> ALL ($1::uuid[]) AND l.nama <> 'Placement Test'`, [dipakai]);
+       FROM levels l WHERE l.id <> ALL ($1::uuid[]) AND l.nama <> 'Placement Test' AND NOT l.privat`, [dipakai]);
   for (const s of sisa) {
     if (s.terpakai) h.level_dinonaktifkan += await n(`UPDATE levels SET status = 'inactive', updated_at = now() WHERE id = $1 AND status <> 'inactive' RETURNING id`, [s.id]);
     else h.level_dihapus += await n('DELETE FROM levels WHERE id = $1 RETURNING id', [s.id]);
