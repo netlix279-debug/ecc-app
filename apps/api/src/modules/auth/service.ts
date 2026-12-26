@@ -78,31 +78,45 @@ export async function login(db: Db, email: string, password: string, ip?: string
   return { user, ...token };
 }
 
-/** Rotasi refresh token. Token yang sudah dicabut dipakai lagi = indikasi pencurian: semua sesi user dicabut. */
+/** Token lama yang baru saja dirotasi masih diterima selama ini: halaman yang dimuat ulang sebelum jawabannya sampai belum menerima token barunya. */
+const JEDA_ROTASI_DETIK = 30;
+
+/**
+ * Rotasi refresh token. Token yang sudah dicabut dipakai lagi = indikasi pencurian: semua sesi user dicabut.
+ * Kecuali baru saja dirotasi dan sesinya masih berjalan; token yang menggantikannya dicabut, jadi satu sesi tetap satu token.
+ */
 export async function refresh(db: Db, token: string, ip?: string) {
-  const [row] = await db.query<{ id: string; user_id: string; sesi_id: string; revoked_at: Date | null; expires_at: Date }>(
-    'SELECT id, user_id, sesi_id, revoked_at, expires_at FROM refresh_tokens WHERE token_hash = $1',
-    [sha256(token)],
-  );
-  if (!row) return null;
-  if (row.revoked_at) {
-    await db.query('UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [row.user_id]);
-    await audit(db, { actorId: row.user_id, action: 'refresh_reuse_detected', entity: 'user', entityId: row.user_id, ip });
-    return null;
-  }
-  if (new Date(row.expires_at) < new Date()) return null;
-  const user = await loadProfil(db, row.user_id);
-  if (!user) return null;
-  const baru = await db.transaction(async (tx) => {
-    await tx.query('UPDATE refresh_tokens SET revoked_at = now() WHERE id = $1', [row.id]);
-    return issueTokens(tx, row.user_id, row.sesi_id);
+  return db.transaction(async (tx) => {
+    // bergiliran per akun, supaya dua permintaan bersamaan tidak saling dianggap pencurian atau menghasilkan dua token aktif
+    await tx.query('SELECT id FROM users WHERE id = (SELECT user_id FROM refresh_tokens WHERE token_hash = $1) FOR NO KEY UPDATE', [sha256(token)]);
+    const [row] = await tx.query<{ user_id: string; sesi_id: string; dicabut: boolean; kedaluwarsa: boolean; baru_dirotasi: boolean }>(
+      `SELECT user_id, sesi_id, revoked_at IS NOT NULL AS dicabut, expires_at < now() AS kedaluwarsa,
+              coalesce(revoked_at > clock_timestamp() - make_interval(secs => $2::int), false) AS baru_dirotasi
+         FROM refresh_tokens WHERE token_hash = $1`,
+      [sha256(token), JEDA_ROTASI_DETIK],
+    );
+    if (!row) return null;
+    const cabut = (kolom: 'user_id' | 'sesi_id', id: string) =>
+      tx.query<{ id: string }>(`UPDATE refresh_tokens SET revoked_at = now() WHERE ${kolom} = $1 AND revoked_at IS NULL RETURNING id`, [id]);
+    if (row.dicabut) {
+      const berjalan = row.baru_dirotasi && !row.kedaluwarsa && (await cabut('sesi_id', row.sesi_id)).length > 0;
+      if (!berjalan) {
+        await cabut('user_id', row.user_id);
+        await audit(tx, { actorId: row.user_id, action: 'refresh_reuse_detected', entity: 'user', entityId: row.user_id, ip });
+        return null;
+      }
+    }
+    if (row.kedaluwarsa) return null;
+    const user = await loadProfil(tx, row.user_id);
+    if (!user) return null;
+    await cabut('sesi_id', row.sesi_id);
+    return { user, ...(await issueTokens(tx, row.user_id, row.sesi_id)) };
   });
-  return { user, ...baru };
 }
 
 export async function logout(db: Db, token: string, ip?: string) {
   const rows = await db.query<{ user_id: string }>(
-    'UPDATE refresh_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL RETURNING user_id',
+    'UPDATE refresh_tokens SET revoked_at = now() WHERE sesi_id = (SELECT sesi_id FROM refresh_tokens WHERE token_hash = $1) AND revoked_at IS NULL RETURNING user_id',
     [sha256(token)],
   );
   if (rows[0]) await audit(db, { actorId: rows[0].user_id, action: 'logout', entity: 'user', entityId: rows[0].user_id, ip });

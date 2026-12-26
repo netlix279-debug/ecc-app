@@ -88,7 +88,7 @@ export const bukuDef: EntityDef = {
   type: 'buku', table: 'buku', module: 'buku', label: 'Buku',
   selisih: ['stok'],
   columns: ['judul', 'penerbit', 'harga_jual', 'harga_beli', 'stok', 'program_id', 'level_id', 'hp_sales'],
-  select: 'id, judul, penerbit, harga_jual::float8 AS harga_jual, harga_beli::float8 AS harga_beli, stok, program_id, level_id, hp_sales, status, created_by, created_at',
+  select: 'id, judul, penerbit, harga_jual::float8 AS harga_jual, harga_beli::float8 AS harga_beli, stok, program_id, level_id, (SELECT l.nama FROM levels l WHERE l.id = level_id) AS level_nama, hp_sales, status, created_by, created_at',
   schema: z.object({
     judul: z.string().trim().min(2, 'Minimal 2 karakter').max(200),
     penerbit: z.string().trim().min(2, 'Minimal 2 karakter').max(120),
@@ -102,6 +102,7 @@ export const bukuDef: EntityDef = {
     /** tidak dipakai lagi; diterima agar pengajuan lama yang memuatnya tetap bisa diputuskan */
     wajib: z.boolean().optional(),
   }),
+  order: "(t.status = 'inactive')",
   search: `judul || ' ' || penerbit || ' ' || coalesce((SELECT name FROM programs p WHERE p.id = program_id), '')`,
   batas: { program: 't.program_id', level: 't.level_id', kelas: diajar('t.level_id') },
   program: (d) => (d.program_id == null ? [] : [d.program_id as number]),

@@ -146,6 +146,13 @@ describe('buku', () => {
     await api('post', `/api/approvals/${rid}/decide`, 'admin', { decision: 'approve' }).expect(204);
     expect((await api('get', `/api/master/buku/${id}`, 'admin')).body.item).toMatchObject({ harga_jual: 90000 });
   });
+  it('daftar buku membawa nama level, dan buku nonaktif ada di urutan terakhir', async () => {
+    await db.query(`INSERT INTO buku (judul, penerbit, stok, status, program_id, level_id, created_at) VALUES ('Nonaktif Lama','Uji',0,'inactive',$1,$2,'2020-01-01'), ('Aktif Lama','Uji',0,'approved',$1,$2,'2020-01-02')`, [level.program_id, level.id]);
+    const items = (await api('get', '/api/master/buku?pageSize=500', 'admin').expect(200)).body.items as { judul: string; status: string; level_nama: string }[];
+    expect(items.at(-1)).toMatchObject({ judul: 'Nonaktif Lama', status: 'inactive' });
+    const [l] = await db.query<{ nama: string }>('SELECT nama FROM levels WHERE id = $1', [level.id]);
+    expect(items[0]).toMatchObject({ judul: 'Aktif Lama', level_nama: l!.nama });
+  });
   it('Siswa tidak bisa membuat buku; draft tidak terlihat Siswa', async () => {
     await api('post', '/api/master/buku', 'siswa', buku).expect(403);
     const id = (await api('post', '/api/master/buku', 'staff', { ...buku, judul: 'Draft' })).body.id;

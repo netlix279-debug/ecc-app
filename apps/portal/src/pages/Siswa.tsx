@@ -42,6 +42,8 @@ const adaBiodata = (s: Siswa) => 'email' in s;
 const labelStatus = (s: Siswa) => (s.status !== 'active' ? 'Nonaktif' : s.cuti ? 'Cuti' : 'Aktif');
 const StatusSiswa = ({ s }: { s: Siswa }) => <span className={`status ${s.status !== 'active' ? 'inactive' : s.cuti ? 'pending' : 'approved'}`}>{labelStatus(s)}</span>;
 
+/** Judul daftar kosong menurut saringan statusnya. */
+const KOSONG: Record<string, string> = { active: 'Tidak ada siswa aktif', inactive: 'Tidak ada siswa nonaktif', gratis_habis: 'Tidak ada siswa yang pertemuan gratisnya habis', privat_habis: 'Tidak ada paket privat yang hampir habis' };
 type Tab = 'program' | 'tagihan' | 'belajar' | 'biodata';
 
 function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
@@ -194,6 +196,7 @@ export default function SiswaPage() {
         <tbody>
           {list.data && list.items.length === 0 && (list.q
             ? <BarisKosong kolom={6} judul="Tidak ada siswa yang cocok" tombol="Hapus pencarian" onClick={() => list.setQ('')}>{biodata ? 'Coba nama, nomor induk, email, atau nomor HP.' : 'Coba nama atau nomor induk.'}</BarisKosong>
+            : status !== 'all' ? <BarisKosong kolom={6} judul={KOSONG[status]!} tombol="Tampilkan semua siswa" onClick={() => setStatus('all')} />
             : <BarisKosong kolom={6} judul="Belum ada siswa" {...(list.data.canWrite ? { tombol: 'Buka Registrasi', ke: '/registrasi' } : {})}>Siswa muncul di sini setelah pendaftarannya disetujui.</BarisKosong>)}
           {list.items.map((s) => (
             <tr key={s.id} className="row-click" tabIndex={0} onClick={() => setOpen(s.id)} onKeyDown={(e) => e.key === 'Enter' && setOpen(s.id)}>

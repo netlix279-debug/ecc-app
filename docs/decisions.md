@@ -225,7 +225,7 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Endpoint baru yang mengubah data: pastikan awalan alamatnya ada di `topikDari`. Daftar baru yang perlu segar sendiri: tambah di `SEGAR` (`paging.tsx`). Halaman yang sedang diisi (absensi, nilai, peserta ujian) sengaja tidak dimuat ulang.
 - Halaman Cek status (tanpa login) memeriksa ulang tiap 20 detik selama menunggu. Batas percobaannya hanya menghitung kode atau email yang salah.
 - Siswa yang mengganti password dikeluarkan dan diarahkan ke halaman masuk. Setelah memakai tautan reset, siswa mendapat tautan ke halaman masuk web; alamatnya diambil dari `CORS_ORIGINS` (asal selain portal), dan tidak ditampilkan bila isinya bukan tepat dua alamat.
-- Web memperbarui sesi yang habis (15 menit) sendiri, seperti portal. Pembaruan sesi antar-tab bergantian (`satuPerSatu`), karena token lama yang dipakai dua kali mengakhiri semua sesi.
+- Web memperbarui sesi yang habis (15 menit) sendiri, seperti portal. Pembaruan sesi antar-tab bergantian (`satuPerSatu`), karena token lama yang dipakai dua kali mengakhiri semua sesi. Kecuali token itu baru dirotasi kurang dari 30 detik dan sesinya masih berjalan (`JEDA_ROTASI_DETIK`), misalnya halaman dimuat ulang sebelum jawabannya sampai.
 - Tanggal lahir: umur 2 sampai 60 tahun menurut tanggal WIB, tepat di batasnya boleh (`checkTglLahir` di `packages/shared`, dipakai API dan form). Data lama di luar batas tetap bisa diubah isian lainnya.
 - Level diurutkan menurut program lalu `urutan` di semua daftar dan dropdown.
 - Peran akun siswa tidak bisa diubah dan tidak bisa digabung; akun lain tidak bisa menjadi Siswa. Akun siswa yang terlanjur berubah perannya bisa dikembalikan dari Akun pengguna.
@@ -429,3 +429,9 @@ Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan 
 - Buku datang memperbarui `buku.harga_beli` dengan harga pembelian itu. Harga jual tidak ikut berubah.
 - Catatan buku datang yang salah dibatalkan oleh yang boleh memesan, kecuali judulnya sudah dihitung di stock opname sesudahnya, supaya stok tidak berkurang dua kali.
 - Pilihan Claude: Staff mencatat buku datang dan menghitung stok tanpa melihat harga beli; memesan hanya Koordinator Program (programnya), Admin, dan SA; HR & Keuangan dan Principal membaca.
+
+## Perbaikan temuan UAT per role (2026-12-26, tanpa migrasi)
+- Formulir Tambah akun tidak lagi memilih peran Staff sejak awal; tombol Simpan baru aktif setelah satu peran dipilih.
+- Daftar buku membawa `level_nama`, supaya peran tanpa akses menu Level (HR & Keuangan) tetap membaca levelnya. Buku nonaktif diurutkan paling bawah.
+- `useLookups` tidak meminta level dan ruang bila perannya tidak boleh membacanya.
+- Kalender untuk peran tanpa akses jadwal hanya menampilkan libur dan kegiatan (`tanpaKelas`).

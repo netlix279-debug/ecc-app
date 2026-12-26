@@ -130,3 +130,10 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Yang ditandai Tidak ikut hilang dari total, dan Principal melihat alasannya.
 - [ ] Setelah Principal dan SA menyetujui, total muncul di Pengeluaran dengan jenis THR, dan slip THR terbuka di menu Slip gaji masing-masing. Admin tidak melihat nama atau rinciannya.
 - [ ] THR untuk hari raya kedua di tahun yang sama hanya berisi yang belum menerima.
+
+## Perbaikan temuan UAT per role
+- [ ] Memuat ulang halaman beberapa kali dengan cepat tidak membuat pengguna keluar.
+- [ ] Tambah akun: belum ada peran yang tercentang, dan Simpan akun baru aktif setelah satu peran dipilih.
+- [ ] HR & Keuangan: menu Buku menampilkan nama level, dan Kalender hanya berisi libur dan kegiatan.
+- [ ] Menu Buku: buku nonaktif ada di urutan terakhir.
+- [ ] Menu Siswa dengan saringan yang kosong menampilkan kalimat sesuai saringannya dan tombol Tampilkan semua siswa.

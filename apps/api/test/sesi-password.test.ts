@@ -29,6 +29,7 @@ describe('sesi', () => {
     const r = await request(app).post('/api/auth/refresh').set('Cookie', a.cookie!).expect(200);
     await me(a.token).expect(200);
     await me(r.body.accessToken).expect(200);
+    await db.query("UPDATE refresh_tokens SET revoked_at = revoked_at - interval '31 seconds' WHERE revoked_at IS NOT NULL");
     await request(app).post('/api/auth/refresh').set('Cookie', a.cookie!).expect(401);
     await me(r.body.accessToken).expect(401);
   });

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { tgl } from '@ecc/ui';
+import { hariIniWib, tgl } from '@ecc/ui';
 import Kosong from '../Kosong';
 import Loading from '../Loading';
 
@@ -21,13 +21,12 @@ export default function Ujian({ nama }: { nama: string }) {
   };
   useEffect(load, []);
   const joined = new Set(mine.map((m) => m.ujian_id));
-  const today = new Date().toISOString().slice(0, 10);
   async function daftar(u: U) {
     setErr(''); setMsg('');
     try { await api(`/akademik/ujian/${u.id}/peserta`, { method: 'POST', body: '{}' }); setMsg(`Terdaftar di ${u.nama}.${u.biaya ? ' Tagihannya ada di menu Tagihan.' : ''}`); load(); } catch (e) { setErr((e as Error).message); }
   }
   if (!list) return err ? <p className="error" role="alert">{err}</p> : <Loading />;
-  const terbuka = list.filter((u) => u.tanggal >= today), buka = terbuka.filter((u) => !joined.has(u.id));
+  const terbuka = list.filter((u) => u.tanggal >= hariIniWib()), buka = terbuka.filter((u) => !joined.has(u.id));
   return (
     <section>
       <h2>{nama}</h2>

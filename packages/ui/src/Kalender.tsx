@@ -43,8 +43,10 @@ const ketUlang = (e: EntriKalender) => (e.pengganti_dari ? `Pengganti ${HARI[har
  * Kalender mingguan: kolom = hari, baris = jam kelas, warna = program. Klik satu kelas untuk menyalakan semua pertemuannya.
  * `perKelas` menambah tombol ke tampilan satu baris per kelas; `aksi` menambah tombol pada libur, kegiatan (mis. Ubah), dan pertemuan kelas yang dipilih.
  */
-export default function Kalender({ muat, awal, versi = 0, perKelas = false, bukaKelas = false, aksi, onTanggal }: {
+export default function Kalender({ muat, awal, versi = 0, perKelas = false, tanpaKelas = false, bukaKelas = false, aksi, onTanggal }: {
   muat: (dari: string, sampai: string) => Promise<EntriKalender[]>; awal?: string | null; versi?: number; perKelas?: boolean;
+  /** peran tanpa akses jadwal: papan kelas tidak ditampilkan, hanya libur dan kegiatan */
+  tanpaKelas?: boolean;
   /** di HP, yang hanya menampilkan satu hari, langsung membuka hari terdekat yang ada kelasnya */
   bukaKelas?: boolean;
   aksi?: (e: EntriKalender) => ReactNode; onTanggal?: (iso: string) => void;
@@ -174,7 +176,7 @@ export default function Kalender({ muat, awal, versi = 0, perKelas = false, buka
           <button type="button" onClick={() => setTgl(hariIni)}>Hari ini</button>
         </div>
       </div>
-      {(programs.length > 1 || gurus.length > 1 || perKelas) && (
+      {!tanpaKelas && (programs.length > 1 || gurus.length > 1 || perKelas) && (
         <div className="kal-filter">
           {programs.length > 1 && [['', 'Semua'] as const, ...programs].map(([kode, nama]) => <button type="button" key={kode} className={`kal-chip p-${kode}`} aria-pressed={programAktif === kode} onClick={() => setProgram(kode)}>{kode && <i />}{nama}</button>)}
           {gurus.length > 1 && <label>Guru <select value={guru} onChange={(e) => setGuru(e.target.value)}><option value="">Semua guru</option>{gurus.map((g) => <option key={g}>{g}</option>)}</select></label>}
@@ -192,7 +194,7 @@ export default function Kalender({ muat, awal, versi = 0, perKelas = false, buka
             : <span className="muted">Klik satu kelas untuk melihat semua pertemuannya dalam minggu ini.</span>}
         </div>
       )}
-      <div className="kal-gulir" style={{ '--n': hari.length } as CSSProperties} aria-busy={items === null}>{mode === 'papan' ? papan : tabel()}</div>
+      {!tanpaKelas && <div className="kal-gulir" style={{ '--n': hari.length } as CSSProperties} aria-busy={items === null}>{mode === 'papan' ? papan : tabel()}</div>}
       {items !== null && !error && (
         <section className="kal-acara">
           <h3>{adaUjian ? 'Libur, kegiatan, dan ujian' : 'Libur dan kegiatan'} sampai {pendek(sampai, true)}</h3>

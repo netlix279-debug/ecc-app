@@ -24,7 +24,7 @@ function display(f: Field, row: Row, lk: Lookups): string {
   if (f.type === 'money') return rupiah(v);
   if (f.type === 'date') return tgl(v);
   if (f.type === 'bool') return v ? 'Ya' : 'Tidak';
-  if (f.type === 'select' && f.source) return String(lk[f.source].find((o) => o.value === v)?.label ?? '-');
+  if (f.type === 'select' && f.source) return String(lk[f.source].find((o) => o.value === v)?.label ?? row[f.key.replace(/_id$/, '_nama')] ?? '-');
   return String(v);
 }
 
