@@ -76,7 +76,6 @@ export const RESOURCES: Record<Resource['key'], Resource> = {
       { key: 'hari', label: 'Hari', type: 'select', source: 'hari', required: true },
       { key: 'jam_mulai', label: 'Jam mulai', type: 'time', required: true, rentang: { sampai: 'jam_selesai', label: 'Jam' } },
       { key: 'jam_selesai', label: 'Jam selesai', type: 'time', required: true, hideInTable: true },
-      { key: 'privat', label: 'Kelas privat', type: 'bool', hint: 'Untuk 1-2 siswa yang membayar per 8 pertemuan. Hanya bisa dipilih siswa privat.' },
       { key: 'tanggal_mulai', label: 'Tanggal mulai', type: 'date', required: true, rentang: { sampai: 'tanggal_selesai', label: 'Periode' } },
       { key: 'tanggal_selesai', label: 'Tanggal selesai', type: 'date', required: true, hideInTable: true },
       { key: 'catatan', label: 'Catatan', type: 'text', hideInTable: true },

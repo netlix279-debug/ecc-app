@@ -15,7 +15,7 @@ import { koreksiRoutes } from '../kas/koreksi';
 import { klaimRoutes } from './klaim';
 import { cakupan, kartuBayaran } from './kartu';
 import { bulanCuti } from '../cuti/tagihan';
-import { BULAN, bukuUntuk, cekTarifPrivat, createPaketPrivat, jualBuku, KWITANSI_SQL, createCourseFee, createCourseFeeBulanan, defaultPeriode, findTarif, gantiLevel, hadirSejakMulai, isPlacement, masihGratis, aturDiskon, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, privatDibeli, privatSisa, privatTerpakai, TAGIHAN_SEDIKIT_SQL, TAGIHAN_SQL, tanggalDaftar, TIPE_LABEL, type Enr } from './service';
+import { BULAN, bukuUntuk, createPaketPrivat, jualBuku, KWITANSI_SQL, createCourseFee, createCourseFeeBulanan, defaultPeriode, findTarif, gantiLevel, hadirSejakMulai, isPlacement, masihGratis, aturDiskon, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, privatDibeli, privatSisa, privatTerpakai, TAGIHAN_SEDIKIT_SQL, TAGIHAN_SQL, tanggalDaftar, TIPE_LABEL, type Enr } from './service';
 import { assertLevelsValid } from '../siswa/service';
 
 const idSchema = z.guid();
@@ -524,25 +524,20 @@ export function keuanganRoutes(db: Db) {
   }));
 
   /**
-   * Mengubah kelas biasa menjadi privat atau sebaliknya. Jadwalnya dilepas karena keduanya memakai jadwal yang berbeda.
-   * Menjadi privat: paket pertama langsung ditagihkan bila tidak ada sisa paket lama. Tagihan bulanan yang sudah ada tidak berubah.
+   * Mengembalikan siswa privat di level biasa (dari sebelum privat menjadi level) ke kelas biasa. Jadwalnya dilepas karena kelas biasa memakai jadwal lain.
+   * Selain itu, masuk dan keluar kelas privat dilakukan dengan mengganti level.
    */
   r.post('/enrollment/:eid/privat', authorize('tagihan', 'create'), h(async (req, res) => {
     const eid = idSchema.parse(req.params.eid);
-    const { privat } = z.object({ privat: z.boolean() }).parse(req.body);
-    const c = await cekEnrollment(req, eid);
-    if (privat) await cekTarifPrivat(db, c.program_id, c.level_id);
-    const id = await db.transaction(async (tx) => {
-      const [e] = await tx.query<Enr & { sisa: number }>(
-        `UPDATE enrollment e SET privat = $2, berbayar_sejak = CASE WHEN ${masihGratis('e')} THEN (now() AT TIME ZONE 'Asia/Jakarta')::date ELSE e.berbayar_sejak END FROM programs p, levels l
-          WHERE e.id = $1 AND e.privat <> $2 AND p.id = e.program_id AND l.id = e.level_id
-          RETURNING e.id, e.siswa_id, e.program_id, e.level_id, e.gratis, e.privat, p.name AS program, l.nama AS level, ${privatSisa('e')} AS sisa`, [eid, privat]);
-      if (!e) throw conflict(privat ? 'Siswa ini sudah di kelas privat.' : 'Siswa ini sudah di kelas biasa.');
+    z.object({ privat: z.literal(false) }).parse(req.body);
+    await cekEnrollment(req, eid);
+    await db.transaction(async (tx) => {
+      const [e] = await tx.query('UPDATE enrollment e SET privat = false FROM levels l WHERE e.id = $1 AND e.privat AND l.id = e.level_id AND NOT l.privat RETURNING e.id', [eid]);
+      if (!e) throw conflict('Siswa ini sudah di kelas biasa, atau levelnya memang privat. Ubah levelnya saja.');
       await tx.query('DELETE FROM enrollment_jadwal WHERE enrollment_id = $1', [eid]);
-      await audit(tx, { actorId: actorOf(req).userId, action: 'enrollment_privat', entity: 'enrollment', entityId: eid, meta: { privat }, ip: req.ip });
-      return privat && e.sisa <= 0 ? createPaketPrivat(tx, { enrollment: e, actor: actorOf(req).userId }) : null;
+      await audit(tx, { actorId: actorOf(req).userId, action: 'enrollment_privat', entity: 'enrollment', entityId: eid, meta: { privat: false }, ip: req.ip });
     });
-    res.json({ id });
+    res.status(204).end();
   }));
 
   /** Halaman "Biaya siswa": per program aktif, level, tarif, diskon course fee, dan buku level itu. */
@@ -552,7 +547,7 @@ export function keuanganRoutes(db: Db) {
     const args: unknown[] = [id];
     const enrs = await db.query<any>(
       `SELECT e.id, e.program_id, e.level_id, e.gratis, e.diskon_cf::float8 AS diskon, e.diskon_cf_alasan AS alasan, ${masihGratis('e')} AS masa_gratis, e.pertemuan_gratis, ${hadirSejakMulai('e')} AS hadir,
-              e.privat, ${privatDibeli('e')} AS privat_dibeli, ${privatTerpakai('e')} AS privat_terpakai, ${privatSisa('e')} AS privat_sisa, ${PAKET_BELUM_LUNAS} AS privat_belum_lunas, p.name AS program, l.nama AS level
+              e.privat, l.privat AS level_privat, ${privatDibeli('e')} AS privat_dibeli, ${privatTerpakai('e')} AS privat_terpakai, ${privatSisa('e')} AS privat_sisa, ${PAKET_BELUM_LUNAS} AS privat_belum_lunas, p.name AS program, l.nama AS level
          FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
         WHERE e.siswa_id = $1 AND e.status = 'active' ${enrDitagih(req, args)} ORDER BY p.id`, args);
     const items = [];
@@ -606,10 +601,10 @@ export function keuanganRoutes(db: Db) {
     const levelId = idSchema.parse(req.query.level_id);
     const e = await cekEnrollment(req, eid);
     await assertLevelsValid(db, [{ program_id: e.program_id, level_id: levelId }]);
-    const [lv] = await db.query<{ nama: string }>('SELECT nama FROM levels WHERE id = $1', [levelId]);
+    const [lv] = await db.query<{ nama: string; privat: boolean }>('SELECT nama, privat FROM levels WHERE id = $1', [levelId]);
     const punya = new Set((await db.query<{ buku_id: string }>(`SELECT buku_id FROM tagihan WHERE siswa_id = $1 AND jenis = 'buku' AND NOT batal`, [e.siswa_id])).map((x) => x.buku_id));
     const items = isPlacement(lv!.nama) ? [] : await bukuUntuk(db, e.program_id, levelId);
-    res.json({ items: items.map((b) => ({ id: b.id, judul: b.judul, harga: b.harga_jual, stok: b.stok, ditagih: punya.has(b.id) })) });
+    res.json({ privat: lv!.privat, harga_privat: lv!.privat ? await findTarif(db, e.program_id, levelId, PRIVAT) : null, items: items.map((b) => ({ id: b.id, judul: b.judul, harga: b.harga_jual, stok: b.stok, ditagih: punya.has(b.id) })) });
   }));
 
   /** Naik level / penetapan level setelah Placement Test: buku ditagihkan menurut pilihan staf (gratis perlu hak keringanan); course fee pertama dibuat bila belum ada. */

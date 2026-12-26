@@ -13,7 +13,7 @@ const api = (m: 'get' | 'post' | 'patch' | 'put', url: string, who: string, body
 };
 const png = { nama: 'b.png', tipe: 'image/png', data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString('base64') };
 async function daftar(n: number, extra: object = {}) {
-  await request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', email: `murid${n}@x.id`, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', programs: [{ program_id: progInggris, level_id: lvBeginner }], bukti: png, ...extra }).expect(201);
+  await request(app).post('/api/public/registrasi').send({ nama: `Murid ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, alamat: 'Jl. Uji 1', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', email: `murid${n}@x.id`, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', programs: [{ program_id: progInggris, level_id: lvBeginner }], bukti: png, ...extra }).expect(201);
   const list = (await api('get', `/api/registrasi?q=murid${n}@x.id`, 'front')).body.items;
   await api('post', `/api/registrasi/${list[0].id}/decide`, 'admin', { decision: 'approve' }).expect(204);
   return (await api('get', `/api/siswa?q=murid${n}@x.id`, 'admin')).body.items[0].id as string;
@@ -121,7 +121,7 @@ describe('ubah data siswa', () => {
     await api('post', '/api/siswa-perubahan', 'siswaA', { alamat: 'Lain' }).expect(409);
     const me = (await api('get', '/api/siswa-perubahan/saya', 'siswaA')).body;
     expect(me.pending.payload.alamat).toBe('Jl. Baru 5');
-    expect((await api('get', '/api/siswa/' + siswaA, 'admin')).body.item.alamat).toBeNull(); // belum berubah
+    expect((await api('get', '/api/siswa/' + siswaA, 'admin')).body.item.alamat).toBe('Jl. Uji 1'); // belum berubah
   });
   it('staff melihat tapi tidak memutuskan; admin menyetujui dan data berubah', async () => {
     const l = (await api('get', '/api/siswa-perubahan', 'staff')).body;

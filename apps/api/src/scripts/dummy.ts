@@ -129,7 +129,7 @@ export async function seedDummy(db: Db, opts: { password: string; masterOnly?: b
   await db.transaction(async (tx) => {
     const programs = await tx.query<{ id: number; code: string }>('SELECT id, code FROM programs');
     const pid = Object.fromEntries(programs.map((p) => [p.code, p.id])) as Record<string, number>;
-    const levels = await tx.query<{ id: string; program_id: number; nama: string }>(`SELECT id, program_id, nama FROM levels WHERE status = 'approved' ORDER BY program_id, urutan`);
+    const levels = await tx.query<{ id: string; program_id: number; nama: string }>(`SELECT id, program_id, nama FROM levels WHERE status = 'approved' AND NOT privat ORDER BY program_id, urutan`);
     const levelsOf = (prog: string) => levels.filter((l) => l.program_id === pid[prog]);
 
     // --- guru beserta akun login ---

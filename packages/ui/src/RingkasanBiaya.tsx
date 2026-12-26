@@ -1,4 +1,4 @@
-import { bulanSingkat, geserBulan, PRIVAT, PRIVAT_PERTEMUAN, type TipeBayar, type TipeDaftar } from '@ecc/shared';
+import { bulanSingkat, geserBulan, PRIVAT, PRIVAT_PERTEMUAN, tandaPrivat, type TipeBayar, type TipeDaftar } from '@ecc/shared';
 import { useEffect, useState } from 'react';
 import PilihBulan from './PilihBulan';
 
@@ -16,8 +16,8 @@ export interface ItemBiaya {
   buku_tanpa_harga?: string[];
   /** Jumlah pertemuan gratis yang didapat di program ini; biaya kursusnya belum ditagih. */
   pertemuan_gratis?: number | null;
-  /** Level ini memberi pertemuan gratis di program Coding. */
-  dapat_coding?: boolean;
+  /** Pertemuan Coding gratis yang didapat dari level ini. */
+  coding_gratis?: { level: string; pertemuan: number } | null;
 }
 export interface BiayaResp { biaya_registrasi: number; periode: string; items: ItemBiaya[] }
 export type Pick = { program_id: number; level_id: string; tipe?: TipeDaftar };
@@ -70,18 +70,19 @@ export default function RingkasanBiaya({ picks, loadBiaya, ...rest }: RingkasanB
   if (!picks.length) return <p className="hint">Pilih program dan level untuk melihat rincian biaya.</p>;
   if (err) return <p className="error" role="alert">{err}</p>;
   if (!data) return <p className="hint">Memuat rincian biaya…</p>;
+  // sudah memilih Coding: pertemuan gratisnya tampil di baris Coding sendiri
+  const ikutCoding = data.items.some((i) => i.pertemuan_gratis);
   return (
     <div className="rf-biaya">
       <table>
         <tbody>
           <tr><td>Biaya registrasi (sekali)</td><td className="num">{data.biaya_registrasi > 0 ? rp(data.biaya_registrasi) : 'Gratis'}</td></tr>
           {data.items.map((i) => (
-            <FragmentRows key={i.program_id} i={i} periode={data.periode} tipe={picks.find((p) => p.program_id === i.program_id)?.tipe ?? 'bulanan'} {...rest} />
+            <FragmentRows key={i.program_id} i={i.coding_gratis && ikutCoding ? { ...i, coding_gratis: null } : i} periode={data.periode} tipe={picks.find((p) => p.program_id === i.program_id)?.tipe ?? 'bulanan'} {...rest} />
           ))}
           <tr className="total"><td>Total dibayar sekarang</td><td className="num">{rp(totalBiaya(data, picks, rest.buku))}</td></tr>
         </tbody>
       </table>
-      {data.items.some((i) => i.dapat_coding) && !data.items.some((i) => i.pertemuan_gratis) && <p className="hint">Level ini mendapat beberapa pertemuan Coding Level 1 gratis. Tambahkan program Coding, Coding Level 1, bila ingin ikut.</p>}
       <p className="hint">Cukup satu kali pembayaran untuk seluruh rincian di atas. Bila pembayaran kurang, sisanya menjadi tagihan yang bisa dilunasi kemudian.</p>
     </div>
   );
@@ -101,8 +102,8 @@ function FragmentRows({ i, periode, tipe, buku, onBuku, onTipe, bolehGratis }: {
         ? <tr><td colSpan={2} className="hint">Placement Test: belum ada biaya kursus dan buku sekarang. Tagihannya dibuat setelah level Anda ditetapkan.</td></tr>
         : (
           <>
-            {tipe === PRIVAT && <tr><td>Kelas privat, {PRIVAT_PERTEMUAN} pertemuan</td><td className="num">{harga(hargaCourseFee(i, PRIVAT))}</td></tr>}
-            {tipe !== PRIVAT && !!i.pertemuan_gratis && <tr><td>{i.pertemuan_gratis} pertemuan pertama</td><td className="num">Gratis</td></tr>}
+            {tipe === PRIVAT && <tr><td>{tandaPrivat(true, i.level) && 'Kelas privat, '}{PRIVAT_PERTEMUAN} pertemuan</td><td className="num">{harga(hargaCourseFee(i, PRIVAT))}</td></tr>}
+            {tipe !== PRIVAT && !!i.pertemuan_gratis && <tr><td>Gratis {i.pertemuan_gratis} pertemuan pertama</td><td className="num">{rp(0)}</td></tr>}
             {tipe !== PRIVAT && !i.pertemuan_gratis && onTipe && maks > 1 && (
               <tr><td colSpan={2}>
                 <p className="pb-judul">Pilih bulan yang dibayar</p>
@@ -119,6 +120,7 @@ function FragmentRows({ i, periode, tipe, buku, onBuku, onTipe, bolehGratis }: {
                 <td className="num">{harga(kini.harga)}</td>
               </tr>
             )}
+            {i.coding_gratis && <tr><td>Gratis {i.coding_gratis.pertemuan} pertemuan {i.coding_gratis.level}<small className="muted rf-hitung">Berlaku bila program Coding ikut dipilih, sekarang atau nanti.</small></td><td className="num">{rp(0)}</td></tr>}
             {!bolehGratis && i.buku.length > 0 && <tr><td colSpan={2}>Buku level ini. Centang yang ingin dibeli:</td></tr>}
             {i.buku.map((b) => {
               const p = pilihanBuku(b, buku);

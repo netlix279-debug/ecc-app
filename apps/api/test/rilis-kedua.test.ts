@@ -94,7 +94,7 @@ describe('ujian untuk kelas tertentu', () => {
 });
 
 describe('data pendaftaran dan persetujuan', () => {
-  const isi = (email: string, x: object = {}) => ({ nama: 'Pendaftar Baru', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', email, hp: '081200000000', programs: [{ program_id: prog, level_id: A }], metode: 'tunai', ...x });
+  const isi = (email: string, x: object = {}) => ({ nama: 'Pendaftar Baru', alamat: 'Jl. Uji 1', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', email, hp: '081200000000', programs: [{ program_id: prog, level_id: A }], metode: 'tunai', ...x });
   it('persetujuan wajib di portal dan web, dan tercatat caranya', async () => {
     expect((await api('post', '/registrasi', 'front', isi('p1@x.id')).expect(400)).body.error.details.setuju).toBeTruthy();
     const { id } = (await api('post', '/registrasi', 'front', isi('p1@x.id', { setuju: true, asal_info: 'Media sosial', tujuan_kursus: '' })).expect(201)).body;

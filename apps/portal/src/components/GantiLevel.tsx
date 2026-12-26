@@ -15,11 +15,12 @@ const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
 export default function GantiLevel({ enrollmentId, levelId, levelNama, onClose, onDone }: TujuanLevel & { onClose: () => void; onDone: () => void }) {
   const bolehGratis = useAuth().allowed('keringanan', 'update');
   const [items, setItems] = useState<Buku[] | null>(null);
+  const [privat, setPrivat] = useState<{ harga: number | null } | null>(null);
   const [buku, setBuku] = useState<Record<string, PilihanBuku>>({});
   const [alasan, setAlasan] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api<{ items: Buku[] }>(`/keuangan/enrollment/${enrollmentId}/buku?level_id=${levelId}`).then((r) => setItems(r.items)).catch((e) => setError(e.message)); }, [enrollmentId, levelId]);
+  useEffect(() => { api<{ items: Buku[]; privat: boolean; harga_privat: number | null }>(`/keuangan/enrollment/${enrollmentId}/buku?level_id=${levelId}`).then((r) => { setItems(r.items); setPrivat(r.privat ? { harga: r.harga_privat } : null); }).catch((e) => setError(e.message)); }, [enrollmentId, levelId]);
   const adaGratis = Object.values(buku).includes('gratis');
 
   const simpan = async () => {
@@ -39,7 +40,7 @@ export default function GantiLevel({ enrollmentId, levelId, levelNama, onClose, 
     <div className="modal-scrim">
       <div className="modal stack" style={{ maxHeight: '100%', overflowY: 'auto' }} role="dialog" aria-modal="true" aria-labelledby="gl-t">
         <h2 id="gl-t">Ubah level ke {levelNama}?</h2>
-        <p className="muted">Biaya kursus berikutnya memakai tarif level baru. Bila siswa belum pernah ditagih biaya kursus, tagihan pertamanya dibuat sekarang. Jadwal level lama dilepas.</p>
+        <p className="muted">{privat ? `Level ini dibayar per 8 pertemuan${privat.harga === null ? '' : `, ${rp(privat.harga)}`}. Paket pertamanya langsung ditagihkan, kecuali siswa masih punya sisa paket. Tagihan yang sudah ada tidak berubah.` : 'Biaya kursus berikutnya memakai tarif level baru. Bila siswa belum pernah ditagih biaya kursus, tagihan pertamanya dibuat sekarang.'} Jadwal level lama dilepas.</p>
         {!items ? !error && <Loading /> : items.length > 0 && (
           <div className="stack" role="group" aria-label="Buku level baru">
             <strong>Buku level ini</strong>

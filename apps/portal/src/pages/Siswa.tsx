@@ -11,7 +11,7 @@ import { IsianSekolah, tgl, useSekolah } from '@ecc/ui';
 import { BarisKosong } from '../components/Kosong';
 import Loading from '../components/Loading';
 import { useEffect, useState } from 'react';
-import { ASAL_INFO, CUTI_MAKS_BULAN, TUJUAN_KURSUS, WALI_HUBUNGAN, batasLahir } from '@ecc/shared';
+import { ASAL_INFO, CUTI_MAKS_BULAN, TUJUAN_KURSUS, WALI_HUBUNGAN, batasLahir, tandaPrivat } from '@ecc/shared';
 import { api } from '../api';
 import Field from '../components/Field';
 import { useForm } from '../form';
@@ -53,7 +53,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
   const [form, setForm] = useState<Record<string, any> | null>(null);
   const [error, setError] = useState('');
   const fm = useForm();
-  const [add, setAdd] = useState({ program_id: '', level_id: '', privat: false });
+  const [add, setAdd] = useState({ program_id: '', level_id: '' });
   const [ver, setVer] = useState(0);
   const [ganti, setGanti] = useState<TujuanLevel | null>(null);
   const [kartu, setKartu] = useState(false);
@@ -117,7 +117,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
           {d.enrollments.length === 0 && <tr><td colSpan={6} className="muted">Belum ada program.</td></tr>}
           {d.enrollments.map((e) => (
             <tr key={e.id} className={e.status === 'active' ? '' : 'dim'}>
-              <td>{e.program}{e.privat && <span className="badge">privat</span>}</td>
+              <td>{e.program}{tandaPrivat(e.privat, e.level) && <span className="badge">privat</span>}</td>
               <td>{canTagih && e.status === 'active'
                 ? <select aria-label={`Level ${e.program}`} value={e.level_id} onChange={(ev) => setGanti({ enrollmentId: e.id, levelId: ev.target.value, levelNama: ev.target.selectedOptions[0]!.text })}>
                     {!lk.levels.some((l) => l.value === e.level_id) && <option value={e.level_id}>{e.level}</option>}
@@ -133,13 +133,12 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
         </tbody>
       </table>
       {canEdit && d.enrollments.some((e) => e.status === 'active') && <h3>Jadwal siswa</h3>}
-      {canEdit && d.enrollments.filter((e) => e.status === 'active').map((e) => <JadwalSiswa key={e.id} enrollmentId={e.id} judul={`${e.program} - ${e.level}${e.privat ? ' (privat)' : ''}`} version={ver} />)}
+      {canEdit && d.enrollments.filter((e) => e.status === 'active').map((e) => <JadwalSiswa key={e.id} enrollmentId={e.id} judul={`${e.program} - ${e.level}${tandaPrivat(e.privat, e.level) ? ' (privat)' : ''}`} version={ver} />)}
       {canEdit && (
         <div className="actions">
           <select value={add.program_id} onChange={(e) => setAdd({ ...add, program_id: e.target.value, level_id: '' })}><option value="">Program…</option>{lk.programs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select>
           <select value={add.level_id} onChange={(e) => setAdd({ ...add, level_id: e.target.value })} disabled={!add.program_id}><option value="">Level…</option>{levels.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select>
-          <select aria-label="Jenis kelas" value={add.privat ? 'privat' : 'biasa'} disabled={!add.program_id} onChange={(e) => setAdd({ ...add, privat: e.target.value === 'privat' })}><option value="biasa">Kelas biasa</option><option value="privat">Kelas privat</option></select>
-          <button disabled={!add.level_id} onClick={() => run(async () => { await api(`/siswa/${id}/enrollments`, { method: 'POST', body: JSON.stringify({ program_id: Number(add.program_id), level_id: add.level_id, privat: add.privat }) }); setAdd({ program_id: '', level_id: '', privat: false }); })}>Tambah program</button>
+          <button disabled={!add.level_id} onClick={() => run(async () => { await api(`/siswa/${id}/enrollments`, { method: 'POST', body: JSON.stringify({ program_id: Number(add.program_id), level_id: add.level_id }) }); setAdd({ program_id: '', level_id: '' }); })}>Tambah program</button>
         </div>
       )}
       </>}

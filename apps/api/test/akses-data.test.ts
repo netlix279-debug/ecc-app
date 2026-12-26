@@ -42,7 +42,7 @@ beforeAll(async () => {
   await db.query(`UPDATE pembayaran SET tanggal = current_date - 30, created_at = now() - interval '30 days' WHERE tagihan_id = $1`, [tg.Ana]);
   await api('put', '/api/registrasi/settings/all', 'admin', { biaya_registrasi: 150000, info_pembayaran: '' }).expect(204);
   for (const [k, bukti] of [['ada', { nama: 'b.png', tipe: 'image/png', data: PNG.toString('base64') }], ['belum', undefined]] as const)
-    await request(ctx.app).post('/api/public/registrasi').send({ nama: `Calon ${k}`, kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', email: `${k}@calon.id`, hp: '081255554444', password: PASSWORD, setuju: true, metode: 'transfer', programs: [{ program_id: ing.program_id, level_id: ing.id }], bukti }).expect(201);
+    await request(ctx.app).post('/api/public/registrasi').send({ nama: `Calon ${k}`, alamat: 'Jl. Uji 1', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', email: `${k}@calon.id`, hp: '081255554444', password: PASSWORD, setuju: true, metode: 'transfer', programs: [{ program_id: ing.program_id, level_id: ing.id }], bukti }).expect(201);
   for (const k of ['ada', 'belum']) reg[k] = (await one('SELECT id FROM registrasi WHERE email = $1', [`${k}@calon.id`])).id;
 });
 

@@ -453,7 +453,15 @@ Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan 
 ## Formulir pendaftaran lebih singkat dan pilihan bulan (2026-12-26, tanpa migrasi)
 - Keputusan pemilik: kelas dan sekolah wajib di langkah pertama untuk semua program, di portal dan web. Pilihan "Sudah tidak sekolah" bernama "Lainnya" dan tidak meminta nama sekolah. API menolak pendaftaran tanpa keduanya; mengubah data siswa lama tetap boleh.
 - Level Bimbel mengikuti kelas (`levelBimbel` di `packages/shared/src/sekolah.ts`), dicocokkan dari nama level: "SMP 8" untuk Kelas 8. TK menjadi Calistung. Kelas 12 dan Lainnya masih memilih. Kuliah tidak punya level Bimbel. Level Bimbel baru harus mengikuti pola nama ini.
-- Keterangan kelas di level Bahasa Inggris (`umumLevel`) berasal dari dokumen harga resmi dan dicocokkan dengan nama level. Level yang diganti namanya kehilangan keterangannya sampai daftar itu disesuaikan.
 - Dihapus dari formulir: jenis kelamin, bukti pembayaran, dan ringkasan. Bukti diunggah di halaman setelah kirim (web) atau rincian pendaftaran (portal). Level pertama Coding langsung terpilih.
 - Jumlah bulan dipilih lewat kotak nama bulan (`PilihBulan`, aturannya `klikBulan` di `packages/shared/src/bulan.ts`): berurutan, paling banyak 6, bulan pertama sudah terpilih. Dipakai di pendaftaran dan Buat tagihan. Di pendaftaran bulan pertama tetap; di Buat tagihan bisa diganti, dan bulan yang sudah ditagih atau cuti tidak bisa dipilih.
 - `/public/biaya`: `opsi` hanya berisi pilihan jumlah bulan. Harga kelas privat ada di `privat`. Sebelumnya privat ikut di `opsi` dengan bulan 0, dan halaman lama menampilkannya sebagai "Paket 0 bulan".
+
+## Private menjadi level, dan tambahan formulir pendaftaran (2026-12-26, migrasi 036)
+- Keputusan pemilik: privat dipilih sebagai level, untuk sekarang hanya di Bahasa Inggris; pilihan kelas biasa atau privat dihapus. Bimbel tidak bisa didaftarkan privat. Membuka privat di program lain cukup dengan satu baris `levels` ber-`privat` dan tarif `privat8`-nya.
+- `levels.privat` adalah sumbernya. Trigger `ikut_level_privat` mengisi `enrollment.privat` dan `jadwal.privat` dari level, jadi kode yang membaca kedua tanda itu (absensi, kalender, sisa pertemuan, honor) tidak berubah. Kode baru tidak mengisi tanda itu sendiri.
+- Siswa privat di level biasa dari sebelum migrasi ini tetap berjalan sampai levelnya diganti atau dikembalikan ke kelas biasa. Jadwal privat baru di level biasa ditolak.
+- Mengganti level ke Private menagihkan paket pertama bila tidak ada sisa paket. Buku, nilai, dan ujian mengikuti level, jadi level Private belum punya buku; level belajar siswanya dicatat staf di luar level.
+- Alamat wajib saat mendaftar, minimal `ALAMAT_MIN` karakter. Mengubah data siswa lama tanpa alamat tetap boleh. No. HP siswa hanya diminta dari pendaftar dewasa, karena mereka tidak mengisi data wali.
+- Keterangan "(umumnya ...)" di nama level dihapus. Tahu dari mana dan tujuan kursus ada di bagian Survey, tidak wajib.
+- Pertemuan Coding gratis disebut di bawah level yang mendapatkannya dan sebagai baris Rp 0 di rincian biaya. Jumlah dan levelnya dibaca dari `levels.pertemuan_gratis`, bukan ditulis di formulir.
