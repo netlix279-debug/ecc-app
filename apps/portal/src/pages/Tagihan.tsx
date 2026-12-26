@@ -4,8 +4,16 @@ import Aksi from '../components/Aksi';
 import BuatTagihan, { PilihSiswa, type JenisTagihan, type SiswaHit } from '../components/BuatTagihan';
 import { Drawer, ui } from '../components/Ui';
 import { useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { bukaKwitansi, hariIniWib, InputRupiah, KartuBayaran, type DataKartu, ketTempo, PilihMetode, rupiah, selisihHari, tgl, useRealtime } from '@ecc/ui';
-import { BarisKosong } from '../components/Kosong';
+import Kosong, { BarisKosong } from '../components/Kosong';
+import Loading from '../components/Loading';
+import AdaPersetujuan from '../components/AdaPersetujuan';
+import { bolehKoreksi, DaftarKoreksi, FormKoreksi, LABEL_KOREKSI } from '../components/Koreksi';
+import MenuLain from '../components/MenuLain';
+import { alamatSetuju } from '../persetujuan';
+import { ketBuku } from './Pengeluaran';
+import Pesan from './Pesan';
 import { api, apiBlob } from '../api';
 import { useAuth } from '../auth';
 import ExportButton from '../components/ExportButton';
@@ -21,11 +29,11 @@ const metodeLabel = (m: string) => METODE_LABEL[m as MetodeBayar] ?? m;
 
 interface T { klaim_status?: string | null; klaim_alasan?: string | null; id: string; nomor: string; siswa_id: string; siswa_nama: string; no_induk: string; jenis: string; deskripsi: string; jumlah_kotor: number; diskon: number; diskon_alasan: string | null; jumlah: number; dibayar: number; sisa: number; status: string; jatuh_tempo: string; periode_bulan: number | null; batal_alasan: string | null }
 interface Extra { /** null = rekap uang bukan untuk peran ini */ total_sisa: number | null; telat_n: number | null; telat_sisa: number | null; canWrite: boolean; canPay: boolean; /** boleh memberi diskon, mengubah, dan membatalkan */ isAdmin: boolean }
-interface Bayar { id: string; nomor: string; jumlah: number; metode: string; tanggal: string; catatan: string | null; dicatat_oleh: string | null; sisa_setelah: number }
+interface Bayar { id: string; nomor: string; jumlah: number; metode: string; tanggal: string; catatan: string | null; dicatat_oleh: string | null; sisa_setelah: number; tanggal_buku: string; jenis_koreksi: string | null; dibatalkan: boolean; menunggu_koreksi: boolean }
 interface Detail extends T { tanggal_daftar: string; pembayaran: Bayar[] }
 interface Kwitansi extends Bayar { siswa_nama: string; no_induk: string; deskripsi: string; total_tagihan: number }
 interface Klaim { id: string; tagihan_id: string; jumlah: number; metode: string; tanggal: string; catatan: string | null; bukti_nama: string | null; status: 'pending' | 'disetujui' | 'ditolak'; alasan_tolak: string | null; created_at: string; nomor?: string; siswa_nama?: string; no_induk?: string; deskripsi?: string; sisa?: number }
-const KLAIM_LABEL: Record<string, string> = { pending: 'Menunggu verifikasi', disetujui: 'Disetujui', ditolak: 'Ditolak' };
+const KLAIM_LABEL: Record<string, string> = { pending: 'Menunggu', disetujui: 'Disetujui', ditolak: 'Ditolak' };
 
 /** Hijau = lunas, kuning = menunggu dibayar, merah = lewat jatuh tempo, abu-abu = batal. */
 const StatusBadge = ({ t }: { t: { status: string; jatuh_tempo: string } }) => {
@@ -51,15 +59,16 @@ function BuktiBayar({ id }: { id: string }) {
   return type === 'application/pdf' ? <a href={url} target="_blank" rel="noreferrer">Buka bukti (PDF)</a> : <img className="bukti" src={url} alt="Bukti pembayaran siswa" />;
 }
 
-/** Antrean pembayaran yang dikabarkan siswa: lihat bukti bila ada, lalu setujui (menjadi pembayaran) atau tolak dengan alasan. */
-function KlaimQueue({ onChanged }: { onChanged: () => void }) {
+/** Isi tab Pembayaran siswa di halaman Persetujuan. Antrean pembayaran yang dikabarkan siswa: lihat bukti bila ada, lalu setujui (menjadi pembayaran) atau tolak dengan alasan. */
+export function KlaimQueue() {
   const [rows, setRows] = useState<Klaim[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const load = () => api<{ items: Klaim[] }>('/keuangan/klaim?pageSize=50').then((d) => setRows(d.items)).catch(() => setRows([]));
   useEffect(() => { load(); }, []);
   useRealtime(['keuangan'], load);
-  if (!rows || rows.length === 0) return null;
+  if (!rows) return <Loading />;
+  if (!rows.length) return <div className="panel"><Kosong judul="Tidak ada pembayaran yang perlu diperiksa">Pembayaran yang dikabarkan siswa dari akunnya muncul di sini. Uang yang Anda terima langsung dicatat dari menu Tagihan.</Kosong></div>;
   const decide = async (k: Klaim, decision: 'approve' | 'reject') => {
     let alasan: string | undefined;
     if (decision === 'reject') {
@@ -67,12 +76,12 @@ function KlaimQueue({ onChanged }: { onChanged: () => void }) {
       if (!a) return; alasan = a;
     } else if (!(await ui.confirm({ title: k.bukti_nama ? 'Setujui pembayaran?' : 'Uangnya sudah diterima?', message: `${k.bukti_nama ? '' : 'Siswa tidak melampirkan bukti. Pastikan uangnya sudah masuk. '}${rp(k.jumlah)} (${metodeLabel(k.metode)}) dari ${k.siswa_nama} akan dicatat.`, confirmLabel: 'Setujui' }))) return;
     setBusy(true);
-    try { await api(`/keuangan/klaim/${k.id}/decide`, { method: 'POST', body: JSON.stringify({ decision, alasan }) }); ui.toast(decision === 'approve' ? 'Pembayaran dicatat.' : 'Pembayaran ditolak.'); setOpen(null); await load(); onChanged(); }
+    try { await api(`/keuangan/klaim/${k.id}/decide`, { method: 'POST', body: JSON.stringify({ decision, alasan }) }); ui.toast(decision === 'approve' ? 'Pembayaran dicatat.' : 'Pembayaran ditolak.'); setOpen(null); await load(); }
     catch (e) { ui.toast((e as Error).message, 'error'); } finally { setBusy(false); }
   };
   return (
     <div className="panel stack">
-      <h3 style={{ margin: 0 }}>Pembayaran dari siswa, perlu diperiksa <span className="badge">{rows.length}</span></h3>
+      <h3 style={{ margin: 0 }}>Cocokkan dengan uang yang masuk, lalu setujui satu per satu</h3>
       {rows.map((k) => (
         <div key={k.id} className="klaim-row">
           <div className="toolbar">
@@ -88,7 +97,7 @@ function KlaimQueue({ onChanged }: { onChanged: () => void }) {
   );
 }
 
-const lihatKwitansi = (k: Kwitansi) => bukaKwitansi({ nomor: k.nomor, siswa: k.siswa_nama, noInduk: k.no_induk, deskripsi: k.deskripsi, tanggal: k.tanggal, jumlah: k.jumlah, metode: k.metode, dicatatOleh: k.dicatat_oleh, totalTagihan: k.total_tagihan, sisa: k.sisa_setelah });
+const lihatKwitansi = (k: Kwitansi) => bukaKwitansi({ nomor: k.nomor, siswa: k.siswa_nama, noInduk: k.no_induk, deskripsi: k.deskripsi, tanggal: k.tanggal, jumlah: k.jumlah, metode: k.metode, dicatatOleh: k.dicatat_oleh, totalTagihan: k.total_tagihan, sisa: k.sisa_setelah, dibatalkan: k.dibatalkan });
 
 type Buka = 'bayar' | 'ubah' | 'diskon' | 'batal' | null;
 
@@ -149,6 +158,8 @@ function DetailPanel({ id, canPay, isAdmin, onChanged, onKartu }: { id: string; 
   const [dk, setDk] = useState({ diskon: '', alasan: '' });
   const [alasan, setAlasan] = useState('');
   const [klaims, setKlaims] = useState<Klaim[]>([]);
+  const [koreksi, setKoreksi] = useState<string | null>(null);
+  const canKoreksi = bolehKoreksi(useAuth().user?.roles);
   useEffect(() => { api<Klaim[]>(`/keuangan/tagihan/${id}/klaim`).then(setKlaims).catch(() => setKlaims([])); }, [id, tick]);
   useEffect(() => { api<Detail>(`/keuangan/tagihan/${id}`).then((x) => { setD(x); setDk({ diskon: String(x.diskon || ''), alasan: x.diskon_alasan ?? '' }); }).catch((e) => setGagal(e.message)); }, [id, tick]);
   const done = (m: string) => { ui.toast(m); setBuka(null); setTick((t) => t + 1); onChanged(); };
@@ -173,7 +184,7 @@ function DetailPanel({ id, canPay, isAdmin, onChanged, onKartu }: { id: string; 
         {d.batal_alasan && <span>Alasan batal: {d.batal_alasan}</span>}
         <small className="muted">No. tagihan {d.nomor}</small>
       </div>
-      {diperiksa && <p className="notice">Siswa mengabarkan pembayaran untuk tagihan ini. Periksa di bagian atas halaman Tagihan.</p>}
+      {diperiksa && <p className="notice">Siswa mengabarkan pembayaran untuk tagihan ini. <Link to={alamatSetuju('bayar')}>Periksa di Persetujuan</Link></p>}
       <div className="actions">
         {bolehBayar && tombol('bayar', 'Catat pembayaran', 'primary')}
         {bolehUbah && !diperiksa && tombol('ubah', 'Ubah tagihan')}
@@ -181,12 +192,12 @@ function DetailPanel({ id, canPay, isAdmin, onChanged, onKartu }: { id: string; 
         {onKartu && <button onClick={() => onKartu(d.siswa_id)}>Kartu bayaran</button>}
         {bolehUbah && tombol('batal', 'Batalkan tagihan', 'danger')}
       </div>
-      {isAdmin && aktif && d.dibayar > 0 && <p className="muted" style={{ margin: 0 }}>Tagihan yang sudah ada pembayarannya tidak bisa diubah atau dibatalkan.</p>}
+      {isAdmin && aktif && d.dibayar > 0 && <p className="muted" style={{ margin: 0 }}>Tagihan yang sudah ada pembayarannya tidak bisa diubah atau dibatalkan. Bila pembayarannya salah, klik Koreksi di bawah.</p>}
       {bolehBayar && buka === 'bayar' && (
         <form className="card-lite stack" noValidate onSubmit={pay.submit(async () => {
           if (!(await ui.confirm({ title: 'Catat pembayaran ini?', message: <strong>{rp(Number(p.jumlah))} ({metodeLabel(p.metode)}) dari {d.siswa_nama}</strong>, confirmLabel: 'Catat pembayaran' }))) return;
-          await api(`/keuangan/tagihan/${id}/pembayaran`, { method: 'POST', body: JSON.stringify({ jumlah: Number(p.jumlah), metode: p.metode || undefined, tanggal: p.tanggal, catatan: p.catatan }) });
-          setP(kosong()); done('Pembayaran dicatat. Kwitansinya ada di bawah.');
+          const r = await api<{ tanggal: string; tanggal_buku: string }>(`/keuangan/tagihan/${id}/pembayaran`, { method: 'POST', body: JSON.stringify({ jumlah: Number(p.jumlah), metode: p.metode || undefined, tanggal: p.tanggal, catatan: p.catatan }) });
+          setP(kosong()); done(`Pembayaran dicatat. Kwitansinya ada di bawah.${ketBuku(r)}`);
         })}>
           <h4 style={{ margin: 0 }}>Catat pembayaran</h4>
           <PilihMetode label="Cara bayar *" value={p.metode} onChange={(metode) => setP({ ...p, metode })} error={pay.errors.metode} />
@@ -227,8 +238,9 @@ function DetailPanel({ id, canPay, isAdmin, onChanged, onKartu }: { id: string; 
       <h3 style={{ margin: 0 }}>Pembayaran dan kwitansi</h3>
       {d.pembayaran.length === 0 ? <p className="muted" style={{ margin: 0 }}>Belum ada pembayaran.</p> : (
         <ul className="plain">{d.pembayaran.map((x) => (
-          <li key={x.id} className="klaim-row"><div className="toolbar"><span><strong>{rp(x.jumlah)}</strong>, {metodeLabel(x.metode)}, {tgl(x.tanggal)}<br /><small className="muted">Dicatat oleh {x.dicatat_oleh ?? '-'}{x.catatan && `. ${x.catatan}`}</small></span>
-            <button onClick={() => lihatKwitansi({ ...x, siswa_nama: d.siswa_nama, no_induk: d.no_induk, deskripsi: d.deskripsi, total_tagihan: d.jumlah })}>Lihat kwitansi</button></div></li>
+          <li key={x.id} className="klaim-row"><div className="toolbar"><span>{x.dibatalkan ? <s>{rp(x.jumlah)}</s> : <strong>{rp(x.jumlah)}</strong>}, {metodeLabel(x.metode)}, {tgl(x.tanggal)} {x.dibatalkan && <span className="status cancelled">Dikoreksi</span>}{x.menunggu_koreksi && <span className="status pending">Koreksi menunggu</span>}<br /><small className="muted">{x.jumlah < 0 ? LABEL_KOREKSI[x.jenis_koreksi ?? ''] : `Dicatat oleh ${x.dicatat_oleh ?? '-'}`}{x.catatan && `. ${x.catatan}`}{x.tanggal_buku !== x.tanggal && `. Masuk buku ${tgl(x.tanggal_buku)}`}</small></span>
+            {x.jumlah > 0 && <span className="actions"><button onClick={() => lihatKwitansi({ ...x, siswa_nama: d.siswa_nama, no_induk: d.no_induk, deskripsi: d.deskripsi, total_tagihan: d.jumlah })}>Lihat kwitansi</button>{canKoreksi && !x.dibatalkan && !x.menunggu_koreksi && <button aria-expanded={koreksi === x.id} onClick={() => setKoreksi(koreksi === x.id ? null : x.id)}>Koreksi</button>}</span>}</div>
+            {koreksi === x.id && <FormKoreksi u={{ id: x.id, jumlah: x.jumlah, cara: x.metode, tanggal: x.tanggal, dari: 'pembayaran' }} onDone={() => { setKoreksi(null); setTick((t) => t + 1); }} onBatal={() => setKoreksi(null)} />}</li>
         ))}</ul>
       )}
       {klaims.length > 0 && (<>
@@ -267,7 +279,7 @@ function DaftarKwitansi({ perSiswa, siswa, setSiswa }: Terpilih & { perSiswa: bo
           <tbody>
             {list.data && list.items.length === 0 && <BarisKosong kolom={6} judul={list.q || metode ? 'Tidak ada yang cocok' : perSiswa && !siswa ? 'Belum ada kwitansi hari ini' : 'Belum ada kwitansi'}>{list.q || metode ? (perSiswa && !siswa ? 'Yang tampil hanya kwitansi hari ini. Untuk yang lama, pilih siswanya di atas.' : 'Ubah kata pencarian atau saringannya.') : 'Kwitansi dibuat otomatis setiap kali pembayaran dicatat.'}</BarisKosong>}
             {list.items.map((k) => (
-              <tr key={k.id}><td className="nw">{tgl(k.tanggal)}</td><td>{k.siswa_nama}<br /><small className="muted">{k.no_induk}</small></td><td>{k.deskripsi}<br /><small className="muted">{k.nomor}</small></td><td className="nw">{rp(k.jumlah)}</td><td>{metodeLabel(k.metode)}</td>
+              <tr key={k.id}><td className="nw">{tgl(k.tanggal)}</td><td>{k.siswa_nama}<br /><small className="muted">{k.no_induk}</small></td><td>{k.deskripsi}<br /><small className="muted">{k.nomor}</small></td><td className="nw">{k.dibatalkan ? <s>{rp(k.jumlah)}</s> : rp(k.jumlah)}</td><td>{metodeLabel(k.metode)}{k.dibatalkan && <><br /><span className="status cancelled">Dikoreksi</span></>}</td>
                 <td><div className="actions"><Aksi ikon={ReceiptText} label="Lihat kwitansi" onClick={() => lihatKwitansi(k)} /></div></td></tr>
             ))}
           </tbody>
@@ -278,21 +290,30 @@ function DaftarKwitansi({ perSiswa, siswa, setSiswa }: Terpilih & { perSiswa: bo
   );
 }
 
+const TAB: [string, string][] = [['tagihan', 'Tagihan'], ['kwitansi', 'Kwitansi'], ['pengingat', 'Pengingat tagihan'], ['koreksi', 'Koreksi']];
+/** Tab dan saringan awal ada di alamat halaman: `?tab=`, `?status=`, dan `?buka=buku` atau `?buka=tagihan` untuk langsung membuka formulirnya. */
 export default function Tagihan() {
-  const [tab, setTab] = useState(dariUrl('tab') === 'kwitansi' ? 'kwitansi' : 'tagihan');
-  const perSiswa = !useAuth().allowed('unduh_tagihan', 'read');
+  const { allowed, user } = useAuth();
+  const [sp, setSp] = useSearchParams();
+  const perSiswa = !allowed('unduh_tagihan', 'read');
   const [siswa, setSiswa] = useState<SiswaHit | null>(null);
   const pilih = { perSiswa, siswa, setSiswa };
+  const tabs = TAB.filter(([k]) => (k === 'pengingat' ? allowed('blast_tagihan', 'read') : k !== 'koreksi' || bolehKoreksi(user?.roles)));
+  const tab = tabs.find(([k]) => k === sp.get('tab'))?.[0] ?? 'tagihan';
   return (
     <div className="stack">
-      <div className="tabs" role="tablist" aria-label="Tagihan dan kwitansi">
-        {[['tagihan', 'Tagihan'], ['kwitansi', 'Kwitansi']].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k!)}>{l}</button>)}
+      <div className="tabs" role="tablist" aria-label="Tagihan, kwitansi, pengingat, dan koreksi">
+        {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setSp(k === 'tagihan' ? {} : { tab: k })}>{l}</button>)}
       </div>
-      {tab === 'kwitansi' ? <DaftarKwitansi {...pilih} /> : <DaftarTagihan {...pilih} />}
+      {tab === 'pengingat' ? <Pesan jenis="tagihan" /> : tab === 'koreksi' ? <><AdaPersetujuan jenis="koreksi" isi="koreksi pembayaran" /><DaftarKoreksi /></> : <>
+        <AdaPersetujuan jenis="bayar" isi="pembayaran dari siswa" />
+        {tab === 'kwitansi' ? <DaftarKwitansi {...pilih} /> : <DaftarTagihan key={sp.toString()} {...pilih} />}
+      </>}
     </div>
   );
 }
 
+const BUKA: Record<string, JenisTagihan> = { buku: 'buku', tagihan: 'course_fee' };
 function DaftarTagihan({ perSiswa, siswa, setSiswa }: Terpilih & { perSiswa: boolean }) {
   const { allowed } = useAuth();
   const [status, setStatus] = useState(dariUrl('status'));
@@ -302,7 +323,8 @@ function DaftarTagihan({ perSiswa, siswa, setSiswa }: Terpilih & { perSiswa: boo
   const kosongkan = perSiswa && !siswa && !list.items.length;
   const [kartu, setKartu] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
-  const [creating, setCreating] = useState<JenisTagihan | null>(null);
+  const [creating, setCreating] = useState<JenisTagihan | null>(allowed('tagihan', 'create') ? BUKA[dariUrl('buka')] ?? null : null);
+  const unduh = allowed('unduh_tagihan', 'read');
   const [msg, setMsg] = useState('');
   const gen = useForm();
   const [periode, setPeriode] = useState(new Date().toISOString().slice(0, 7));
@@ -318,10 +340,6 @@ function DaftarTagihan({ perSiswa, siswa, setSiswa }: Terpilih & { perSiswa: boo
         <div className="actions">
           <select aria-label="Filter status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Semua status</option><option value="belum_lunas">Belum lunas</option><option value="terlambat">Terlambat</option><option value="belum_bayar">Belum bayar</option><option value="sebagian">Sebagian</option><option value="lunas">Lunas</option><option value="batal">Batal</option></select>
           <select aria-label="Filter jenis" value={jenis} onChange={(e) => setJenis(e.target.value)}><option value="">Semua jenis</option>{Object.entries(JENIS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-          {allowed('unduh_tagihan', 'read') && <ExportButton<T> path="/keuangan/tagihan/unduh" params={{ ...(status ? { status } : {}), ...(jenis ? { jenis } : {}) }} q={list.q} filename="tagihan" columns={[
-            ['No. tagihan', (r) => r.nomor], ['No. induk', (r) => r.no_induk], ['Siswa', (r) => r.siswa_nama], ['Jenis', (r) => JENIS_LABEL[r.jenis] ?? r.jenis], ['Keterangan', (r) => r.deskripsi],
-            ['Total', (r) => r.jumlah], ['Dibayar', (r) => r.dibayar], ['Sisa', (r) => r.sisa], ['Status', (r) => STATUS_LABEL[r.status] ?? r.status], ['Jatuh tempo', (r) => r.jatuh_tempo],
-          ]} />}
         </div>
       </div>}
       <div className="toolbar">
@@ -329,7 +347,17 @@ function DaftarTagihan({ perSiswa, siswa, setSiswa }: Terpilih & { perSiswa: boo
           {list.data?.total_sisa != null && <div><span>Belum dibayar (sesuai saringan)</span><b>{rp(list.data.total_sisa)}</b></div>}
           {(list.data?.telat_n ?? 0) > 0 && <div className="telat"><span>{list.data!.telat_n} tagihan terlambat</span>{list.data!.telat_sisa !== null && <b>{rp(list.data!.telat_sisa)}</b>}</div>}
         </div>
-        {canWrite && <div className="actions"><button className="primary" onClick={() => { setMsg(''); setCreating('course_fee'); }}>Buat tagihan</button><button onClick={() => { setMsg(''); setCreating('buku'); }}>Jual buku</button><button onClick={() => { setMsg(''); setShowGen(true); }}>Buat tagihan bulanan</button></div>}
+        <div className="actions">
+          {(canWrite || unduh) && <MenuLain>
+            {canWrite && <button onClick={() => { setMsg(''); setCreating('buku'); }}>Jual buku</button>}
+            {canWrite && <button onClick={() => { setMsg(''); setShowGen(true); }}>Buat tagihan bulanan</button>}
+            {unduh && <ExportButton<T> path="/keuangan/tagihan/unduh" params={{ ...(status ? { status } : {}), ...(jenis ? { jenis } : {}) }} q={list.q} filename="tagihan" columns={[
+              ['No. tagihan', (r) => r.nomor], ['No. induk', (r) => r.no_induk], ['Siswa', (r) => r.siswa_nama], ['Jenis', (r) => JENIS_LABEL[r.jenis] ?? r.jenis], ['Keterangan', (r) => r.deskripsi],
+              ['Total', (r) => r.jumlah], ['Dibayar', (r) => r.dibayar], ['Sisa', (r) => r.sisa], ['Status', (r) => STATUS_LABEL[r.status] ?? r.status], ['Jatuh tempo', (r) => r.jatuh_tempo],
+            ]} />}
+          </MenuLain>}
+          {canWrite && <button className="primary" onClick={() => { setMsg(''); setCreating('course_fee'); }}>Buat tagihan</button>}
+        </div>
       </div>
       {showGen && (
         <Drawer isian onClose={() => setShowGen(false)}><form className="panel stack" noValidate onSubmit={gen.submit(async () => {
@@ -344,7 +372,6 @@ function DaftarTagihan({ perSiswa, siswa, setSiswa }: Terpilih & { perSiswa: boo
           <div className="actions"><button className="primary" disabled={gen.busy}>Buat tagihan</button><button type="button" onClick={() => setShowGen(false)}>Batal</button></div>
         </form></Drawer>
       )}
-      {list.data?.canPay && <KlaimQueue onChanged={list.reload} />}
       {creating && <Drawer isian onClose={() => setCreating(null)}><BuatTagihan awal={creating} onClose={() => setCreating(null)} onChanged={list.reload} onDone={(m) => { setMsg(m); setCreating(null); list.reload(); }} /></Drawer>}
       {sel && <Drawer isian={canPay} onClose={() => { setSel(null); setKartu(null); }}>{kartu ? <KartuSiswa siswaId={kartu} onKembali={() => setKartu(null)} onChanged={list.reload} /> : <DetailPanel id={sel} canPay={canPay} isAdmin={list.data?.isAdmin ?? false} onChanged={list.reload} onKartu={setKartu} />}</Drawer>}
       <div className="panel" hidden={kosongkan}>

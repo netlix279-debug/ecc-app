@@ -8,15 +8,16 @@ import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { h } from '../../core/http';
 import { ruteSetujuiSemua } from '../../core/massal';
 import { offsetOf, paged, pageQuery } from '../../core/paging';
+import { parseSebagian } from '../../core/validators';
 import { batasSiswa } from '../../core/scope';
 import { biodataShape, ageOn, validateBiodata, biodataSchema } from './service';
 import { WALI_HUBUNGAN } from '@ecc/shared';
 
-const idSchema = z.string().uuid();
+const idSchema = z.guid();
 const actorOf = (req: Request) => req.auth!;
 /** Email tidak boleh diubah sendiri oleh siswa (terikat akun login). */
 const { email: _email, ...editable } = biodataShape;
-const patchSchema = z.object(editable).partial().strict();
+const patchSchema = z.object(editable).strict();
 const COLS = ['nama', 'tgl_lahir', 'jenis_kelamin', 'alamat', 'hp', 'sekolah', 'kelas_sekolah', 'kecamatan', 'asal_info', 'tujuan_kursus', 'wali_nama', 'wali_hp', 'wali_hubungan'] as const;
 const LABEL: Record<string, string> = { nama: 'nama', tgl_lahir: 'tanggal lahir', jenis_kelamin: 'jenis kelamin', alamat: 'alamat', hp: 'no. HP', sekolah: 'sekolah', kelas_sekolah: 'kelas di sekolah', kecamatan: 'kecamatan', asal_info: 'tahu ECC dari', tujuan_kursus: 'tujuan kursus', wali_nama: 'nama wali', wali_hp: 'HP wali', wali_hubungan: 'hubungan wali' };
 
@@ -47,7 +48,7 @@ export function perubahanRoutes(db: Db) {
     const a = actorOf(req);
     if (!canCreateRequest(a.roles, 'ubah_data_siswa')) throw forbidden();
     const s = await mySiswa(req);
-    const patch = patchSchema.parse(req.body);
+    const patch = parseSebagian(patchSchema, req.body);
     const changed = Object.fromEntries(Object.entries(patch).filter(([k, v]) => String((s as any)[k] ?? '') !== String(v ?? '')));
     if (!Object.keys(changed).length) throw invalid('Tidak ada perubahan dari data saat ini.');
     const legacy = (WALI_HUBUNGAN as readonly string[]).includes(s.wali_hubungan) ? s.wali_hubungan : null;
@@ -78,7 +79,7 @@ export function perubahanRoutes(db: Db) {
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args) as any;
     const items = await db.query(
       `SELECT c.id, c.status, c.payload, c.reason, c.created_at, c.decided_at, s.id AS siswa_id, s.nama, s.no_induk,
-              (SELECT row_to_json(t) FROM (SELECT ${COLS.map((k) => `s.${k}`).join(', ')}) t) AS sebelum ${from} ORDER BY c.created_at DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+              (SELECT row_to_json(t) FROM (SELECT ${COLS.map((k) => `s.${k}`).join(', ')}) t) AS sebelum ${from} ORDER BY (c.status = 'pending') DESC, CASE WHEN c.status = 'pending' THEN c.created_at END ASC, c.created_at DESC, c.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     res.json({ ...paged(items, n, pq), canDecide: penyetuju(req) });
   }));
 

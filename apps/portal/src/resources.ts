@@ -58,7 +58,7 @@ export const RESOURCES: Record<Resource['key'], Resource> = {
     fields: [
       { key: 'nama', label: 'Nama', type: 'text', required: true, kind: 'nama' },
       { key: 'email', label: 'Email', type: 'email', required: true },
-      { key: 'password', label: 'Password awal akun', type: 'password', required: true, hideInTable: true, createOnly: true, hint: 'Minimal 8 karakter. Akun login guru dibuat otomatis dengan email di atas dan aktif setelah data disetujui. Guru diminta menggantinya saat pertama masuk.' },
+      { key: 'password', label: 'Password awal akun', type: 'password', required: true, hideInTable: true, createOnly: true, hint: 'Minimal 12 karakter. Akun login guru dibuat otomatis dengan email di atas dan aktif setelah data disetujui. Guru diminta menggantinya saat pertama masuk.' },
       { key: 'program_ids', label: 'Program yang diajar', type: 'programs', hint: 'Menentukan Koordinator Program yang mengurus guru ini.' },
       { key: 'hp', label: 'No. HP', type: 'tel' },
       { key: 'alamat', label: 'Alamat', type: 'text', hideInTable: true },
@@ -82,7 +82,9 @@ export const RESOURCES: Record<Resource['key'], Resource> = {
 };
 
 export const STATUS_LABEL: Record<string, string> = {
-  draft: 'Draft', pending: 'Menunggu persetujuan', approved: 'Disetujui', rejected: 'Ditolak', inactive: 'Nonaktif',
+  draft: 'Draft', pending: 'Menunggu', approved: 'Disetujui', rejected: 'Ditolak', inactive: 'Nonaktif',
   needs_revision: 'Perlu revisi', cancelled: 'Dibatalkan',
 };
+/** Status data (guru, level, buku, jadwal), bukan status pengajuannya: yang sudah disetujui berarti aktif dipakai. */
+export const STATUS_DATA: Record<string, string> = { ...STATUS_LABEL, approved: 'Aktif' };
 export const ACTION_LABEL: Record<string, string> = { create: 'Data baru', update: 'Perubahan data', deactivate: 'Nonaktifkan', activate: 'Aktifkan kembali' };

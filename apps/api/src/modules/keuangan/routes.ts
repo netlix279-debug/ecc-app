@@ -11,15 +11,16 @@ import { authorize } from '../../core/rbac';
 import { batas, batasSiswa, batasTagihan, bolehProgram, tahuJumlahSiswa } from '../../core/scope';
 import { ruteSetujuiSemua } from '../../core/massal';
 import { metodeBayar, tanggalBayar, tanggalId } from '../../core/validators';
+import { koreksiRoutes } from '../kas/koreksi';
 import { klaimRoutes } from './klaim';
 import { kartuBayaran } from './kartu';
-import { BULAN, bukuUntuk, jualBuku, KWITANSI_SQL, createCourseFee, defaultPeriode, findTarif, gantiLevel, isPlacement, aturDiskon, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, TAGIHAN_SQL, tanggalDaftar, TIPE_LABEL, type TarifTipe } from './service';
+import { BULAN, bukuUntuk, jualBuku, KWITANSI_SQL, createCourseFee, createCourseFeeBulanan, defaultPeriode, findTarif, gantiLevel, isPlacement, aturDiskon, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, TAGIHAN_SQL, tanggalDaftar, TIPE_LABEL, type TarifTipe } from './service';
 import { assertLevelsValid } from '../siswa/service';
 
-const idSchema = z.string().uuid();
+const idSchema = z.guid();
 const tipeSchema = z.enum(['bulanan', 'paket4', 'paket6']);
 const periodeSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])(-01)?$/, 'Format periode YYYY-MM');
-const rupiah = z.coerce.number({ invalid_type_error: 'Harus berupa angka' }).int('Harus bilangan bulat').min(0, 'Tidak boleh negatif').max(10_000_000_000);
+const rupiah = z.coerce.number({ error: 'Harus berupa angka' }).int('Harus bilangan bulat').min(0, 'Tidak boleh negatif').max(10_000_000_000);
 const actorOf = (req: Request) => req.auth!;
 /** Diskon, buku gratis, mengubah dan membatalkan tagihan: SA, Admin, dan Koordinator Program di programnya. Yang menerima uang (Front Office) tidak. */
 const bolehKeringanan = (req: Request) => !!can(actorOf(req).roles, 'keringanan', 'update');
@@ -211,8 +212,8 @@ export function keuanganRoutes(db: Db) {
               COALESCE(sum(t.sisa) FILTER (WHERE t.status IN ('belum_bayar','sebagian') AND ${TELAT}), 0)::float8 AS telat_sisa FROM (${TAGIHAN_SQL}) t ${where}`, args) as any;
     // total uang semua siswa bukan untuk Front Office; total satu siswa tetap perlu saat menerima pembayarannya
     const rekap = req.scope === 'own' || !!f.siswa_id || !!can(actorOf(req).roles, 'unduh_tagihan', 'read');
-    // siswa melihat yang perlu dibayar dulu, mulai dari jatuh tempo paling lama; staf melihat yang terbaru
-    const urut = req.scope === 'own' ? `(t.status IN ('belum_bayar','sebagian')) DESC, CASE WHEN t.status IN ('belum_bayar','sebagian') THEN t.jatuh_tempo END ASC, ` : '';
+    // yang belum lunas selalu di atas, mulai dari jatuh tempo paling lama; sisanya yang terbaru dulu
+    const urut = `(t.status IN ('belum_bayar','sebagian')) DESC, CASE WHEN t.status IN ('belum_bayar','sebagian') THEN t.jatuh_tempo END ASC, `;
     const items = await db.query(
       `SELECT t.* FROM (${TAGIHAN_SQL}) t ${where} ORDER BY ${urut}t.created_at DESC, t.nomor DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     const ids = items.map((x: any) => x.id);
@@ -227,6 +228,9 @@ export function keuanganRoutes(db: Db) {
   /** Alasan diskon adalah catatan internal; siswa hanya melihat potongannya. */
   const untukPembaca = ({ siswa_user_id: _u, diskon_alasan, ...x }: any, req: Request) => (req.scope === 'own' ? x : { ...x, diskon_alasan });
 
+  /** Alasan koreksi dan koreksi yang belum disetujui juga catatan internal. */
+  const kwitansiUntukPembaca = ({ menunggu_koreksi, ...x }: any, req: Request) => (req.scope !== 'own' ? { ...x, menunggu_koreksi } : x.jenis_koreksi ? { ...x, catatan: null } : x);
+
   async function loadOne(req: Request, id: string) {
     const args: unknown[] = [id];
     const bt = batasTagihan(actorOf(req), req.scopes!, args);
@@ -236,18 +240,19 @@ export function keuanganRoutes(db: Db) {
   }
 
   klaimRoutes(db, r, loadOne, cekTagihan);
+  koreksiRoutes(db, r);
 
   r.get('/tagihan/:id', authorize('tagihan', 'read'), h(async (req, res) => {
     const t = await loadOne(req, idSchema.parse(req.params.id));
-    res.json({ ...t, tanggal_daftar: await tanggalDaftar(db, t.siswa_id), pembayaran: await db.query(`SELECT p.* FROM (${KWITANSI_SQL}) p WHERE p.tagihan_id = $1 ORDER BY p.urut`, [t.id]) });
+    res.json({ ...t, tanggal_daftar: await tanggalDaftar(db, t.siswa_id), pembayaran: (await db.query(`SELECT p.* FROM (${KWITANSI_SQL}) p WHERE p.tagihan_id = $1 ORDER BY p.urut`, [t.id])).map((x) => kwitansiUntukPembaca(x, req)) });
   }));
 
-  /** Daftar kwitansi: satu baris per pembayaran, terbaru dulu. Siswa hanya melihat miliknya. */
+  /** Daftar kwitansi: satu baris per pembayaran, terbaru dulu. Uang kembali dan pembaliknya bukan kwitansi, jadi hanya tampil di rincian tagihan. Siswa hanya melihat miliknya. */
   r.get('/kwitansi', authorize('pembayaran', 'read'), h(async (req, res) => {
     const pq = pageQuery.parse(req.query);
     const f = z.object({ metode: metodeBayar.optional(), siswa_id: idSchema.optional() }).parse(req.query);
     const args: unknown[] = [];
-    const w: string[] = [];
+    const w = ['p.jumlah > 0'];
     const bt = batasTagihan(actorOf(req), req.scopes!, args);
     if (bt) w.push(bt);
     if (f.siswa_id) w.push(`t.siswa_id = $${args.push(f.siswa_id)}`);
@@ -256,11 +261,11 @@ export function keuanganRoutes(db: Db) {
     if (bd) w.push(`(${bd} OR p.tanggal = ${HARI_INI}::text OR (p.created_at AT TIME ZONE 'Asia/Jakarta')::date = ${HARI_INI} OR p.nomor = $${args.push(pq.q)})`);
     if (f.metode) { args.push(f.metode); w.push(`p.metode = $${args.length}`); }
     if (pq.q) { args.push(likePattern(pq.q)); w.push(`(p.nomor ILIKE $${args.length} OR t.siswa_nama ILIKE $${args.length} OR t.no_induk ILIKE $${args.length} OR t.deskripsi ILIKE $${args.length})`); }
-    const from = `FROM (${KWITANSI_SQL}) p JOIN (${TAGIHAN_SQL}) t ON t.id = p.tagihan_id ${w.length ? `WHERE ${w.join(' AND ')}` : ''}`;
+    const from = `FROM (${KWITANSI_SQL}) p JOIN (${TAGIHAN_SQL}) t ON t.id = p.tagihan_id WHERE ${w.join(' AND ')}`;
     const [c] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
     const items = await db.query(
       `SELECT p.*, t.siswa_nama, t.no_induk, t.deskripsi, t.jumlah AS total_tagihan ${from} ORDER BY p.tanggal DESC, p.created_at DESC, p.nomor DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
-    res.json({ ...paged(items, c!.n, pq), hari_ini: perSiswa(req) && !f.siswa_id });
+    res.json({ ...paged(items.map((x) => kwitansiUntukPembaca(x, req)), c!.n, pq), hari_ini: perSiswa(req) && !f.siswa_id });
   }));
 
   /** Kartu bayaran 12 bulan. Siswa membuka miliknya sendiri tanpa id; staf menyebut siswanya. */
@@ -287,7 +292,7 @@ export function keuanganRoutes(db: Db) {
     z.object({ jenis: z.literal('buku'), siswa_id: idSchema, items: z.array(z.object({ buku_id: idSchema, qty: z.coerce.number().int().min(1, 'Minimal 1').max(100) }))
       .min(1, 'Pilih minimal satu buku').max(20).refine((x) => new Set(x.map((i) => i.buku_id)).size === x.length, 'Ada buku yang dipilih dua kali') }),
     z.object({ jenis: z.literal('ujian'), siswa_id: idSchema, ujian_id: idSchema }),
-    z.object({ jenis: z.literal('lainnya'), siswa_id: idSchema, keterangan: z.string({ required_error: 'Wajib diisi' }).trim().min(3, 'Minimal 3 karakter').max(150),
+    z.object({ jenis: z.literal('lainnya'), siswa_id: idSchema, keterangan: z.string({ error: 'Wajib diisi' }).trim().min(3, 'Minimal 3 karakter').max(150),
       jumlah: rupiah.refine((v) => v > 0, 'Harus lebih dari 0'), jatuh_tempo: tanggalId.optional(), program_id: z.number().int().positive().nullable().optional() }),
   ]);
   /** Dibayar lunas saat itu juga. `total` = angka yang dilihat staf, supaya perubahan harga tidak tercatat diam-diam. */
@@ -372,12 +377,7 @@ export function keuanganRoutes(db: Db) {
     const args: unknown[] = [];
     const milik = enrDitagih(req, args);
     const out = await db.transaction(async (tx) => {
-      const rows = await tx.query<any>(
-        `SELECT e.id, e.siswa_id, e.program_id, e.level_id, e.gratis, p.name AS program, l.nama AS level
-           FROM enrollment e JOIN siswa s ON s.id = e.siswa_id JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
-          WHERE e.status = 'active' AND s.status = 'active' ${milik} ORDER BY s.nama, e.id`, args);
-      let dibuat = 0, dilewati = 0;
-      for (const e of rows) (await createCourseFee(tx, { enrollment: e, tipe: 'bulanan', periode: b.periode, actor: a.userId, skipIfCovered: true, lewatiSebelumDaftar: true })) ? dibuat++ : dilewati++;
+      const { dibuat, dilewati } = await createCourseFeeBulanan(tx, { periode: b.periode, actor: a.userId, syarat: milik, args });
       await audit(tx, { actorId: a.userId, action: 'tagihan_generate', entity: 'tagihan', meta: { periode: b.periode, dibuat, dilewati }, ip: req.ip });
       return { dibuat, dilewati };
     });
@@ -394,18 +394,20 @@ export function keuanganRoutes(db: Db) {
       tanggal: tanggalBayar.optional(),
       catatan: z.string().trim().max(300).optional(),
     }).parse(req.body);
-    await db.transaction(async (tx) => {
+    const catat = await db.transaction(async (tx) => {
       await kunciTagihan(tx, id);
       await cekTagihan(tx, req, id, 'pembayaran');
       const [t] = await tx.query<{ sisa: number; batal: boolean }>(`SELECT t.sisa, t.batal FROM (${TAGIHAN_SQL}) t WHERE t.id = $1`, [id]);
       if (!t) throw new AppError(404, 'NOT_FOUND', 'Tagihan tidak ditemukan.');
       if (t.batal) throw conflict('Tagihan sudah dibatalkan.');
       if (b.jumlah > t.sisa) throw invalid(`Melebihi sisa tagihan (Rp ${t.sisa.toLocaleString('id-ID')}).`, 'jumlah');
-      await tx.query(`INSERT INTO pembayaran (tagihan_id, jumlah, metode, tanggal, catatan, dicatat_oleh) VALUES ($1,$2,$3,COALESCE($4::date,(now() AT TIME ZONE 'Asia/Jakarta')::date),$5,$6)`,
+      const [p] = await tx.query<{ tanggal: string; tanggal_buku: string }>(`INSERT INTO pembayaran (tagihan_id, jumlah, metode, tanggal, catatan, dicatat_oleh) VALUES ($1,$2,$3,COALESCE($4::date,(now() AT TIME ZONE 'Asia/Jakarta')::date),$5,$6)
+        RETURNING tanggal::text AS tanggal, tanggal_buku::text AS tanggal_buku`,
         [id, b.jumlah, b.metode, b.tanggal ?? null, b.catatan || null, a.userId]);
       await audit(tx, { actorId: a.userId, action: 'pembayaran_catat', entity: 'tagihan', entityId: id, meta: { jumlah: b.jumlah, metode: b.metode }, ip: req.ip });
+      return p!;
     });
-    res.status(201).json({ ok: true });
+    res.status(201).json({ ok: true, ...catat });
   }));
 
   /** Diskon / beasiswa: nominal + alasan, hanya peran dengan hak keringanan. Mengganti diskon sebelumnya. */
@@ -428,7 +430,7 @@ export function keuanganRoutes(db: Db) {
     const b = z.object({
       jatuh_tempo: tanggalId.optional(),
       jumlah_kotor: rupiah.refine((v) => v > 0, 'Harus lebih dari 0').optional(),
-      alasan: z.string({ required_error: 'Alasan wajib diisi' }).trim().min(1, 'Alasan wajib diisi').max(300),
+      alasan: z.string({ error: (i) => (i.input === undefined ? 'Alasan wajib diisi' : undefined) }).trim().min(1, 'Alasan wajib diisi').max(300),
     }).parse(req.body);
     await db.transaction(async (tx) => {
       const [ada] = await tx.query<{ id: string }>('SELECT id FROM tagihan WHERE id = $1 FOR UPDATE', [id]);
@@ -523,7 +525,7 @@ export function keuanganRoutes(db: Db) {
   /** Naik level / penetapan level setelah Placement Test: buku ditagihkan menurut pilihan staf (gratis perlu hak keringanan); course fee pertama dibuat bila belum ada. */
   r.post('/enrollment/:eid/level', authorize('tagihan', 'create'), h(async (req, res) => {
     const eid = idSchema.parse(req.params.eid);
-    const b = z.object({ level_id: z.string().uuid(), periode: periodeSchema.optional(), ...pilihanBukuSchema }).parse(req.body);
+    const b = z.object({ level_id: z.guid(), periode: periodeSchema.optional(), ...pilihanBukuSchema }).parse(req.body);
     if (b.buku?.some((x) => x.pilihan === 'gratis')) keringananOnly(req);
     const e = await cekEnrollment(req, eid);
     await assertLevelsValid(db, [{ program_id: e.program_id, level_id: b.level_id }]);

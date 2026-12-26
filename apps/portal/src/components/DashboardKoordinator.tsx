@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { tgl, useRealtime } from '@ecc/ui';
 import { api } from '../api';
+import { useAuth } from '../auth';
 import { persen, Stat } from './Grafik';
 
 interface Hitung { belum: number; dari: number }
@@ -13,12 +14,14 @@ interface Isi {
 }
 const JENIS = [['course_fee', 'Biaya kursus'], ['buku', 'Buku'], ['ujian', 'Ujian']] as const;
 const pct = (h: Hitung) => (h.dari ? Math.round((h.belum / h.dari) * 100) : null);
+const KE = { course_fee: '/tagihan?status=belum_lunas', buku: '/tagihan?status=belum_lunas', ujian: '/ujian' };
 const isi = (h: Hitung) => (h.dari ? `${h.belum} dari ${h.dari} (${pct(h)}%)` : '-');
 const angka = (n: number) => String(n).replace('.', ',');
 const BANYAK = 6;
 
 /** Untuk Koordinator Program dan Koordinator Level: siapa yang perlu ditindaklanjuti di program atau levelnya. Tanpa nominal uang (keputusan pemilik). */
 export default function DashboardKoordinator() {
+  const { allowed } = useAuth();
   const [d, setD] = useState<Isi | null>(null);
   const [err, setErr] = useState('');
   const [semua, setSemua] = useState(false);
@@ -34,7 +37,7 @@ export default function DashboardKoordinator() {
     <section className="stack">
       <h2 style={{ margin: 0 }}>Tindak lanjut siswa</h2>
       <div className="stats">
-        {JENIS.map(([k, l]) => { const t = total(k); return <Stat key={k} label={`${l} belum lunas`} value={t.dari ? `${t.belum} siswa` : '-'} hint={t.dari ? `${persen(pct(t))} dari ${t.dari} siswa yang ditagih` : 'belum ada tagihan'} />; })}
+        {JENIS.map(([k, l]) => { const t = total(k); return <Stat key={k} ke={allowed(k === 'ujian' ? 'ujian' : 'tagihan', 'read') && KE[k]} label={`${l} belum lunas`} value={t.dari ? `${t.belum} siswa` : '-'} hint={t.dari ? `${persen(pct(t))} dari ${t.dari} siswa yang ditagih` : 'belum ada tagihan'} />; })}
         <Stat label={`Tidak masuk ${d.absen.batas} kali berturut-turut`} value={`${absen.length} siswa`} hint="atau lebih" />
       </div>
       {d.belum_bayar.length > 1 && (

@@ -4,6 +4,7 @@ import type { Db } from '../../core/db';
 import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { likePattern, offsetOf, paged, type PageQuery } from '../../core/paging';
 import { hashPassword } from '../../core/security';
+import { periksaPassword } from '../../core/validators';
 import { clearReset } from '../auth/service';
 
 export interface Actor { userId: string; roles: Role[] }
@@ -85,6 +86,7 @@ async function simpanPegangan(tx: Db, id: string, p: Required<Pegangan>) {
 export async function createUser(db: Db, actor: Actor, input: { name: string; email: string; password: string; roles: Role[] } & Pegangan, ip?: string) {
   assertManageable(actor, input.roles);
   if (input.roles.includes('Siswa') && input.roles.length > 1) throw invalid('Peran Siswa tidak bisa digabung dengan peran lain.', 'roles');
+  periksaPassword(input.password, input.roles, 'password');
   const pegangan = await periksaPegangan(db, input.roles, input);
   return db.transaction(async (tx) => {
     const id = await insertUser(tx, { ...input, gantiPassword: true });
@@ -110,6 +112,7 @@ export async function updateUser(
     if (id === actor.userId) throw conflict('Tidak bisa menonaktifkan akun sendiri.');
     if (t.roles.includes('SA') && (await otherActiveSA(db, id)) === 0) throw conflict('Tidak bisa menonaktifkan SA aktif terakhir.');
   }
+  if (patch.password) periksaPassword(patch.password, t.roles, 'password');
   const hash = patch.password ? await hashPassword(patch.password) : null;
   await db.transaction(async (tx) => {
     await tx.query(

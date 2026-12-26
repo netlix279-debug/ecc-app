@@ -8,10 +8,12 @@ import { h } from '../../core/http';
 import { authorize } from '../../core/rbac';
 import { batas, batasEnrollment, batasJadwal, batasSiswa, batasTagihan, enrollmentGuru } from '../../core/scope';
 import { batasUjian } from '../akademik/routes';
-import { angkaDashboard } from '../alert/routes';
+import { angkaDashboard } from '../alert/angka';
 import { audit } from '../../core/audit';
 import { listApprovable } from '../approval/engine';
 import { batasPutusPegawai } from '../cuti/routes';
+import { antreanPengeluaran } from '../kas/pengeluaran';
+import { belumDitutup, PENGELUARAN_BULANAN, tutupSampai } from '../kas/service';
 import { TAGIHAN_SQL } from '../keuangan/service';
 import { sedangCuti } from '../siswa/jadwal';
 import { jumlahTanpaPengganti } from '../cuti/service';
@@ -25,12 +27,13 @@ import { listResetRequests } from '../auth/reset';
 const KATEGORI = ['course_fee', 'buku', 'ujian', 'registrasi', 'lainnya'] as const;
 type Kat = (typeof KATEGORI)[number];
 const zero = (): Record<Kat | 'total', number> => ({ course_fee: 0, buku: 0, ujian: 0, registrasi: 0, lainnya: 0, total: 0 });
+const plusBulan = (iso: string, n: number) => new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1 + n, 1)).toISOString().slice(0, 10);
 const WIB = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
 
 const AKRUAL_SQL = `SELECT bln::text AS bln, kat, sum(amt)::float8 AS amt FROM (${AKRUAL_BARIS}) x WHERE bln >= $1::date AND bln <= $2::date GROUP BY bln, kat`;
 const KAS_SQL = `
   SELECT bln::text AS bln, kat, sum(amt)::float8 AS amt FROM (
-    SELECT date_trunc('month', p.tanggal)::date AS bln, t.jenis AS kat, p.jumlah::float8 AS amt FROM pembayaran p JOIN tagihan t ON t.id = p.tagihan_id
+    SELECT date_trunc('month', p.tanggal_buku)::date AS bln, t.jenis AS kat, p.jumlah::float8 AS amt FROM pembayaran p JOIN tagihan t ON t.id = p.tagihan_id
     UNION ALL SELECT date_trunc('month', (decided_at AT TIME ZONE 'Asia/Jakarta'))::date, 'registrasi', biaya FROM registrasi rg WHERE status = 'approved' AND NOT dibebaskan AND biaya > 0 AND NOT EXISTS (SELECT 1 FROM tagihan tg WHERE tg.siswa_id = rg.siswa_id AND tg.jenis = 'registrasi' AND tg.created_at <= rg.decided_at)
   ) x WHERE bln >= $1::date AND bln <= $2::date GROUP BY bln, kat`;
 
@@ -44,7 +47,10 @@ export function dashboardRoutes(db: Db) {
     const bulan = q.bulan ?? now;
     const [{ start, end }] = await db.query<{ start: string; end: string }>(
       `SELECT (($1 || '-01')::date - interval '5 months')::date::text AS start, ($1 || '-01')::date::text AS "end"`, [bulan]) as any;
-    const [ak, ks] = await Promise.all([db.query<{ bln: string; kat: Kat; amt: number }>(AKRUAL_SQL, [start, end]), db.query<{ bln: string; kat: Kat; amt: number }>(KAS_SQL, [start, end])]);
+    const [ak, ks, keluar] = await Promise.all([db.query<{ bln: string; kat: Kat; amt: number }>(AKRUAL_SQL, [start, end]), db.query<{ bln: string; kat: Kat; amt: number }>(KAS_SQL, [start, end]),
+      db.query<{ bln: string; kategori: string; total: number }>(PENGELUARAN_BULANAN, [start, new Date(Date.parse(plusBulan(end, 1)) - 864e5).toISOString().slice(0, 10)])]);
+    const keluarBulan = (m: string) => keluar.filter((x) => x.bln.slice(0, 7) === m);
+    const totalKeluar = (m: string) => keluarBulan(m).reduce((n, x) => n + x.total, 0);
     const months: string[] = [];
     for (let i = 0; i < 6; i++) { const d = new Date(Date.UTC(Number(start.slice(0, 4)), Number(start.slice(5, 7)) - 1 + i, 1)); months.push(d.toISOString().slice(0, 7)); }
     const agg = (rows: typeof ak) => {
@@ -62,7 +68,8 @@ export function dashboardRoutes(db: Db) {
     res.json({
       ...(await rincianUang(db, bulan)),
       bulan, bulan_ini: { akrual: A[bulan] ?? zero(), kas: K[bulan] ?? zero() },
-      seri: months.map((m) => ({ bulan: m, akrual: A[m]!.total, kas: K[m]!.total })),
+      seri: months.map((m) => ({ bulan: m, akrual: A[m]!.total, kas: K[m]!.total, pengeluaran: totalKeluar(m) })),
+      pengeluaran: { total: totalKeluar(bulan), per_kategori: keluarBulan(bulan).filter((x) => x.total !== 0).map(({ kategori, total }) => ({ kategori, total })).sort((x, y) => y.total - x.total) },
       piutang: { total: piutang!.total, jumlah_tagihan: piutang!.n, lewat_jatuh_tempo: { jumlah_tagihan: piutang!.lewat_n, total: piutang!.lewat_total } },
     });
   }));
@@ -70,7 +77,7 @@ export function dashboardRoutes(db: Db) {
   /** Laporan dan bahan keputusan. Untuk Principal, SA, dan Admin (keputusan pemilik). */
   r.get('/principal', authorize('dashboard_principal', 'read'), h(async (req, res) => {
     const q = z.object({ bulan: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() }).parse(req.query);
-    res.json(await laporanPrincipal(db, q.bulan ?? hariIniWib().slice(0, 7)));
+    res.json(await laporanPrincipal(db, q.bulan ?? hariIniWib().slice(0, 7), await angkaDashboard(db)));
   }));
   /** Berkasnya disusun di browser dari laporan yang sudah terbuka; di sini hanya dicatat siapa yang mengunduh atau mencetak. */
   r.post('/principal/unduh', authorize('dashboard_principal', 'read'), h(async (req, res) => {
@@ -149,13 +156,15 @@ export function dashboardRoutes(db: Db) {
     const bila = async <T>(m: Module, f: (scopes: Scope[], args: unknown[]) => Promise<T>): Promise<T | null> => { const s = hak(m); return s.length ? f(s, []) : null; };
     const dan = (b: string | null) => (b ? `AND ${b}` : '');
 
-    // rekap uang: yang memegang dashboard keuangan. Kasir hanya uang yang ia terima hari ini; koordinator melihat jumlah siswa, bukan nominal (keputusan pemilik)
+    // rekap uang: yang memegang dashboard keuangan. Kasir hanya uang hari ini setelah tutup buku; koordinator melihat jumlah siswa, bukan nominal (keputusan pemilik)
     const rekapUang = hak('dashboard_keuangan').length > 0, kasir = auth.roles.includes('FrontOffice');
+    // yang menghitung uang loket baru melihat angka sistem setelah hari ini ditutup, supaya hitungannya tidak mengikuti angka itu
+    const sudahTutup = !rekapUang && kasir && ((await tutupSampai(db)) ?? '') >= hariIniWib();
 
-    const uang = !rekapUang && !kasir ? null : bila('pembayaran', async (s, args) => {
+    const uang = !rekapUang && !sudahTutup ? null : bila('pembayaran', async (s, args) => {
       const b = dan(batasTagihan(auth, s, args));
       const rows = await db.query<{ metode: string; jenis: string; total: number; n: number }>(
-        `SELECT p.metode, t.jenis, sum(p.jumlah)::float8 AS total, count(*)::int AS n FROM pembayaran p JOIN (${TAGIHAN_SQL}) t ON t.id = p.tagihan_id WHERE p.tanggal = ${WIB} ${b} GROUP BY p.metode, t.jenis`, args);
+        `SELECT p.metode, t.jenis, sum(p.jumlah)::float8 AS total, (count(*) FILTER (WHERE p.jumlah > 0))::int AS n FROM pembayaran p JOIN (${TAGIHAN_SQL}) t ON t.id = p.tagihan_id WHERE p.tanggal_buku = ${WIB} ${b} GROUP BY p.metode, t.jenis`, args);
       const per = (k: 'metode' | 'jenis') => Object.entries(rows.reduce<Record<string, number>>((o, x) => ({ ...o, [x[k]]: (o[x[k]] ?? 0) + x.total }), {})).map(([nama, total]) => ({ nama, total })).sort((x, y) => y.total - x.total);
       return { total: rows.reduce((n, x) => n + x.total, 0), jumlah: rows.reduce((n, x) => n + x.n, 0), per_metode: per('metode'), per_jenis: per('jenis') };
     });
@@ -209,6 +218,10 @@ export function dashboardRoutes(db: Db) {
     const isiAbsensi = scopesOf(a.roles, 'absensi', 'create');
     const klaim = async () => { const args: unknown[] = []; const b = batasTagihan(a, periksaBayar, args); return n(`SELECT count(*)::int AS n FROM pembayaran_klaim k JOIN (${TAGIHAN_SQL}) t ON t.id = k.tagihan_id WHERE k.status = 'pending' ${b ? `AND ${b}` : ''}`, args); };
     const out = {
+      ...(await antreanPengeluaran(db, a)),
+      koreksi_kas: await hitung('koreksi_kas', (args) => `SELECT count(*)::int AS n FROM koreksi_kas WHERE status = 'pending' ${bukanSendiri('koreksi_kas', 'requested_by', args)}`),
+      selisih_kas: await hitung('selisih_kas', (args) => `SELECT count(*)::int AS n FROM tutup_buku WHERE status = 'perlu_diperiksa' ${bukanSendiri('selisih_kas', 'ditutup_oleh', args)}`),
+      tutup_buku: can(a.roles, 'tutup_buku', 'create') ? await belumDitutup(db) : 0,
       registrasi: await hitung('registrasi_siswa', (args) => `SELECT count(*)::int AS n FROM registrasi r WHERE r.status = 'pending' ${bukanSendiri('registrasi_siswa', 'r.requested_by', args)}
         ${approverPerProgram(a.roles, 'registrasi_siswa') ? `AND NOT EXISTS (SELECT 1 FROM registrasi_program rp WHERE rp.registrasi_id = r.id AND rp.program_id <> ALL (${milikProgram(args)}))` : ''}`),
       approval: isApprover(a.roles, 'buku') ? (await listApprovable(db, a)).total : 0,

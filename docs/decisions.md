@@ -300,7 +300,7 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 ## Kelas ujian, alert, persetujuan data, dan batas unduh (2026-12-25, migrasi 025)
 - Ujian bisa dipasang ke satu atau beberapa kelas (`ujian_jadwal`); tanpa pilihan berarti semua kelas di levelnya. Siswa hanya melihat ujian level dan kelasnya, atau yang sudah diikutinya. Siswa tanpa jadwal tetap bisa ikut. Ruang ujian boleh sama dengan ruang kelas yang dipilih saja.
 - Definisi pemilik: menu Ujian selalu untuk kenaikan level, jadi tidak ada centang tambahan. Ulangan harian sampai bulanan masuk Nilai.
-- Alert diatur di `/pengaturan-alert` (SA dan Admin): jenis di `packages/shared/src/alert.ts`, aturan di tabel `alert_aturan`. Alert dihitung saat dibuka, tampil di Beranda dan lonceng tanpa popup, dan dibatasi cakupan data penerimanya. Buku untuk ujian dihitung dari level berikutnya menurut `levels.urutan`.
+- Alert diatur di `/pengaturan?tab=alert` (SA dan Admin): jenis di `packages/shared/src/alert.ts`, aturan di tabel `alert_aturan`. Alert dihitung saat dibuka, tampil di Beranda dan lonceng tanpa popup, dan dibatasi cakupan data penerimanya. Buku untuk ujian dihitung dari level berikutnya menurut `levels.urutan`.
 - Dashboard koordinator tidak memuat nominal uang (permintaan pemilik), hanya jumlah dan persentase siswa. Koordinator Program tetap melihat nominal di menu Tagihan karena menjadi cadangan penerima uang.
 - Nilai bulanan disimpan di `nilai_bulanan` setiap kali nilai diubah. Tanpa data tahun lalu, pembandingnya 3 bulan sebelumnya.
 - Unduh memakai endpoint sendiri dengan hak `unduh_siswa` dan `unduh_tagihan` dan tercatat di audit. CSV siswa hanya berisi nomor induk, nama, program, status. CSV absensi dihapus. Daftar biasa dibatasi 50 baris per halaman di API.
@@ -320,3 +320,39 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Alasan cuti siswa hanya untuk yang memutuskannya. Alasan penolakannya tidak dicatat di Riwayat perubahan.
 - Daftar berisi data orang atau uang paling banyak 50 baris per halaman; permintaan yang lebih besar dipotong. Level, jadwal, ruang, dan ujian boleh sampai 500 karena dipakai mengisi dropdown.
 - Pencarian mengikuti aturan yang sama: kolom yang tidak ditampilkan juga tidak bisa dicari.
+## Password, sesi, dan batas login (migrasi 019)
+- Password akun portal minimal 12 karakter, siswa 8 (`packages/shared/src/password.ts`, dipakai API dan form). Password umum, berurutan, dan berulang ditolak. Berlaku untuk password baru; yang lama tetap bisa dipakai.
+- Access token membawa id sesi (`refresh_tokens.sesi_id`) dan diperiksa di setiap permintaan, jadi keluar atau ganti password langsung mengakhirinya. Token tanpa id sesi ditolak; browser memperbaruinya sendiri.
+- Batas login menggantikan aturan per IP + email: 10 password salah per 15 menit per akun dari mana pun, 100 per alamat IP. Perangkat yang pernah berhasil masuk ditandai cookie `ecc_perangkat` (180 hari, hanya untuk hitungan ini) dan punya jatah sendiri, supaya orang lain tidak bisa mengunci pemilik akun.
+- IP pengunjung diambil dari alamat paling kiri di `X-Forwarded-For`. Alamat itu bisa diisi sembarang oleh yang memanggil API langsung, jadi jangan dipakai untuk memberi akses.
+- Program gratis memerlukan hak `keringanan` dan alasan (masuk audit log). Email siswa hanya diubah Admin/SA (keputusan pemilik).
+- Header keamanan ada di `apps/*/vercel.json`, kecuali `/api` yang mengatur sendiri. Skrip, font, atau gambar dari situs lain harus ditambahkan di sana dulu.
+- Workflow Database: secret hanya diberikan ke langkah yang memakainya, action dikunci ke commit tertentu, dan log tidak memuat password maupun alamat database.
+
+## Performa login, tagihan bulanan, dan bukti bayar (tanpa migrasi)
+- `BCRYPT_COST` bawaan 10 (sebelumnya 12), karena satu login di server 0,1 CPU memakan sekitar 4 detik. Hash lama diganti saat pemiliknya berhasil masuk, jadi login pertama tiap akun sesudah perubahan ini masih lambat. Bila `BCRYPT_COST` diisi di Render, nilai itu yang dipakai.
+- Tagihan bulanan massal (`createCourseFeeBulanan`) memakai jumlah perintah database yang tetap berapa pun siswanya. Aturan diskon, keterangan, dan jatuh tempo ada di `isiCourseFee`, dipakai juga oleh tagihan satuan. Placement Test dilewati, sesuai aturan bahwa level itu tidak ditagih.
+- Foto bukti di atas 300 KB dikecilkan di browser (`prepareBukti`). Yang dibatasi sisi pendeknya, supaya tangkapan layar HP yang tinggi tetap terbaca. PDF dan batas 2 MB di server tidak berubah.
+
+## Menu, persetujuan, dan Beranda (2026-12-25, tanpa migrasi)
+- Pemilik memilih paket A (fondasi) dan B (Beranda) dari usulan UI/UX. Pola ini juga dipakai modul baru.
+- Menu dikelompokkan Ringkasan, Harian, Akademik, Keuangan, Data, Sistem (`menu.ts`). Untuk peran dengan lebih dari 12 menu, hanya Ringkasan, Harian, dan kelompok halaman yang dibuka yang terbuka; pilihan pengguna disimpan di perangkatnya.
+- Semua persetujuan ada di `/approval?jenis=`. Jenisnya didaftarkan di `persetujuan.ts`, isinya di `pages/Persetujuan.tsx`, dan jumlahnya dari `/dashboard/antrean`. Halaman modul hanya menampilkan `AdaPersetujuan`. Angka persetujuan hanya ada di menu Persetujuan, supaya tidak dihitung dua kali. Pendaftaran dan pembayaran siswa tetap satu per satu.
+- Alamat lama `/perubahan-siswa`, `/blast-tagihan`, dan `/pengaturan-alert` dialihkan ke tab penggantinya.
+- Daftar: yang perlu tindakan di atas (diurutkan di API), satu tombol utama per halaman, sisanya di `MenuLain`. Tabel 20 baris di laptop; 8 di HP dan untuk daftar kartu.
+- Status data memakai Aktif/Nonaktif (`STATUS_DATA`); Menunggu/Disetujui/Ditolak hanya untuk pengajuan.
+- Batas angka laporan disimpan di `settings` (`modules/alert/angka.ts`) dan diatur bersama alert. Batas kelas sepi harus lebih kecil daripada kelas hampir penuh.
+- Beranda "Hari ini" berurutan sama untuk semua peran: yang perlu dikerjakan (antrean, alert, dan yang menonjol di Laporan Principal dalam satu daftar), kelas hari ini, lalu angka penting. Grafik dan tabel panjang ada di tab `?tab=siswa`, `keuangan`, dan `laporan`. Principal kini juga mulai dari Hari ini.
+
+## Pengeluaran, tutup buku, dan koreksi (2026-12-25, migrasi 027)
+- Pilihan Claude yang menunggu tinjauan pemilik: batas pengeluaran besar Rp 1.000.000 (diatur di Pengaturan, "mulai dari"), pengeluaran disetujui sebelum dibayar, satu laci kas untuk seluruh Front Office, dan gaji dicatat satu angka per bulan.
+- Pengeluaran: diajukan, disetujui satu kali, lalu dibayar satu kali paling banyak sebesar yang disetujui. Yang sudah diajukan tidak bisa diubah, supaya yang disetujui sama dengan yang dibaca. Penyetuju menurut `objekPengeluaran`: biasa, besar, atau gaji.
+- Gaji di sini tanpa nama, keterangan bebas, dan lampiran. Diajukan HR & Keuangan, disetujui Principal atau SA; Admin tidak menyetujuinya. Rincian per orang milik Payroll nanti dan tidak boleh terbuka untuk Admin.
+- Pembelian buku yang dicatat sebagai pengeluaran belum mengubah stok.
+- `tanggal` adalah kapan uang dibayar, `tanggal_buku` adalah hari buku yang memuatnya. Trigger `isi_tanggal_buku` mendorong uang yang dicatat setelah harinya ditutup ke hari terbuka berikutnya, jadi tidak ada jalur yang bisa mengubah hari tertutup. Laporan uang dan tutup buku memakai `tanggal_buku`; kwitansi memakai `tanggal`.
+- `kas_kunci` satu baris. Mencatat uang menguncinya FOR SHARE, menutup dan membuka buku FOR UPDATE. Urutan kunci: tagihan atau pengeluaran dulu, lalu `kas_kunci`.
+- Tutup buku menghitung uang fisik dulu. Front Office tidak menerima angka sistem sebelum menutup, termasuk di Beranda, dan sesudah hari itu hanya melihat selisih serta statusnya. Hari yang terlewat ikut ditutup sekaligus.
+- Yang memeriksa selisih dan membuka lagi hari terakhir bukan yang menutupnya, kecuali Admin dan SA. Hari yang sudah punya koreksi atau bukan yang terakhir tidak bisa dibuka.
+- Baris pembayaran tidak pernah diubah atau dihapus. Salah catat: baris pembalik (`membalik`, jumlah negatif) lalu baris pengganti pada tanggal aslinya. Uang kembali: baris negatif hari ini. Untuk hari yang sudah ditutup, `hitung_tutup = false` dan `tutup_id` menunjuk tutup buku yang dijelaskannya; angka tutup bukunya tetap.
+- Query pembayaran yang menghitung banyaknya kwitansi harus menyaring `jumlah > 0`; penjumlahan uang tidak perlu disaring.
+- Alasan koreksi tidak dikirim ke siswa.

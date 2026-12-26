@@ -60,6 +60,12 @@ export const MATRIX = {
   keringanan: { ...PENUH, KoorProgram: 'RU@program' },
   // create = mengusulkan, update = langsung berlaku; menyetujui usulan mengikuti APPROVAL_RULES.tarif
   tarif: { ...PENUH, Principal: 'R', KoorProgram: 'CR@program', FrontOffice: 'R', HRKeuangan: 'R' },
+  // mengajukan dan melihat pengeluaran; menyetujui mengikuti APPROVAL_RULES.pengeluaran, total bulanan mengikuti dashboard_keuangan
+  pengeluaran: { ...PENUH, Principal: 'R', KoorProgram: 'CR@program', FrontOffice: 'CR@own', HRKeuangan: 'CR', Staff: 'CR@own' },
+  // mencatat uang yang keluar; own = hanya dari kas loket
+  bayar_pengeluaran: { ...PENUH, FrontOffice: 'CR@own', HRKeuangan: 'CR' },
+  // create = menghitung uang loket dan menutup hari. Yang memeriksa selisihnya tidak ikut menghitung
+  tutup_buku: { ...PENUH, Principal: 'R', FrontOffice: 'CR@own', HRKeuangan: 'R' },
   pesan: { ...PENUH, Principal: 'CR', KoorProgram: 'CR@program', KoorLevel: 'CR@own', Guru: 'CR@own', FrontOffice: 'CR@own', Siswa: 'R@own' },
   blast_tagihan: { ...PENUH, Principal: 'R', KoorProgram: 'CR@program', FrontOffice: 'CR' },
   access: { ...PENUH }, // akun SA, Principal, dan HR & Keuangan hanya dikelola SA, lihat canManageAccount
@@ -129,9 +135,21 @@ export const APPROVAL_RULES = {
   cuti_siswa: { creators: ['Siswa'], approvers: ['KoorProgram', 'Admin', 'SA'] },
   // Koordinator Program hanya cuti guru di programnya
   cuti_pegawai: { creators: ['Guru', 'KoorLevel', 'KoorProgram', 'FrontOffice', 'HRKeuangan', 'Staff'], approvers: ['KoorProgram', 'HRKeuangan', 'Principal', 'Admin', 'SA'] },
+  // pengeluaran biasa; mulai batas `pengeluaran_besar` dan untuk gaji berlaku dua aturan di bawahnya
+  pengeluaran: { creators: ['KoorProgram', 'FrontOffice', 'HRKeuangan', 'Staff', 'Admin'], approvers: ['HRKeuangan', 'Principal', 'Admin', 'SA'] },
+  pengeluaran_besar: { creators: ['KoorProgram', 'FrontOffice', 'HRKeuangan', 'Staff', 'Admin'], approvers: ['Principal', 'Admin', 'SA'] },
+  // gaji disiapkan HR & Keuangan dan disetujui Principal; Admin tidak (keputusan pemilik)
+  pengeluaran_gaji: { creators: ['HRKeuangan'], approvers: ['Principal', 'SA'] },
+  // membetulkan uang yang sudah tercatat, dan memeriksa selisih tutup buku
+  koreksi_kas: { creators: ['FrontOffice', 'KoorProgram', 'HRKeuangan', 'Admin'], approvers: ['HRKeuangan', 'Principal', 'Admin', 'SA'] },
+  selisih_kas: { creators: ['FrontOffice', 'Admin'], approvers: ['HRKeuangan', 'Principal', 'Admin', 'SA'] },
 } as const satisfies Record<string, { creators: readonly Role[]; approvers: readonly Role[] }>;
 
 export type ApprovalObject = keyof typeof APPROVAL_RULES;
+
+/** Aturan persetujuan untuk satu pengeluaran. `batas` = nominal yang mulai dianggap besar, diatur di Pengaturan. */
+export const objekPengeluaran = (kategori: string, jumlah: number, batas: number): ApprovalObject =>
+  kategori === 'gaji' ? 'pengeluaran_gaji' : jumlah >= batas ? 'pengeluaran_besar' : 'pengeluaran';
 
 export function canCreateRequest(roles: readonly Role[], objek: ApprovalObject): boolean {
   const creators: readonly Role[] = APPROVAL_RULES[objek].creators;

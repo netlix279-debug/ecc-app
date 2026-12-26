@@ -13,9 +13,14 @@ export const dariUrl = (kunci: string, bawaan = '') => new URLSearchParams(windo
 const SEGAR: [RegExp, string[]][] = [
   [/^\/registrasi$/, ['registrasi']], [/^\/approvals$/, ['approvals', 'master']], [/^\/master\//, ['master', 'approvals']], [/^\/siswa-perubahan$/, ['siswa-perubahan']],
   [/^\/siswa$/, ['siswa', 'cuti', 'registrasi', 'siswa-perubahan', 'keuangan']], [/^\/keuangan\/tagihan$/, ['keuangan', 'cuti', 'registrasi', 'ujian', 'siswa']], [/^\/pesan$/, ['pesan']],
+  [/^\/pengeluaran$/, ['pengeluaran', 'keuangan']], [/^\/tutup-buku$/, ['tutup-buku', 'keuangan']], [/^\/keuangan\/koreksi$/, ['keuangan']],
   [/^\/cuti\//, ['cuti', 'pertemuan', 'keuangan']], [/^\/raport$/, ['raport']], [/^\/akademik\/ujian$/, ['ujian']], [/^\/access\/users$/, ['access', 'master', 'approvals', 'registrasi', 'siswa']],
 ];
 const topikDaftar = (path: string) => SEGAR.find(([re]) => re.test(path))?.[1] ?? [];
+
+/** Tabel di laptop memuat 20 baris; di HP dan untuk daftar berupa kartu tetap 8 supaya tidak terlalu panjang. */
+const KARTU = /^\/(approvals|siswa-perubahan|cuti\/)/;
+const barisPerHalaman = (path: string) => (window.matchMedia('(max-width: 800px)').matches || KARTU.test(path) ? 8 : 20);
 
 /** Daftar server-side: pencarian (ditunda 300 ms), halaman, dan reload manual. Query tambahan lewat `extra`, isi awal pencarian lewat `awal`. */
 export function usePaged<T, X extends object = object>(path: string, extra?: Record<string, string>, awal = '') {
@@ -36,7 +41,7 @@ export function usePaged<T, X extends object = object>(path: string, extra?: Rec
 
   useEffect(() => {
     const id = ++seq.current;
-    const sp = new URLSearchParams({ ...(extra ?? {}), page: String(page), ...(search ? { q: search } : {}) });
+    const sp = new URLSearchParams({ pageSize: String(barisPerHalaman(path)), ...(extra ?? {}), page: String(page), ...(search ? { q: search } : {}) });
     api<Paged<T> & X>(`${path}${path.includes('?') ? '&' : '?'}${sp}`)
       .then((d) => {
         if (id !== seq.current) return;

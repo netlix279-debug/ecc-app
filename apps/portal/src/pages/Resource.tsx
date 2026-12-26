@@ -1,10 +1,11 @@
+import { PASSWORD_MIN_PORTAL } from '@ecc/shared';
 import { KeyRound, Pencil, Power, PowerOff, Send } from 'lucide-react';
 import Aksi from '../components/Aksi';
 import { Drawer, ui } from '../components/Ui';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth';
-import { HARI, RESOURCES, STATUS_LABEL, type Field, type Resource } from '../resources';
+import { HARI, RESOURCES, STATUS_DATA, type Field, type Resource } from '../resources';
 import { InputRupiah, rupiah, tgl } from '@ecc/ui';
 import { BarisKosong } from '../components/Kosong';
 import FormField from '../components/Field';
@@ -52,7 +53,7 @@ function Input({ f, value, onChange, lk, form, ...attrs }: { f: Field; value: an
   return (
     <input
       {...attrs}
-      type={numeric ? 'number' : f.type} min={numeric ? 0 : undefined} step={f.key === 'stok' || f.key === 'urutan' ? 1 : undefined} data-kind={f.kind} minLength={f.type === 'password' ? 8 : !numeric && f.required && f.type === 'text' ? 2 : undefined} autoComplete={f.type === 'password' ? 'new-password' : undefined} maxLength={f.type === 'password' ? 72 : !numeric && f.type === 'text' ? 200 : undefined} value={value ?? ''} required={f.required}
+      type={numeric ? 'number' : f.type} min={numeric ? 0 : undefined} step={f.key === 'stok' || f.key === 'urutan' ? 1 : undefined} data-kind={f.type === 'password' ? 'password' : f.kind} data-min={f.type === 'password' ? PASSWORD_MIN_PORTAL : undefined} minLength={!numeric && f.required && f.type === 'text' ? 2 : undefined} autoComplete={f.type === 'password' ? 'new-password' : undefined} maxLength={!numeric && f.type === 'text' ? 200 : undefined} value={value ?? ''} required={f.required}
       onChange={(e) => onChange(numeric ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value === '' && !f.required ? null : e.target.value)}
     />
   );
@@ -137,7 +138,7 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
 
   const act = (row: Row, path: string, ok: string) => run(async () => { await api(`/master/${res.key}/${row.id}/${path}`, { method: 'POST' }); return ok; });
   const makeAccount = async (row: Row) => {
-    const password = await ui.ask({ title: 'Buat akun guru', message: `Akun untuk ${row.email}. Guru diminta mengganti password ini saat pertama masuk.`, label: 'Password awal (min. 8 karakter)', required: true, minLength: 8, secret: true, confirmLabel: 'Buat akun' });
+    const password = await ui.ask({ title: 'Buat akun guru', message: `Akun untuk ${row.email}. Guru diminta mengganti password ini saat pertama masuk.`, label: `Password awal (min. ${PASSWORD_MIN_PORTAL} karakter)`, required: true, minLength: PASSWORD_MIN_PORTAL, secret: true, confirmLabel: 'Buat akun' });
     if (password) run(async () => { await api(`/master/guru/${row.id}/account`, { method: 'POST', body: JSON.stringify({ password }) }); return 'Akun guru dibuat.'; });
   };
 
@@ -161,7 +162,7 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
       {editing && (
         <Drawer isian onClose={() => setEditing(null)}><form className="panel" noValidate onSubmit={fm.submit(() => save(true))}>
           <h2>{editing === 'new' ? `Tambah ${res.title.toLowerCase()}` : `Ubah ${res.title.toLowerCase()}`}</h2>
-          {editing !== 'new' && editing.status === 'approved' && <p className="muted">Data ini sudah disetujui. Perubahan perlu disetujui dulu; data lama tetap berlaku.</p>}
+          {editing !== 'new' && editing.status === 'approved' && <p className="muted">Perubahan perlu disetujui dulu. Data lama tetap berlaku sampai saat itu.</p>}
           {res.key === 'buku' && isian.length < res.fields.length && <p className="muted">Harganya diisi Koordinator Program atau Admin saat menyetujui.</p>}
           {isianUntuk(editing).map((f) => (
             <FormField key={f.key} hint={f.hint} label={f.label + (f.required ? ' *' : '')} name={f.key} error={fm.errors[f.key]}>
@@ -189,8 +190,8 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
             <tr key={r.id} className={r.status === 'inactive' ? 'dim' : ''}>
               {cols.map((f) => <td key={f.key} className={f.type === 'money' || f.type === 'time' || f.key === 'ruang_id' ? 'nw' : undefined}>{f.key === 'hari' ? HARI[r.hari] : display(f, r, lk)}</td>)}
               <td>
-                <span className={`status ${r.status}`}>{STATUS_LABEL[r.status]}</span>
-                {r.has_pending && r.status === 'approved' && <span className="status pending">Ada pengajuan</span>}
+                <span className={`status ${r.status}`}>{STATUS_DATA[r.status]}</span>
+                {r.has_pending && r.status === 'approved' && <span className="status pending">Perubahan menunggu</span>}
                 {canWrite && res.guruAccount && r.user_id && <span className="badge">Punya akun</span>}
               </td>
               {canWrite && (

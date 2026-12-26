@@ -12,9 +12,9 @@ import Kosong from '../Kosong';
 export interface T { id: string; nomor: string; jenis: string; deskripsi: string; jumlah_kotor: number; jumlah: number; dibayar: number; sisa: number; status: string; jatuh_tempo: string; diskon: number; batal_alasan: string | null; klaim_status: string | null; klaim_alasan: string | null }
 interface Halaman<X> { items: X[]; total: number; page: number; pageSize: number }
 interface Res extends Halaman<T> { total_sisa: number; telat_n: number; telat_sisa: number }
-interface Kwitansi { id: string; nomor: string; siswa_nama: string; no_induk: string; deskripsi: string; tanggal: string; jumlah: number; metode: string; dicatat_oleh: string | null; total_tagihan: number; sisa_setelah: number }
+interface Kwitansi { id: string; nomor: string; siswa_nama: string; no_induk: string; deskripsi: string; tanggal: string; jumlah: number; metode: string; dicatat_oleh: string | null; total_tagihan: number; sisa_setelah: number; /** salah catat dan sudah dikoreksi */ dibatalkan: boolean }
 
-const lihatKwitansi = (k: Kwitansi) => bukaKwitansi({ nomor: k.nomor, siswa: k.siswa_nama, noInduk: k.no_induk, deskripsi: k.deskripsi, tanggal: k.tanggal, jumlah: k.jumlah, metode: k.metode, dicatatOleh: k.dicatat_oleh, totalTagihan: k.total_tagihan, sisa: k.sisa_setelah });
+const lihatKwitansi = (k: Kwitansi) => bukaKwitansi({ nomor: k.nomor, siswa: k.siswa_nama, noInduk: k.no_induk, deskripsi: k.deskripsi, tanggal: k.tanggal, jumlah: k.jumlah, metode: k.metode, dicatatOleh: k.dicatat_oleh, totalTagihan: k.total_tagihan, sisa: k.sisa_setelah, dibatalkan: k.dibatalkan });
 
 function BayarForm({ t, onDone, onCancel }: { t: T; onDone: () => void; onCancel: () => void }) {
   const fm = useForm();
@@ -52,10 +52,10 @@ function BayarForm({ t, onDone, onCancel }: { t: T; onDone: () => void; onCancel
 
 /** Rincian satu tagihan: hitungan dan pembayaran yang sudah masuk, masing-masing dengan kwitansinya. */
 function Rincian({ t }: { t: T }) {
-  const [p, setP] = useState<Omit<Kwitansi, 'siswa_nama' | 'no_induk' | 'deskripsi' | 'total_tagihan'>[] | null>(null);
+  const [p, setP] = useState<(Omit<Kwitansi, 'siswa_nama' | 'no_induk' | 'deskripsi' | 'total_tagihan'> & { jenis_koreksi: string | null })[] | null>(null);
   const [siswa, setSiswa] = useState({ siswa_nama: '', no_induk: '' });
   const [err, setErr] = useState('');
-  useEffect(() => { api<{ siswa_nama: string; no_induk: string; pembayaran: NonNullable<typeof p> }>(`/keuangan/tagihan/${t.id}`).then((d) => { setSiswa(d); setP(d.pembayaran); }).catch((e) => setErr(e.message)); }, [t.id, t.dibayar]);
+  useEffect(() => { api<{ siswa_nama: string; no_induk: string; pembayaran: NonNullable<typeof p> }>(`/keuangan/tagihan/${t.id}`).then((d) => { setSiswa(d); setP(d.pembayaran.filter((x) => x.jumlah > 0 || x.jenis_koreksi === 'uang_kembali')); }).catch((e) => setErr(e.message)); }, [t.id, t.dibayar]);
   if (err) return <p className="error" role="alert">{err}</p>;
   if (!p) return <Loading />;
   return (
@@ -68,7 +68,7 @@ function Rincian({ t }: { t: T }) {
         <div><dt>Jatuh tempo</dt><dd>{tgl(t.jatuh_tempo)}</dd></div>
         <div><dt>No. tagihan</dt><dd>{t.nomor}</dd></div>
       </dl>
-      {p.length > 0 && <ul>{p.map((x) => <li key={x.id}><span><strong>{rp(x.jumlah)}</strong><small className="muted">{tgl(x.tanggal)}, {METODE_LABEL[x.metode as MetodeBayar] ?? x.metode}</small></span><button type="button" onClick={() => lihatKwitansi({ ...x, ...siswa, deskripsi: t.deskripsi, total_tagihan: t.jumlah })}>Lihat kwitansi</button></li>)}</ul>}
+      {p.length > 0 && <ul>{p.map((x) => <li key={x.id}><span>{x.dibatalkan ? <s>{rp(x.jumlah)}</s> : <strong>{rp(x.jumlah)}</strong>}<small className="muted">{tgl(x.tanggal)}, {METODE_LABEL[x.metode as MetodeBayar] ?? x.metode}{x.dibatalkan ? ', dibatalkan' : x.jumlah < 0 ? ', uang dikembalikan' : ''}</small></span>{x.jumlah > 0 && <button type="button" onClick={() => lihatKwitansi({ ...x, ...siswa, deskripsi: t.deskripsi, total_tagihan: t.jumlah })}>Lihat kwitansi</button>}</li>)}</ul>}
     </div>
   );
 }
@@ -168,7 +168,7 @@ export default function Tagihan() {
       {tab === 'kartu' ? <KartuTahunan tick={tick} onTerkirim={terkirim} /> : err ? <p className="error" role="alert">{err}</p> : !isi ? <Loading /> : tab === 'kwitansi' ? (
         kw!.items.length === 0 ? <Kosong judul="Belum ada kwitansi">Kwitansi muncul di sini setelah admin menerima pembayaran Anda.</Kosong> : (
           <ul className="kw-daftar">{kw!.items.map((k) => (
-            <li key={k.id}><span><strong>{rp(k.jumlah)}</strong>{k.deskripsi}<small className="muted">{tgl(k.tanggal)}, {METODE_LABEL[k.metode as MetodeBayar] ?? k.metode}</small></span><button onClick={() => lihatKwitansi(k)}>Lihat kwitansi</button></li>
+            <li key={k.id}><span>{k.dibatalkan ? <s>{rp(k.jumlah)}</s> : <strong>{rp(k.jumlah)}</strong>}{k.deskripsi}<small className="muted">{tgl(k.tanggal)}, {METODE_LABEL[k.metode as MetodeBayar] ?? k.metode}{k.dibatalkan && ', dibatalkan'}</small></span><button onClick={() => lihatKwitansi(k)}>Lihat kwitansi</button></li>
           ))}</ul>
         )
       ) : (

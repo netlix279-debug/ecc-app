@@ -1,5 +1,7 @@
 export interface Upload { nama: string; tipe: string; data: string }
 export const MAX_BYTES = 2 * 1024 * 1024;
+/** Bukti disimpan di database, jadi foto yang lebih besar dari ini dikecilkan dulu. */
+const TARGET_BYTES = 300 * 1024;
 
 export const readFile = (f: Blob, nama: string) => new Promise<Upload>((ok, no) => {
   const r = new FileReader();
@@ -8,9 +10,10 @@ export const readFile = (f: Blob, nama: string) => new Promise<Upload>((ok, no) 
   r.readAsDataURL(f);
 });
 
-async function shrink(file: File, maxSide: number, quality: number): Promise<Blob> {
+/** `sisiPendek` dibatasi, bukan sisi panjang, supaya tulisan di tangkapan layar HP yang tinggi tetap terbaca. */
+async function shrink(file: File, sisiPendek: number, quality: number): Promise<Blob> {
   const bmp = await createImageBitmap(file);
-  const k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+  const k = Math.min(1, sisiPendek / Math.min(bmp.width, bmp.height), 4000 / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas');
   c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
   const ctx = c.getContext('2d');
@@ -22,7 +25,7 @@ async function shrink(file: File, maxSide: number, quality: number): Promise<Blo
 }
 
 /**
- * Menyiapkan bukti bayar: foto dari HP (3-8 MB) otomatis dikecilkan agar lolos batas 2 MB.
+ * Menyiapkan bukti bayar: foto dan tangkapan layar di atas 300 KB dikecilkan bertahap sampai cukup kecil.
  * PDF tidak bisa dikecilkan di browser, jadi hanya diperiksa ukurannya.
  */
 export async function prepareBukti(file: File): Promise<Upload> {
@@ -31,12 +34,18 @@ export async function prepareBukti(file: File): Promise<Upload> {
     return readFile(file, file.name);
   }
   if (file.type !== 'image/jpeg' && file.type !== 'image/png') throw new Error('Format harus JPG, PNG, atau PDF.');
-  if (file.size <= 1.5 * 1024 * 1024) return readFile(file, file.name);
-  const nama = file.name.replace(/\.[^.]+$/, '') + '.jpg';
-  for (const [side, q] of [[1600, 0.82], [1200, 0.7], [900, 0.6]] as const) {
-    let blob: Blob;
-    try { blob = await shrink(file, side, q); } catch { throw new Error('Foto tidak bisa diproses. Coba foto lain atau kecilkan di galeri.'); }
-    if (blob.size <= MAX_BYTES) return readFile(blob, nama);
+  if (file.size <= TARGET_BYTES) return readFile(file, file.name);
+  let kecil: Blob = file;
+  for (const [sisi, q] of [[1080, 0.75], [900, 0.65], [720, 0.6]] as const) {
+    try {
+      const blob = await shrink(file, sisi, q);
+      if (blob.size < kecil.size) kecil = blob;
+    } catch {
+      if (file.size <= MAX_BYTES) break; // browser tidak bisa mengolahnya, tetapi ukurannya masih boleh dikirim apa adanya
+      throw new Error('Foto tidak bisa diproses. Coba foto lain atau kecilkan di galeri.');
+    }
+    if (kecil.size <= TARGET_BYTES) break;
   }
-  throw new Error('Foto terlalu besar meski sudah dikecilkan. Coba tangkapan layar bukti bayar.');
+  if (kecil.size > MAX_BYTES) throw new Error('Foto terlalu besar meski sudah dikecilkan. Coba tangkapan layar bukti bayar.');
+  return readFile(kecil, kecil === file ? file.name : file.name.replace(/\.[^.]+$/, '') + '.jpg');
 }

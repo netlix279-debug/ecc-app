@@ -17,3 +17,13 @@ export const bulanBebasCuti = (tanggal: string) => (tanggal.endsWith('-01') ? ta
 export const METODE_BAYAR = ['tunai', 'qris', 'transfer'] as const;
 export type MetodeBayar = (typeof METODE_BAYAR)[number];
 export const METODE_LABEL: Record<MetodeBayar, string> = { tunai: 'Tunai (cash)', qris: 'QRIS', transfer: 'Transfer bank' };
+
+/** Jenis pengeluaran. Gaji dicatat satu angka per bulan tanpa nama, jadi tidak ada di pilihan formulir biasa. */
+export const KATEGORI_PENGELUARAN = {
+  operasional: 'Listrik, air, internet, sewa', perlengkapan: 'Alat tulis dan perlengkapan', buku: 'Pembelian buku', aset: 'Aset dan inventaris', perawatan: 'Perbaikan dan perawatan',
+  promosi: 'Promosi', konsumsi: 'Konsumsi', transport: 'Transportasi', acara: 'Ujian dan acara', gaji: 'Gaji dan honor', lainnya: 'Lain-lain',
+} as const;
+export type KategoriPengeluaran = keyof typeof KATEGORI_PENGELUARAN;
+/** Dari mana uangnya keluar. Hanya kas loket yang ikut dihitung saat tutup buku. */
+export const SUMBER_KAS = { loket: 'Kas loket', kas_kantor: 'Kas kantor', rekening: 'Rekening bank' } as const;
+export type SumberKas = keyof typeof SUMBER_KAS;

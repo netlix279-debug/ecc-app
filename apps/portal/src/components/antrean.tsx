@@ -2,18 +2,18 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { useLocation } from 'react-router-dom';
 import { mulaiRealtime, useRealtime } from '@ecc/ui';
 import { api } from '../api';
+import { alamatSetuju, PERSETUJUAN } from '../persetujuan';
 import { ui } from './Ui';
 
-export interface Antrean { registrasi: number; approval: number; perubahan_siswa: number; pesan: number; blast_tagihan: number; klaim_bayar: number; cuti: number; pengganti: number; reset_password: number; absensi: number; tarif: number }
-const KEY_OF: Record<string, keyof Antrean> = { '/registrasi': 'registrasi', '/approval': 'approval', '/perubahan-siswa': 'perubahan_siswa', '/pesan': 'pesan', '/blast-tagihan': 'blast_tagihan', '/tagihan': 'klaim_bayar', '/cuti': 'cuti', '/access': 'reset_password', '/absensi': 'absensi', '/tarif': 'tarif' };
-export const antreanKey = (to: string) => KEY_OF[to];
-/** Angka di menu samping. Menu Cuti juga menghitung kelas yang belum ada penggantinya. */
-export const jumlahMenu = (a: Antrean | null, to: string) => { const k = antreanKey(to); return a && k ? a[k] + (k === 'cuti' ? a.pengganti ?? 0 : 0) : 0; };
+export interface Antrean { registrasi: number; approval: number; perubahan_siswa: number; pesan: number; blast_tagihan: number; klaim_bayar: number; cuti: number; pengganti: number; reset_password: number; absensi: number; tarif: number; pengeluaran: number; koreksi_kas: number; selisih_kas: number; /** disetujui, belum dibayar */ bayar_pengeluaran: number; /** hari lalu yang belum ditutup */ tutup_buku: number }
+/** Angka di menu samping: Persetujuan memuat semua yang menunggu keputusan; menu lain hanya pekerjaannya sendiri, jadi tidak ada yang dihitung dua kali. */
+const DI_MENU: Record<string, (keyof Antrean)[]> = { '/approval': PERSETUJUAN.map((t) => t.antrean), '/cuti': ['pengganti'], '/access': ['reset_password'], '/absensi': ['absensi'], '/pengeluaran': ['bayar_pengeluaran'], '/tutup-buku': ['tutup_buku'] };
+export const jumlahMenu = (a: Antrean | null, to: string) => (a ? (DI_MENU[to] ?? []).reduce((n, k) => n + (a[k] ?? 0), 0) : 0);
 
 const Ctx = createContext<Antrean | null>(null);
 export const useAntrean = () => useContext(Ctx);
 
-const TOPIK = ['registrasi', 'approvals', 'master', 'siswa-perubahan', 'pesan', 'keuangan', 'cuti', 'access', 'absensi', 'pertemuan', 'kalender'];
+const TOPIK = ['registrasi', 'approvals', 'master', 'siswa-perubahan', 'pesan', 'keuangan', 'cuti', 'access', 'absensi', 'pertemuan', 'kalender', 'pengeluaran', 'tutup-buku'];
 
 /** Memuat jumlah pekerjaan menunggu: begitu ada perubahan di server, saat pindah halaman, dan tiap 60 detik sebagai cadangan. Gagal memuat tidak mengganggu halaman. */
 export function AntreanProvider({ children }: { children: ReactNode }) {
@@ -47,9 +47,12 @@ export function AntreanProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={d}>{children}</Ctx.Provider>;
 }
 
-/** Daftar pekerjaan menunggu: kunci data, label, dan halaman tujuan (dipakai lonceng, badge menu, dan Dashboard). */
+/** Daftar pekerjaan menunggu: kunci data, label, dan halaman tujuan (dipakai lonceng dan Beranda). */
 export const ANTREAN_ITEMS: [keyof Antrean, string, string][] = [
-  ['registrasi', 'Pendaftaran menunggu', '/registrasi'], ['approval', 'Pengajuan data master', '/approval'], ['tarif', 'Usulan tarif', '/tarif'], ['perubahan_siswa', 'Ubah data siswa', '/perubahan-siswa'],
-  ['pesan', 'Pesan menunggu persetujuan', '/pesan'], ['blast_tagihan', 'Pengingat tagihan menunggu', '/blast-tagihan'], ['klaim_bayar', 'Pembayaran siswa perlu diperiksa', '/tagihan'], ['cuti', 'Pengajuan cuti', '/cuti'], ['pengganti', 'Kelas guru cuti belum ada pengganti', '/cuti?tab=pengganti'], ['reset_password', 'Permintaan reset password', '/access'], ['absensi', 'Absensi belum disimpan', '/absensi'],
+  ['registrasi', 'Pendaftaran menunggu persetujuan', alamatSetuju('registrasi')], ['klaim_bayar', 'Pembayaran siswa perlu diperiksa', alamatSetuju('bayar')], ['bayar_pengeluaran', 'Pengeluaran disetujui, belum dibayar', '/pengeluaran?status=approved'], ['tutup_buku', 'Hari yang belum tutup buku', '/tutup-buku'],
+  ['pengeluaran', 'Pengeluaran menunggu persetujuan', alamatSetuju('pengeluaran')], ['koreksi_kas', 'Koreksi pembayaran', alamatSetuju('koreksi')], ['selisih_kas', 'Selisih kas perlu diperiksa', alamatSetuju('selisih')],
+  ['absensi', 'Absensi belum disimpan', '/absensi'], ['pengganti', 'Kelas guru cuti belum ada pengganti', '/cuti?tab=pengganti'],
+  ['cuti', 'Pengajuan cuti', alamatSetuju('cuti')], ['perubahan_siswa', 'Ubah data siswa', alamatSetuju('siswa')], ['approval', 'Pengajuan data master', alamatSetuju('master')], ['tarif', 'Usulan tarif', alamatSetuju('tarif')],
+  ['pesan', 'Pesan menunggu persetujuan', alamatSetuju('pesan')], ['blast_tagihan', 'Pengingat tagihan menunggu persetujuan', alamatSetuju('pengingat')], ['reset_password', 'Permintaan reset password', '/access'],
 ];
 export const totalAntrean = (a: Antrean | null) => (a ? ANTREAN_ITEMS.reduce((n, [k]) => n + (a[k] ?? 0), 0) : 0);

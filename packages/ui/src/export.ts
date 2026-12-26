@@ -47,6 +47,8 @@ export function terbilang(n: number): string {
 export interface KwitansiData {
   nomor: string; siswa: string; noInduk?: string; deskripsi: string;
   tanggal: string; jumlah: number; metode: string; dicatatOleh?: string | null; totalTagihan: number; sisa: number;
+  /** salah catat dan sudah dikoreksi; kwitansinya tidak berlaku lagi */
+  dibatalkan?: boolean;
 }
 
 /** Menampilkan kwitansi di atas halaman, dengan tombol Cetak dan Tutup. Saat dicetak hanya kwitansinya yang ikut (lihat ui.css). Semua nilai di-escape. */
@@ -60,10 +62,10 @@ export function bukaKwitansi(d: KwitansiData) {
   el.className = 'kw-layar';
   el.innerHTML = `<div class="kw modal" role="dialog" aria-modal="true" aria-label="Kwitansi ${esc(d.nomor)}">
 <div class="kw-kertas">
-<header><div><strong>ECC</strong><span>Kwitansi pembayaran</span></div><b class="kw-cap ${lunas ? 'lunas' : ''}">${lunas ? 'LUNAS' : 'BELUM LUNAS'}</b></header>
-<div class="kw-jumlah"><span>Sudah diterima</span><strong>${rp(d.jumlah)}</strong><em>${esc(kata[0]!.toUpperCase() + kata.slice(1))} rupiah</em></div>
+<header><div><strong>ECC</strong><span>Kwitansi pembayaran</span></div><b class="kw-cap ${d.dibatalkan ? 'batal' : lunas ? 'lunas' : ''}">${d.dibatalkan ? 'DIBATALKAN' : lunas ? 'LUNAS' : 'BELUM LUNAS'}</b></header>
+<div class="kw-jumlah"><span>${d.dibatalkan ? 'Kwitansi ini tidak berlaku' : 'Sudah diterima'}</span><strong>${rp(d.jumlah)}</strong><em>${esc(kata[0]!.toUpperCase() + kata.slice(1))} rupiah</em></div>
 <dl>${baris('Dari', `${esc(d.siswa)}${d.noInduk ? `<br><small>${esc(d.noInduk)}</small>` : ''}`)}${baris('Untuk', esc(d.deskripsi))}${baris('Tanggal bayar', esc(tgl(d.tanggal)))}${baris('Cara bayar', esc(METODE_LABEL[d.metode as MetodeBayar] ?? d.metode))}</dl>
-<dl class="kw-hitung">${baris('Total tagihan', rp(d.totalTagihan))}${sebelum > 0 ? baris('Sudah dibayar sebelumnya', rp(sebelum)) : ''}${baris('Dibayar sekarang', rp(d.jumlah))}${baris('Sisa yang belum dibayar', rp(Math.max(0, d.sisa)), true)}</dl>
+${d.dibatalkan ? '' : `<dl class="kw-hitung">${baris('Total tagihan', rp(d.totalTagihan))}${sebelum > 0 ? baris('Sudah dibayar sebelumnya', rp(sebelum)) : ''}${baris('Dibayar sekarang', rp(d.jumlah))}${baris('Sisa yang belum dibayar', rp(Math.max(0, d.sisa)), true)}</dl>`}
 <footer><span>No. ${esc(d.nomor)}</span><span>Penerima: ${esc(d.dicatatOleh ?? 'Admin ECC')}</span></footer>
 </div>
 <div class="kw-aksi"><button type="button" class="kw-tutup">Tutup</button><button type="button" class="primary kw-cetak">Cetak / simpan PDF</button></div></div>`;

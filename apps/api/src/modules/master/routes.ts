@@ -9,13 +9,14 @@ import { h } from '../../core/http';
 import { idMassal } from '../../core/massal';
 import { likePattern, offsetOf, paged, pageQuery, pageQueryPanjang } from '../../core/paging';
 import { authorize } from '../../core/rbac';
+import { parseSebagian, passwordBaru, periksaPassword } from '../../core/validators';
 import { insertUser } from '../access/service';
 import { ENTITIES, type EntityKey } from '../approval/entities';
 import {
   approveMany, cancelRequest, createEntity, decide, getEntity, lihatEntity, listApprovable, listEntities, listRequests, mayWrite, sanitize, submitEntity, toggleActive, updateEntity,
 } from '../approval/engine';
 
-const idSchema = z.string().uuid();
+const idSchema = z.guid();
 const actorOf = (req: Request) => req.auth!;
 
 export function masterRoutes(db: Db) {
@@ -52,7 +53,7 @@ export function masterRoutes(db: Db) {
   }));
   r.patch('/ruang/:id', authorize('ruang', 'update'), h(async (req, res) => {
     const id = idSchema.parse(req.params.id);
-    const d = ruangSchema.partial().parse(req.body);
+    const d = parseSebagian(ruangSchema, req.body);
     const cols = Object.keys(d);
     if (!cols.length) throw new AppError(400, 'VALIDATION', 'Tidak ada perubahan.');
     if (d.aktif === false) {
@@ -91,7 +92,7 @@ export function masterRoutes(db: Db) {
       res.status(201).json({ id });
     }));
     r.patch(`${base}/:id`, authorize(def.module, 'update'), h(async (req, res) => {
-      const result = await updateEntity(db, def, actorOf(req), idSchema.parse(req.params.id), z.record(z.unknown()).parse(req.body), req.ip);
+      const result = await updateEntity(db, def, actorOf(req), idSchema.parse(req.params.id), z.record(z.string(), z.unknown()).parse(req.body), req.ip);
       res.status(result === 'updated' ? 200 : 202).json({ result });
     }));
     r.post(`${base}/:id/submit`, authorize(def.module, 'create'), h(async (req, res) => {
@@ -111,7 +112,8 @@ export function masterRoutes(db: Db) {
   /* ---------- akun login untuk guru lama yang belum punya akun (guru baru otomatis punya) ---------- */
   r.post('/guru/:id/account', authorize('access', 'create'), h(async (req, res) => {
     const a = actorOf(req);
-    const { password } = z.object({ password: z.string().min(8).max(72) }).parse(req.body);
+    const { password } = z.object({ password: passwordBaru }).parse(req.body);
+    periksaPassword(password, ['Guru'], 'password');
     const g = await getEntity(db, ENTITIES.guru, idSchema.parse(req.params.id));
     if (g.status !== 'approved') throw conflict('Guru harus sudah disetujui.');
     if (g.user_id) throw conflict('Guru ini sudah punya akun.');

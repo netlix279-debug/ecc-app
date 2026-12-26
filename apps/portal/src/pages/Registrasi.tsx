@@ -105,24 +105,25 @@ function CreateForm({ onDone }: { onDone: () => void }) {
   );
 }
 
-export default function Registrasi() {
+/** `menunggu` = isi tab di halaman Persetujuan: hanya yang menunggu keputusan. `?baru=1` langsung membuka formulir. */
+export default function Registrasi({ menunggu = false }: { menunggu?: boolean }) {
   const { allowed } = useAuth();
   const biodata = allowed('siswa', 'read'), uang = allowed('pembayaran', 'read');
   const kolom = 5 + (biodata ? 1 : 0) + (uang ? 1 : 0);
-  const [status, setStatus] = useState(dariUrl('status', 'pending'));
+  const [status, setStatus] = useState(menunggu ? 'pending' : dariUrl('status', 'pending'));
   const list = usePaged<Row, { canCreate: boolean }>('/registrasi', { status }, dariUrl('q'));
   const [open, setOpen] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(!menunggu && allowed('registrasi', 'create') && dariUrl('baru') === '1');
   return (
     <section className="stack">
       <div className="toolbar">
         <SearchBox value={list.q} onChange={list.setQ} placeholder={biodata ? 'Cari nama, email, kode, HP…' : 'Cari nama atau kode…'} />
-        <div className="actions">
+        {!menunggu && <div className="actions">
           <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="pending">Menunggu</option><option value="needs_revision">Perlu revisi</option><option value="approved">Disetujui</option><option value="rejected">Ditolak</option><option value="all">Semua</option>
           </select>
           {list.data?.canCreate && !creating && <button className="primary" onClick={() => setCreating(true)}>Pendaftaran baru</button>}
-        </div>
+        </div>}
       </div>
       {list.error && <p className="error" role="alert">{list.error}</p>}
       {creating && <Drawer isian onClose={() => setCreating(false)}><CreateForm onDone={() => { setCreating(false); list.reload(); }} /></Drawer>}
@@ -132,7 +133,7 @@ export default function Registrasi() {
         <tbody>
           {list.data && list.items.length === 0 && (list.q
             ? <BarisKosong kolom={kolom} judul="Tidak ada yang cocok" tombol="Hapus pencarian" onClick={() => list.setQ('')}>Pilih Semua di saringan status bila pendaftarannya sudah diputuskan.</BarisKosong>
-            : <BarisKosong kolom={kolom} judul={status === 'pending' ? 'Tidak ada pendaftaran yang menunggu' : 'Tidak ada pendaftaran'} {...(list.data.canCreate && !creating ? { tombol: 'Pendaftaran baru', onClick: () => setCreating(true) } : {})}>Pendaftaran dari web muncul di sini. Pendaftar yang datang ke kantor bisa Anda daftarkan sendiri.</BarisKosong>)}
+            : <BarisKosong kolom={kolom} judul={status === 'pending' ? 'Tidak ada pendaftaran yang menunggu' : 'Tidak ada pendaftaran'} {...(list.data.canCreate && !creating && !menunggu ? { tombol: 'Pendaftaran baru', onClick: () => setCreating(true) } : {})}>Pendaftaran dari web muncul di sini. Pendaftar yang datang ke kantor bisa Anda daftarkan sendiri.</BarisKosong>)}
           {list.items.map((r) => (
             <tr key={r.id} className="row-click" tabIndex={0} onClick={() => setOpen(r.id)} onKeyDown={(e) => e.key === 'Enter' && setOpen(r.id)}>
               <td>{r.kode}</td><td>{r.nama}</td>{biodata && <td>{r.email}</td>}{uang && <td>{r.dibebaskan ? 'Dibebaskan' : rp(r.biaya)}</td>}<td>{r.metode ? METODE_LABEL[r.metode] : ''}{r.metode && <br />}{!r.perlu_bukti && !r.has_bukti ? 'Tidak perlu' : uang ? (r.has_bukti ? 'Ada bukti' : 'Tanpa bukti') : r.has_bukti ? 'Sudah ada bukti' : 'Belum ada bukti'}</td>

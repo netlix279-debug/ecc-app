@@ -2,6 +2,7 @@ import { scopesOf } from '@ecc/shared';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
+import { buktiSchema, decodeBukti, kirimBukti } from '../../core/bukti';
 import type { Db } from '../../core/db';
 import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { h } from '../../core/http';
@@ -11,17 +12,7 @@ import { batasTagihan } from '../../core/scope';
 import { metodeBayar, tanggalBayar } from '../../core/validators';
 import { kunciTagihan, TAGIHAN_SQL } from './service';
 
-const MAX_BUKTI = 2 * 1024 * 1024;
-const idSchema = z.string().uuid();
-const buktiSchema = z.object({ nama: z.string().trim().min(1).max(120), tipe: z.enum(['image/jpeg', 'image/png', 'application/pdf']), data: z.string().min(10) });
-
-function decodeBukti(b: z.infer<typeof buktiSchema>) {
-  const buf = Buffer.from(b.data, 'base64');
-  if (buf.length === 0 || buf.length > MAX_BUKTI) throw invalid('Ukuran bukti bayar maksimal 2 MB.', 'bukti');
-  const magic = { 'image/jpeg': [0xff, 0xd8, 0xff], 'image/png': [0x89, 0x50, 0x4e, 0x47], 'application/pdf': [0x25, 0x50, 0x44, 0x46] }[b.tipe];
-  if (!magic.every((v, i) => buf[i] === v)) throw invalid('Isi file tidak sesuai tipe (JPG, PNG, atau PDF).', 'bukti');
-  return buf;
-}
+const idSchema = z.guid();
 
 /** Konfirmasi pembayaran dari siswa (tunai, QRIS, atau transfer; bukti opsional) -> diperiksa Front Office, atau Koordinator Program di programnya -> baru tercatat sebagai pembayaran. Dipasang di router keuangan (sudah terautentikasi). */
 export function klaimRoutes(db: Db, r: Router, loadOne: (req: Request, id: string) => Promise<any>,
@@ -31,7 +22,7 @@ export function klaimRoutes(db: Db, r: Router, loadOne: (req: Request, id: strin
     if (req.scope !== 'own') throw forbidden('Hanya siswa yang dapat mengirim konfirmasi pembayaran. Staf mencatat pembayaran langsung.');
     const t = await loadOne(req, idSchema.parse(req.params.id));
     const b = z.object({
-      jumlah: z.coerce.number({ invalid_type_error: 'Harus berupa angka' }).int('Harus bilangan bulat').min(1, 'Harus lebih dari 0').max(10_000_000_000),
+      jumlah: z.coerce.number({ error: 'Harus berupa angka' }).int('Harus bilangan bulat').min(1, 'Harus lebih dari 0').max(10_000_000_000),
       metode: metodeBayar,
       tanggal: tanggalBayar.optional(),
       catatan: z.string().trim().max(300).optional(),
@@ -85,8 +76,7 @@ export function klaimRoutes(db: Db, r: Router, loadOne: (req: Request, id: strin
     if (!row) throw new AppError(404, 'NOT_FOUND', 'Bukti bayar tidak ditemukan.');
     await loadOne(req, row.tagihan_id); // siswa hanya boleh melihat milik tagihannya sendiri (404 bila bukan)
     if (!row.bukti_data) throw new AppError(404, 'NOT_FOUND', 'Pembayaran ini dikirim tanpa bukti.');
-    res.set({ 'Content-Type': row.bukti_tipe!, 'Content-Disposition': 'inline; filename="bukti-bayar"', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" });
-    res.send(Buffer.from(row.bukti_data));
+    kirimBukti(res, row.bukti_tipe!, row.bukti_data);
   }));
 
   async function putuskan(req: Request, id: string, b: { decision: 'approve' | 'reject'; alasan?: string }) {

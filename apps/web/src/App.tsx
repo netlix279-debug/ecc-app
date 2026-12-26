@@ -9,9 +9,9 @@ import Daftar from './pages/Daftar';
 import Depan from './pages/Depan';
 import Status from './pages/Status';
 import Masuk from './pages/Masuk';
-import { GantiPassword } from './pages/Profil';
 import CariWeb from './CariWeb';
 import Akun from './pages/Akun';
+import { GantiPassword } from './pages/Profil';
 import './styles.css';
 import '@ecc/ui/ui.css';
 

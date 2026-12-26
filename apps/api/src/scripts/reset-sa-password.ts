@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { checkPassword, PASSWORD_MIN_PORTAL } from '@ecc/shared';
 import { env } from '../config';
 import { createPool, pgDb } from '../core/db';
 import { hashPassword } from '../core/security';
@@ -19,9 +20,10 @@ const password = process.env.RESET_PASSWORD;
 if (!email || !password) {
   console.log('Akun Super Admin yang ada:');
   for (const s of sas) console.log(`- ${s.email} (${s.status})`);
-  console.log('Untuk reset, isi RESET_EMAIL dan RESET_PASSWORD (minimal 10 karakter).');
+  console.log('Untuk reset, isi RESET_EMAIL dan RESET_PASSWORD (minimal 12 karakter).');
 } else {
-  if (password.length < 10) throw new Error('RESET_PASSWORD minimal 10 karakter');
+  const salah = checkPassword(password, PASSWORD_MIN_PORTAL);
+  if (salah) throw new Error(`RESET_PASSWORD: ${salah}`);
   const t = sas.find((s) => s.email.toLowerCase() === email.toLowerCase());
   if (!t) throw new Error('Email itu bukan akun Super Admin. Jalankan tanpa RESET_EMAIL untuk melihat daftarnya.');
   await db.query(`UPDATE users SET password_hash = $2, ganti_password = false, status = 'active', updated_at = now() WHERE id = $1::uuid`, [t.id, await hashPassword(password)]);

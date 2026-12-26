@@ -6,7 +6,8 @@ import { ui } from '../components/Ui';
 import { useState } from 'react';
 import { api } from '../api';
 import { InputRupiah } from '@ecc/ui';
-import { BarisKosong } from '../components/Kosong';
+import AdaPersetujuan from '../components/AdaPersetujuan';
+import Kosong, { BarisKosong } from '../components/Kosong';
 import Field from '../components/Field';
 import { useForm } from '../form';
 import { useLookups } from './Lookups';
@@ -21,10 +22,10 @@ const STATUS: Record<string, [string, string]> = { pending: ['Menunggu', 'pendin
 const harga = (n: number | null) => (n === null ? 'tidak ada' : rp(n));
 
 /** Usulan tarif: diajukan Koordinator Program, diputuskan Principal, Admin, atau SA. */
-function DaftarUsulan({ canDecide, tick, onChanged }: { canDecide: boolean; tick: number; onChanged: () => void }) {
+function DaftarUsulan({ menunggu = false, tick, onChanged }: { menunggu?: boolean; tick: number; onChanged: () => void }) {
   const [rows, setRows] = useState<Usulan[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const muat = () => { api<{ items: Usulan[] }>('/keuangan/tarif/usulan').then((d) => setRows(d.items)).catch(() => {}); };
+  const muat = () => { api<{ items: Usulan[] }>('/keuangan/tarif/usulan').then((d) => setRows(menunggu ? d.items.filter((u) => u.status === 'pending') : d.items)).catch(() => {}); };
   useEffect(muat, [tick]);
   const kirim = async (u: Usulan, path: string, body: object | undefined, ok: string) => {
     setBusy(true);
@@ -34,11 +35,12 @@ function DaftarUsulan({ canDecide, tick, onChanged }: { canDecide: boolean; tick
   const nama = (u: Usulan) => `${u.program}, ${u.level ?? 'semua level'}, ${TIPE[u.tipe]}`;
   const setuju = async (u: Usulan) => { if (await ui.confirm({ title: 'Setujui usulan tarif ini?', message: <><p><strong>{nama(u)}</strong></p><p>{harga(u.harga_lama)} menjadi {harga(u.harga)}. Berlaku untuk tagihan berikutnya, bukan tagihan yang sudah dibuat.</p></>, confirmLabel: 'Setujui' })) kirim(u, 'decide', { decision: 'approve' }, 'Tarif baru berlaku.'); };
   const tolak = async (u: Usulan) => { const reason = await ui.ask({ title: 'Tolak usulan tarif ini?', message: nama(u), label: 'Alasan penolakan', required: true, confirmLabel: 'Tolak', danger: true }); if (reason) kirim(u, 'decide', { decision: 'reject', reason }, 'Usulan ditolak.'); };
+  if (menunggu && rows && !rows.length) return <div className="panel"><Kosong judul="Tidak ada usulan yang menunggu">Koordinator Program mengusulkan tarif dari menu Tarif.</Kosong></div>;
   if (!rows?.length) return null;
   return (
     <section className="panel stack">
-      <h3 style={{ margin: 0 }}>Usulan tarif</h3>
-      {canDecide && <SetujuiSemua dasar="/keuangan/tarif/usulan" benda="usulan tarif" akibat="Berlaku untuk tagihan berikutnya, bukan tagihan yang sudah dibuat." topik={['keuangan']} versi={rows} onSelesai={onChanged} />}
+      {!menunggu && <h3 style={{ margin: 0 }}>Usulan tarif</h3>}
+      {menunggu && <SetujuiSemua dasar="/keuangan/tarif/usulan" benda="usulan tarif" akibat="Berlaku untuk tagihan berikutnya, bukan tagihan yang sudah dibuat." topik={['keuangan']} versi={rows} onSelesai={onChanged} />}
       {rows.map((u) => { const [l, c] = STATUS[u.status] ?? [u.status, '']; return (
         <div key={u.id} className="klaim-row">
           <div className="toolbar"><span><strong>{nama(u)}</strong><br />{u.harga === null ? <>Dihapus, sebelumnya {harga(u.harga_lama)}</> : <>{harga(u.harga_lama)} menjadi <strong>{rp(u.harga)}</strong></>}</span><span className={`status ${c}`}>{l}</span></div>
@@ -50,6 +52,14 @@ function DaftarUsulan({ canDecide, tick, onChanged }: { canDecide: boolean; tick
         </div>); })}
     </section>
   );
+}
+
+/** Isi tab Usulan tarif di halaman Persetujuan. */
+export function UsulanMenunggu() {
+  const [tick, setTick] = useState(0);
+  const segarkan = () => setTick((t) => t + 1);
+  useRealtime(['keuangan'], segarkan);
+  return <DaftarUsulan menunggu tick={tick} onChanged={segarkan} />;
 }
 
 export default function Tarif() {
@@ -68,7 +78,8 @@ export default function Tarif() {
     <div className="stack">
       {msg && <p className="notice" role="status">{msg}</p>}
       <p className="muted" style={{ margin: 0 }}>Tarif level tertentu didahulukan; jika tidak ada dipakai tarif umum program. Paket 4/6 bulan adalah harga total paket.</p>
-      {(canDecide || canPropose) && <DaftarUsulan canDecide={canDecide} tick={tick} onChanged={() => setTick((t) => t + 1)} />}
+      <AdaPersetujuan jenis="tarif" isi="usulan tarif" />
+      {(canDecide || canPropose) && <DaftarUsulan tick={tick} onChanged={() => setTick((t) => t + 1)} />}
       {(canWrite || canPropose) && (
         <form className="panel stack" noValidate onSubmit={fm.submit(async () => {
           await api(canWrite ? '/keuangan/tarif' : '/keuangan/tarif/usulan', { method: canWrite ? 'PUT' : 'POST', body: JSON.stringify({ program_id: Number(f.program_id), level_id: f.level_id || null, tipe: f.tipe, harga: f.harga === '' ? undefined : Number(f.harga) }) });

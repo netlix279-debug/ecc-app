@@ -1,6 +1,7 @@
 import { Pencil, Power, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ALERT_JENIS, JENIS_ALERT, peranAlert, ROLE_LABEL, type JenisAlert, type Role } from '@ecc/shared';
+import { InputRupiah } from '@ecc/ui';
 import { api } from '../api';
 import Aksi from '../components/Aksi';
 import Field from '../components/Field';
@@ -10,7 +11,7 @@ import { Drawer, ui } from '../components/Ui';
 import { useForm } from '../form';
 
 interface Aturan { id: string; jenis: JenisAlert; aktif: boolean; batas: number | null; batas2: number | null; peran: Role[] }
-interface Angka { absen_beruntun: number; nilai_turun: number }
+type Angka = Record<'absen_beruntun' | 'nilai_turun' | 'harian_beruntun' | 'harian_sebulan' | 'hadir_min' | 'tagih_min' | 'pendapatan_turun' | 'kelas_sepi' | 'kelas_penuh' | 'pengeluaran_besar', number>;
 type Isian = { jenis: JenisAlert | ''; batas: number | ''; batas2: number | ''; peran: Role[] };
 const BATAS = ['batas', 'batas2'] as const;
 
@@ -43,17 +44,41 @@ function FormAlert({ a, onDone }: { a: Aturan | null; onDone: (ok?: string) => v
   );
 }
 
-function AngkaBeranda({ awal }: { awal: Angka }) {
+type Kalimat = [kunci: keyof Angka, sebelum: string, sesudah: string, min: number, maks: number];
+/** Batas yang menandai sesuatu di halaman lain, ditulis sebagai kalimat dengan angkanya di tengah. */
+const BATAS_ANGKA: { judul: string; isi: Kalimat[] }[] = [
+  { judul: 'Pengeluaran', isi: [['pengeluaran_besar', 'Harus disetujui Principal, Admin, atau SA mulai dari Rp', '', 1, 1_000_000_000]] },
+  { judul: 'Laporan absensi harian', isi: [
+    ['harian_beruntun', 'Sorot siswa yang tidak masuk', 'kali berturut-turut atau lebih', 1, 30],
+    ['harian_sebulan', 'Sorot juga yang tidak masuk', 'kali atau lebih dalam 30 hari', 1, 30],
+  ] },
+  { judul: 'Tindak lanjut siswa untuk koordinator', isi: [
+    ['absen_beruntun', 'Tampilkan siswa yang tidak masuk', 'kali berturut-turut atau lebih', 2, 30],
+    ['nilai_turun', 'Tampilkan bila rata-rata nilai turun', 'poin atau lebih', 1, 50],
+  ] },
+  { judul: 'Laporan Principal', isi: [
+    ['hadir_min', 'Tandai program yang kehadirannya di bawah', 'persen', 1, 100],
+    ['tagih_min', 'Tandai bila tagihan jatuh tempo yang dibayar di bawah', 'persen', 1, 100],
+    ['pendapatan_turun', 'Tandai bila pendapatan program turun lebih dari', 'persen', 1, 100],
+    ['kelas_sepi', 'Kelas disebut sepi bila terisi kurang dari', 'persen', 1, 100],
+    ['kelas_penuh', 'Kelas disebut hampir penuh bila terisi', 'persen atau lebih', 1, 100],
+  ] },
+];
+
+function BatasAngka({ awal }: { awal: Angka }) {
   const fm = useForm();
   const [f, setF] = useState<Record<keyof Angka, number | ''>>(awal);
-  const input = (k: keyof Angka, label: string, hint: string, min: number, max: number) => <Field label={label} name={k} hint={hint} error={fm.errors[k]}><input type="number" inputMode="numeric" required min={min} max={max} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value === '' ? '' : Number(e.target.value) })} /></Field>;
   return (
-    <form className="panel narrow" noValidate onSubmit={fm.submit(async () => { await api('/alert/angka', { method: 'PUT', body: JSON.stringify(f) }); ui.toast('Angka disimpan.'); })}>
-      <h2>Angka di Beranda koordinator</h2>
-      {input('absen_beruntun', 'Siswa tidak masuk berturut-turut (kali)', 'Siswa ditampilkan bila tidak masuk sebanyak ini atau lebih. Isi 3 untuk "lebih dari 2 kali".', 2, 30)}
-      {input('nilai_turun', 'Rata-rata nilai turun (poin)', 'Ditampilkan bila turun sebanyak ini atau lebih.', 1, 50)}
-      {fm.error && <p className="error" role="alert">{fm.error}</p>}
-      <button className="primary" disabled={fm.busy}>Simpan angka</button>
+    <form className="panel stack" noValidate onSubmit={fm.submit(async () => { await api('/alert/angka', { method: 'PUT', body: JSON.stringify(f) }); ui.toast('Batas angka disimpan.'); })}>
+      <h2 style={{ margin: 0 }}>Batas angka di halaman lain</h2>
+      {BATAS_ANGKA.map((b) => <fieldset key={b.judul} className="kalimat"><legend>{b.judul}</legend>
+        {b.isi.map(([k, sebelum, sesudah, min, maks]) => <div key={k}>
+          <label>{sebelum} {k === 'pengeluaran_besar' ? <InputRupiah name={k} className="rupiah" required min={min} max={maks} aria-invalid={!!fm.errors[k]} value={f[k]} onChange={(x) => setF({ ...f, [k]: x === '' ? '' : Number(x) })} /> : <input name={k} type="number" inputMode="numeric" required min={min} max={maks} aria-invalid={!!fm.errors[k]} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value === '' ? '' : Number(e.target.value) })} />} {sesudah}</label>
+          {fm.errors[k] && <small className="field-error" role="alert">{fm.errors[k]}</small>}
+        </div>)}
+      </fieldset>)}
+      {fm.error && <p className="error" role="alert" style={{ margin: 0 }}>{fm.error}</p>}
+      <div><button className="primary" disabled={fm.busy}>Simpan batas angka</button></div>
     </form>
   );
 }
@@ -67,29 +92,28 @@ export default function PengaturanAlert() {
   useEffect(() => { muat(); }, []);
   const run = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); ui.toast(ok); await muat(); } catch (e) { ui.toast((e as Error).message, 'error'); } };
   if (!d) return error ? <p className="error" role="alert">{error}</p> : <Loading />;
-  const batas = (a: Aturan) => BATAS.flatMap((k) => { const b = ALERT_JENIS[a.jenis]?.[k]; return b ? [`${b.label}: ${a[k]}`] : []; });
   return (
     <section className="stack">
-      <div className="toolbar"><p className="muted" style={{ margin: 0 }}>Alert tampil di Beranda dan lonceng, tanpa popup, dan hilang sendiri setelah masalahnya beres.</p><button className="primary" onClick={() => setForm('baru')}>Tambah alert</button></div>
+      <div className="toolbar"><p className="muted" style={{ margin: 0 }}>Alert tampil di daftar Perlu dikerjakan di Beranda dan di lonceng, lalu hilang sendiri setelah masalahnya beres.</p><button className="primary" onClick={() => setForm('baru')}>Tambah alert</button></div>
       {form && <Drawer isian onClose={() => setForm(null)}><FormAlert a={form === 'baru' ? null : form} onDone={(ok) => { setForm(null); if (ok) { ui.toast(ok); muat(); } }} /></Drawer>}
-      <div className="panel scroll"><table data-kartu="Alert,Batas,Status">
-        <thead><tr><th>Alert</th><th>Batas</th><th>Tampil untuk</th><th>Status</th><th className="kol-aksi">Aksi</th></tr></thead>
+      <div className="panel scroll"><table data-kartu="Alert,Kapan tampil,Status">
+        <thead><tr><th>Alert</th><th>Kapan tampil</th><th>Tampil untuk</th><th>Status</th><th className="kol-aksi">Aksi</th></tr></thead>
         <tbody>
           {d.items.length === 0 && <BarisKosong kolom={5} judul="Belum ada alert" tombol="Tambah alert" onClick={() => setForm('baru')} />}
           {d.items.map((a) => (
             <tr key={a.id} className={a.aktif ? '' : 'dim'}>
-              <td>{ALERT_JENIS[a.jenis]?.label ?? a.jenis}</td><td>{batas(a).map((x) => <div key={x}>{x}</div>)}{batas(a).length === 0 && '-'}</td><td>{a.peran.map((x) => ROLE_LABEL[x]).join(', ')}</td>
-              <td><span className={`status ${a.aktif ? 'approved' : 'inactive'}`}>{a.aktif ? 'Aktif' : 'Mati'}</span></td>
+              <td>{ALERT_JENIS[a.jenis]?.label ?? a.jenis}</td><td>{ALERT_JENIS[a.jenis]?.kalimat(a.batas, a.batas2) ?? '-'}</td><td>{a.peran.map((x) => ROLE_LABEL[x]).join(', ')}</td>
+              <td><span className={`status ${a.aktif ? 'approved' : 'inactive'}`}>{a.aktif ? 'Aktif' : 'Nonaktif'}</span></td>
               <td><div className="actions">
                 <Aksi ikon={Pencil} label="Ubah" onClick={() => setForm(a)} />
-                <Aksi ikon={Power} label={a.aktif ? 'Matikan' : 'Nyalakan'} tanya={{ judul: `${a.aktif ? 'Matikan' : 'Nyalakan'} alert ini?`, isi: ALERT_JENIS[a.jenis]?.label }} onClick={() => run(() => api(`/alert/aturan/${a.id}`, { method: 'PATCH', body: JSON.stringify({ aktif: !a.aktif }) }), a.aktif ? 'Alert dimatikan.' : 'Alert dinyalakan.')} />
-                <Aksi ikon={Trash2} label="Hapus" bahaya tanya={{ judul: 'Hapus alert ini?', isi: 'Bila hanya ingin berhenti sementara, matikan saja.' }} onClick={() => run(() => api(`/alert/aturan/${a.id}`, { method: 'DELETE' }), 'Alert dihapus.')} />
+                <Aksi ikon={Power} label={a.aktif ? 'Nonaktifkan' : 'Aktifkan'} tanya={{ judul: `${a.aktif ? 'Nonaktifkan' : 'Aktifkan'} alert ini?`, isi: ALERT_JENIS[a.jenis]?.label }} onClick={() => run(() => api(`/alert/aturan/${a.id}`, { method: 'PATCH', body: JSON.stringify({ aktif: !a.aktif }) }), a.aktif ? 'Alert dinonaktifkan.' : 'Alert diaktifkan.')} />
+                <Aksi ikon={Trash2} label="Hapus" bahaya tanya={{ judul: 'Hapus alert ini?', isi: 'Bila hanya ingin berhenti sementara, nonaktifkan saja.' }} onClick={() => run(() => api(`/alert/aturan/${a.id}`, { method: 'DELETE' }), 'Alert dihapus.')} />
               </div></td>
             </tr>
           ))}
         </tbody>
       </table></div>
-      <AngkaBeranda awal={d.angka} />
+      <BatasAngka awal={d.angka} />
     </section>
   );
 }

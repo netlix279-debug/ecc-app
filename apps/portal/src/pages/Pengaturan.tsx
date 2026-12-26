@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { InputRupiah } from '@ecc/ui';
+import { useSearchParams } from 'react-router-dom';
 import Field from '../components/Field';
 import { useForm } from '../form';
+import PengaturanAlert from './PengaturanAlert';
 
-export default function Pengaturan() {
+function Umum() {
   const [form, setForm] = useState({ biaya_registrasi: 0, info_pembayaran: '', kontak_wa: '' });
   const [msg, setMsg] = useState('');
   const [siap, setSiap] = useState(false);
@@ -29,5 +31,17 @@ export default function Pengaturan() {
       {f.error && <p className="error" role="alert">{f.error}</p>}{msg && <p className="notice" role="status">{msg}</p>}
       <button className="primary" disabled={f.busy}>Simpan</button>
     </form>
+  );
+}
+
+const TAB: [string, string][] = [['umum', 'Umum'], ['alert', 'Alert dan batas angka']];
+export default function Pengaturan() {
+  const [sp, setSp] = useSearchParams();
+  const tab = sp.get('tab') === 'alert' ? 'alert' : 'umum';
+  return (
+    <section className="stack">
+      <div className="tabs" role="tablist" aria-label="Pengaturan">{TAB.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setSp(k === 'umum' ? {} : { tab: k })}>{l}</button>)}</div>
+      {tab === 'alert' ? <PengaturanAlert /> : <Umum />}
+    </section>
   );
 }

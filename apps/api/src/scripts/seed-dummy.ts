@@ -1,12 +1,16 @@
 import 'dotenv/config';
-import { ROLE_LABEL } from '@ecc/shared';
+import { checkPassword, PASSWORD_MIN_PORTAL, ROLE_LABEL } from '@ecc/shared';
 import { env } from '../config';
 import { createPool, pgDb } from '../core/db';
 import { lengkapiDummy, rapikanDummy, resetDummy, seedAkunPeran, seedDummy, DUMMY_DOMAIN } from './dummy';
+import { rahasiakanDatabase } from './galat';
 
 if (!env.DATABASE_URL) throw new Error('Isi DATABASE_URL di apps/api/.env');
+rahasiakanDatabase(env.DATABASE_URL);
 if (env.NODE_ENV === 'production') throw new Error('seed-dummy dilarang di production.');
-const password = process.env.DUMMY_PASSWORD ?? 'Dummy#12345';
+const password = process.env.DUMMY_PASSWORD ?? '';
+const salah = checkPassword(password, PASSWORD_MIN_PORTAL);
+if (salah) throw new Error(`DUMMY_PASSWORD: ${salah}`);
 const pool = createPool(env.DATABASE_URL);
 const db = pgDb(pool);
 if (process.argv.includes('--reset')) {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ASAL_INFO, TUJUAN_KURSUS, WALI_HUBUNGAN, batasLahir } from '@ecc/shared';
+import { ASAL_INFO, PASSWORD_MIN_SISWA, TUJUAN_KURSUS, WALI_HUBUNGAN, batasLahir } from '@ecc/shared';
 import { PasswordInput, useRealtime } from '@ecc/ui';
 import { api, setToken } from '../api';
 import type { Me } from '../App';
@@ -100,7 +100,7 @@ export function GantiPassword({ onSelesai, awal, onKeluar }: { onSelesai: (user:
       {awal && <p className="muted">Password akun ini dibuatkan kantor. Ganti dulu sebelum melanjutkan.</p>}
       <div className="grid satu-kolom">
         <Field label={awal ? 'Password dari kantor' : 'Password saat ini'} name="current" error={fm.errors.current}><PasswordInput required autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
-        <Field label="Password baru" name="next" hint="Minimal 8 karakter" error={fm.errors.next}><PasswordInput required minLength={8} autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
+        <Field label="Password baru" name="next" hint="Minimal 8 karakter" error={fm.errors.next}><PasswordInput required data-kind="password" data-min={PASSWORD_MIN_SISWA} autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
         <Field label="Ulangi password baru" name="ulang" error={fm.errors.ulang}><PasswordInput required autoComplete="new-password" value={pw.ulang} onChange={(e) => setPw({ ...pw, ulang: e.target.value })} /></Field>
       </div>
       {fm.error && <p className="error" role="alert">{fm.error}</p>}

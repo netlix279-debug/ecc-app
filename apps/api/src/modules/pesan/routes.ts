@@ -12,7 +12,7 @@ import { authorize } from '../../core/rbac';
 import { batasSiswa, tahuJumlahSiswa } from '../../core/scope';
 import { dispatchPesan, jangkauan, jangkauanPesan, programPenerima, resolvePenerima, targetSchema } from './service';
 
-const idSchema = z.string().uuid();
+const idSchema = z.guid();
 const actorOf = (req: Request) => req.auth!;
 const moduleOf = (jenis: 'umum' | 'tagihan'): Module => (jenis === 'umum' ? 'pesan' : 'blast_tagihan');
 const objekOf = (jenis: 'umum' | 'tagihan') => (jenis === 'umum' ? 'pesan' : 'blast_tagihan') as 'pesan' | 'blast_tagihan';
@@ -88,7 +88,7 @@ export function pesanRoutes(db: Db) {
     const from = `FROM pesan p LEFT JOIN users u ON u.id = p.created_by WHERE ${w.join(' AND ')}`;
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args) as any;
     const items = await db.query<any>(
-      `SELECT p.id, p.jenis, p.program_ids, p.judul, p.kanal, p.status, p.created_at, p.sent_at, p.jumlah_siswa, p.created_by, u.name AS pembuat ${from} ORDER BY p.created_at DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+      `SELECT p.id, p.jenis, p.program_ids, p.judul, p.kanal, p.status, p.created_at, p.sent_at, p.jumlah_siswa, p.created_by, u.name AS pembuat ${from} ORDER BY (p.status = 'pending') DESC, p.created_at DESC, p.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     res.json({ ...paged(items.map(({ program_ids, ...x }) => ({ ...x, jumlah_siswa: tahu(req) ? x.jumlah_siswa : null, boleh: x.status === 'pending' && bolehPutus(req, { ...x, program_ids }) })), n, pq), me: actorOf(req).userId,
       canCreate: { umum: !!can(roles, 'pesan', 'create') && (roles.includes('SA') || canCreateRequest(roles, 'pesan')), tagihan: !!can(roles, 'blast_tagihan', 'create') && (roles.includes('SA') || canCreateRequest(roles, 'blast_tagihan')) },
       canDecide: js.some((j) => isApprover(roles, objekOf(j))) });

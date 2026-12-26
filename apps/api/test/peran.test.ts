@@ -267,8 +267,11 @@ describe('uang: siapa boleh menerima, memberi keringanan, dan mengatur tarif', (
     await api('post', `/api/keuangan/klaim/${a}/decide`, 'kpi', { decision: 'approve' }).expect((r: any) => expect(r.status).toBeLessThan(300));
     await api('post', `/api/keuangan/klaim/${b}/decide`, 'staff', { decision: 'approve' }).expect(403);
     await api('post', `/api/keuangan/klaim/${b}/decide`, 'front', { decision: 'approve' }).expect((r: any) => expect(r.status).toBeLessThan(300));
-    const semua = (await api('get', '/api/dashboard/ringkasan', 'front')).body.uang_hari_ini;
-    expect(semua.total).toBe(12000);
+    // Front Office melihat uang hari ini setelah menghitung uang loket dan menutup buku
+    const uang = async () => (await api('get', '/api/dashboard/ringkasan', 'front')).body.uang_hari_ini;
+    expect(await uang()).toBeNull();
+    await api('post', '/api/tutup-buku', 'front', { kas_awal: 0, uang_fisik: 12000 }).expect(201);
+    expect((await uang()).total).toBe(12000);
   });
   it('tarif: koordinator mengusulkan untuk programnya, Principal menyetujui', async () => {
     const usul = (p: number, harga: number | null, w = 'kpi') => api('post', '/api/keuangan/tarif/usulan', w, { program_id: p, tipe: 'bulanan', harga });
@@ -398,7 +401,7 @@ describe('dashboard Principal dan keuangan', () => {
     const masuk = (await one(`SELECT count(*)::int AS n FROM registrasi`)).n; expect(d.pendaftaran.masuk).toBe(masuk);
     const sebelum = d.siswa.berhenti; await api('post', `/api/siswa/${s.budi}/status`, 'admin', { status: 'inactive' }).expect(204);
     const sesudah = (await api('get', '/api/dashboard/principal', 'principal')).body.siswa; expect(sesudah.berhenti).toBe(sebelum + 1); expect(sesudah.aktif).toBe(d.siswa.aktif - 1);
-    await api('post', `/api/siswa/${s.budi}/status`, 'admin', { status: 'active' }).expect(204);
+    await api('post', `/api/siswa/${s.budi}/status`, 'admin', { status: 'active' }).expect(204); t.budi = (await loginAs(ctx.app, 'budi@x.id')).token; // sesi lama berakhir saat dinonaktifkan
     await api('get', '/api/dashboard/principal?bulan=2026-13', 'principal').expect(400);
   });
   it('HR & Keuangan membaca data uang semua program, tidak mengubah, dan memutuskan cuti pegawai', async () => {
@@ -410,6 +413,18 @@ describe('dashboard Principal dan keuangan', () => {
     const id = (await api('post', '/api/cuti/pegawai', 'front', { tanggal_mulai: geser(30), tanggal_selesai: geser(30), alasan: 'Keluarga' }).expect(201)).body.id, milik = (await api('post', '/api/cuti/pegawai', 'hr', { tanggal_mulai: geser(30), tanggal_selesai: geser(30), alasan: 'Keluarga' }).expect(201)).body.id;
     await api('post', `/api/cuti/pegawai/${id}/decide`, 'hr', { decision: 'approve' }).expect(204); await api('post', `/api/cuti/pegawai/${milik}/decide`, 'hr', { decision: 'approve' }).expect(403);
     expect((await api('get', '/api/dashboard/antrean', 'hr')).body.klaim_bayar).toBe(0);
+  });
+});
+
+describe('program gratis dan email login', () => {
+  it('Koordinator Program menggratiskan program yang dipegang dengan alasan, dan tidak mengubah email login siswa', async () => {
+    const url = (k: string) => `/api/siswa/enrollments/${enr[k]}`;
+    await api('patch', url('ana-ing'), 'kpi', { gratis: true }).expect(400);
+    await api('patch', url('budi-cod'), 'kpi', { gratis: true, alasan: 'Beasiswa' }).expect(404);
+    await api('patch', url('ana-ing'), 'front', { gratis: true, alasan: 'Beasiswa' }).expect(403);
+    await api('patch', url('ana-ing'), 'kpi', { gratis: true, alasan: 'Beasiswa' }).expect(204);
+    await api('patch', url('ana-ing'), 'kpi', { gratis: false }).expect(204);
+    await api('patch', `/api/siswa/${s.ana}`, 'kpi', { email: 'lain@x.id' }).expect(400);
   });
 });
 

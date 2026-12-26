@@ -10,7 +10,7 @@ import { likePattern, offsetOf, paged, pageQuery } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import { batas, batasSiswa, bolehProgram } from '../../core/scope';
 
-const idSchema = z.string().uuid();
+const idSchema = z.guid();
 const actorOf = (req: Request) => req.auth!;
 
 export interface Snapshot {
@@ -65,7 +65,7 @@ export function raportRoutes(db: Db) {
     if (f.level_id) { args.push(f.level_id); w.push(`rp.level_id = $${args.length}`); }
     const where = w.length ? `WHERE ${w.join(' AND ')}` : '';
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${BASE} ${where}`, args) as any;
-    const items = await db.query(`SELECT ${COLS} ${BASE} ${where} ORDER BY rp.created_at DESC, s.nama LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+    const items = await db.query(`SELECT ${COLS} ${BASE} ${where} ORDER BY (rp.status = 'draft') DESC, rp.created_at DESC, s.nama, rp.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     const roles = actorOf(req).roles;
     res.json({ ...paged(items, n, pq), canGenerate: !!can(roles, 'raport', 'create'), canPublish: !!can(roles, 'raport', 'approve'), canEdit: !!can(roles, 'raport', 'update') });
   }));

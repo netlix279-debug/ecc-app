@@ -15,6 +15,8 @@ import { perubahanRoutes } from './modules/siswa/perubahan';
 import { raportRoutes } from './modules/raport/routes';
 import { dashboardRoutes } from './modules/dashboard/routes';
 import { keuanganRoutes } from './modules/keuangan/routes';
+import { pengeluaranRoutes } from './modules/kas/pengeluaran';
+import { tutupBukuRoutes } from './modules/kas/tutup';
 import { cutiRoutes } from './modules/cuti/routes';
 import { alertRoutes } from './modules/alert/routes';
 import { cariRoutes } from './modules/cari/routes';
@@ -28,7 +30,9 @@ import { approvalRoutes, masterRoutes } from './modules/master/routes';
 export function createApp({ db, tahanMs }: { db: Db; tahanMs?: number }) {
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', env.TRUST_PROXY ?? (env.NODE_ENV === 'production' ? 1 : 0));
+  // Pengunjung lewat beberapa proxy (Vercel, lalu Render), jadi alamat aslinya yang paling kiri di X-Forwarded-For, bukan proxy terakhir.
+  // Alamat itu bisa dipalsukan oleh yang memanggil API langsung; karena itu batas login per akun (modules/auth/routes.ts) tidak bergantung padanya.
+  app.set('trust proxy', (env.TRUST_PROXY ?? (env.NODE_ENV === 'production' ? 1 : 0)) > 0);
   app.use(helmet());
   app.use(cors({ origin: env.CORS_ORIGINS, credentials: true }));
   app.use(express.json({ limit: '4mb' }));
@@ -47,6 +51,8 @@ export function createApp({ db, tahanMs }: { db: Db; tahanMs?: number }) {
   app.use('/api/siswa', siswaRoutes(db));
   app.use('/api/akademik', akademikRoutes(db));
   app.use('/api/keuangan', keuanganRoutes(db));
+  app.use('/api/pengeluaran', pengeluaranRoutes(db));
+  app.use('/api/tutup-buku', tutupBukuRoutes(db));
   app.use('/api/raport', raportRoutes(db));
   app.use('/api/dashboard', dashboardRoutes(db));
   app.use('/api/pesan', pesanRoutes(db));
