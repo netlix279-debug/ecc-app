@@ -366,7 +366,7 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Buku tanpa harga jual tampil sebagai "Belum diisi" di menu Buku dan disebut di rincian biaya, tetapi tidak bisa dipilih, dijual, atau ditagihkan, dan tidak masuk alert stok. Harga yang sudah ada tidak bisa dikosongkan lagi.
 - Keputusan pemilik: Coding Level 1 gratis 5 pertemuan bagi siswa level yang di dokumen bertanda "free Coding Lv 1", bukunya tetap berbayar. `levels.dapat_coding` menandai level pemberinya, `levels.pertemuan_gratis` jumlahnya, dan `enrollment.pertemuan_gratis` jatah siswanya.
 - Pilihan Claude: hanya pertemuan yang dihadiri yang mengurangi jatah, satu siswa mendapatkannya sekali, dan biaya kursus baru ditagih setelah staf memilih "Lanjut berbayar" (`berbayar_sejak`) atau levelnya berganti. Tidak ada tagihan yang muncul sendiri.
-- Belum ada: kelas privat per 8 pertemuan, dan satu siswa di dua level dalam program yang sama.
+- Kelas privat per 8 pertemuan: lihat bagian "Kelas privat". Belum ada: satu siswa di dua level dalam program yang sama.
 
 ## Payroll, slip gaji, dan petugas ujian (2026-12-26, migrasi 028)
 - Disetujui pemilik sesuai dokumen usulan. Semua nominal diisi HR & Keuangan di portal; tidak ada tarif bawaan di kode. THR ada di bagian berikutnya; pajak otomatis menyusul.
@@ -413,3 +413,10 @@ Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan 
 - Nama akun siswa hanya berubah lewat pengajuan ubah data.
 - Permintaan yang rusak (alamat, encoding, karakter kosong, angka terlalu besar) dijawab 4xx, bukan 500.
 - Login yang gagal selalu memeriksa password dua kali, supaya lama jawabannya sama untuk semua email.
+
+## Kelas privat (2026-12-26, migrasi 034)
+- Keputusan pemilik: satu kelas privat berisi 1-2 siswa, dan pertemuan yang tidak dihadiri tidak hangus tetapi dijadwal ulang. Harga dari dokumen resmi: registrasi seperti biasa dan Rp 1.200.000 per 8 pertemuan, dibayar di muka, untuk Bahasa Inggris dan Bimbel. Dokumen tidak menyebut Coding, jadi tarifnya tidak diisi.
+- `enrollment.privat` menandai siswanya, `jadwal.privat` menandai jadwalnya; keduanya hanya boleh berpasangan. Satu program bagi satu siswa berarti kelas biasa atau privat, tidak keduanya. Siswa privat hanya masuk daftar hadir jadwal yang dipilihkan untuknya.
+- Sisa pertemuan tidak disimpan, melainkan dihitung: jumlah `tagihan.pertemuan` yang tidak batal dikurangi absensi `hadir` di jadwal privat program itu. Jadi koreksi absensi atau pembatalan tagihan langsung mengubah sisanya.
+- Pertemuan pengganti adalah satu baris `jadwal` untuk satu tanggal (`pengganti_jadwal`, `pengganti_tanggal`), supaya bentrok guru dan ruang, absensi, kalender, dan honor memakai aturan yang sudah ada. Baris ini tidak tampil di menu Jadwal.
+- Pilihan Claude, bisa dikoreksi pemilik: setiap siswa membayar paket penuh walau berdua; pengingat dan tombol beli muncul saat sisanya 2 atau kurang; paket berikutnya baru bisa ditagihkan setelah yang sebelumnya lunas; paket yang belum lunas tetap dihitung di sisa pertemuan; tidak ada diskon manual; pendapatannya diakui di bulan penagihan; pertemuan privat tanpa siswa yang hadir tidak dibayar honornya, karena penggantinya yang dibayar.

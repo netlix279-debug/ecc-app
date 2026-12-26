@@ -1,4 +1,4 @@
-import { METODE_LABEL, SIMPAN_PENDAFTAR_HARI, TIPE_LABEL, type MetodeBayar, type TipeBayar } from '@ecc/shared';
+import { METODE_LABEL, SIMPAN_PENDAFTAR_HARI, TIPE_LABEL, type MetodeBayar, type TipeDaftar } from '@ecc/shared';
 import { BarisKosong } from '../components/Kosong';
 import Loading from '../components/Loading';
 import { useEffect, useState } from 'react';
@@ -59,7 +59,7 @@ function DetailPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
         {[...(ada('email') && !dihapus ? [['Email', r.email], ['HP', r.hp], ['Tanggal lahir', tgl(r.tgl_lahir)], ['Jenis kelamin', { L: 'Laki-laki', P: 'Perempuan' }[r.jenis_kelamin as string]], ['Sekolah', r.sekolah], ['Kelas di sekolah', r.kelas_sekolah], ['Alamat', r.alamat], ['Tahu ECC dari', r.asal_info], ['Tujuan kursus', r.tujuan_kursus], ['Wali', r.wali_nama ? `${r.wali_nama} (${r.wali_hubungan ?? '-'}) ${r.wali_hp ?? ''}` : null]] : []), ...(ada('biaya') ? [['Biaya registrasi', r.dibebaskan ? 'Dibebaskan' : rp(r.biaya)]] : []), ['Dibuat oleh', r.requested_by_name ?? 'Pendaftar (web)'],
           ...(ada('email') && !dihapus ? [['Persetujuan data', !r.setuju_at ? 'Belum tercatat' : r.setuju_cara === 'lisan' ? `Lisan oleh ${r.setuju_nama ?? '-'}, ${tgl(r.setuju_at)}, dibacakan ${r.setuju_petugas ?? 'petugas'}` : `Lewat formulir oleh ${r.setuju_nama ?? '-'}, ${tgl(r.setuju_at)}`], ['Info promo', r.setuju_promosi ? 'Bersedia' : 'Tidak bersedia']] : [])]
           .filter(([, v]) => v).map(([k, v]) => <div key={k as string}><dt>{k}</dt><dd>{v as string}</dd></div>)}
-        <div><dt>Program</dt><dd>{d.programs.map((p) => `${p.program} - ${p.level} (${TIPE_LABEL[p.tipe as TipeBayar] ?? 'Bulanan'})`).join(', ')}</dd></div>
+        <div><dt>Program</dt><dd>{d.programs.map((p) => `${p.program} - ${p.level} (${TIPE_LABEL[p.tipe as TipeDaftar] ?? 'Bulanan'})`).join(', ')}</dd></div>
       </dl>
       {perluBukti && lihatUang && <p><strong>Cara bayar:</strong> {r.metode ? METODE_LABEL[r.metode] : 'belum dipilih pendaftar'}</p>}
       {r.reason && <p className="muted">Catatan: {r.reason}</p>}

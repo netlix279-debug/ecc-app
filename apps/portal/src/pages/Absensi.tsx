@@ -14,7 +14,7 @@ import { bolehTinggal, useJagaIsian } from '../jaga';
 import { Pager, SearchBox, usePaged } from '../paging';
 
 /** `baru` = terdaftar setelah tanggal pertemuan. `kelas_lain` = jam kelas lain di level ini tempat ia sudah diabsen pada tanggal yang sama. */
-interface R { siswa_id: string; nama: string; no_induk: string; status: string | null; catatan: string | null; baru: boolean; kelas_lain: string | null }
+interface R { siswa_id: string; nama: string; no_induk: string; status: string | null; catatan: string | null; baru: boolean; kelas_lain: string | null; /** sisa pertemuan paketnya, khusus kelas privat */ sisa_privat: number | null }
 interface Daftar {
   items: R[];
   /** pengisi terakhir */
@@ -100,7 +100,7 @@ function Roster({ jadwalId, tanggal, bolehBaru }: { jadwalId: string; tanggal: s
           <ul className="absen">
             {tampil.map((r) => (
               <li key={r.siswa_id}>
-                <div><strong>{r.nama}</strong><small className="muted">{r.no_induk}{r.baru && ', terdaftar setelah tanggal ini'}</small></div>
+                <div><strong>{r.nama}</strong><small className="muted">{r.no_induk}{r.baru && ', terdaftar setelah tanggal ini'}{typeof r.sisa_privat === 'number' && `, sisa ${r.sisa_privat} pertemuan`}</small></div>
                 <div className="radios" role="radiogroup" aria-label={`Kehadiran ${r.nama}`}>
                   {STATUSES.map(([k, label]) => <label key={k}><input type="radio" name={r.siswa_id} value={k} disabled={!bolehBaru && !r.status} checked={nilai(r) === k} onChange={() => setIsi((x) => ({ ...x, [r.siswa_id]: k }))} /><span>{label}</span></label>)}
                 </div>
