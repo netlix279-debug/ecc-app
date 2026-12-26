@@ -263,3 +263,4 @@ button.kb-kotak { cursor: pointer; } button.kb-kotak[aria-pressed=true] { outlin
   .tgl-isi:not(:focus-within)::before { content: attr(data-teks); position: absolute; left: 11px; top: 50%; transform: translateY(-50%); pointer-events: none; white-space: nowrap; }
   .tgl-isi[data-kosong]::before { color: var(--muted); }
 }
+.rf { scroll-margin-top: 72px; }

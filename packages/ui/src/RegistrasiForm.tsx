@@ -17,7 +17,7 @@ export interface RegInfo {
 export interface RegistrasiFormProps {
   /**
    * Isian di portal dan web publik harus selalu sama (keputusan pemilik). Mode hanya membedakan cara pakainya:
-   * publik = 3 langkah, password wajib, dan persetujuan dicentang sendiri; staf = satu halaman, password boleh menyusul, dan persetujuan dibacakan lalu dicatat sebagai lisan.
+   * publik = password wajib dan persetujuan dicentang sendiri; staf = password boleh menyusul, dan persetujuan dibacakan lalu dicatat sebagai lisan. Keduanya tiga langkah.
    */
   mode: 'publik' | 'staf';
   info: RegInfo;
@@ -38,7 +38,7 @@ export interface RegistrasiFormProps {
 
 const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
 const STEPS = ['Data diri', 'Program', 'Akun & pembayaran'];
-const STEP_OF = (name: string) => (/^(program|level|programs)/.test(name) ? 1 : /^(email|password|metode|bukti|setuju)$/.test(name) ? 2 : 0);
+const STEP_OF = (name: string) => (/^(program|level|jenis_kelas)/.test(name) ? 1 : /^(email|password|metode|bukti|setuju|jenis_kelamin|kelas_sekolah|sekolah|alamat|asal_info|tujuan_kursus)$/.test(name) ? 2 : 0);
 
 type PickForm = { program_id: string; level_id: string; tipe: TipeDaftar };
 interface Draf { waktu: number; step: number; f: Record<string, string>; picks: PickForm[]; buku: Record<string, PilihanBuku> }
@@ -112,7 +112,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
   const showBayar = staf || biaya > 0 || !!loadBiaya;
   const taken = new Set(picks.map((p) => p.program_id));
   const focusFirst = () => queueMicrotask(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
-  const show = (n: number) => staf || step === n;
+  const show = (n: number) => step === n;
 
   const next = () => {
     const errs = collectErrors(stepRefs.current[step] ?? null);
@@ -131,11 +131,11 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!staf && step < 2) return next();
+    if (step < 2) return next();
     const errs = collectErrors(formRef.current);
     if (Object.keys(errs).length) {
       setErrors(errs);
-      if (!staf) setStep(Math.min(...Object.keys(errs).map(STEP_OF)));
+      setStep(Math.min(...Object.keys(errs).map(STEP_OF)));
       focusFirst(); return;
     }
     setErrors({}); setError(''); setBusy(true);
@@ -157,7 +157,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
       const fields = ((err as { fields?: Record<string, string> }).fields) ?? {};
       if (Object.keys(fields).length) {
         setErrors(fields); setError('');
-        if (!staf) setStep(Math.min(...Object.keys(fields).map(STEP_OF)));
+        setStep(Math.min(...Object.keys(fields).map(STEP_OF)));
         focusFirst();
       } else setError(err instanceof Error ? err.message : 'Terjadi kesalahan.');
     } finally { setBusy(false); }
@@ -170,11 +170,9 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
 
   return (
     <form ref={formRef} className="rf" onSubmit={submit} noValidate>
-      {!staf && (
-        <ol className="rf-steps" aria-label={`Langkah ${step + 1} dari 3`}>
-          {STEPS.map((s, i) => <li key={s} className={i === step ? 'now' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}><span>{i < step ? '✓' : i + 1}</span>{s}</li>)}
-        </ol>
-      )}
+      <ol className="rf-steps" aria-label={`Langkah ${step + 1} dari 3`}>
+        {STEPS.map((s, i) => <li key={s} className={i === step ? 'now' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}><span>{i < step ? '✓' : i + 1}</span>{s}</li>)}
+      </ol>
 
       {pulih && <p className="rf-draf" role="status">Isian Anda sebelumnya dipulihkan. Password dan bukti bayar perlu diisi lagi. <button type="button" className="link" onClick={ulang}>Hapus dan mulai dari awal</button></p>}
 
@@ -199,16 +197,6 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
             </div>
           </fieldset>
         )}
-        <fieldset><legend>Data tambahan (opsional)</legend>
-          <div className="rf-grid">
-            <Field label="Jenis kelamin" name="jenis_kelamin" error={errors.jenis_kelamin}><select value={f.jenis_kelamin ?? ''} onChange={set('jenis_kelamin')}><option value="">Belum diisi</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></Field>
-            <IsianSekolah kelas={f.kelas_sekolah ?? ''} sekolah={f.sekolah ?? ''} daftar={sekolah} errors={errors}
-              onChange={(v) => { setF({ ...f, ...v }); if (errors.sekolah || errors.kelas_sekolah) setErrors({ ...errors, sekolah: '', kelas_sekolah: '' }); }} />
-            <Field label="Alamat" name="alamat" error={errors.alamat}><input maxLength={300} value={f.alamat ?? ''} onChange={set('alamat')} autoComplete="street-address" /></Field>
-            <Field label="Tahu ECC dari mana" name="asal_info" error={errors.asal_info}><select value={f.asal_info ?? ''} onChange={set('asal_info')}><option value="">Belum diisi</option>{ASAL_INFO.map((x) => <option key={x} value={x}>{x}</option>)}</select></Field>
-            <Field label="Tujuan kursus" name="tujuan_kursus" error={errors.tujuan_kursus}><select value={f.tujuan_kursus ?? ''} onChange={set('tujuan_kursus')}><option value="">Belum diisi</option>{TUJUAN_KURSUS.map((x) => <option key={x} value={x}>{x}</option>)}</select></Field>
-          </div>
-        </fieldset>
       </div>
 
       <div ref={(el) => { stepRefs.current[1] = el; }} hidden={!show(1)} className="rf-sec">
@@ -272,15 +260,23 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
             {bukti && !fileBusy && metode && metode !== 'tunai' && <p className="rf-file">✓ {bukti.nama} <button type="button" className="link" onClick={() => setBukti(null)}>Hapus</button></p>}
           </fieldset>
         )}
-        {!staf && (
-          <fieldset><legend>Ringkasan</legend>
-            <dl className="rf-sum">
-              <div><dt>Nama</dt><dd>{f.nama || '-'}</dd></div>
-              <div><dt>Program</dt><dd>{picks.map((p) => `${prog(p.program_id)} - ${lvl(p.level_id)}${p.tipe === PRIVAT ? ' (privat)' : ''}`).join(', ')}</dd></div>
-              {!loadBiaya && <div><dt>Biaya registrasi</dt><dd>{biaya > 0 ? rp(biaya) : 'Gratis'}</dd></div>}
-            </dl>
-          </fieldset>
-        )}
+        <fieldset><legend>Data tambahan (opsional)</legend>
+          <div className="rf-grid">
+            <Field label="Jenis kelamin" name="jenis_kelamin" error={errors.jenis_kelamin}><select value={f.jenis_kelamin ?? ''} onChange={set('jenis_kelamin')}><option value="">Belum diisi</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></Field>
+            <IsianSekolah kelas={f.kelas_sekolah ?? ''} sekolah={f.sekolah ?? ''} daftar={sekolah} errors={errors}
+              onChange={(v) => { setF({ ...f, ...v }); if (errors.sekolah || errors.kelas_sekolah) setErrors({ ...errors, sekolah: '', kelas_sekolah: '' }); }} />
+            <Field label="Alamat" name="alamat" error={errors.alamat}><input maxLength={300} value={f.alamat ?? ''} onChange={set('alamat')} autoComplete="street-address" /></Field>
+            <Field label="Tahu ECC dari mana" name="asal_info" error={errors.asal_info}><select value={f.asal_info ?? ''} onChange={set('asal_info')}><option value="">Belum diisi</option>{ASAL_INFO.map((x) => <option key={x} value={x}>{x}</option>)}</select></Field>
+            <Field label="Tujuan kursus" name="tujuan_kursus" error={errors.tujuan_kursus}><select value={f.tujuan_kursus ?? ''} onChange={set('tujuan_kursus')}><option value="">Belum diisi</option>{TUJUAN_KURSUS.map((x) => <option key={x} value={x}>{x}</option>)}</select></Field>
+          </div>
+        </fieldset>
+        <fieldset><legend>Ringkasan</legend>
+          <dl className="rf-sum">
+            <div><dt>Nama</dt><dd>{f.nama || '-'}</dd></div>
+            <div><dt>Program</dt><dd>{picks.map((p) => `${prog(p.program_id)} - ${lvl(p.level_id)}${p.tipe === PRIVAT ? ' (privat)' : ''}`).join(', ')}</dd></div>
+            {!loadBiaya && <div><dt>Biaya registrasi</dt><dd>{biaya > 0 ? rp(biaya) : 'Gratis'}</dd></div>}
+          </dl>
+        </fieldset>
         <fieldset><legend>Persetujuan data</legend>
           {staf ? <p className="rf-baca"><small className="hint">Bacakan kepada {minor ? 'wali' : 'siswa'}:</small>{TEKS_SETUJU_DATA} Apakah {minor ? 'Bapak atau Ibu' : 'Anda'} setuju?</p> : <p>{TEKS_SETUJU_DATA}</p>}
           <div className={'field' + (errors.setuju ? ' has-error' : '')}>
@@ -296,11 +292,11 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
       {error && <p className="error" role="alert">{error}</p>}
       <div className="rf-actions">
         {draf && <small className="hint rf-simpan">Isian tersimpan di perangkat ini, kecuali password.</small>}
-        {!staf && step > 0 && <button type="button" onClick={() => { setErrors({}); setStep(step - 1); }}>Kembali</button>}
+        {step > 0 && <button type="button" onClick={() => { setErrors({}); setStep(step - 1); }}>Kembali</button>}
         {onCancel && <button type="button" onClick={onCancel}>Batal</button>}
-        {!staf && step < 2
+        {step < 2
           ? <button type="submit" className="primary">Lanjut</button>
-          : <button type="submit" className="primary" disabled={busy || fileBusy}>{busy ? 'Mengirim…' : staf ? 'Kirim pendaftaran' : 'Kirim pendaftaran'}</button>}
+          : <button type="submit" className="primary" disabled={busy || fileBusy}>{busy ? 'Mengirim…' : 'Kirim pendaftaran'}</button>}
       </div>
     </form>
   );

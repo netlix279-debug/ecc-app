@@ -118,3 +118,4 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Riwayat perubahan berupa kalimat dengan nama datanya, dan bisa dicari dengan kata seperti "menyetujui".
 - [ ] Isian tanggal terbaca "25 Des 2026" setelah dipilih, di laptop dan HP.
 - [ ] Web siswa di HP: Kalender membuka hari terdekat yang ada kelasnya; ujian yang sudah didaftar tidak muncul lagi di Yang bisa diikuti; raport satu baris per komponen.
+- [ ] Pendaftaran di portal dan web: tiga langkah dengan isian yang sama; Data tambahan ada di langkah ketiga dan boleh kosong.
