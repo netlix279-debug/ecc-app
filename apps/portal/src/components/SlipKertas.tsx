@@ -38,7 +38,7 @@ export default function SlipKertas({ s, aksi }: { s: Slip; aksi?: (b: BarisSlip)
   return (
     <div className="stack">
       <div className="slip" ref={ref}>
-        <header><div><h3>Slip gaji {bulanLabel(s.bulan)}</h3><span>{s.nama}{s.jabatan && `, ${s.jabatan}`}</span></div>
+        <header><div><h3>Slip gaji {bulanLabel(s.bulan)}</h3><span>ECC, untuk {s.nama}{s.jabatan && ` (${s.jabatan})`}</span></div>
           <div className="slip-bersih"><span>Diterima</span><strong>{rp(s.bersih)}</strong></div></header>
         {s.status !== 'disetujui' && <p className="muted" style={{ margin: 0 }}>Belum disetujui, jadi angkanya masih bisa berubah.</p>}
         {bagian('Penghasilan', 'tambah', s.tambah, 'Belum ada penghasilan.')}

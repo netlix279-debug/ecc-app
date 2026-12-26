@@ -399,10 +399,10 @@ export function akademikRoutes(db: Db) {
     if (pq.q) { args.push(likePattern(pq.q)); w.push(`(u.nama ILIKE $${args.length} OR p.name ILIKE $${args.length})`); }
     const from = `FROM ujian u JOIN programs p ON p.id = u.program_id LEFT JOIN levels l ON l.id = u.level_id ${w.length ? 'WHERE ' + w.join(' AND ') : ''}`;
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
-    // yang akan datang di atas, mulai dari yang paling dekat; yang sudah lewat di bawahnya
+    // tugas sendiri yang ujiannya belum lama lewat paling atas, lalu yang akan datang, mulai dari yang paling dekat; yang sudah lewat di bawahnya
     const HARI_INI = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
     const saya = `$${args.push(actorOf(req).userId)}`;
-    const items = await db.query(`SELECT ${UJIAN_COLS}, ARRAY(SELECT up.tugas FROM ujian_petugas up WHERE up.ujian_id = u.id AND up.user_id = ${saya} ORDER BY up.tugas) AS tugas_saya ${from} ORDER BY (u.tanggal >= ${HARI_INI}) DESC, CASE WHEN u.tanggal >= ${HARI_INI} THEN u.tanggal END ASC, u.tanggal DESC, u.nama, u.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+    const items = await db.query(`SELECT ${UJIAN_COLS}, ARRAY(SELECT up.tugas FROM ujian_petugas up WHERE up.ujian_id = u.id AND up.user_id = ${saya} ORDER BY up.tugas) AS tugas_saya ${from} ORDER BY (u.tanggal >= ${HARI_INI} - 31 AND EXISTS (SELECT 1 FROM ujian_petugas up WHERE up.ujian_id = u.id AND up.user_id = ${saya})) DESC, (u.tanggal >= ${HARI_INI}) DESC, CASE WHEN u.tanggal >= ${HARI_INI} THEN u.tanggal END ASC, u.tanggal DESC, u.nama, u.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     res.json({ ...paged(items, n!, pq), canWrite: manage, canPeserta: !!can(actorOf(req).roles, 'nilai', 'read'), canHasil: !!can(actorOf(req).roles, 'nilai', 'create'), canRegister: can(actorOf(req).roles, 'ujian', 'create') === 'own' });
   }));
 

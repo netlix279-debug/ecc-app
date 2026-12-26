@@ -13,7 +13,7 @@ interface Data { items: Petugas[]; canWrite: boolean; aktif: boolean; selesai: b
 interface Pilihan { id: string; nama: string; roles: Role[]; bentrok: string | null }
 
 /** Pembuat soal, penguji, dan pengawas satu ujian. Nominal insentifnya tidak pernah tampil di sini. */
-export default function PetugasUjian({ u, onChanged }: { u: { id: string; nama: string; peserta: number }; onChanged: () => void }) {
+export default function PetugasUjian({ u, onChanged }: { u: { id: string; nama: string }; onChanged: () => void }) {
   const [d, setD] = useState<Data | null>(null);
   const [orang, setOrang] = useState<Pilihan[]>([]);
   const [error, setError] = useState('');
@@ -26,7 +26,7 @@ export default function PetugasUjian({ u, onChanged }: { u: { id: string; nama: 
   const kirim = async (id: string, method: string, body: object | null, ok: string) => { try { await api(`/akademik/ujian-petugas/${id}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) }); ui.toast(ok); muat(); onChanged(); } catch (e) { ui.toast((e as Error).message, 'error'); } };
   if (!d) return <div className="panel">{error ? <p className="error" role="alert">{error}</p> : <Loading />}</div>;
   const cekBentrok = f.tugas === 'penguji' || f.tugas === 'pengawas';
-  const keadaan = (p: Petugas): [string, string] => (p.tugas === 'penguji' ? [`${p.dinilai} dari ${u.peserta} siswa dinilai`, u.peserta > 0 && p.dinilai >= u.peserta ? 'approved' : 'pending'] : p.selesai ? [p.tugas === 'soal' ? 'Naskah selesai' : 'Hadir', 'approved'] : [p.tugas === 'soal' ? 'Belum selesai' : 'Belum ditandai hadir', 'pending']);
+  const keadaan = (p: Petugas): [string, string] => (p.tugas === 'penguji' ? [`${p.dinilai} siswa sudah dinilai`, p.dinilai > 0 ? 'approved' : 'pending'] : p.selesai ? [p.tugas === 'soal' ? 'Naskah selesai' : 'Hadir', 'approved'] : [p.tugas === 'soal' ? 'Belum selesai' : 'Belum ditandai hadir', 'pending']);
   return (
     <div className="panel stack">
       <h3 style={{ margin: 0 }}>Petugas: {u.nama}</h3>

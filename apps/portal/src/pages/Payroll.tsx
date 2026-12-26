@@ -4,6 +4,7 @@ import { Eye, Pencil, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
+import { useAuth } from '../auth';
 import AdaPersetujuan from '../components/AdaPersetujuan';
 import Aksi from '../components/Aksi';
 import Field from '../components/Field';
@@ -90,6 +91,7 @@ function RinciSlip({ id, onChanged }: { id: string; onChanged: () => void }) {
 
 /** Satu bulan payroll: dipakai HR & Keuangan menyiapkan, serta Principal dan SA memeriksa lalu memutuskan. */
 export function RincianPayroll({ id, onChanged }: { id: string; onChanged: () => void }) {
+  const { hasRole } = useAuth();
   const [d, setD] = useState<Rinci | null>(null);
   const [error, setError] = useState('');
   const [buka, setBuka] = useState<string | null>(null);
@@ -106,7 +108,7 @@ export function RincianPayroll({ id, onChanged }: { id: string; onChanged: () =>
   const bulan = bulanLabel(d.bulan), terima = d.slip.reduce((n, x) => n + x.bersih, 0), lewat = d.slip.filter((x) => x.lewat_batas);
   const ringkas = <><p><strong>{rp(d.total)} untuk {d.slip.length} orang</strong></p></>;
   const ajukan = async () => { if (await ui.confirm({ title: `Ajukan payroll ${bulan}?`, message: <>{ringkas}<p>Setelah diajukan, angkanya tidak bisa diubah kecuali dikembalikan.</p></>, confirmLabel: 'Ajukan' })) kirim('/ajukan', { total: d.total }, `Payroll ${bulan} diajukan.`); };
-  const setuju = async () => { if (await ui.confirm({ title: `Setujui payroll ${bulan}?`, message: <>{ringkas}<p>{d.tunggu_sa && !d.umum_at ? 'Gaji Principal disetujui SA. ' : ''}Setelah semuanya disetujui, slip langsung bisa dibuka pegawai dan tidak bisa diubah lagi.</p></>, confirmLabel: 'Setujui' })) kirim('/putus', { decision: 'approve' }, `Payroll ${bulan} disetujui.`); };
+  const setuju = async () => { if (await ui.confirm({ title: `Setujui payroll ${bulan}?`, message: <>{ringkas}<p>{d.tunggu_sa && !d.umum_at ? 'Gaji Principal disetujui SA. ' : ''}Setelah semuanya disetujui, slip langsung bisa dibuka pegawai dan tidak bisa diubah lagi.</p></>, confirmLabel: 'Setujui' })) kirim('/putus', { decision: 'approve' }, d.tunggu_sa && !d.umum_at && !hasRole('SA') ? 'Disetujui. Gaji Principal menunggu SA, lalu slip terbit.' : `Payroll ${bulan} disetujui dan slipnya terbit.`); };
   const kembali = async () => { const reason = await ui.ask({ title: `Kembalikan payroll ${bulan}?`, message: 'HR & Keuangan memperbaikinya, lalu mengajukan lagi.', label: 'Yang perlu diperbaiki', required: true, confirmLabel: 'Kembalikan' }); if (reason) kirim('/putus', { decision: 'reject', reason }, 'Payroll dikembalikan ke HR & Keuangan.'); };
   const hapus = async () => { if (await ui.confirm({ title: `Hapus payroll ${bulan}?`, message: 'Tambahan dan potongan yang sudah ditulis bulan ini ikut terhapus. Data gaji, tarif, dan kasbon tetap ada.', confirmLabel: 'Hapus', danger: true })) kirim('', null, `Payroll ${bulan} dihapus.`, 'DELETE'); };
   return (
