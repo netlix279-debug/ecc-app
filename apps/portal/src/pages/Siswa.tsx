@@ -26,7 +26,7 @@ interface Siswa {
   sekolah: string | null; wali_nama: string | null; wali_hp: string | null; wali_hubungan: string | null;
   kelas_sekolah: string | null; kecamatan: string | null; asal_info: string | null; tujuan_kursus: string | null; setuju_promosi: boolean; status: 'active' | 'inactive'; punya_akun: boolean; cuti: boolean; perlu_daftar_ulang: boolean; program_aktif?: string | null;
 }
-interface Enr { id: string; program_id: number; program: string; level_id: string; level: string; status: string; gratis: boolean; mulai: string }
+interface Enr { id: string; program_id: number; program: string; level_id: string; level: string; status: string; gratis: boolean; masa_gratis: boolean; mulai: string }
 
 const ENR_STATUS: Record<string, string> = { active: 'Aktif', berhenti: 'Berhenti', selesai: 'Selesai' };
 const FIELDS: [keyof Siswa, string, string][] = [
@@ -128,7 +128,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
                     {!lk.levels.some((l) => l.value === e.level_id) && <option value={e.level_id}>{e.level}</option>}
                     {lk.levels.filter((l) => l.group === e.program_id).map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
                   </select> : e.level}</td>
-              <td>{tgl(e.mulai)}</td><td><span className={`status ${e.status === 'active' ? 'approved' : 'inactive'}`}>{ENR_STATUS[e.status] ?? e.status}</span></td><td>{e.gratis ? 'Ya' : '-'}</td>
+              <td>{tgl(e.mulai)}</td><td><span className={`status ${e.status === 'active' ? 'approved' : 'inactive'}`}>{ENR_STATUS[e.status] ?? e.status}</span></td><td>{e.gratis ? 'Ya' : e.masa_gratis && e.status === 'active' ? 'Pertemuan awal' : '-'}</td>
               {canEdit && <td><div className="actions">
                 {e.status === 'active' && <Aksi ikon={CircleStop} label="Hentikan program" bahaya tanya={{ judul: `Hentikan ${e.program} - ${e.level}?`, isi: `${s.nama} tidak lagi mengikuti program ini.` }} onClick={() => run(() => api(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'berhenti' }) }))} />}
                 {e.status === 'active' && allowed('keringanan', 'update') && <Aksi ikon={Gift} label={e.gratis ? 'Batal gratis' : 'Tandai gratis'} tanya={e.gratis ? { judul: 'Batalkan program gratis?', isi: `${e.program} - ${e.level} untuk ${s.nama}. Biaya kursus berikutnya ditagih seperti biasa.` } : undefined} onClick={() => ubahGratis(e)} />}
@@ -154,7 +154,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
 export default function SiswaPage() {
   const { allowed, cakupan } = useAuth();
   const c = cakupan('siswa', 'read'), biodata = c === 'all' || c === 'program';
-  const [status, setStatus] = useState('all');
+  const [status, setStatus] = useState(dariUrl('status') || 'all');
   const list = usePaged<Siswa, { canWrite: boolean }>('/siswa', { status }, dariUrl('q'));
   const [open, setOpen] = useState<string | null>(null);
   return (
@@ -162,8 +162,8 @@ export default function SiswaPage() {
       <div className="toolbar">
         <SearchBox value={list.q} onChange={list.setQ} placeholder={biodata ? 'Cari nama, no. induk, email, HP…' : 'Cari nama, no. induk…'} />
         <div className="actions">
-          <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="all">Semua status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option></select>
-          {allowed('unduh_siswa', 'read') && <ExportButton<Pick<Siswa, 'no_induk' | 'nama' | 'status' | 'program_aktif'>> path="/siswa/unduh" params={{ status }} q={list.q} filename="siswa" columns={[
+          <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="all">Semua status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option><option value="gratis_habis">Pertemuan gratis habis</option></select>
+          {allowed('unduh_siswa', 'read') && <ExportButton<Pick<Siswa, 'no_induk' | 'nama' | 'status' | 'program_aktif'>> path="/siswa/unduh" params={{ status: status === 'gratis_habis' ? 'active' : status }} q={list.q} filename="siswa" columns={[
             ['No. induk', (r) => r.no_induk], ['Nama', (r) => r.nama], ['Program aktif', (r) => r.program_aktif], ['Status', (r) => (r.status === 'active' ? 'Aktif' : 'Nonaktif')],
           ]} />}
         </div>

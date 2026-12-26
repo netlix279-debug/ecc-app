@@ -1,4 +1,4 @@
-import { CUTI_MAKS_BULAN, type MetodeBayar } from '@ecc/shared';
+import { BULAN_TIPE, CUTI_MAKS_BULAN, TIPE_BAYAR, type MetodeBayar } from '@ecc/shared';
 import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
 import { conflict, invalid } from '../../core/errors';
@@ -32,7 +32,7 @@ export async function periksaMulai(db: Db, siswaId: string, c: { tanggal_mulai: 
 const enrollmentAktif = (tx: Db, siswaId: string) => tx.query<Enr>(
   `SELECT e.id, e.siswa_id, e.program_id, e.level_id, e.gratis, p.name AS program, l.nama AS level FROM enrollment e
      JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id WHERE e.siswa_id = $1 AND e.status = 'active' ORDER BY e.program_id`, [siswaId]);
-const TIPE: Record<number, TarifTipe> = { 1: 'bulanan', 4: 'paket4', 6: 'paket6' };
+const TIPE = Object.fromEntries(TIPE_BAYAR.map((t) => [BULAN_TIPE[t], t])) as Record<number, TarifTipe>;
 
 /** Tagihan biaya kursus untuk bulan siswa belajar lagi. Yang masih tercakup paket atau belum ada tarifnya dilewati. */
 async function tagihBulan(tx: Db, siswaId: string, periode: string, actor: string | null, cuti?: CutiSiswa) {

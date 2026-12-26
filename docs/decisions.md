@@ -357,6 +357,17 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Query pembayaran yang menghitung banyaknya kwitansi harus menyaring `jumlah > 0`; penjumlahan uang tidak perlu disaring.
 - Alasan koreksi tidak dikirim ke siswa.
 
+## Harga 2026-2027 dan Coding gratis (2026-12-26, migrasi 029)
+- Sumber level, tarif, dan buku adalah dokumen "Classifying Standard 2026-2027" dari pemilik; isinya ada di `scripts/standar-2026.ts`. Tugas Database "Isi harga 2026-2027" mengisinya sekali saja; "Coba isi" hanya melaporkan perubahannya.
+- Level lama yang ada padanannya diganti namanya, bukan dihapus, supaya id level, jadwal, absensi, nilai, dan tagihan siswa tetap tersambung. Padanan level Inggris (Beginner menjadi Kinder, dan seterusnya) adalah pilihan Claude.
+- Paket 2 sampai 6 bulan memakai harga total: harga per bulan di dokumen dikali jumlah bulannya. Daftar tipenya di `packages/shared/src/tarif.ts`.
+- Biaya ujian dan try out per level disimpan sebagai tarif jenis `ujian`, dan mengisi biaya saat ujian baru dibuat. Coding kini memakai try out.
+- Keputusan pemilik: biaya registrasi 95.000 untuk semua level, English for Special Purpose tanpa biaya ujian, dan buku dimasukkan per judul dengan harga kosong, karena dokumen hanya memberi satu harga per level. Penerbit dan stok juga tidak ada di dokumen. Judul buku Bimbel dan Coding tidak ditulis di dokumen, jadi diisi satu paket contoh per level (Paket Buku Kelas 1, dan seterusnya).
+- Buku tanpa harga jual tampil sebagai "Belum diisi" di menu Buku dan disebut di rincian biaya, tetapi tidak bisa dipilih, dijual, atau ditagihkan, dan tidak masuk alert stok. Harga yang sudah ada tidak bisa dikosongkan lagi.
+- Keputusan pemilik: Coding Level 1 gratis 5 pertemuan bagi siswa level yang di dokumen bertanda "free Coding Lv 1", bukunya tetap berbayar. `levels.dapat_coding` menandai level pemberinya, `levels.pertemuan_gratis` jumlahnya, dan `enrollment.pertemuan_gratis` jatah siswanya.
+- Pilihan Claude: hanya pertemuan yang dihadiri yang mengurangi jatah, satu siswa mendapatkannya sekali, dan biaya kursus baru ditagih setelah staf memilih "Lanjut berbayar" (`berbayar_sejak`) atau levelnya berganti. Tidak ada tagihan yang muncul sendiri.
+- Belum ada: kelas privat per 8 pertemuan, dan satu siswa di dua level dalam program yang sama.
+
 ## Payroll, slip gaji, dan petugas ujian (2026-12-26, migrasi 028)
 - Disetujui pemilik sesuai dokumen usulan. Semua nominal diisi HR & Keuangan di portal; tidak ada tarif bawaan di kode. THR dan pajak otomatis menyusul.
 - Akses: matriks `payroll` untuk SA, HRKeuangan, dan Principal (baca). Admin sengaja tidak punya, dan hanya melihat total di Pengeluaran. Slip sendiri lewat `/payroll/saya`, tanpa matriks, selalu disaring dengan akun yang masuk.

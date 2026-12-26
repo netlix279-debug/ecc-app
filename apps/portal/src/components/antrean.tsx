@@ -5,7 +5,7 @@ import { api } from '../api';
 import { alamatSetuju, PERSETUJUAN } from '../persetujuan';
 import { ui } from './Ui';
 
-export interface Antrean { registrasi: number; approval: number; perubahan_siswa: number; pesan: number; blast_tagihan: number; klaim_bayar: number; cuti: number; pengganti: number; reset_password: number; absensi: number; tarif: number; pengeluaran: number; koreksi_kas: number; selisih_kas: number; /** disetujui, belum dibayar */ bayar_pengeluaran: number; /** hari lalu yang belum ditutup */ tutup_buku: number; payroll: number; /** payroll bulan lalu belum diajukan */ payroll_siapkan: number; slip_terkunci: number; /** absensi lama yang menahan honor guru ini */ absensi_gaji: number; /** slip sendiri yang belum dibaca */ slip: number; /** petugas ujian yang belum ditandai */ petugas_ujian: number }
+export interface Antrean { registrasi: number; approval: number; perubahan_siswa: number; pesan: number; blast_tagihan: number; klaim_bayar: number; cuti: number; pengganti: number; reset_password: number; absensi: number; tarif: number; /** pertemuan gratisnya sudah terpakai semua */ gratis_habis: number; pengeluaran: number; koreksi_kas: number; selisih_kas: number; /** disetujui, belum dibayar */ bayar_pengeluaran: number; /** hari lalu yang belum ditutup */ tutup_buku: number; payroll: number; /** payroll bulan lalu belum diajukan */ payroll_siapkan: number; slip_terkunci: number; /** absensi lama yang menahan honor guru ini */ absensi_gaji: number; /** slip sendiri yang belum dibaca */ slip: number; /** petugas ujian yang belum ditandai */ petugas_ujian: number }
 /** Angka di menu samping: Persetujuan memuat semua yang menunggu keputusan; menu lain hanya pekerjaannya sendiri, jadi tidak ada yang dihitung dua kali. */
 const DI_MENU: Record<string, (keyof Antrean)[]> = { '/approval': PERSETUJUAN.map((t) => t.antrean), '/cuti': ['pengganti'], '/access': ['reset_password'], '/absensi': ['absensi'], '/pengeluaran': ['bayar_pengeluaran'], '/tutup-buku': ['tutup_buku'], '/payroll': ['payroll_siapkan', 'slip_terkunci'], '/slip-gaji': ['slip', 'absensi_gaji'], '/ujian': ['petugas_ujian'] };
 export const jumlahMenu = (a: Antrean | null, to: string) => (a ? (DI_MENU[to] ?? []).reduce((n, k) => n + (a[k] ?? 0), 0) : 0);
@@ -55,6 +55,7 @@ export const ANTREAN_ITEMS: [keyof Antrean, string, string][] = [
   ['slip', 'Slip gaji Anda sudah terbit', '/slip-gaji'], ['absensi_gaji', 'Absensi lama belum diisi, honornya belum dihitung', '/slip-gaji'], ['petugas_ujian', 'Petugas ujian belum ditandai', '/ujian'],
   ['absensi', 'Absensi belum disimpan', '/absensi'], ['pengganti', 'Kelas guru cuti belum ada pengganti', '/cuti?tab=pengganti'],
   ['cuti', 'Pengajuan cuti', alamatSetuju('cuti')], ['perubahan_siswa', 'Ubah data siswa', alamatSetuju('siswa')], ['approval', 'Pengajuan data master', alamatSetuju('master')], ['tarif', 'Usulan tarif', alamatSetuju('tarif')],
+  ['gratis_habis', 'Pertemuan gratis habis: lanjut berbayar atau berhenti', '/siswa?status=gratis_habis'],
   ['pesan', 'Pesan menunggu persetujuan', alamatSetuju('pesan')], ['blast_tagihan', 'Pengingat tagihan menunggu persetujuan', alamatSetuju('pengingat')], ['reset_password', 'Permintaan reset password', '/access'],
 ];
 export const totalAntrean = (a: Antrean | null) => (a ? ANTREAN_ITEMS.reduce((n, [k]) => n + (a[k] ?? 0), 0) : 0);

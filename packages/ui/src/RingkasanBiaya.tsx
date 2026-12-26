@@ -1,6 +1,7 @@
+import { type TipeBayar } from '@ecc/shared';
 import { useEffect, useState } from 'react';
 
-export type TipeBayar = 'bulanan' | 'paket4' | 'paket6';
+export type { TipeBayar };
 export type PilihanBuku = 'beli' | 'tidak' | 'gratis';
 export interface BukuBiaya { id: string; judul: string; harga: number; /** Hanya dikirim ke staf. */ stok?: number }
 export interface ItemBiaya {
@@ -8,6 +9,12 @@ export interface ItemBiaya {
   /** Pilihan pembayaran yang tarifnya sudah diatur. Kosong bila API belum versi terbaru. */
   opsi?: { tipe: TipeBayar; bulan: number; harga: number }[];
   buku: BukuBiaya[];
+  /** Judul buku level ini yang harganya belum diisi, jadi belum bisa dibeli. */
+  buku_tanpa_harga?: string[];
+  /** Jumlah pertemuan gratis yang didapat di program ini; biaya kursusnya belum ditagih. */
+  pertemuan_gratis?: number | null;
+  /** Level ini memberi pertemuan gratis di program Coding. */
+  dapat_coding?: boolean;
 }
 export interface BiayaResp { biaya_registrasi: number; periode: string; items: ItemBiaya[] }
 export type Pick = { program_id: number; level_id: string; tipe?: TipeBayar };
@@ -71,6 +78,7 @@ export default function RingkasanBiaya({ picks, loadBiaya, ...rest }: RingkasanB
           <tr className="total"><td>Total dibayar sekarang</td><td className="num">{rp(totalBiaya(data, picks, rest.buku))}</td></tr>
         </tbody>
       </table>
+      {data.items.some((i) => i.dapat_coding) && !data.items.some((i) => i.pertemuan_gratis) && <p className="hint">Level ini mendapat beberapa pertemuan Coding Level 1 gratis. Tambahkan program Coding, Coding Level 1, bila ingin ikut.</p>}
       <p className="hint">Cukup satu kali pembayaran untuk seluruh rincian di atas. Bila pembayaran kurang, sisanya menjadi tagihan yang bisa dilunasi kemudian.</p>
     </div>
   );
@@ -89,7 +97,8 @@ function FragmentRows({ i, periode, tipe, buku, onBuku, onTipe, bolehGratis }: {
         : (
           <>
             {onTipe && paket.length > 0 && <tr><td colSpan={2}>Pilih bulanan atau paket:</td></tr>}
-            {tampil.map((o) => {
+            {!!i.pertemuan_gratis && <tr><td>{i.pertemuan_gratis} pertemuan pertama</td><td className="num">Gratis</td></tr>}
+            {!i.pertemuan_gratis && tampil.map((o) => {
               const hemat = i.course_fee === null ? 0 : i.course_fee * o.bulan - (o.harga ?? 0);
               const isi = (
                 <span>{o.bulan === 1 ? 'Biaya kursus bulanan' : `Paket ${o.bulan} bulan`} ({cakupan(periode, o.bulan)})
@@ -123,6 +132,7 @@ function FragmentRows({ i, periode, tipe, buku, onBuku, onTipe, bolehGratis }: {
                 </tr>
               );
             })}
+            {!!i.buku_tanpa_harga?.length && <tr><td colSpan={2} className="hint">Buku level ini: {i.buku_tanpa_harga.join(', ')}. Harganya belum ditentukan, jadi belum masuk rincian ini.</td></tr>}
           </>
         )}
     </>

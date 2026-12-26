@@ -338,7 +338,7 @@ export function akademikRoutes(db: Db) {
     if (ids.length) await tx.query('INSERT INTO ujian_jadwal (ujian_id, jadwal_id) SELECT $1, unnest($2::uuid[])', [id, ids]);
   }
 
-  /** Jenisnya mengikuti program: ujian untuk Bahasa Inggris, try out untuk Bimbel. */
+  /** Jenisnya mengikuti program: ujian untuk Bahasa Inggris, try out untuk Bimbel dan Coding. */
   async function assertJenis(d: { program_id: number; jenis: string }) {
     const [p] = await db.query<{ code: string; name: string }>('SELECT code, name FROM programs WHERE id = $1', [d.program_id]);
     const jenis = JENIS_UJIAN_PROGRAM[p!.code];

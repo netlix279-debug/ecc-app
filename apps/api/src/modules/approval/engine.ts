@@ -166,6 +166,8 @@ export async function updateEntity(db: Db, def: EntityDef, actor: Actor, id: str
   const changed = Object.fromEntries(def.columns.filter((c) => c in patch && beda(data[c], e[c])).map((c) => [c, data[c] ?? null]));
   if (!Object.keys(changed).length) throw new AppError(400, 'VALIDATION', 'Tidak ada perubahan.');
   def.wajib?.(data);
+  // harga yang belum diisi boleh dibiarkan kosong, tetapi harga yang sudah ada tidak boleh dikosongkan
+  if (def.type === 'buku' && e.status === 'approved') for (const k of HARGA) if (k in changed && data[k] == null) throw invalid('Wajib diisi', k);
   await cekTulis(db, def, actor, data, e);
   await def.validate?.(db, data, id);
   if (e.status === 'draft' || e.status === 'rejected') {

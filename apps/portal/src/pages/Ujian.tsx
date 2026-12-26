@@ -137,6 +137,17 @@ function Form({ u, nama, onDone }: { u: U | null; nama: string; onDone: () => vo
     api<{ items: Kelas[] }>(`/akademik/ujian-kelas?level_id=${f.level_id}${u ? `&ujian_id=${u.id}` : ''}`).then((d) => { if (live) setKelas(d.items); }).catch(fm.fail);
     return () => { live = false; };
   }, [f.level_id]);
+  // biaya dari menu Tarif, dan tetap bisa diubah
+  useEffect(() => {
+    if (u || !f.program_id) return;
+    let live = true;
+    api<{ items: { program_id: number; level_id: string | null; tipe: string; harga: number }[] }>('/keuangan/tarif').then((d) => {
+      const t = d.items.filter((x) => x.tipe === 'ujian' && x.program_id === f.program_id);
+      const kena = t.find((x) => x.level_id === f.level_id) ?? t.find((x) => !x.level_id);
+      if (live) setF((x) => ({ ...x, biaya: kena?.harga ?? 0 }));
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [f.program_id, f.level_id]);
   const terpilih = (k: Kelas) => k.jadwal_ids.some((id) => f.jadwal_ids.includes(id));
   const pilihKelas = (k: Kelas, ya: boolean) => setF((x) => ({ ...x, jadwal_ids: [...x.jadwal_ids.filter((id: string) => !k.jadwal_ids.includes(id)), ...(ya ? k.jadwal_ids : [])] }));
   useEffect(() => { if (satu) pilihProgram(satu); }, [satu]);
@@ -148,7 +159,7 @@ function Form({ u, nama, onDone }: { u: U | null; nama: string; onDone: () => vo
     <form className="panel" onSubmit={submit} noValidate>
       <h2>{u ? 'Ubah' : 'Tambah'} {nama.toLowerCase()}</h2>
       <Field label="Nama *" name="nama" error={fm.errors.nama}><input required minLength={3} maxLength={150} value={f.nama ?? ''} onChange={(e) => setF({ ...f, nama: e.target.value })} /></Field>
-      <Field label="Program *" name="program_id" hint={nama.includes('&') ? 'Bahasa Inggris memakai ujian, Bimbel memakai try out' : undefined} error={fm.errors.program_id ?? fm.errors.jenis}><select required value={f.program_id ?? ''} onChange={(e) => pilihProgram(Number(e.target.value))}><option value="">Pilih program</option>{program.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select></Field>
+      <Field label="Program *" name="program_id" hint={nama.includes('&') ? 'Bahasa Inggris memakai ujian, Bimbel dan Coding memakai try out' : undefined} error={fm.errors.program_id ?? fm.errors.jenis}><select required value={f.program_id ?? ''} onChange={(e) => pilihProgram(Number(e.target.value))}><option value="">Pilih program</option>{program.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select></Field>
       <Field label="Level" name="level_id" hint="Kosong = semua level" error={fm.errors.level_id}><select value={f.level_id ?? ''} onChange={(e) => setF({ ...f, level_id: e.target.value || null, jadwal_ids: [] })}><option value="">Semua level</option>{lk.levels.filter((l) => l.group === f.program_id).map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select></Field>
       {f.level_id && <fieldset className="pilihan" style={{ marginBottom: 14 }}><legend>Kelas</legend>
         {!kelas ? <span className="muted">Memuat kelas…</span> : kelas.length === 0 ? <span className="muted">Belum ada jadwal kelas di level ini, jadi berlaku untuk semua siswanya.</span> : <>
@@ -164,7 +175,7 @@ function Form({ u, nama, onDone }: { u: U | null; nama: string; onDone: () => vo
         <Field label={`Jam selesai${u ? '' : ' *'}`} name="jam_selesai" error={fm.errors.jam_selesai}><input type="time" required={!u} value={f.jam_selesai ?? ''} onChange={(e) => setF({ ...f, jam_selesai: e.target.value || null })} /></Field>
       </div>
       <Field label="Ruang" name="ruang_id" hint="Boleh dikosongkan bila belum ditentukan" error={fm.errors.ruang_id}><select value={f.ruang_id ?? ''} onChange={(e) => setF({ ...f, ruang_id: e.target.value || null })}><option value="">Belum ditentukan</option>{lk.ruang.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}</select></Field>
-      <Field label="Biaya (Rp)" name="biaya" hint="Isi 0 bila gratis untuk semua. Gratis atau diskon per siswa diatur di daftar peserta." error={fm.errors.biaya}><InputRupiah value={f.biaya} onChange={(v) => setF({ ...f, biaya: Number(v) })} /></Field>
+      <Field label="Biaya (Rp)" name="biaya" hint="Terisi dari menu Tarif bila sudah diatur. Isi 0 bila gratis untuk semua. Gratis atau diskon per siswa diatur di daftar peserta." error={fm.errors.biaya}><InputRupiah value={f.biaya} onChange={(v) => setF({ ...f, biaya: Number(v) })} /></Field>
       <label className="check" style={{ marginBottom: 14 }}><input type="checkbox" checked={f.aktif} onChange={(e) => setF({ ...f, aktif: e.target.checked })} />Aktif (terlihat siswa, juga di kalender)</label>
       {fm.error && <p className="error" role="alert">{fm.error}</p>}
       <div className="actions"><button className="primary" disabled={fm.busy}>Simpan</button><button type="button" onClick={onDone}>Batal</button></div>

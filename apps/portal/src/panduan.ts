@@ -101,6 +101,7 @@ export const PANDUAN: Record<string, Panduan> = {
       { judul: 'Menetapkan atau menaikkan level', untuk: PENAGIH, langkah: ['Di bagian Biaya siswa, pilih level baru.', 'Klik Tetapkan level untuk siswa Placement Test, atau Naik / ubah level untuk siswa lain.', 'Di jendela yang muncul, pilih setiap buku: beli atau tidak beli. Koordinator Program, Admin, dan SA juga bisa memilih gratis, dengan alasan.', 'Klik Ubah level. Buku yang tidak dipilih tidak ditagihkan. Pilih lagi jadwalnya setelah level berubah.'] },
       { judul: 'Memberi diskon biaya kursus', untuk: KERINGANAN, langkah: ['Di bagian Biaya siswa, klik Atur diskon.', 'Isi nominal dan alasan. Diskon memotong tagihan bulanan berikutnya, bukan tagihan yang sudah dibuat.', 'Alasannya hanya terlihat oleh staf. Siswa hanya melihat besar potongannya.', 'Paket tidak mendapat diskon ini, karena harga paket sudah termasuk diskon.'] },
       { judul: 'Menjadikan program gratis', untuk: KERINGANAN, langkah: ['Buka rincian siswa, lalu klik ikon kado (Tandai gratis) di baris programnya.', 'Isi alasannya. Biaya kursus berikutnya tidak ditagih.', 'Klik ikon yang sama untuk membatalkannya.'] },
+      { judul: 'Melanjutkan setelah pertemuan gratis', untuk: PENAGIH, langkah: ['Siswa dari level tertentu mendapat pertemuan gratis di Coding Level 1. Selama itu biaya kursusnya tidak ditagih; bukunya tetap berbayar.', 'Setelah jatahnya habis, siswanya muncul di Perlu dikerjakan. Yang dihitung hanya pertemuan yang dihadiri.', 'Buka rincian siswa. Di Biaya siswa klik Lanjut berbayar dan pilih bulannya, atau hentikan programnya bila tidak dilanjutkan.'] },
       { judul: 'Menghentikan info promo', untuk: PENGURUS, langkah: ['Buka rincian siswa, lalu lihat baris Info promo ECC.', 'Klik Hentikan info promo bila siswa atau walinya tidak mau lagi, atau Izinkan info promo bila sudah menyetujuinya.'] },
       { judul: 'Mengunduh daftar siswa', untuk: bisa('unduh_siswa', 'read'), langkah: ['Saring statusnya bila perlu, lalu klik Unduh CSV. Isinya hanya nomor induk, nama, program, dan status.', 'Setiap unduhan tercatat di Riwayat perubahan.'] },
       { judul: 'Menonaktifkan siswa', untuk: KERINGANAN, langkah: ['Buka rincian siswa, lalu klik Nonaktifkan. Siswa tidak bisa masuk lagi sampai diaktifkan kembali.', 'Siswa yang nonaktif karena cuti lebih dari 2 bulan harus membayar biaya registrasi lagi saat diaktifkan.'] },
@@ -117,13 +118,13 @@ export const PANDUAN: Record<string, Panduan> = {
     catatan: [{ teks: APPROVAL, untuk: bisa('guru', 'create') }, { teks: 'Guru yang dinonaktifkan tidak bisa masuk lagi setelah disetujui. Akunnya aktif kembali bila gurunya diaktifkan.', untuk: bisa('guru', 'create') }],
   },
   '/level': {
-    ringkas: 'Tingkatan belajar di setiap program, misalnya Beginner di Bahasa Inggris.',
+    ringkas: 'Tingkatan belajar di setiap program, misalnya Kinder di Bahasa Inggris.',
     bagian: [
       { judul: 'Menambah level', untuk: bisa('level', 'create'), langkah: ['Klik Tambah level.', 'Pilih program, isi nama level dan urutannya, lalu klik Simpan & ajukan.', 'Angka urutan menentukan posisinya di semua pilihan level: angka kecil tampil lebih dulu. Contohnya SD, lalu SMP, lalu SMA.'] },
       ubahMaster(bisa('level', 'create')),
       { judul: 'Melihat daftar level', langkah: ['Cari dengan nama level atau program. Daftar tersusun menurut program, lalu urutannya.'] },
     ],
-    catatan: [{ teks: APPROVAL, untuk: bisa('level', 'create') }, { teks: 'Placement Test hanya untuk Bahasa Inggris, dipakai pendaftar yang belum tahu levelnya.' }],
+    catatan: [{ teks: APPROVAL, untuk: bisa('level', 'create') }, { teks: 'Placement Test hanya untuk Bahasa Inggris, dipakai pendaftar yang belum tahu levelnya.' }, { teks: 'Dapat Coding gratis: siswa level itu mendapat pertemuan gratis di level Coding yang jumlah pertemuan gratisnya diisi.' }],
   },
   '/buku': {
     ringkas: 'Daftar buku, harga, dan stok. Setiap buku dipilih beli, tidak beli, atau gratis saat siswa mendaftar atau ganti level.',
@@ -132,7 +133,7 @@ export const PANDUAN: Record<string, Panduan> = {
       ubahMaster(bisa('buku', 'create')),
       { judul: 'Melihat daftar buku', langkah: ['Cari dengan judul, penerbit, atau program.'] },
     ],
-    catatan: [{ teks: APPROVAL, untuk: bisa('buku', 'create') }, { teks: 'Stok berkurang sendiri saat buku ditagihkan, termasuk lewat pendaftaran, ganti level, dan buku gratis. Stok kembali bila tagihannya dibatalkan.' }, { teks: 'Bila ada buku terjual selagi perubahan stok menunggu persetujuan, penjualannya tetap dihitung: yang disetujui adalah tambahan atau pengurangannya.', untuk: bisa('buku', 'create') }, { teks: 'Anda tidak melihat harga buku. Harganya diisi Koordinator Program saat menyetujui pengajuan Anda.', untuk: ['Staff'] }, { teks: 'Perubahan stok buatan sendiri boleh Anda setujui sendiri. Buku baru dan perubahan harga harus disetujui orang lain.', untuk: ['KoorProgram'] }],
+    catatan: [{ teks: APPROVAL, untuk: bisa('buku', 'create') }, { teks: 'Buku yang harganya Belum diisi belum bisa dipilih atau ditagihkan. Klik Ubah dan isi harga jualnya.', untuk: bisa('harga_buku', 'update') }, { teks: 'Stok berkurang sendiri saat buku ditagihkan, termasuk lewat pendaftaran, ganti level, dan buku gratis. Stok kembali bila tagihannya dibatalkan.' }, { teks: 'Bila ada buku terjual selagi perubahan stok menunggu persetujuan, penjualannya tetap dihitung: yang disetujui adalah tambahan atau pengurangannya.', untuk: bisa('buku', 'create') }, { teks: 'Anda tidak melihat harga buku. Harganya diisi Koordinator Program saat menyetujui pengajuan Anda.', untuk: ['Staff'] }, { teks: 'Perubahan stok buatan sendiri boleh Anda setujui sendiri. Buku baru dan perubahan harga harus disetujui orang lain.', untuk: ['KoorProgram'] }],
   },
   '/jadwal': {
     ringkas: 'Hari, jam, ruang, dan guru untuk setiap kelas.',
@@ -187,9 +188,9 @@ export const PANDUAN: Record<string, Panduan> = {
     catatan: [{ teks: 'Bila Anda pindah halaman, program, atau level sebelum menyimpan, portal bertanya dulu supaya nilainya tidak hilang.', untuk: bisa('nilai', 'update') }],
   },
   '/ujian': {
-    ringkas: 'Ujian Bahasa Inggris dan try out Bimbel, peserta, serta hasilnya. Nama menunya mengikuti program Anda.',
+    ringkas: 'Ujian Bahasa Inggris, try out Bimbel dan Coding, peserta, serta hasilnya. Nama menunya mengikuti program Anda.',
     bagian: [
-      { judul: 'Membuat ujian atau try out', untuk: bisa('ujian', 'update'), langkah: ['Klik tombol Tambah di atas daftar.', 'Isi nama, program, level, tanggal, jam, ruang, dan biaya. Isi biaya 0 bila gratis untuk semua. Ruang yang sudah dipakai pada jam itu ditolak. Program menentukan jenisnya: Bahasa Inggris memakai ujian, Bimbel memakai try out.', 'Centang Aktif supaya siswa bisa melihat dan mendaftar. Jadwalnya juga muncul di kalender guru dan siswa.'] },
+      { judul: 'Membuat ujian atau try out', untuk: bisa('ujian', 'update'), langkah: ['Klik tombol Tambah di atas daftar.', 'Isi nama, program, level, tanggal, jam, ruang, dan biaya. Isi biaya 0 bila gratis untuk semua. Ruang yang sudah dipakai pada jam itu ditolak. Program menentukan jenisnya: Bahasa Inggris memakai ujian, Bimbel dan Coding memakai try out. Biayanya terisi dari menu Tarif dan bisa diubah.', 'Centang Aktif supaya siswa bisa melihat dan mendaftar. Jadwalnya juga muncul di kalender guru dan siswa.'] },
       { judul: 'Memilih kelas yang ikut', untuk: bisa('ujian', 'update'), langkah: ['Setelah memilih level, lihat bagian Kelas di bawahnya.', 'Centang satu atau beberapa kelas. Biarkan Semua kelas di level ini bila semuanya ikut.', 'Hanya siswa di kelas itu yang bisa mendaftar atau didaftarkan. Siswa yang belum punya jadwal tetap bisa ikut.'] },
       { judul: 'Mendaftarkan peserta', untuk: bisa('ujian', 'update'), langkah: ['Klik ikon orang (Peserta & hasil) di baris ujian.', 'Klik Daftarkan semua untuk semua siswa di kelas yang dipilih, atau cari satu siswa lalu klik ikon Daftarkan.', 'Bila ujian berbiaya, tagihannya dibuat otomatis.'] },
       { judul: 'Memberi gratis atau diskon ke satu siswa', untuk: KERINGANAN, langkah: ['Saat mendaftarkan siswa, pilih Penuh, Diskon, atau Gratis. Diskon dan gratis perlu alasan.', 'Untuk peserta yang sudah terdaftar, termasuk yang mendaftar sendiri, klik ikon Atur biaya di barisnya.', 'Tagihannya langsung menyesuaikan. Alasannya hanya terlihat oleh staf, dan potongannya tidak bisa melebihi yang belum dibayar.'] },
@@ -198,7 +199,7 @@ export const PANDUAN: Record<string, Panduan> = {
       { judul: 'Mengisi hasil', untuk: bisa('nilai', 'create'), langkah: ['Klik ikon orang (Peserta & hasil), isi nilai 0 sampai 100, lalu klik Simpan hasil.'] },
       { judul: 'Melihat hasil', untuk: kecuali(bisa('nilai', 'read'), ...bisa('nilai', 'create')), langkah: ['Klik ikon orang (Peserta & hasil) di baris ujian.'] },
     ],
-    catatan: [{ teks: 'Siswa juga bisa mendaftar sendiri dari akunnya.' }, { teks: 'Hasil ujian dan try out tercantum di raport sebagai catatan. Hasilnya tidak mengubah rata-rata nilai dan tidak menaikkan level.' }, { teks: 'Menu Ujian dipakai untuk ujian kenaikan level. Nilai tugas, ulangan harian, dan ulangan bulanan diisi di menu Nilai.' }, { teks: 'Coding belum memakai ujian maupun try out.' }],
+    catatan: [{ teks: 'Siswa juga bisa mendaftar sendiri dari akunnya.' }, { teks: 'Hasil ujian dan try out tercantum di raport sebagai catatan. Hasilnya tidak mengubah rata-rata nilai dan tidak menaikkan level.' }, { teks: 'Menu Ujian dipakai untuk ujian kenaikan level. Nilai tugas, ulangan harian, dan ulangan bulanan diisi di menu Nilai.' }],
   },
   '/raport': {
     ringkas: 'Raport berisi nilai, kehadiran, hasil ujian, dan catatan guru.',
@@ -282,7 +283,7 @@ export const PANDUAN: Record<string, Panduan> = {
   '/tarif': {
     ringkas: 'Harga biaya kursus untuk setiap program dan level.',
     bagian: [
-      { judul: 'Mengatur tarif', untuk: PENUH, langkah: ['Pilih program. Kosongkan level bila harganya sama untuk semua level.', 'Pilih jenis: bulanan, paket 4 bulan, atau paket 6 bulan. Harga paket adalah harga total yang sudah termasuk diskon.', 'Isi harga, lalu klik Simpan tarif.'] },
+      { judul: 'Mengatur tarif', untuk: PENUH, langkah: ['Pilih program. Kosongkan level bila harganya sama untuk semua level.', 'Pilih jenis: bulanan, atau paket 2 sampai 6 bulan. Harga paket adalah harga total yang sudah termasuk diskon. Jenis Ujian / try out dipakai sebagai biaya awal saat ujian baru dibuat.', 'Isi harga, lalu klik Simpan tarif.'] },
       { judul: 'Mengusulkan tarif baru', untuk: ['KoorProgram'], langkah: ['Di Usulkan tarif, pilih program, level, dan jenisnya, lalu isi harga barunya.', 'Klik Kirim usulan. Tarif lama tetap berlaku sampai usulannya disetujui.', 'Pantau statusnya di Usulan tarif. Selama masih menunggu, Anda bisa klik Batalkan usulan.'] },
       { judul: 'Memutuskan usulan tarif', untuk: memutuskan('tarif'), langkah: ['Buka menu Persetujuan, lalu tab Usulan tarif. Bandingkan harga lama dan harga barunya.', 'Klik Setujui lalu konfirmasi, atau klik Tolak dan isi alasannya. Untuk semuanya sekaligus, klik Setujui semua.', 'Tarif baru berlaku untuk tagihan berikutnya, bukan tagihan yang sudah dibuat.'] },
       { judul: 'Melihat tarif', langkah: ['Bila ada tarif khusus level, tarif itu yang dipakai. Bila tidak ada, dipakai tarif umum programnya.'] },

@@ -102,7 +102,7 @@ export default function ApprovePanel({ id, canDiskon, waive, adaBukti, tanpaBukt
         <input type="month" required value={periode} onChange={(e) => setPeriode(e.target.value)} />
       </Field>
       {canDiskon && d.items.some((i) => i.tipe !== 'bulanan') && <p className="muted">Harga paket sudah termasuk diskon, jadi tidak ada diskon manual.</p>}
-      {canDiskon && d.items.filter((i) => !i.placement && i.tipe === 'bulanan').map((i) => (
+      {canDiskon && d.items.filter((i) => !i.placement && !i.pertemuan_gratis && i.tipe === 'bulanan').map((i) => (
         <div key={i.program_id} className="grid2">
           <Field label={`Diskon biaya kursus ${i.program} (Rp per bulan)`} name={`diskon${i.program_id}`} hint="Berlaku untuk semua tagihan bulanan berikutnya, tidak untuk paket">
             <InputRupiah max={hargaCourseFee(i, i.tipe) ?? undefined} value={diskon[i.program_id]?.nominal ?? ''} onChange={(nominal) => setDiskon({ ...diskon, [i.program_id]: { nominal, alasan: diskon[i.program_id]?.alasan ?? '' } })} />

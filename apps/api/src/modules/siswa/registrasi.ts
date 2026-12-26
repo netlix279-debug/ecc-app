@@ -1,4 +1,4 @@
-import { approverPerProgram, canCreateRequest, canDecide, can, type MetodeBayar, type Role } from '@ecc/shared';
+import { approverPerProgram, canCreateRequest, canDecide, can, TIPE_BAYAR, type MetodeBayar, type Role } from '@ecc/shared';
 import { Router, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
@@ -12,7 +12,7 @@ import { authorize } from '../../core/rbac';
 import { batas, tahuJumlahSiswa } from '../../core/scope';
 import { metodeBayar, passwordBaru } from '../../core/validators';
 import {
-  alokasiPembayaran, BULAN, billEnrollment, bukuUntuk, createRegistrasiTagihan, defaultPeriode, findTarif, isPlacement, periksaPilihanBuku, pilihanBuku, pilihanBukuSchema, TIPE_LABEL, type PilihanBuku, type TarifTipe,
+  alokasiPembayaran, BULAN, billEnrollment, bukuTanpaHarga, bukuUntuk, createRegistrasiTagihan, defaultPeriode, findTarif, isPlacement, jatahGratis, periksaPilihanBuku, pilihanBuku, pilihanBukuSchema, TIPE_LABEL, type PilihanBuku, type TarifTipe,
 } from '../keuangan/service';
 import { jadwalUntuk, setJadwal } from './jadwal';
 import {
@@ -32,7 +32,7 @@ function decodeBukti(b: z.infer<typeof buktiSchema>) {
   return buf;
 }
 
-const tipeBayar = z.enum(['bulanan', 'paket4', 'paket6']);
+const tipeBayar = z.enum(TIPE_BAYAR);
 const createSchema = z.object({
   ...biodataShape,
   programs: z.array(programPick.extend({ tipe: tipeBayar.default('bulanan') })).min(1).max(3),
@@ -104,19 +104,23 @@ function totalPendaftaran(r: Awaited<ReturnType<typeof ringkasanBiaya>>, pilihan
 export async function ringkasanBiaya(db: Db, picks: { program_id: number; level_id: string; tipe?: TarifTipe }[]) {
   const items = [];
   for (const p of picks) {
-    const [row] = await db.query<{ program: string; level: string }>(
-      `SELECT pr.name AS program, l.nama AS level FROM programs pr JOIN levels l ON l.program_id = pr.id WHERE pr.id = $1 AND l.id = $2`, [p.program_id, p.level_id]);
+    const [row] = await db.query<{ program: string; level: string; dapat_coding: boolean }>(
+      `SELECT pr.name AS program, l.nama AS level, l.dapat_coding FROM programs pr JOIN levels l ON l.program_id = pr.id WHERE pr.id = $1 AND l.id = $2`, [p.program_id, p.level_id]);
     if (!row) throw invalid('Program atau level tidak valid.', 'programs');
     const placement = isPlacement(row.level);
     const opsi: { tipe: TarifTipe; bulan: number; harga: number }[] = [];
-    if (!placement) for (const tipe of tipeBayar.options) {
+    // pertemuan gratis: belum ada biaya kursus sampai siswa memilih lanjut berbayar
+    const gratis = placement ? null : await jatahGratis(db, p.level_id, picks.map((x) => x.level_id));
+    if (gratis) opsi.push({ tipe: 'bulanan', bulan: 1, harga: 0 });
+    else if (!placement) for (const tipe of tipeBayar.options) {
       const harga = await findTarif(db, p.program_id, p.level_id, tipe);
       if (harga !== null) opsi.push({ tipe, bulan: BULAN[tipe], harga });
     }
     items.push({
-      ...p, tipe: p.tipe ?? 'bulanan', opsi, program: row.program, level: row.level, placement,
+      ...p, tipe: p.tipe ?? 'bulanan', opsi, program: row.program, level: row.level, placement, dapat_coding: row.dapat_coding, pertemuan_gratis: gratis,
       course_fee: opsi.find((o) => o.tipe === 'bulanan')?.harga ?? null,
       buku: placement ? [] : (await bukuUntuk(db, p.program_id, p.level_id)).map(({ id, judul, harga_jual }) => ({ id, judul, harga: harga_jual })),
+      buku_tanpa_harga: placement ? [] : await bukuTanpaHarga(db, p.program_id, p.level_id),
     });
   }
   return { biaya_registrasi: Number(await getSetting(db, 'biaya_registrasi')) || 0, periode: defaultPeriode(), items };
@@ -147,7 +151,7 @@ export function publicRoutes(db: Db) {
                  LEFT JOIN tarif k ON k.program_id = p.id AND k.level_id = l.id AND k.tipe = 'bulanan'
                  LEFT JOIN tarif u ON u.program_id = p.id AND u.level_id IS NULL AND u.tipe = 'bulanan'
                 WHERE l.program_id = p.id AND l.status = 'approved' AND l.nama <> 'Placement Test') AS mulai,
-              EXISTS (SELECT 1 FROM tarif t WHERE t.program_id = p.id AND t.tipe <> 'bulanan') AS paket
+              EXISTS (SELECT 1 FROM tarif t WHERE t.program_id = p.id AND t.tipe LIKE 'paket%') AS paket
          FROM programs p ORDER BY p.id`);
     const jadwal = await db.query<{ program_id: number; level_id: string; level: string; hari: number; jam_mulai: string; jam_selesai: string }>(
       `SELECT j.program_id, j.level_id, l.nama AS level, j.hari, left(j.jam_mulai::text, 5) AS jam_mulai, left(j.jam_selesai::text, 5) AS jam_selesai
