@@ -20,7 +20,7 @@ import { dariUrl, Pager, SearchBox, usePaged } from '../paging';
 import { useLookups } from './Lookups';
 
 interface P { id: string; nomor: string; kategori: KategoriPengeluaran; program_id: number | null; program: string | null; keterangan: string; penerima: string | null; jumlah: number; sumber: SumberKas; status: string; alasan: string | null; requested_by_name: string | null; created_at: string; decided_by_name: string | null; decided_at: string | null; dibayar: number | null; tanggal_bayar: string | null; lampiran: number; milik: boolean; besar: boolean; boleh_putus: boolean; boleh_bayar: boolean; boleh_batal: boolean; boleh_lampir: boolean }
-interface Bayar { id: string; jumlah: number; sumber: SumberKas; tanggal: string; tanggal_buku: string; catatan: string | null; dicatat_oleh: string | null; jenis_koreksi: string | null; dibatalkan: boolean; menunggu_koreksi: boolean }
+interface Bayar { id: string; jumlah: number; sumber: SumberKas; tanggal: string; tanggal_buku: string; catatan: string | null; dicatat_oleh: string | null; jenis_koreksi: string | null; pemulihan: boolean; dibatalkan: boolean; menunggu_koreksi: boolean }
 interface Rinci extends P { bayar: Bayar[]; bukti: { id: string; nama: string; oleh: string | null }[]; boleh_koreksi: boolean; pembelian: { items: IsiBeli[]; biaya_lain?: number; ditutup: boolean } | null }
 interface Hak { batas: number; canCreate: boolean; canRingkas: boolean; wajib_program: boolean }
 type Isian = { kategori: string; jumlah: string; sumber: string; keterangan: string; penerima: string; program_id: string };
@@ -161,7 +161,7 @@ export function RincianPengeluaran({ id, onChanged, onUlang }: { id: string; onC
         <h3 style={{ margin: 0 }}>Uang keluar</h3>
         {d.bayar.map((b) => <div key={b.id} className="klaim-row"><div className="toolbar"><span>{b.dibatalkan ? <s>{rp(b.jumlah)}</s> : <strong>{rp(b.jumlah)}</strong>}, {SUMBER_KAS[b.sumber]}, {tgl(b.tanggal)} {b.dibatalkan && <span className="status cancelled">Dikoreksi</span>}{b.menunggu_koreksi && <span className="status pending">Koreksi menunggu</span>}<br />
           <small className="muted">{b.jumlah < 0 ? LABEL_KOREKSI[b.jenis_koreksi ?? ''] : `Dicatat ${b.dicatat_oleh ?? '-'}`}{b.catatan && `. ${b.catatan}`}{ketBuku(b) && `. Masuk buku ${tgl(b.tanggal_buku)}`}</small></span>
-          {d.boleh_koreksi && (b.jumlah > 0 || b.jenis_koreksi === 'uang_kembali') && !b.dibatalkan && !b.menunggu_koreksi && <button aria-expanded={buka === b.id} onClick={() => setBuka(buka === b.id ? null : b.id)}>Koreksi</button>}</div>
+          {d.boleh_koreksi && !b.pemulihan && (b.jumlah > 0 || b.jenis_koreksi === 'uang_kembali') && !b.dibatalkan && !b.menunggu_koreksi && <button aria-expanded={buka === b.id} onClick={() => setBuka(buka === b.id ? null : b.id)}>Koreksi</button>}</div>
           {buka === b.id && <FormKoreksi u={{ id: b.id, jumlah: b.jumlah, cara: b.sumber, tanggal: b.tanggal, dari: 'pengeluaran' }} onDone={segar} onBatal={() => setBuka(null)} />}</div>)}
       </>}
       <Lampiran d={d} onChanged={() => setTick((t) => t + 1)} />

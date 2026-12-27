@@ -51,7 +51,8 @@ export function koreksiRoutes(db: Db, r: Router) {
               EXISTS (SELECT 1 FROM ${tabel} b JOIN koreksi_kas k ON k.id = b.koreksi_id WHERE b.membalik = p.id AND k.jenis = 'salah_catat')
                 OR (p.jumlah < 0 AND ${dibatalkan('p')}) AS dibalik,
               COALESCE((SELECT -sum(b.jumlah) FROM ${tabel} b WHERE b.membalik = p.id AND NOT ${dibatalkan('b')}), 0)::float8 AS kembali
-         FROM ${tabel} p WHERE p.id = $1 AND (p.jumlah > 0 OR EXISTS (SELECT 1 FROM koreksi_kas k WHERE k.id = p.koreksi_id AND k.jenis = 'uang_kembali'))`, [k.pembayaran_id ?? k.pengeluaran_bayar_id]);
+         FROM ${tabel} p WHERE p.id = $1 AND CASE WHEN p.jumlah < 0 THEN EXISTS (SELECT 1 FROM koreksi_kas k WHERE k.id = p.koreksi_id AND k.jenis = 'uang_kembali')
+          ELSE NOT EXISTS (SELECT 1 FROM koreksi_kas k JOIN ${tabel} a ON a.id = k.${k.pembayaran_id ? 'pembayaran_id' : 'pengeluaran_bayar_id'} WHERE k.id = p.koreksi_id AND a.jumlah < 0) END`, [k.pembayaran_id ?? k.pengeluaran_bayar_id]);
     if (!x) throw new AppError(404, 'NOT_FOUND', 'Pembayaran tidak ditemukan.');
     return x;
   }

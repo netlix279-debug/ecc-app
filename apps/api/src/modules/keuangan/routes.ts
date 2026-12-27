@@ -257,7 +257,7 @@ export function keuanganRoutes(db: Db) {
     const pq = pageQuery.parse(req.query);
     const f = z.object({ metode: metodeBayar.optional(), siswa_id: idSchema.optional() }).parse(req.query);
     const args: unknown[] = [];
-    const w = ['p.jumlah > 0'];
+    const w = ['p.jumlah > 0', 'NOT p.pemulihan'];
     const bt = batasTagihan(actorOf(req), req.scopes!, args);
     if (bt) w.push(bt);
     if (f.siswa_id) w.push(`t.siswa_id = $${args.push(f.siswa_id)}`);
