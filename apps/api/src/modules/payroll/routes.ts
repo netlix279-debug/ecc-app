@@ -199,8 +199,11 @@ export function payrollRoutes(db: Db) {
         await pastikanCalon(tx, akun);
         await tx.query('UPDATE payroll_pegawai SET user_id = $2 WHERE id = $1', [id, akun]);
       }
+      // hanya nama kolomnya yang dicatat, bukan isinya
+      const [lama] = await tx.query<Record<string, unknown>>(`SELECT ${KOLOM.map((k) => (k === 'mulai' || k === 'selesai' ? `${k}::text AS ${k}` : k === 'bpjs_dasar' ? `${k}::float8 AS ${k}` : k)).join(', ')} FROM payroll_pegawai WHERE id = $1`, [id]);
+      const kolom = KOLOM.filter((k) => (lama![k] ?? null) !== (d[k] ?? null));
       await tx.query(`UPDATE payroll_pegawai SET ${KOLOM.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1`, [id, ...KOLOM.map((k) => d[k])]);
-      await catat(tx, req, 'payroll_pegawai_ubah', id);
+      await catat(tx, req, 'payroll_pegawai_ubah', id, { nama: x.nama, kolom });
       await segarkan(tx);
     });
     res.status(204).end();

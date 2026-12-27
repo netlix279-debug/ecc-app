@@ -1,3 +1,4 @@
+import { syncGuruAccount } from '../src/modules/approval/guru-account';
 import request from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { PASSWORD, addUser, bearer, loginAs, setup } from './helpers';
@@ -441,6 +442,16 @@ describe('akun mengikuti data guru', () => {
     expect((await setuju(id, 'admin2')).status).toBe(403);
     expect((await setuju(id, 'sa')).status).toBe(204);
     expect((await db.query('SELECT name, email FROM users WHERE id = $1', [uid]))[0]).toEqual({ name: 'Bu Hana', email: 'hrguru@x.id' }); // email tidak diubah, jadi tetap
+  });
+  it('akun yang juga Admin hanya ikut berubah bila Admin atau SA yang menyetujui', async () => {
+    const id = await makeGuru(33);
+    const uid = await addUser(db, { email: 'adminguru@x.id', roles: ['Admin', 'Guru'] });
+    await db.query('UPDATE guru SET user_id = $2 WHERE id = $1', [id, uid]);
+    await expect(db.transaction((tx) => syncGuruAccount(tx, id, ['email'], ['KoorProgram']))).rejects.toMatchObject({ status: 403 });
+    expect((await db.query('SELECT email FROM users WHERE id = $1', [uid]))[0]).toEqual({ email: 'adminguru@x.id' });
+    await api('patch', `/api/master/guru/${id}`, 'admin', { nama: 'Bu Rina' }).expect(202);
+    expect((await setuju(id, 'admin2')).status).toBe(204);
+    expect((await db.query('SELECT name FROM users WHERE id = $1', [uid]))[0]).toEqual({ name: 'Bu Rina' });
   });
   it('peran Guru dari Akun pengguna langsung punya data guru, dan akun yang dibuat ulang tersambung lagi', async () => {
     const buat = () => api('post', '/api/access/users', 'sa', { name: 'Rangkap Dua', email: 'rd@x.id', password: PASSWORD, roles: ['Staff'] }).expect(201);

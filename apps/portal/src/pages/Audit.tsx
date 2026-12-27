@@ -1,8 +1,8 @@
-import { kalimatRiwayat } from '@ecc/shared';
+import { kalimatRiwayat, rincianRiwayat } from '@ecc/shared';
 import { tglJam } from '@ecc/ui';
 import { Pager, SearchBox, usePaged } from '../paging';
 
-interface Log { id: number; actor_name: string | null; action: string; entity: string; objek: string | null; ip: string | null; created_at: string }
+interface Log { id: number; actor_name: string | null; action: string; entity: string; objek: string | null; meta: Record<string, unknown> | null; ip: string | null; created_at: string }
 
 export default function Audit() {
   const list = usePaged<Log>('/audit');
@@ -17,7 +17,7 @@ export default function Audit() {
             {list.items.map((l) => (
               <tr key={l.id}>
                 <td className="nw">{tglJam(l.created_at)}</td>
-                <td>{kalimatRiwayat(l)}</td>
+                <td>{kalimatRiwayat(l)}{rincianRiwayat(l) && <div className="muted">{rincianRiwayat(l)}</div>}</td>
                 <td>{l.ip ?? '-'}</td>
               </tr>
             ))}

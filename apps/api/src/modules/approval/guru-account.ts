@@ -41,7 +41,7 @@ export async function cekEmailAkun(db: Db, guruId: string, email: string) {
   if (other && other.id !== g!.user_id) throw conflict(EMAIL_DIPAKAI, 'email');
 }
 
-/** Perubahan nama atau email guru yang disetujui berlaku juga di akunnya. Akun yang dikelola SA hanya ikut berubah bila SA yang menyetujui. */
+/** Perubahan nama atau email guru yang disetujui berlaku juga di akunnya. Akun yang dikelola SA hanya ikut berubah bila SA yang menyetujui, dan akun Admin bila Admin atau SA. */
 export async function syncGuruAccount(tx: Db, guruId: string, kolom: string[], penyetuju: readonly Role[]) {
   if (!kolom.includes('nama') && !kolom.includes('email')) return;
   const [g] = await tx.query<{ nama: string; email: string; user_id: string; roles: Role[]; email_beda: boolean }>(
@@ -49,6 +49,7 @@ export async function syncGuruAccount(tx: Db, guruId: string, kolom: string[], p
        FROM guru g JOIN users u ON u.id = g.user_id WHERE g.id = $1`, [guruId]);
   if (!g) return;
   if (!canManageAccount(['Admin'], g.roles) && !penyetuju.includes('SA')) throw forbidden('Akun guru ini juga dipakai sebagai SA, Principal, atau HR & Keuangan, jadi perubahan nama dan emailnya hanya bisa disetujui SA.');
+  if (g.roles.includes('Admin') && !canManageAccount(penyetuju, g.roles)) throw forbidden('Akun guru ini juga dipakai sebagai Admin, jadi perubahan nama dan emailnya hanya bisa disetujui Admin atau SA.');
   await tx.query(`UPDATE users SET name = CASE WHEN $4 THEN $2 ELSE name END, email = CASE WHEN $5 THEN lower($3) ELSE email END, updated_at = now() WHERE id = $1`,
     [g.user_id, g.nama, g.email, kolom.includes('nama'), kolom.includes('email')]);
   if (kolom.includes('email') && g.email_beda) await clearReset(tx, g.user_id);

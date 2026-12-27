@@ -498,3 +498,9 @@ Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan 
 - Setiap akun yang diberi peran Guru lewat Akun pengguna punya data guru (`pastikanDataGuru`). Untuk guru baru, portal mengarahkan ke formulir Guru.
 - Tab Data gaji memuat semua akun portal yang aktif; yang belum diisi bertanda "Belum diisi". Data gaji tetap terpisah dari master guru karena Admin dan Staff tidak boleh melihat gaji.
 - Akun nonaktif dengan tanggal berhenti kosong masuk antrean HR & Keuangan (`berhenti_kosong`). Tanggalnya tidak diisi sendiri, karena hari kerja terakhir bisa berbeda dari hari akunnya dinonaktifkan.
+
+## Batas pendaftaran online dan jejak perubahan rekening (2026-12-27, tanpa migrasi)
+- Pendaftaran dari web umum dibatasi bersama untuk semua pengunjung (`MAKS_DAFTAR_ONLINE`: 40 per jam, 150 per hari), selain batas per alamat IP. Pendaftaran dari portal tidak dihitung dan tidak dibatasi.
+- Email dan nama akun Guru yang juga Admin hanya ikut berubah bila Admin atau SA yang menyetujui.
+- Periksa dulu di payroll dan THR menyebut orang yang rekeningnya berbeda dari slip terbit terakhirnya. Riwayat data gaji mencatat nama kolom yang berubah, tanpa isinya; riwayat pengaturan mencatat info pembayaran lama dan baru.
+- Jawaban API berisi data pribadi, gaji, dan bukti bayar memakai `Cache-Control: no-store`.

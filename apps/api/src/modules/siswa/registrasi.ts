@@ -1,4 +1,4 @@
-import { ALAMAT_MIN, approverPerProgram, canCreateRequest, canDecide, can, BULAN_TIPE, PRIVAT, TIPE_BAYAR, TIDAK_SEKOLAH, TIPE_DAFTAR, type MetodeBayar, type Role } from '@ecc/shared';
+import { ALAMAT_MIN, MAKS_DAFTAR_ONLINE, approverPerProgram, canCreateRequest, canDecide, can, BULAN_TIPE, PRIVAT, TIPE_BAYAR, TIDAK_SEKOLAH, TIPE_DAFTAR, type MetodeBayar, type Role } from '@ecc/shared';
 import { Router, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
@@ -54,6 +54,18 @@ const createSchema = z.object({
   setuju_promosi: z.boolean().default(false),
 });
 
+/**
+ * Batas bersama untuk web umum. Setiap pendaftaran boleh membawa bukti 2 MB, jadi jumlah seluruhnya ikut dibatasi, bukan hanya per alamat IP.
+ * Dipanggil sebelum pekerjaan berat, lalu sekali lagi dengan kunci di dalam transaksinya supaya kiriman bersamaan tidak lolos.
+ */
+async function cekKuotaOnline(db: Db, kunci = false) {
+  if (kunci) await db.query(`SELECT pg_advisory_xact_lock(hashtext('registrasi-online'))`);
+  const [x] = await db.query<{ sejam: number; sehari: number }>(
+    `SELECT count(*) FILTER (WHERE created_at > now() - interval '1 hour')::int AS sejam, count(*)::int AS sehari FROM registrasi WHERE requested_by IS NULL AND created_at > now() - interval '1 day'`);
+  if (x!.sejam >= MAKS_DAFTAR_ONLINE.sejam || x!.sehari >= MAKS_DAFTAR_ONLINE.sehari)
+    throw new AppError(429, 'TOO_MANY_REQUESTS', 'Pendaftaran online sedang sangat ramai. Coba lagi nanti, atau hubungi admin ECC supaya didaftarkan langsung.');
+}
+
 async function insertRegistrasi(db: Db, input: z.infer<typeof createSchema>, requestedBy: string | null, ip?: string) {
   const { programs: pilihanProgram, password, bukti, metode, buku_beli, setuju_promosi, ...bio } = input;
   validateBiodata(bio as Biodata);
@@ -79,6 +91,7 @@ async function insertRegistrasi(db: Db, input: z.infer<typeof createSchema>, req
   const passwordHash = await hashOptional(password);
   const buf = bukti ? decodeBukti(bukti) : null;
   return db.transaction(async (tx) => {
+    if (!requestedBy) await cekKuotaOnline(tx, true);
     // kiriman ganda (klik dua kali) dengan email yang sama diproses bergantian, lalu yang kedua ditolak
     await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`registrasi:${bio.email}`]);
     if (await emailTaken(tx, bio.email)) throw conflict('Email sudah terdaftar atau sedang diproses.', 'email');
@@ -209,6 +222,7 @@ export function publicRoutes(db: Db) {
     const input = createSchema.parse(req.body);
     if (!input.password) throw invalid('Wajib diisi', 'password');
     if (req.body?.setuju !== true) throw invalid('Anda harus menyetujui penggunaan data pribadi.', 'setuju');
+    await cekKuotaOnline(db);
     const out = await insertRegistrasi(db, input, null, req.ip);
     res.status(201).json({ kode: out.kode, biaya: out.biaya, total: out.total });
   }));
@@ -471,9 +485,10 @@ export function registrasiRoutes(db: Db) {
   r.put('/settings/all', h(async (req, res) => {
     if (!actorOf(req).roles.some((x) => x === 'SA' || x === 'Admin')) throw forbidden();
     const b = z.object({ biaya_registrasi: z.number().int().min(0).max(100_000_000), info_pembayaran: z.string().trim().max(1000), kontak_wa: z.string().trim().regex(/^(\+?\d{8,15})?$/, 'Isi nomor saja, contoh 6281234567890').optional() }).parse(req.body);
+    const lama = { biaya_registrasi: Number(await getSetting(db, 'biaya_registrasi')) || 0, info_pembayaran: await getSetting(db, 'info_pembayaran') };
     for (const [k, v] of Object.entries({ biaya_registrasi: String(b.biaya_registrasi), info_pembayaran: b.info_pembayaran, ...(b.kontak_wa !== undefined ? { kontak_wa: b.kontak_wa.replace(/^\+/, '') } : {}) }))
       await db.query(`INSERT INTO settings (key, value, updated_by) VALUES ($1,$2,$3) ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = now(), updated_by = $3`, [k, v, actorOf(req).userId]);
-    await audit(db, { actorId: actorOf(req).userId, action: 'settings_update', entity: 'settings', meta: { keys: ['biaya_registrasi', 'info_pembayaran', 'kontak_wa'] }, ip: req.ip });
+    await audit(db, { actorId: actorOf(req).userId, action: 'settings_update', entity: 'settings', meta: { keys: ['biaya_registrasi', 'info_pembayaran', 'kontak_wa'], ...(b.info_pembayaran !== (lama.info_pembayaran ?? '') ? { info_pembayaran: { dari: lama.info_pembayaran, menjadi: b.info_pembayaran } } : {}), ...(b.biaya_registrasi !== lama.biaya_registrasi ? { biaya_registrasi: { dari: lama.biaya_registrasi, menjadi: b.biaya_registrasi } } : {}) }, ip: req.ip });
     res.status(204).end();
   }));
   return r;

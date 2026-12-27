@@ -172,3 +172,20 @@ describe('hari raya berikutnya', () => {
     expect((await api('get', '/api/payroll/thr', 'hr')).body).toMatchObject({ total: 1, bisa_dibuka: true });
   });
 });
+
+describe('rekening yang diganti', () => {
+  it('disebut bila berbeda dari slip terbit terakhir, dan riwayatnya mencatat kolomnya tanpa isinya', async () => {
+    const { rekeningBerubah } = await import('../src/modules/payroll/berubah');
+    const p = (await one(`INSERT INTO payroll (bulan, status, principal_at) VALUES ('2031-01-01', 'disetujui', '2031-02-01') RETURNING id`)).id;
+    const q = (await one(`INSERT INTO payroll (bulan) VALUES ('2031-02-01') RETURNING id`)).id;
+    const slip = (id: string, k: string, no: string | null) => db.query(`INSERT INTO payroll_slip (payroll_id, pegawai_id, nama, jabatan, oleh_sa, bank, no_rekening) VALUES ($1,$2,$3,'Staff',false,'BCA',$4)`, [id, pg[k], k, no]);
+    for (const [k, a, b] of [['staff', '111', '222'], ['budi', '333', '333'], ['ani', null, '444'], ['hr', '555', null]] as const) { await slip(p, k, a); await slip(q, k, b); }
+    // Ani belum pernah punya slip dengan rekening di payroll ini; slip THR lamanya ikut dibandingkan
+    const lama = (await db.query(`SELECT 1 FROM thr_slip s JOIN thr t ON t.id = s.thr_id AND t.status = 'disetujui' WHERE s.pegawai_id = $1 AND s.ikut AND s.no_rekening IS NOT NULL`, [pg.ani])).length > 0;
+    expect(await rekeningBerubah(db, 'SELECT pegawai_id, nama, bank, no_rekening FROM payroll_slip WHERE payroll_id = $1', q)).toEqual(lama ? ['ani', 'staff'] : ['staff']);
+    const d = (await api('get', `/api/payroll/pegawai/${pg.staff}`, 'hr').expect(200)).body;
+    await api('put', `/api/payroll/pegawai/${pg.staff}`, 'hr', { mulai: awal(-40), bank: 'BCA', no_rekening: '9876543210' }).expect((r: any) => { if (r.status >= 300) throw new Error(JSON.stringify([r.body, d])); });
+    const { meta } = await one(`SELECT meta FROM audit_logs WHERE action = 'payroll_pegawai_ubah' ORDER BY id DESC LIMIT 1`);
+    expect(meta.kolom).toEqual(['no_rekening']); expect(JSON.stringify(meta)).not.toContain('9876543210');
+  });
+});

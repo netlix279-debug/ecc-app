@@ -18,7 +18,7 @@ import { Pager, usePaged } from '../paging';
 
 export interface ThrRingkas { id: string; hari_raya: HariRaya; nama: string; tanggal: string; tenggat: string; status: 'disiapkan' | 'diajukan' | 'disetujui'; catatan: string | null; diajukan_nama: string | null; diajukan_at: string | null; umum_nama: string | null; umum_at: string | null; principal_nama: string | null; principal_at: string | null; status_bayar: string | null; nomor_pengeluaran: string | null; pegawai: number }
 interface Orang { id: string; nama: string; jabatan: string; oleh_sa: boolean; ikut: boolean; sebab: string | null; alasan: string | null; masa: number; upah: number; upah_manual: number | null; tambah: number; kurang: number; bersih: number; tanda: string | null; lewat_batas: boolean }
-interface Rinci extends ThrRingkas { slip: Orang[]; total: number; peringatan: { tanpa_upah: string[]; kurang_data: { nama: string; n: number }[]; baru_berhenti: string[]; tanpa_rekening: string[] } | null; boleh_ubah: boolean; boleh_putus: boolean; tunggu_sa: boolean; boleh_bayar: boolean }
+interface Rinci extends ThrRingkas { slip: Orang[]; total: number; peringatan: { tanpa_upah: string[]; kurang_data: { nama: string; n: number }[]; baru_berhenti: string[]; rekening_berubah: string[]; tanpa_rekening: string[] } | null; boleh_ubah: boolean; boleh_putus: boolean; tunggu_sa: boolean; boleh_bayar: boolean }
 interface SlipHr extends SlipThr { ikut: boolean; ikut_manual: boolean | null; sebab: string | null; alasan: string | null; tanda: string | null; canWrite: boolean }
 
 const lunas = (t: ThrRingkas) => t.status === 'disetujui' && t.status_bayar === 'paid';
@@ -97,6 +97,7 @@ function PeriksaDulu({ p }: { p: NonNullable<Rinci['peringatan']> }) {
     ['upah', p.tanpa_upah.length > 0 && <>THR-nya masih 0 karena upahnya belum diketahui: {p.tanpa_upah.join(', ')}. Isi upah sebulannya, atau tandai tidak ikut.</>],
     ['data', p.kurang_data.length > 0 && <>Rata-rata upahnya belum mencakup seluruh masa kerja di 12 bulan terakhir: {p.kurang_data.map((x) => `${x.nama} (baru ${x.n} bulan)`).join(', ')}. Bila bulan sebelum memakai portal berbeda jauh, isi upah sebulannya sendiri.</>],
     ['berhenti', p.baru_berhenti.length > 0 && <>Berhenti kurang dari 30 hari sebelum hari raya: {p.baru_berhenti.join(', ')}. Pegawai tetap yang di-PHK masih berhak, jadi ikutkan bila begitu.</>],
+    ['ganti', p.rekening_berubah.length > 0 && <>Rekeningnya berbeda dari slip terakhir: {p.rekening_berubah.join(', ')}. Pastikan langsung ke orangnya sebelum uangnya dikirim.</>],
     ['rekening', p.tanpa_rekening.length > 0 && <>Belum ada nomor rekening: {p.tanpa_rekening.join(', ')}.</>],
   ] as [string, ReactNode][]).filter(([, x]) => x);
   if (!isi.length) return null;
