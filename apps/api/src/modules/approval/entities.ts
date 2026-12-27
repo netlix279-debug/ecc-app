@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import { checkPassword, PASSWORD_MIN_PORTAL } from '@ecc/shared';
 import { emailId, namaOrang, passwordBaru, phoneId, tanggalId } from '../../core/validators';
-import type { ApprovalObject, Module } from '@ecc/shared';
+import type { ApprovalObject, Module, Role } from '@ecc/shared';
 import type { Db } from '../../core/db';
 import { conflict, invalid } from '../../core/errors';
 import type { Kolom } from '../../core/scope';
 import { guruSibuk } from '../pertemuan/service';
-import { activateGuruAccount, attachGuruAccount, setGuruAccountActive, syncPendingGuruAccount } from './guru-account';
+import { activateGuruAccount, attachGuruAccount, cekEmailAkun, setGuruAccountActive, syncGuruAccount, syncPendingGuruAccount } from './guru-account';
 
 /** Level itu diajar guru dengan akun `p`. */
 const diajar = (level: string) => (p: string) => `EXISTS (SELECT 1 FROM jadwal jk JOIN guru gk ON gk.id = jk.guru_id WHERE jk.level_id = ${level} AND jk.status = 'approved' AND gk.user_id = ${p})`;
@@ -50,6 +50,7 @@ export interface EntityDef {
   onCreate?(tx: Db, id: string, d: Data, extra: Data): Promise<void>;
   onDraftUpdate?(tx: Db, id: string): Promise<void>;
   onApproveCreate?(tx: Db, id: string): Promise<void>;
+  onApproveUpdate?(tx: Db, id: string, kolom: string[], penyetuju: readonly Role[]): Promise<void>;
   onToggle?(tx: Db, id: string, active: boolean): Promise<void>;
   /** kolom angka yang juga berubah di luar approval: persetujuan menerapkan selisihnya, bukan menimpa nilai akhir */
   selisih?: string[];
@@ -141,12 +142,14 @@ export const guruDef: EntityDef = {
   onCreate: (tx, id, d, extra) => attachGuruAccount(tx, id, { nama: d.nama as string, email: d.email as string, password: extra.password as string }),
   onDraftUpdate: syncPendingGuruAccount,
   onApproveCreate: activateGuruAccount,
+  onApproveUpdate: syncGuruAccount,
   onToggle: setGuruAccountActive,
   search: `nama || ' ' || email || ' ' || coalesce(hp, '')`,
   summary: (d) => `Guru ${d.nama}`,
   async validate(db, d, selfId) {
     const rows = await db.query(`SELECT 1 FROM guru WHERE lower(email) = lower($1) AND ($2::uuid IS NULL OR id <> $2)`, [d.email, selfId ?? null]);
     if (rows.length) throw conflict('Email guru sudah terdaftar.', 'email');
+    if (selfId) await cekEmailAkun(db, selfId, d.email as string);
     const ids = d.program_ids as number[];
     if ((await db.query('SELECT 1 FROM programs WHERE id = ANY($1::int[])', [ids])).length !== ids.length) throw invalid('Program tidak ditemukan.', 'program_ids');
   },

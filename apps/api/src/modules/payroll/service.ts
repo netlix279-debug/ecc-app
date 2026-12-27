@@ -226,13 +226,16 @@ export async function totalKeluar(db: Db, payrollId: string): Promise<number> {
 export const lewatBatas = (x: Pick<JumlahSlip, 'tambah' | 'kurang'>) => x.kurang * 100 > x.tambah * MAKS_POTONGAN_PERSEN;
 export const labelBaris = (jenis: string) => BARIS_GAJI[jenis as keyof typeof BARIS_GAJI] ?? null;
 
+/** Akunnya sudah nonaktif atau dihapus, tetapi gajinya masih terus dihitung karena tanggal berhentinya kosong. Memakai alias `pg` dan `u`. */
+export const PERLU_BERHENTI = `(pg.id IS NOT NULL AND pg.selesai IS NULL AND u.status = 'inactive')`;
+
 /* ===================== YANG PERLU DIPERIKSA SEBELUM DIAJUKAN ===================== */
 export async function peringatan(db: Db, p: Payroll) {
   const akhir = akhirBulan(p.bulan), awal = await awalHitung(db, p.bulan);
   const [jam, tugas, pertemuan, pegawai, atur] = await Promise.all([
     jamBelumDibayar(db, awal, akhir), tugasBelumDibayar(db, awal, akhir), pertemuanAntara(db, null, awal, akhir),
-    db.query<{ user_id: string; guru_id: string | null; nama: string; mulai: string; selesai: string | null; rekening: boolean; honor: boolean; pokok: boolean }>(
-      `SELECT pg.user_id, coalesce(pg.guru_id, g.id) AS guru_id, u.name AS nama, pg.mulai::text AS mulai, pg.selesai::text AS selesai, pg.no_rekening IS NOT NULL AS rekening,
+    db.query<{ user_id: string; guru_id: string | null; nama: string; mulai: string; selesai: string | null; rekening: boolean; honor: boolean; pokok: boolean; perlu_berhenti: boolean }>(
+      `SELECT pg.user_id, coalesce(pg.guru_id, g.id) AS guru_id, u.name AS nama, pg.mulai::text AS mulai, pg.selesai::text AS selesai, pg.no_rekening IS NOT NULL AS rekening, ${PERLU_BERHENTI} AS perlu_berhenti,
               EXISTS (SELECT 1 FROM payroll_tarif t WHERE t.pegawai_id = pg.id AND t.jenis = 'honor_jam') AS honor, EXISTS (SELECT 1 FROM payroll_tarif t WHERE t.pegawai_id = pg.id AND t.jenis = 'gaji_pokok' AND t.nominal > 0) AS pokok
          FROM payroll_pegawai pg JOIN users u ON u.id = pg.user_id LEFT JOIN guru g ON g.user_id = pg.user_id ORDER BY u.name`),
     pengaturanGaji(db),
@@ -250,6 +253,7 @@ export async function peringatan(db: Db, p: Payroll) {
     petugas_tanpa_data: per(petugas.filter((x) => !pegawai.some((g) => g.user_id === x.user_id)), (x) => x.nama),
     insentif_belum_diisi: [...new Set(petugas.filter((x) => !atur.insentif[x.tugas] && pegawai.some((g) => g.user_id === x.user_id)).map((x) => TUGAS_UJIAN[x.tugas]))],
     tengah_bulan: pegawai.filter((x) => x.pokok && ((x.mulai > p.bulan && x.mulai <= akhir) || (x.selesai && x.selesai >= p.bulan && x.selesai < akhir))).map((x) => x.nama),
+    perlu_berhenti: pegawai.filter((x) => x.perlu_berhenti && x.mulai <= akhir).map((x) => x.nama),
     tanpa_rekening: pegawai.filter((x) => !x.rekening && x.mulai <= akhir && (!x.selesai || x.selesai >= p.bulan)).map((x) => x.nama),
   };
 }

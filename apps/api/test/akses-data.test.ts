@@ -81,7 +81,7 @@ describe('password buatan orang lain', () => {
   });
   it('password yang diubah pengelola berlaku sama; mengubah hal lain atau punya sendiri tidak', async () => {
     const flag = async (k: string) => (await one('SELECT ganti_password AS g FROM users WHERE id = $1', [uid[k]])).g;
-    await api('patch', `/api/access/users/${uid.guru2}`, 'admin', { name: 'Guru Dua' }).expect(204);
+    await api('patch', `/api/access/users/${uid.guru2}`, 'admin', { status: 'active' }).expect(204);
     expect(await flag('guru2')).toBe(false);
     await api('patch', `/api/access/users/${uid.guru2}`, 'admin', { password: 'Dibuatkan1234' }).expect(204);
     expect(await flag('guru2')).toBe(true);

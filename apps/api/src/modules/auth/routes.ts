@@ -117,6 +117,7 @@ export function authRoutes(db: Db) {
     // nama siswa mengikuti data siswanya, yang berubah lewat pengajuan
     if (req.auth!.roles.includes('Siswa')) throw forbidden('Ajukan perubahan nama lewat Data saya.');
     const { name } = z.object({ name: z.string().trim().min(1).max(120) }).strict().parse(req.body);
+    if ((await db.query('SELECT 1 FROM guru WHERE user_id = $1', [req.auth!.userId])).length) throw forbidden('Nama guru diubah lewat menu Guru. Minta Staff atau koordinator mengubahnya.');
     await updateProfile(db, req.auth!.userId, name, req.ip);
     res.json({ user: await loadProfil(db, req.auth!.userId) });
   }));

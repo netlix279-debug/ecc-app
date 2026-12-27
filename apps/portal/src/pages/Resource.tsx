@@ -3,6 +3,7 @@ import { KeyRound, Pencil, Power, PowerOff, Send } from 'lucide-react';
 import Aksi from '../components/Aksi';
 import { Drawer, ui } from '../components/Ui';
 import { useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { HARI, RESOURCES, STATUS_DATA, type Field, type Resource } from '../resources';
@@ -112,6 +113,16 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
     setError(''); setNotice('');
   };
 
+  // dari Akun pengguna: nama dan email yang sudah diketik di sana
+  const { state } = useLocation(), navigate = useNavigate();
+  const guruBaru = res.key === 'guru' ? (state as { guruBaru?: { nama: string; email: string } } | null)?.guruBaru : undefined;
+  useEffect(() => {
+    if (!guruBaru || !canWrite) return;
+    open('new'); setForm((s) => ({ ...s, ...guruBaru }));
+    navigate('.', { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guruBaru, canWrite]);
+
   const save = async (submit: boolean) => {
     fm.clear();
     await runForm(async () => {
@@ -165,7 +176,7 @@ export default function ResourcePage({ resource }: { resource: Resource['key'] }
       {editing && (
         <Drawer isian onClose={() => setEditing(null)}><form className="panel" noValidate onSubmit={fm.submit(() => save(true))}>
           <h2>{editing === 'new' ? `Tambah ${res.title.toLowerCase()}` : `Ubah ${res.title.toLowerCase()}`}</h2>
-          {editing !== 'new' && editing.status === 'approved' && <p className="muted">Perubahan perlu disetujui dulu. Data lama tetap berlaku sampai saat itu.</p>}
+          {editing !== 'new' && editing.status === 'approved' && <p className="muted">Perubahan perlu disetujui dulu. Data lama tetap berlaku sampai saat itu.{res.guruAccount && editing.user_id ? ' Nama dan email akunnya ikut berubah, jadi guru masuk dengan email yang baru.' : ''}</p>}
           {res.key === 'buku' && editing !== 'new' && editing.status === 'approved' && <p className="muted">Stok sekarang {editing.stok}. Stok diubah lewat tab Stock opname atau Pembelian.</p>}
           {res.key === 'buku' && isian.length < res.fields.length && <p className="muted">Harganya diisi Koordinator Program atau Admin saat menyetujui.</p>}
           {isianUntuk(editing).map((f) => (

@@ -479,3 +479,9 @@ Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan 
 ## Diskon di tagihan lunas (2026-12-27)
 - Keputusan pemilik: tagihan yang lunas karena dibayar terkunci, diskonnya tidak bisa ditambah, dikurangi, atau dihapus. Dibayar sebagian tetap boleh, paling banyak sebesar sisanya. Tagihan Rp 0 karena digratiskan tetap bisa diubah.
 - Berhak diskon setelah lunas: Koreksi "uang kembali" dulu, lalu diskon sebesar uang yang dikembalikan. Aturannya ada di `aturDiskon`, dipakai tagihan dan biaya peserta ujian.
+
+## Akun guru, data guru, dan data gaji (2026-12-27, tanpa migrasi)
+- Disetujui pemilik: data guru diisi sekali. Nama dan email akun mengikuti master guru setelah perubahannya disetujui (`syncGuruAccount`), jadi nama tidak bisa diubah dari Profil atau Akun pengguna. Akun yang juga SA, Principal, atau HR & Keuangan hanya ikut berubah bila SA yang menyetujui.
+- Setiap akun yang diberi peran Guru lewat Akun pengguna punya data guru (`pastikanDataGuru`). Untuk guru baru, portal mengarahkan ke formulir Guru.
+- Tab Data gaji memuat semua akun portal yang aktif; yang belum diisi bertanda "Belum diisi". Data gaji tetap terpisah dari master guru karena Admin dan Staff tidak boleh melihat gaji.
+- Akun nonaktif dengan tanggal berhenti kosong masuk antrean HR & Keuangan (`berhenti_kosong`). Tanggalnya tidak diisi sendiri, karena hari kerja terakhir bisa berbeda dari hari akunnya dinonaktifkan.

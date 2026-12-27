@@ -1,6 +1,6 @@
-import type { Role } from '@ecc/shared';
+import { canManageAccount, type Role } from '@ecc/shared';
 import type { Db } from '../../core/db';
-import { conflict } from '../../core/errors';
+import { conflict, forbidden } from '../../core/errors';
 import { insertUser } from '../access/service';
 import { clearReset } from '../auth/service';
 
@@ -32,6 +32,35 @@ export async function syncPendingGuruAccount(tx: Db, guruId: string) {
   const other = await findUser(tx, g.email);
   if (other && other.id !== g.user_id) throw conflict(EMAIL_DIPAKAI, 'email');
   await tx.query('UPDATE users SET name = $2, email = lower($3), updated_at = now() WHERE id = $1', [g.user_id, g.nama, g.email]);
+}
+
+/** Email akun yang sudah aktif ikut master guru, jadi email barunya tidak boleh milik akun lain. */
+export async function cekEmailAkun(db: Db, guruId: string, email: string) {
+  const [g] = await db.query<{ user_id: string | null; email: string }>('SELECT user_id, email FROM guru WHERE id = $1', [guruId]);
+  const other = g?.user_id && g.email.toLowerCase() !== email.toLowerCase() ? await findUser(db, email) : undefined;
+  if (other && other.id !== g!.user_id) throw conflict(EMAIL_DIPAKAI, 'email');
+}
+
+/** Perubahan nama atau email guru yang disetujui berlaku juga di akunnya. Akun yang dikelola SA hanya ikut berubah bila SA yang menyetujui. */
+export async function syncGuruAccount(tx: Db, guruId: string, kolom: string[], penyetuju: readonly Role[]) {
+  if (!kolom.includes('nama') && !kolom.includes('email')) return;
+  const [g] = await tx.query<{ nama: string; email: string; user_id: string; roles: Role[]; email_beda: boolean }>(
+    `SELECT g.nama, g.email, g.user_id, lower(g.email) <> lower(u.email) AS email_beda, ARRAY(SELECT r.code FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id)::text[] AS roles
+       FROM guru g JOIN users u ON u.id = g.user_id WHERE g.id = $1`, [guruId]);
+  if (!g) return;
+  if (!canManageAccount(['Admin'], g.roles) && !penyetuju.includes('SA')) throw forbidden('Akun guru ini juga dipakai sebagai SA, Principal, atau HR & Keuangan, jadi perubahan nama dan emailnya hanya bisa disetujui SA.');
+  await tx.query(`UPDATE users SET name = CASE WHEN $4 THEN $2 ELSE name END, email = CASE WHEN $5 THEN lower($3) ELSE email END, updated_at = now() WHERE id = $1`,
+    [g.user_id, g.nama, g.email, kolom.includes('nama'), kolom.includes('email')]);
+  if (kolom.includes('email') && g.email_beda) await clearReset(tx, g.user_id);
+}
+
+/** Akun yang diberi peran Guru lewat Akun pengguna langsung punya data guru, supaya bisa dipilih di jadwal. Program dan nomor HP dilengkapi di menu Guru. */
+export async function pastikanDataGuru(tx: Db, userId: string, actorId: string) {
+  if ((await tx.query('SELECT 1 FROM guru WHERE user_id = $1', [userId])).length) return;
+  const [ada] = await tx.query<{ id: string; user_id: string | null; status: string }>('SELECT g.id, g.user_id, g.status FROM guru g JOIN users u ON lower(u.email) = lower(g.email) WHERE u.id = $1', [userId]);
+  if (ada && (ada.user_id || ada.status !== 'approved')) throw conflict('Email ini sudah dipakai data guru yang belum aktif atau milik akun lain. Periksa dulu di menu Guru.', 'roles');
+  if (ada) await tx.query('UPDATE guru SET user_id = $2 WHERE id = $1', [ada.id, userId]);
+  else await tx.query(`INSERT INTO guru (nama, email, user_id, status, created_by) SELECT name, email, id, 'approved', $2 FROM users WHERE id = $1`, [userId, actorId]);
 }
 
 export async function activateGuruAccount(tx: Db, guruId: string) {

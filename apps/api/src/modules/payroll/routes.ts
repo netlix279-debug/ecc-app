@@ -12,7 +12,7 @@ import { hariIni, tanggalId } from '../../core/validators';
 import { rp } from '../kas/service';
 import { bulanLabel } from '../keuangan/service';
 import { geserHari, pertemuanAntara } from '../pertemuan/service';
-import { akhirBulan, harusDisiapkan, hitungPayroll, kunciPayroll, lewatBatas, pengaturanGaji, peringatan, plusBulan, segarkanDraft, SLIP_SQL, totalKeluar, type JumlahSlip, type Payroll } from './service';
+import { akhirBulan, harusDisiapkan, hitungPayroll, kunciPayroll, lewatBatas, pengaturanGaji, peringatan, PERLU_BERHENTI, plusBulan, segarkanDraft, SLIP_SQL, totalKeluar, type JumlahSlip, type Payroll } from './service';
 import { antreanThr, muatSlipThr, namaThr, segarkanThr, thrRoutes, type Thr } from './thr';
 
 const idSchema = z.guid();
@@ -55,6 +55,7 @@ export async function antreanPayroll(db: Db, a: AuthContext) {
       : await n(`SELECT count(*)::int AS n FROM payroll p WHERE status = 'diajukan' AND umum_at IS NULL AND diajukan_oleh IS DISTINCT FROM $1::uuid AND ${adaSlip(false)}`, [a.userId])),
     // baru mengingatkan setelah Payroll mulai dipakai
     payroll_siapkan: hr ? await n(`SELECT CASE WHEN EXISTS (SELECT 1 FROM payroll) AND NOT EXISTS (SELECT 1 FROM payroll WHERE bulan >= $1::date AND status <> 'disiapkan') THEN 1 ELSE 0 END AS n`, [plusBulan(bulanIni, -1)]) : 0,
+    berhenti_kosong: hr ? await n(`SELECT count(*)::int AS n FROM payroll_pegawai pg JOIN users u ON u.id = pg.user_id WHERE ${PERLU_BERHENTI}`) : 0,
     slip_terkunci: hr ? await n(`SELECT count(DISTINCT pg.id)::int AS n FROM payroll_pegawai pg JOIN users u ON u.id = pg.user_id AND u.status = 'active' AND u.deleted_at IS NULL AND u.slip_dibuka_at IS NULL
         WHERE EXISTS (SELECT 1 FROM payroll_slip s JOIN payroll p ON p.id = s.payroll_id AND p.status = 'disetujui' WHERE s.pegawai_id = pg.id)
            OR EXISTS (SELECT 1 FROM thr_slip s JOIN thr t ON t.id = s.thr_id AND t.status = 'disetujui' WHERE s.pegawai_id = pg.id AND s.ikut)`) : 0,
@@ -127,17 +128,21 @@ export function payrollRoutes(db: Db) {
   }
 
   /* ---------- data gaji ---------- */
-  const PEGAWAI_SQL = `SELECT pg.id, pg.user_id, u.name AS nama, u.email, u.deleted_at IS NOT NULL AS akun_dihapus, u.status AS status_akun, pg.jabatan, pg.mulai::text AS mulai, pg.selesai::text AS selesai, coalesce(pg.guru_id, g.id) IS NOT NULL AS guru,
+  const PEGAWAI_SQL = `SELECT pg.id, u.id AS user_id, u.name AS nama, u.email, u.deleted_at IS NOT NULL AS akun_dihapus, u.status AS status_akun, pg.jabatan, pg.mulai::text AS mulai, pg.selesai::text AS selesai, coalesce(pg.guru_id, g.id) IS NOT NULL AS guru,
       ARRAY(SELECT r.code FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id ORDER BY r.id)::text[] AS roles, u.slip_dibuka_at IS NULL AS slip_terkunci, u.ganti_password, u.slip_dibuka_at, bu.name AS slip_dibuka_oleh,
-      EXISTS (SELECT 1 FROM payroll_tarif t WHERE t.pegawai_id = pg.id AND t.jenis IN ('gaji_pokok','honor_jam') AND t.nominal > 0) AS ada_tarif, pg.no_rekening IS NOT NULL AS ada_rekening
-    FROM payroll_pegawai pg JOIN users u ON u.id = pg.user_id LEFT JOIN guru g ON g.user_id = pg.user_id LEFT JOIN users bu ON bu.id = u.slip_dibuka_oleh`;
+      EXISTS (SELECT 1 FROM payroll_tarif t WHERE t.pegawai_id = pg.id AND t.jenis IN ('gaji_pokok','honor_jam') AND t.nominal > 0) AS ada_tarif, pg.no_rekening IS NOT NULL AS ada_rekening,
+      ${PERLU_BERHENTI} AS perlu_berhenti
+    FROM users u LEFT JOIN payroll_pegawai pg ON pg.user_id = u.id LEFT JOIN guru g ON g.user_id = u.id LEFT JOIN users bu ON bu.id = u.slip_dibuka_oleh`;
   const CALON = `u.status = 'active' AND u.deleted_at IS NULL AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.code NOT IN ('Siswa','Publik')) AND NOT EXISTS (SELECT 1 FROM payroll_pegawai x WHERE x.user_id = u.id)`;
 
+  /** Semua orang yang akunnya aktif, termasuk yang data gajinya belum diisi (`id` null), dan pegawai lama. */
   r.get('/pegawai', authorize('payroll', 'read'), h(async (req, res) => {
-    const pq = pageQuery.parse(req.query), args: unknown[] = [];
-    const w = pq.q ? `WHERE u.name ILIKE $${args.push(likePattern(pq.q))} OR u.email ILIKE $1` : '';
-    const [c] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM payroll_pegawai pg JOIN users u ON u.id = pg.user_id ${w}`, args);
-    const items = await db.query(`${PEGAWAI_SQL} ${w} ORDER BY (pg.selesai IS NOT NULL AND pg.selesai < now()::date), u.name, pg.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+    const pq = pageQuery.parse(req.query), args: unknown[] = [], syarat = [`(pg.id IS NOT NULL OR (${CALON}))`];
+    if (pq.q) syarat.push(`(u.name ILIKE $${args.push(likePattern(pq.q))} OR u.email ILIKE $1)`);
+    if (req.query.isi === 'belum') syarat.push('pg.id IS NULL');
+    const w = `WHERE ${syarat.join(' AND ')}`;
+    const [c] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM users u LEFT JOIN payroll_pegawai pg ON pg.user_id = u.id ${w}`, args);
+    const items = await db.query(`${PEGAWAI_SQL} ${w} ORDER BY (pg.selesai IS NOT NULL AND pg.selesai < now()::date), u.name, u.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     const [b] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM users u WHERE ${CALON}`);
     res.json({ ...paged(items, c!.n, pq), canWrite: can(actorOf(req).roles, 'payroll', 'update') !== null, belum_ada_data: b!.n });
   }));

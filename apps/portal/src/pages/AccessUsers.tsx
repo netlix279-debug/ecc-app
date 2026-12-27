@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Power, PowerOff, Trash2, Undo2, UserCog } from 'lucide-react';
 import Aksi from '../components/Aksi';
 import { PASSWORD_MIN_PORTAL, ROLES, ROLE_LABEL, canManageAccount, peringatanGabungPeran, type Role } from '@ecc/shared';
@@ -49,6 +50,7 @@ function RoleDialog({ r, lk, bolehPeran, onClose, onSave }: { r: Row; lk: Lookup
           {PERAN_STAF.filter(bolehPeran).map((x) => <label key={x} className="check"><input type="checkbox" checked={roles.includes(x)} onChange={() => setRoles(roles.includes(x) ? roles.filter((y) => y !== x) : [...roles, x])} />{ROLE_LABEL[x]}</label>)}
         </fieldset>
         <PilihPegangan roles={roles} nilai={p} onChange={setP} lk={lk} />
+        {roles.includes('Guru') && !r.roles.includes('Guru') && <p className="notice">Data gurunya ikut dibuat bila belum ada. Lengkapi program dan nomor HP-nya di menu Guru.</p>}
         {peringatanGabungPeran(roles) && <p className="peringatan" role="status">{peringatanGabungPeran(roles)}</p>}
         {kurang && <small className="field-error" role="alert">{kurang}</small>}
         <div className="actions end"><button onClick={onClose}>Batal</button><button className="primary" disabled={!!kurang || sama} onClick={() => onSave(roles, p)}>Simpan peran</button></div>
@@ -60,6 +62,7 @@ function RoleDialog({ r, lk, bolehPeran, onClose, onSave }: { r: Row; lk: Lookup
 
 export default function AccessUsers() {
   const { user, allowed } = useAuth();
+  const navigate = useNavigate();
   const [error, setError] = useState('');
   const [creating, setCreating] = useState(false);
   const [role, setRole] = useState<Row | null>(null);
@@ -87,6 +90,9 @@ export default function AccessUsers() {
     list.reload();
   });
   const patch = (id: string, body: object) => run(() => api(`/access/users/${id}`, { method: 'PATCH', body: JSON.stringify(body) }));
+  /** Guru baru diisi sekali di menu Guru, yang sekaligus membuat akunnya. */
+  const hanyaGuru = form.roles.join() === 'Guru';
+  const keFormGuru = () => navigate('/guru', { state: { guruBaru: { nama: form.name, email: form.email } } });
   const canCreate = allowed('access', 'create');
   // sama dengan aturan server: akun SA dan pemberian peran SA hanya untuk SA
   const kelola = (r: Row) => canManageAccount(user?.roles ?? [], r.roles);
@@ -114,9 +120,11 @@ export default function AccessUsers() {
           </fieldset>
           <PilihPegangan roles={form.roles} nilai={form} onChange={(p) => { fm.clear(); setForm({ ...form, ...p }); }} lk={lk} />
           {peringatanGabungPeran(form.roles) && <p className="peringatan" role="status">{peringatanGabungPeran(form.roles)}</p>}
+          {hanyaGuru && <p className="notice">Guru baru diisi di menu Guru. Akunnya dibuat sekaligus, dan nama serta email yang sudah Anda ketik ikut terbawa.</p>}
+          {form.roles.includes('Guru') && !hanyaGuru && <p className="notice">Data gurunya ikut dibuat. Lengkapi program dan nomor HP-nya di menu Guru.</p>}
           {fm.errors.roles && <small className="field-error" role="alert">{fm.errors.roles}</small>}
           {fm.error && <p className="error" role="alert">{fm.error}</p>}
-          <div className="actions"><button className="primary" disabled={!form.roles.length || fm.busy}>Simpan akun</button><button type="button" onClick={() => { fm.clear(); setCreating(false); }}>Batal</button></div>
+          <div className="actions">{hanyaGuru ? <button type="button" className="primary" onClick={keFormGuru}>Lanjut ke formulir guru</button> : <button className="primary" disabled={!form.roles.length || fm.busy}>Simpan akun</button>}<button type="button" onClick={() => { fm.clear(); setCreating(false); }}>Batal</button></div>
         </form></Drawer>
       )}
       <div className="toolbar"><SearchBox value={list.q} onChange={list.setQ} placeholder="Cari nama atau email…" />{canCreate && <button className="primary" onClick={() => setCreating(true)}>Tambah akun</button>}</div>

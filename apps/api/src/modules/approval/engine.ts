@@ -320,6 +320,7 @@ export async function decide(
             WHERE id = $1${[...beda.keys()].map((c) => ` AND ${c} + $${cols.indexOf(c) + 2} >= 0`).join('')} RETURNING id`,
           [req.entity_id, ...cols.map((c) => beda.get(c) ?? data[c] ?? null)]);
         if (!ok) throw conflict('Data baru saja berubah. Muat ulang, lalu coba lagi.');
+        await def.onApproveUpdate?.(tx, req.entity_id, cols, actor.roles);
       } else if (req.action === 'deactivate') {
         const why = await def.blockDeactivate?.(tx, req.entity_id);
         if (why) throw conflict(why);

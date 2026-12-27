@@ -50,6 +50,7 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] SA mengubah level/buku/guru/jadwal lalu menyetujuinya sendiri: berhasil. Admin melakukan hal sama: berhasil. Berlaku juga untuk pendaftaran yang dibuat di portal.
 - [ ] Login sebagai Admin: Akun pengguna bisa membuat, mengubah peran, menonaktifkan, menghapus, dan mereset akun lain. Baris akun SA tidak punya tombol, dan pilihan peran SA tidak ada.
 - [ ] Setujui semua di Persetujuan, tab Ubah data siswa, Cuti, Data master, Pesan, Pengingat tagihan, dan Usulan tarif: popup menampilkan daftarnya termasuk buatan sendiri, yang gagal tetap menunggu dengan alasannya. Di tab Pendaftaran dan Pembayaran siswa tombolnya tidak ada.
+- [ ] Akun pengguna, Tambah akun, pilih peran Guru saja: diarahkan ke formulir Guru dengan nama dan email terisi. Setelah nama atau email guru diubah dan disetujui, akunnya ikut berubah.
 - [ ] Tambah guru (dengan password awal): akun muncul di Akun pengguna sebagai "Menunggu data guru disetujui", belum bisa masuk; setelah disetujui bisa masuk.
 - [ ] Angka di menu Persetujuan sama dengan jumlah di tab-tabnya; baris di Perlu dikerjakan dan kotak angka di Beranda bisa diklik.
 - [ ] Front Office: tombol Pendaftaran baru, Terima pembayaran, Jual buku, Cari siswa, dan Tutup buku di Beranda langsung membuka halamannya.
@@ -106,6 +107,7 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 
 ## Payroll, slip gaji, dan petugas ujian
 - [ ] Admin, Front Office, Staff, koordinator, dan guru tidak punya menu Payroll. Semua punya Slip gaji, dan hanya melihat miliknya sendiri. Admin melihat gaji hanya sebagai satu jumlah di Pengeluaran.
+- [ ] Guru dinonaktifkan: HR & Keuangan mendapat pengingat, dan barisnya di Data gaji bertanda "Isi tanggal berhenti" sampai tanggalnya diisi.
 - [ ] HR & Keuangan mengisi data gaji dan tarif, lalu Mulai payroll pertama. Honor guru sama dengan jumlah pertemuan yang absensinya terisi dikali jam dan tarifnya; guru pengganti dibayar dengan tarifnya sendiri.
 - [ ] Pertemuan tanpa absensi tampil di kotak Periksa dulu, dan di halaman Slip gaji gurunya.
 - [ ] Potongan yang membuat total di atas 50% ditolak. Bonus tanpa keterangan ditolak.
