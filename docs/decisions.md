@@ -444,6 +444,9 @@ Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan 
 - Kabar langsung untuk siswa hanya dikirim ke siswa yang datanya berubah. Daftarnya di `core/penerima.ts`. Ini hanya mengurangi pemuatan ulang, bukan hak akses. Rute yang belum didaftarkan di sana tetap dikabarkan ke semua siswa, jadi rute baru tidak pernah terlewat, hanya kurang hemat.
 - Perubahan untuk banyak siswa sekaligus (tagihan bulanan, API baru dinyalakan) membawa tanda `luas`; browser menunggu waktu acak sampai 5 detik sebelum memuat ulang. Akun yang hanya Guru tidak dikabari soal keuangan, pengeluaran, dan tutup buku.
 - Kode tiap halaman diunduh saat dibuka lewat `halaman()` di `packages/ui`, dan halaman lain disiapkan saat browser menganggur. Bila berkasnya sudah diganti rilis baru, tab memuat ulang sendiri satu kali. Halaman baru didaftarkan di `App.tsx` dengan cara yang sama, dan komponen lain tidak mengimpor dari berkas halaman hanya untuk satu fungsi kecil, karena seluruh halamannya ikut terunduh.
+- Uji ulang 2026-12-27: database ada di server lain, jadi yang menentukan lama proses massal adalah banyaknya perintah, bukan beratnya. Pesan ke banyak siswa (`dispatchPesan`), raport satu level (`buildSnapshots`), peserta ujian (`createUjianTagihanMassal`), dan slip payroll (`hitungPayroll`) menulis semua barisnya dengan satu perintah. Proses baru untuk banyak siswa atau pegawai mengikuti pola ini, bukan satu perintah per orang.
+- `pertemuanAntara` dipakai lonceng di setiap halaman, jadi query itu yang paling sering membebani database. Ukur lagi bila diubah. Untuk mencari absensi yang belum diisi di semua kelas, pakai `belumTerisi`.
+- Koneksi database paling banyak 10 per server (sebelumnya 5).
 
 ## Perbaikan dari tes negatif (2026-12-26, tanpa migrasi)
 - Bukti pendaftaran disimpan dengan syarat statusnya masih menunggu atau perlu revisi, dalam satu UPDATE (`simpanBukti`), jadi pendaftaran yang sudah diputuskan tidak bisa terbuka lagi.

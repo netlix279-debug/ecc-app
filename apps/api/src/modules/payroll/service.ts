@@ -126,7 +126,9 @@ export async function hitungPayroll(tx: Db, p: Payroll) {
   const jam = await jamBelumDibayar(tx, awal, akhir), tugas = await tugasBelumDibayar(tx, awal, akhir), atur = await pengaturanGaji(tx);
   const slipLama = await tx.query<{ id: string; pegawai_id: string; manual: boolean }>('SELECT s.id, s.pegawai_id, EXISTS (SELECT 1 FROM payroll_baris b WHERE b.slip_id = s.id) AS manual FROM payroll_slip s WHERE s.payroll_id = $1', [p.id]);
 
-  const baris: BarisBaru[] = [], jamBaru: object[] = [], insentifBaru: object[] = [];
+  // `slip_id` diisi setelah semua slip disimpan sekaligus
+  type Milik<T = Record<string, unknown>> = T & { pegawai_id: string };
+  const slipBaru: object[] = [], slipHapus: string[] = [], baris: Milik<Omit<BarisBaru, 'slip_id'>>[] = [], jamBaru: Milik[] = [], insentifBaru: Milik[] = [];
   for (const g of pegawai) {
     const t = tarif.filter((x) => x.pegawai_id === g.id);
     const bekerja = g.mulai <= akhir && (!g.selesai || g.selesai >= p.bulan);
@@ -179,29 +181,33 @@ export async function hitungPayroll(tx: Db, p: Payroll) {
     const kasbon = pinjaman.filter((x) => x.pegawai_id === g.id && x.cicilan > 0 && x.jumlah > x.dibayar);
     const ada = slipLama.find((x) => x.pegawai_id === g.id);
     // yang sudah berhenti hanya mendapat slip bila masih ada yang harus dibayarkan
-    if (!bekerja && !isi.length && !ada?.manual) { if (ada) await tx.query('DELETE FROM payroll_slip WHERE id = $1', [ada.id]); continue; }
+    if (!bekerja && !isi.length && !ada?.manual) { if (ada) slipHapus.push(ada.id); continue; }
     for (const x of kasbon) {
       const jumlah = Math.min(x.cicilan, x.jumlah - x.dibayar), sisa = x.jumlah - x.dibayar - jumlah;
       tulis({ arah: 'kurang', jenis: 'cicilan', keterangan: `Cicilan kasbon: ${x.keterangan}`, hitungan: `Cicilan ${x.kali + 1} dari ${x.kali + 1 + Math.ceil(sisa / x.cicilan)}, ${sisa ? `sisa ${rp(sisa)}` : 'lunas'}`, jumlah, pinjaman_id: x.id });
     }
 
     const jabatan = g.jabatan || g.roles.map((r) => ROLE_LABEL[r]).join(', ') || 'Pegawai';
-    const [s] = await tx.query<{ id: string }>(
-      `INSERT INTO payroll_slip (payroll_id, pegawai_id, nama, jabatan, bank, no_rekening, atas_nama, oleh_sa) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-       ON CONFLICT (payroll_id, pegawai_id) DO UPDATE SET nama = $3, jabatan = $4, bank = $5, no_rekening = $6, atas_nama = $7, oleh_sa = $8 RETURNING id`,
-      [p.id, g.id, g.nama, jabatan, g.bank, g.no_rekening, g.atas_nama, g.roles.includes('Principal')]);
-    isi.forEach((x, i) => baris.push({ ...x, slip_id: s!.id, urutan: i }));
-    for (const x of jamSaya) jamBaru.push({ jadwal_id: x.jadwal_id, tanggal: x.tanggal, slip_id: s!.id, kelas: x.kelas, pengganti: x.pengganti, menit: x.menit, menit_jatah: x.menit_jatah, tarif: x.tarif, jumlah: x.jumlah });
-    for (const x of tugasSaya) insentifBaru.push({ ...x, slip_id: s!.id });
+    slipBaru.push({ pegawai_id: g.id, nama: g.nama, jabatan, bank: g.bank, no_rekening: g.no_rekening, atas_nama: g.atas_nama, oleh_sa: g.roles.includes('Principal') });
+    isi.forEach((x, i) => baris.push({ ...x, pegawai_id: g.id, urutan: i }));
+    for (const x of jamSaya) jamBaru.push({ jadwal_id: x.jadwal_id, tanggal: x.tanggal, pegawai_id: g.id, kelas: x.kelas, pengganti: x.pengganti, menit: x.menit, menit_jatah: x.menit_jatah, tarif: x.tarif, jumlah: x.jumlah });
+    for (const x of tugasSaya) insentifBaru.push({ ...x, pegawai_id: g.id });
   }
+  if (slipHapus.length) await tx.query('DELETE FROM payroll_slip WHERE id = ANY($1::uuid[])', [slipHapus]);
+  const slip = new Map(!slipBaru.length ? [] : (await tx.query<{ id: string; pegawai_id: string }>(
+    `INSERT INTO payroll_slip (payroll_id, pegawai_id, nama, jabatan, bank, no_rekening, atas_nama, oleh_sa)
+     SELECT $1, x.* FROM jsonb_to_recordset($2::jsonb) AS x(pegawai_id uuid, nama text, jabatan text, bank text, no_rekening text, atas_nama text, oleh_sa boolean)
+     ON CONFLICT (payroll_id, pegawai_id) DO UPDATE SET nama = EXCLUDED.nama, jabatan = EXCLUDED.jabatan, bank = EXCLUDED.bank, no_rekening = EXCLUDED.no_rekening, atas_nama = EXCLUDED.atas_nama, oleh_sa = EXCLUDED.oleh_sa
+     RETURNING id, pegawai_id`, [p.id, JSON.stringify(slipBaru)])).map((x) => [x.pegawai_id, x.id] as const));
+  const berslip = (xs: { pegawai_id: string }[]) => JSON.stringify(xs.map((x) => ({ ...x, slip_id: slip.get(x.pegawai_id) })));
   if (baris.length) await tx.query(
     `INSERT INTO payroll_baris (slip_id, arah, jenis, keterangan, hitungan, jumlah, pinjaman_id, tanda, urutan, otomatis)
-     SELECT slip_id, arah, jenis, keterangan, hitungan, jumlah, pinjaman_id, tanda, urutan, true FROM jsonb_to_recordset($1::jsonb) AS x(slip_id uuid, arah text, jenis text, keterangan text, hitungan text, jumlah bigint, pinjaman_id uuid, tanda text, urutan int)`, [JSON.stringify(baris)]);
+     SELECT slip_id, arah, jenis, keterangan, hitungan, jumlah, pinjaman_id, tanda, urutan, true FROM jsonb_to_recordset($1::jsonb) AS x(slip_id uuid, arah text, jenis text, keterangan text, hitungan text, jumlah bigint, pinjaman_id uuid, tanda text, urutan int)`, [berslip(baris)]);
   if (jamBaru.length) await tx.query(
     `INSERT INTO payroll_jam (jadwal_id, tanggal, slip_id, kelas, pengganti, menit, menit_jatah, tarif, jumlah)
-     SELECT * FROM jsonb_to_recordset($1::jsonb) AS x(jadwal_id uuid, tanggal date, slip_id uuid, kelas text, pengganti boolean, menit int, menit_jatah int, tarif bigint, jumlah bigint)`, [JSON.stringify(jamBaru)]);
+     SELECT * FROM jsonb_to_recordset($1::jsonb) AS x(jadwal_id uuid, tanggal date, slip_id uuid, kelas text, pengganti boolean, menit int, menit_jatah int, tarif bigint, jumlah bigint)`, [berslip(jamBaru)]);
   if (insentifBaru.length) await tx.query(
-    'INSERT INTO payroll_insentif (slip_id, petugas_id, siswa_id, jumlah) SELECT slip_id, petugas_id, siswa_id, jumlah FROM jsonb_to_recordset($1::jsonb) AS x(slip_id uuid, petugas_id uuid, siswa_id uuid, jumlah bigint)', [JSON.stringify(insentifBaru)]);
+    'INSERT INTO payroll_insentif (slip_id, petugas_id, siswa_id, jumlah) SELECT slip_id, petugas_id, siswa_id, jumlah FROM jsonb_to_recordset($1::jsonb) AS x(slip_id uuid, petugas_id uuid, siswa_id uuid, jumlah bigint)', [berslip(insentifBaru)]);
 }
 /** Dipanggil setelah data gaji, tarif, kasbon, atau pengaturan berubah, supaya yang sedang disiapkan selalu memakai angka terbaru. */
 export async function segarkanDraft(tx: Db) {
@@ -234,7 +240,7 @@ export const PERLU_BERHENTI = `(pg.id IS NOT NULL AND pg.selesai IS NULL AND u.s
 export async function peringatan(db: Db, p: Payroll) {
   const akhir = akhirBulan(p.bulan), awal = await awalHitung(db, p.bulan);
   const [jam, tugas, pertemuan, pegawai, atur, berubah] = await Promise.all([
-    jamBelumDibayar(db, awal, akhir), tugasBelumDibayar(db, awal, akhir), pertemuanAntara(db, null, awal, akhir),
+    jamBelumDibayar(db, awal, akhir), tugasBelumDibayar(db, awal, akhir), pertemuanAntara(db, null, awal, akhir, true),
     db.query<{ user_id: string; guru_id: string | null; nama: string; mulai: string; selesai: string | null; rekening: boolean; honor: boolean; pokok: boolean; perlu_berhenti: boolean }>(
       `SELECT pg.user_id, coalesce(pg.guru_id, g.id) AS guru_id, u.name AS nama, pg.mulai::text AS mulai, pg.selesai::text AS selesai, pg.no_rekening IS NOT NULL AS rekening, ${PERLU_BERHENTI} AS perlu_berhenti,
               EXISTS (SELECT 1 FROM payroll_tarif t WHERE t.pegawai_id = pg.id AND t.jenis = 'honor_jam') AS honor, EXISTS (SELECT 1 FROM payroll_tarif t WHERE t.pegawai_id = pg.id AND t.jenis = 'gaji_pokok' AND t.nominal > 0) AS pokok
@@ -246,7 +252,7 @@ export async function peringatan(db: Db, p: Payroll) {
   const petugas = [...new Map(tugas.map((x) => [x.petugas_id, x])).values()];
   return {
     honor_berubah: berubah,
-    belum_absensi: pertemuan.filter((x) => !x.terisi && !x.libur && !x.ditiadakan && x.siswa > 0).map((x) => ({ tanggal: x.tanggal, guru: x.guru, kelas: `${x.program} ${x.level} ${x.jam_mulai.replace(':', '.')}` })),
+    belum_absensi: pertemuan.filter((x) => x.siswa > 0).map((x) => ({ tanggal: x.tanggal, guru: x.guru, kelas: `${x.program} ${x.level} ${x.jam_mulai.replace(':', '.')}` })),
     guru_tanpa_data: per(jam.filter((x) => !punya(x.guru_id)), (x) => x.guru),
     // guru bergaji pokok tanpa tarif honor memang dibayar lewat gaji pokoknya saja
     tanpa_tarif: per(jam.filter((x) => { const g = punya(x.guru_id); return g && !g.honor && !g.pokok; }), (x) => x.guru),
