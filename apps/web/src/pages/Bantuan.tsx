@@ -21,6 +21,7 @@ const SISWA: [string, ReactNode][] = [
   ['Berapa sisa pertemuan kelas privat saya?', <>Lihat di <Link to="/akun/beranda">Home</Link>. Sisanya berkurang hanya setelah Anda hadir. Saat tersisa 2 pertemuan atau kurang, muncul tombol Beli paket berikutnya.</>],
   ['Saya tidak bisa datang ke kelas privat', <>Pertemuannya tidak hangus. Hubungi admin untuk menentukan waktu penggantinya. Jadwal barunya tampil di <Link to="/akun/kalender">Kalender</Link>.</>],
   ['Di mana saya melihat nilai?', <>Buka <Link to="/akun/raport">Raport</Link> untuk raport yang sudah terbit, dan <Link to="/akun/ujian">Ujian atau Try Out</Link> untuk hasilnya.</>],
+  ['Bagaimana cara ikut ujian atau try out?', <>Buka <Link to="/akun/ujian">Ujian atau Try Out</Link>, lalu tekan Daftar di ujian yang ingin diikuti. Bila berbiaya, tagihannya muncul di <Link to="/akun/tagihan">Tagihan</Link>.</>],
   ['Bagaimana cara cuti?', <>Buka <Link to="/akun/cuti">Cuti</Link>, pilih tanggal mulai dan lamanya, lalu ajukan. Bila cuti mulai di tengah bulan, bulan itu tetap ditagih penuh. Bebas biaya kursus mulai tanggal 1 berikutnya, paling lama 2 bulan. Saat siap belajar lagi, tekan Masuk lagi di halaman yang sama.</>],
   ['Apa yang terjadi bila cuti lebih dari 2 bulan?', <>Akun menjadi nonaktif. Hubungi admin dan bayar biaya pendaftaran lagi supaya akun aktif kembali.</>],
   ['Data saya salah', <>Buka <Link to="/akun/profil">Data saya</Link> dan ajukan perubahannya. Data berubah setelah disetujui admin.</>],
