@@ -67,6 +67,11 @@ describe('tagihan', () => {
     expect(d).toMatchObject({ sisa: 0, jumlah: 100000, diskon: 0, dibayar: 100000, diskon_alasan: null });
     expect(d.pembayaran.find((x: any) => x.id === balik).dibatalkan).toBe(true);
     await koreksi({ pembayaran_id: balik, jenis: 'salah_catat', jumlah: 0 }).expect(409);
+    // baris pemulihannya bukan pembayaran baru: tanpa kwitansi, tidak bisa dikoreksi atau dikembalikan lagi
+    const pulih = d.pembayaran.find((x: any) => x.pemulihan);
+    expect(pulih.jumlah).toBe(25000);
+    await koreksi({ pembayaran_id: pulih.id, jenis: 'uang_kembali', jumlah: 25000 }).expect(404);
+    expect((await get(`/keuangan/kwitansi?q=${d.nomor}`)).items.map((x: any) => x.jumlah).sort()).toEqual([40000, 60000]);
     await koreksi({ pembayaran_id: asal, jenis: 'uang_kembali', jumlah: 60000 }).expect(201); // uangnya utuh lagi
   });
   it('uang kembali yang salah catat tidak bisa dibatalkan setelah tagihannya dibayar lagi', async () => {

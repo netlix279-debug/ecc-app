@@ -168,7 +168,8 @@ export function pengeluaranRoutes(db: Db) {
       db.query(`SELECT b.id, b.jumlah::float8 AS jumlah, b.sumber, b.tanggal::text AS tanggal, b.tanggal_buku::text AS tanggal_buku, b.catatan, u.name AS dicatat_oleh, k.jenis AS jenis_koreksi,
           EXISTS (SELECT 1 FROM pengeluaran_bayar y JOIN koreksi_kas ky ON ky.id = y.koreksi_id WHERE y.membalik = b.id AND ky.jenis = 'salah_catat')
             OR (b.jumlah < 0 AND EXISTS (SELECT 1 FROM koreksi_kas kx WHERE kx.pengeluaran_bayar_id = b.id AND kx.jenis = 'salah_catat' AND kx.status = 'approved')) AS dibatalkan,
-          EXISTS (SELECT 1 FROM koreksi_kas kt WHERE kt.pengeluaran_bayar_id = b.id AND kt.status = 'pending') AS menunggu_koreksi
+          EXISTS (SELECT 1 FROM koreksi_kas kt WHERE kt.pengeluaran_bayar_id = b.id AND kt.status = 'pending') AS menunggu_koreksi,
+          b.jumlah > 0 AND EXISTS (SELECT 1 FROM pengeluaran_bayar pa WHERE pa.id = k.pengeluaran_bayar_id AND pa.jumlah < 0) AS pemulihan
         FROM pengeluaran_bayar b LEFT JOIN users u ON u.id = b.dicatat_oleh LEFT JOIN koreksi_kas k ON k.id = b.koreksi_id WHERE b.pengeluaran_id = $1 ORDER BY b.created_at, b.id`, [x.id]),
       db.query('SELECT b.id, b.nama, b.tipe, u.name AS oleh, b.created_at FROM pengeluaran_bukti b LEFT JOIN users u ON u.id = b.diunggah_oleh WHERE b.pengeluaran_id = $1 ORDER BY b.created_at', [x.id]),
     ]);
