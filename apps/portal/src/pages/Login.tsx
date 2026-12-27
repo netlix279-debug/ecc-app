@@ -21,7 +21,7 @@ export default function Login() {
     <AuthSplit brand="ECC Portal" headline="Kelola kursus dengan lebih rapi dan cepat." lead="Satu tempat untuk pendaftaran, kegiatan belajar, dan keuangan lembaga Anda." points={POINTS}
       footLeft="Lembaga kursus Bahasa Inggris, Bimbel, dan Coding" footMain="Siswa masuk lewat halaman siswa, bukan portal ini.">
       <form className="login-card" onSubmit={f.submit(() => login(email, password))} noValidate>
-          <h2>Selamat datang kembali</h2>
+          <h1>Selamat datang kembali</h1>
           <p className="lc-sub">Masuk dengan akun staf Anda untuk melanjutkan.</p>
           {f.error && <div className="lc-alert" role="alert"><AlertCircle size={18} /><div><strong>Belum bisa masuk</strong><span>{f.error}</span></div></div>}
           <Field label="Email" name="email" error={f.errors.email}>

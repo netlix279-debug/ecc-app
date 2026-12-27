@@ -24,9 +24,9 @@ export default function Profile() {
         <h2>Data akun</h2>
         <div className="field"><label htmlFor="p-email">Email</label><input id="p-email" value={user.email} disabled /></div>
         <div className="field"><label htmlFor="p-role">Peran</label><input id="p-role" value={user.roles.map((r) => ROLE_LABEL[r]).join(', ')} disabled /></div>
-        <Field label="Nama" name="name" error={f1.errors.name}><input required data-kind="nama" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label="Nama" name="name" hint={user.data_guru ? 'Mengikuti data guru. Minta Staff atau koordinator bila perlu diubah.' : undefined} error={f1.errors.name}><input disabled={user.data_guru} required data-kind="nama" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></Field>
         {f1.error && <p className="error" role="alert">{f1.error}</p>}{ok1 && <p className="ok" role="status">{ok1}</p>}
-        <button className="primary" disabled={f1.busy}>Simpan</button>
+        {!user.data_guru && <button className="primary" disabled={f1.busy}>Simpan</button>}
       </form>
       <form className="panel narrow" noValidate onSubmit={f2.submit(async () => {
         setOk2('');

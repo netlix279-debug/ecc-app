@@ -7,7 +7,7 @@ import DaftarUlang from '../components/DaftarUlang';
 import JadwalSiswa from '../components/JadwalSiswa';
 import { Drawer, ui } from '../components/Ui';
 import { KartuSiswa } from './Tagihan';
-import { IsianSekolah, tgl, useSekolah } from '@ecc/ui';
+import { IsianSekolah, rupiah as rp, tgl, useSekolah } from '@ecc/ui';
 import { BarisKosong } from '../components/Kosong';
 import Loading from '../components/Loading';
 import { useEffect, useState } from 'react';
@@ -84,11 +84,19 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
   if (!d) return <div className="panel">{error ? <p className="error">{error}</p> : <Loading />}</div>;
   if (kartu) return <KartuSiswa siswaId={id} onKembali={() => setKartu(false)} />;
   const s = d.item;
+  /** Siswa berhenti: tagihan bulan mendatang yang belum dibayar ditawarkan untuk ikut dibatalkan. */
+  const batalkanTagihan = async (enrollmentId?: string) => {
+    const x = await api<{ n: number; total: number }>(`/siswa/${id}/tagihan-mendatang${enrollmentId ? `?enrollment_id=${enrollmentId}` : ''}`).catch(() => ({ n: 0, total: 0 }));
+    return x.n > 0 && ui.confirm({ title: `Batalkan juga ${x.n} tagihan bulan mendatang?`, message: `Totalnya ${rp(x.total)} dan belum dibayar. Tagihan sampai bulan ini tetap ada.`, confirmLabel: 'Batalkan tagihannya', batalLabel: 'Biarkan' });
+  };
   const ubahStatus = async () => {
     const aktif = s.status === 'active';
     if (!aktif && s.perlu_daftar_ulang) return setDaftarUlang(true);
     if (await ui.confirm({ title: aktif ? 'Nonaktifkan siswa?' : 'Aktifkan kembali siswa?', message: aktif ? 'Akun login siswa ikut dinonaktifkan.' : undefined, confirmLabel: aktif ? 'Nonaktifkan' : 'Aktifkan', danger: aktif }))
-      run(() => api(`/siswa/${id}/status`, { method: 'POST', body: JSON.stringify({ status: aktif ? 'inactive' : 'active' }) }));
+{
+      const batalkan_tagihan = aktif && await batalkanTagihan();
+      run(() => api(`/siswa/${id}/status`, { method: 'POST', body: JSON.stringify({ status: aktif ? 'inactive' : 'active', ...(batalkan_tagihan && { batalkan_tagihan }) }) }));
+    }
   };
   const ubahPromosi = async () => {
     const ya = !s.setuju_promosi;
@@ -125,7 +133,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
                   </select> : e.level}</td>
               <td>{tgl(e.mulai)}</td><td><span className={`status ${e.status === 'active' ? 'approved' : 'inactive'}`}>{ENR_STATUS[e.status] ?? e.status}</span></td><td>{e.gratis ? 'Ya' : e.masa_gratis && e.status === 'active' ? 'Pertemuan awal' : '-'}</td>
               {canEdit && <td><div className="actions">
-                {e.status === 'active' && <Aksi ikon={CircleStop} label="Hentikan program" bahaya tanya={{ judul: `Hentikan ${e.program} - ${e.level}?`, isi: `${s.nama} tidak lagi mengikuti program ini.` }} onClick={() => run(() => api(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'berhenti' }) }))} />}
+                {e.status === 'active' && <Aksi ikon={CircleStop} label="Hentikan program" bahaya tanya={{ judul: `Hentikan ${e.program} - ${e.level}?`, isi: `${s.nama} tidak lagi mengikuti program ini.` }} onClick={() => run(async () => { const batalkan_tagihan = await batalkanTagihan(e.id); await api(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'berhenti', ...(batalkan_tagihan && { batalkan_tagihan }) }) }); })} />}
                 {e.status === 'active' && allowed('keringanan', 'update') && <Aksi ikon={Gift} label={e.gratis ? 'Batal gratis' : 'Tandai gratis'} tanya={e.gratis ? { judul: 'Batalkan program gratis?', isi: `${e.program} - ${e.level} untuk ${s.nama}. Biaya kursus berikutnya ditagih seperti biasa.` } : undefined} onClick={() => ubahGratis(e)} />}
               </div></td>}
             </tr>

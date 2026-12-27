@@ -22,7 +22,7 @@ export function LupaPassword() {
   const f = useForm();
   if (sent) return (
     <Frame><div className="login-card" role="status">
-      <h2>Permintaan diterima</h2>
+      <h1>Permintaan diterima</h1>
       <p className="lc-sub">Jika {email} terdaftar sebagai akun staf aktif, Admin atau Super Admin (SA) akan melihat permintaan ini dan mengirimkan tautan untuk membuat password baru. Bila mendesak, hubungi mereka langsung.</p>
       <p className="lc-help"><AuthLink to="/">Kembali ke halaman masuk</AuthLink></p>
     </div></Frame>
@@ -32,7 +32,7 @@ export function LupaPassword() {
       await api('/auth/forgot', { method: 'POST', body: JSON.stringify({ email }) });
       setSent(true);
     })}>
-      <h2>Lupa password</h2>
+      <h1>Lupa password</h1>
       <p className="lc-sub">Masukkan email akun staf Anda. Admin atau Super Admin (SA) akan mengirimkan tautan untuk membuat password baru.</p>
       {f.error && <Gagal text={f.error} />}
       <Field label="Email" name="email" error={f.errors.email}>
@@ -54,7 +54,7 @@ export function AturPassword() {
   useEffect(() => { window.history.replaceState(window.history.state, '', window.location.pathname); }, []);
   if (done) return (
     <Frame><div className="login-card" role="status">
-      <h2>Password berhasil diganti</h2>
+      <h1>Password berhasil diganti</h1>
       <p className="lc-sub">Semua sesi lama sudah diakhiri. {done.portal ? 'Silakan masuk dengan password baru.' : 'Silakan masuk lewat halaman siswa dengan password baru.'}</p>
       {done.portal && <p className="lc-help"><AuthLink to="/">Masuk ke portal</AuthLink></p>}
       {done.masuk && <p className="lc-help"><a href={done.masuk}>Buka halaman masuk siswa</a></p>}
@@ -62,7 +62,7 @@ export function AturPassword() {
   );
   if (!token) return (
     <Frame><div className="login-card">
-      <h2>Tautan tidak lengkap</h2>
+      <h1>Tautan tidak lengkap</h1>
       <p className="lc-sub">Buka kembali tautan lengkap yang dikirim Admin atau SA, atau minta tautan baru.</p>
       <p className="lc-help"><AuthLink to="/lupa-password">Minta tautan baru</AuthLink></p>
     </div></Frame>
@@ -72,7 +72,7 @@ export function AturPassword() {
       if (pw !== ulang) { f.setErrors({ ulang: 'Password tidak sama' }); return; }
       setDone(await api<{ portal: boolean; masuk?: string }>('/auth/reset', { method: 'POST', body: JSON.stringify({ token, password: pw }) }));
     })}>
-      <h2>Buat password baru</h2>
+      <h1>Buat password baru</h1>
       <p className="lc-sub">Setelah disimpan, Anda perlu masuk lagi di semua perangkat.</p>
       {f.error && <Gagal text={f.error} />}
       <Field label="Password baru" name="password" hint={`Akun portal minimal ${PASSWORD_MIN_PORTAL} karakter, akun siswa minimal ${PASSWORD_MIN_SISWA}`} error={f.errors.password}>

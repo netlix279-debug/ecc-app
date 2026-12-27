@@ -72,6 +72,24 @@ describe('data gaji', () => {
   });
 });
 
+describe('daftar data gaji', () => {
+  it('memuat semua akun portal yang aktif, dan mengingatkan bila akun nonaktif belum punya tanggal berhenti', async () => {
+    const daftar = async (q = '') => (await api('get', `/api/payroll/pegawai?pageSize=100${q}`, 'hr').expect(200)).body;
+    const semua = await daftar(), belum = await daftar('&isi=belum');
+    expect(semua.total).toBe(11);
+    expect(semua.items.find((x: any) => x.nama === 'tina')).toMatchObject({ id: null, user_id: uid.tina, mulai: null, perlu_berhenti: false });
+    expect(semua.items.find((x: any) => x.nama === 'budi')).toMatchObject({ id: pg.budi, perlu_berhenti: false });
+    expect(belum.items.map((x: any) => x.nama).sort()).toEqual(['admin', 'front', 'koorLain', 'sa', 'tina']);
+    expect(belum.total).toBe(semua.belum_ada_data);
+    expect((await daftar('&q=bud&isi=belum')).total).toBe(0);
+    await db.query(`UPDATE users SET status = 'inactive' WHERE id = $1`, [uid.koor]);
+    expect((await antrean('hr')).berhenti_kosong).toBe(1); expect((await antrean('principal')).berhenti_kosong).toBe(0);
+    expect((await daftar()).items.find((x: any) => x.id === pg.koor)).toMatchObject({ perlu_berhenti: true });
+    await db.query(`UPDATE users SET status = 'active' WHERE id = $1`, [uid.koor]);
+    expect((await antrean('hr')).berhenti_kosong).toBe(0);
+  });
+});
+
 describe('hitungan bulan pertama', () => {
   it('honor dari absensi: pengganti memakai tarifnya sendiri, libur dan ditiadakan tidak dibayar, jatah jam termasuk gaji pokok', async () => {
     await isiAbsensi('A', geser(senin(M, 1), -7 * 5)); // sebelum payroll pertama: tidak dianggap terutang

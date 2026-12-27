@@ -28,7 +28,7 @@ export default function Masuk({ dari, setMe }: { dari: InfoMasuk | null; setMe: 
       footLeft="Lembaga kursus Bahasa Inggris, Bimbel, dan Coding"
       footMain={<>Belum punya akun? <Link to="/daftar">Daftar di sini</Link> · <Link to="/status">Cek status pendaftaran</Link></>}>
       <form className="login-card" onSubmit={login} noValidate>
-        <h2>Masuk ke akun siswa</h2>
+        <h1>Masuk ke akun siswa</h1>
         <p className="lc-sub">Gunakan email dan password yang Anda buat saat mendaftar.</p>
         {dari?.info && !fm.error && <div className="lc-alert lc-ok" role="status"><CheckCircle2 size={18} /><div><span>{dari.info}</span></div></div>}
         {fm.error && <div className="lc-alert" role="alert"><AlertCircle size={18} /><div><strong>Belum bisa masuk</strong><span>{fm.error}</span></div></div>}

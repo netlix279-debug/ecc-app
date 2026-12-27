@@ -4,7 +4,7 @@ import { api } from '../api';
 import { useForm } from '../form';
 import Field from './Field';
 import Loading from './Loading';
-import { ui } from './Ui';
+import { kirimDenganPeringatan, ui } from './Ui';
 
 interface Pertemuan {
   jadwal_id: string; tanggal: string; jam_mulai: string; jam_selesai: string; guru: string;
@@ -43,7 +43,8 @@ export default function GuruPengganti({ jadwalId, tanggal, judul, cutiSampai, on
       ? { title: `Tunjuk ${terpilih?.nama} sebagai guru pengganti?`, message: `${judul}. ${daftar}. Langsung terlihat oleh siswa dan kedua guru.`, confirmLabel: 'Tunjuk' }
       : { title: 'Tiadakan pertemuan?', message: `${judul}. ${daftar}. Siswa langsung melihat bahwa kelasnya tidak masuk.`, confirmLabel: 'Tiadakan', danger: true });
     if (!ok) return;
-    await api('/pertemuan', { method: 'PUT', body: JSON.stringify({ pertemuan, guru_id: cara === 'ganti' ? guru : null, alasan }) });
+    if (!(await kirimDenganPeringatan('tetap', { title: 'Honornya sudah masuk slip gaji', confirmLabel: 'Tetap ganti gurunya' },
+      (tetap) => api('/pertemuan', { method: 'PUT', body: JSON.stringify({ pertemuan, guru_id: cara === 'ganti' ? guru : null, alasan, ...(tetap && { tetap }) }) })))) return;
     ui.toast(cara === 'ganti' ? 'Guru pengganti tersimpan.' : 'Pertemuan ditiadakan.'); onDone();
   });
   const kembalikan = async () => {

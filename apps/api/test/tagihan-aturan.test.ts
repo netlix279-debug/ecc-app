@@ -213,3 +213,46 @@ describe('ringkasan daftar tagihan', () => {
     expect(r).toMatchObject({ total: 1, telat_n: 1, telat_sisa: 100000 });
   });
 });
+
+describe('diskon menurut status tagihan', () => {
+  let sid = '';
+  const buat = async (jumlah = 300000) => (await api('post', '/api/keuangan/tagihan', 'admin', { jenis: 'lainnya', siswa_id: sid, keterangan: 'Uji diskon', jumlah, jatuh_tempo: '2099-01-01' }).expect(201)).body.id as string;
+  const lihat = async (id: string) => (await api('get', `/api/keuangan/tagihan/${id}`, 'admin').expect(200)).body;
+  const diskon = (id: string, n: number) => api('post', `/api/keuangan/tagihan/${id}/diskon`, 'admin', { diskon: n, alasan: n ? 'Beasiswa' : '' });
+  const bayar = (id: string, jumlah: number) => api('post', `/api/keuangan/tagihan/${id}/pembayaran`, 'front', { jumlah, metode: 'tunai' }).expect(201);
+  beforeAll(async () => { sid = (await siswaBaru()).siswa; });
+
+  it('belum dibayar: bebas; digratiskan (Rp 0): tetap bisa diubah', async () => {
+    const id = await buat();
+    await diskon(id, 300000).expect(204);
+    expect(await lihat(id)).toMatchObject({ status: 'lunas', jumlah: 0, dibayar: 0 });
+    await diskon(id, 50000).expect(204);
+    await diskon(id, 0).expect(204);
+    expect(await lihat(id)).toMatchObject({ status: 'belum_bayar', sisa: 300000 });
+  });
+  it('dibayar sebagian: paling banyak sebesar sisanya', async () => {
+    const id = await buat();
+    await bayar(id, 200000);
+    expect(String((await diskon(id, 100001).expect(400)).body.error.details.diskon)).toContain('Rp 100.000');
+    await diskon(id, 40000).expect(204);
+    await diskon(id, 30000).expect(204);
+    expect(await lihat(id)).toMatchObject({ status: 'sebagian', sisa: 70000 });
+    await diskon(id, 100000).expect(204);
+    expect(await lihat(id)).toMatchObject({ status: 'lunas', sisa: 0 });
+  });
+  it('lunas dibayar: ditambah, dikurangi, dan dihapus ditolak; setelah uang kembali bisa lagi', async () => {
+    const id = await buat();
+    await diskon(id, 50000).expect(204);
+    await bayar(id, 250000);
+    for (const n of [60000, 50000, 10000, 0]) await diskon(id, n).expect(409);
+    expect(await lihat(id)).toMatchObject({ status: 'lunas', jumlah: 250000, diskon: 50000, sisa: 0 });
+    const [p] = (await lihat(id)).pembayaran;
+    const k = (await api('post', '/api/keuangan/koreksi', 'front', { pembayaran_id: p.id, jenis: 'uang_kembali', jumlah: 20000, cara: 'tunai', alasan: 'Berhak diskon' }).expect(201)).body.id;
+    await diskon(id, 70000).expect(409); // koreksinya belum disetujui
+    await api('post', `/api/keuangan/koreksi/${k}/decide`, 'admin', { decision: 'approve' }).expect(204);
+    await diskon(id, 70001).expect(400);
+    await diskon(id, 70000).expect(204);
+    expect(await lihat(id)).toMatchObject({ status: 'lunas', jumlah: 230000, dibayar: 230000, sisa: 0 });
+    await diskon(id, 0).expect(409);
+  });
+});

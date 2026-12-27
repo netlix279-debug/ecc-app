@@ -9,7 +9,7 @@ let programs: Record<string, number> = {};
 let level: { id: string; program_id: number };
 const jam = { jam_mulai: '09:00', jam_selesai: '10:30', tanggal_mulai: '2027-01-01', tanggal_selesai: '2027-06-30' };
 
-const api = (m: 'get' | 'post' | 'patch', url: string, who: string, body?: object) => {
+const api = (m: 'get' | 'post' | 'patch' | 'put' | 'delete', url: string, who: string, body?: object) => {
   const r = (request(app) as any)[m](url).set(bearer(t[who]!));
   return body ? r.send(body) : r;
 };
@@ -417,5 +417,41 @@ describe('setujui banyak', () => {
     const rid = (await bisa('sa')).items.at(-1).id;
     expect((await api('post', '/api/approvals/setujui-banyak', 'staff', { ids: [rid] })).body.disetujui).toBe(0);
     expect(await status('level', id)).toBe('pending');
+  });
+});
+
+describe('akun mengikuti data guru', () => {
+  const setuju = async (id: string, who: string) => api('post', `/api/approvals/${(await db.query<{ id: string }>(`SELECT id FROM approval_requests WHERE entity_id = $1 AND status = 'pending'`, [id]))[0]!.id}/decide`, who, { decision: 'approve' });
+  it('nama dan email yang disetujui berlaku di akunnya; email akun lain ditolak; nama tidak diubah dari Profil', async () => {
+    const id = await makeGuru(31);
+    expect((await api('patch', `/api/master/guru/${id}`, 'admin', { email: 'staff@x.id' }).expect(409)).body.error.details.email).toBeTruthy();
+    await api('patch', `/api/master/guru/${id}`, 'admin', { nama: 'Nama Betul', email: 'betul31@x.id' }).expect(202);
+    expect((await loginAs(app, 'guru31@x.id')).res.status).toBe(200); // belum disetujui
+    expect((await setuju(id, 'admin2')).status).toBe(204);
+    expect((await loginAs(app, 'guru31@x.id')).res.status).toBe(401);
+    const { res, token } = await loginAs(app, 'betul31@x.id');
+    expect(res.body.user).toMatchObject({ name: 'Nama Betul', data_guru: true });
+    await request(app).patch('/api/auth/me').set(bearer(token)).send({ name: 'Lain' }).expect(403);
+  });
+  it('akun yang juga HR & Keuangan hanya ikut berubah bila SA yang menyetujui', async () => {
+    const id = await makeGuru(32);
+    const uid = await addUser(db, { email: 'hrguru@x.id', roles: ['HRKeuangan', 'Guru'] });
+    await db.query('UPDATE guru SET user_id = $2 WHERE id = $1', [id, uid]);
+    await api('patch', `/api/master/guru/${id}`, 'admin', { nama: 'Bu Hana' }).expect(202);
+    expect((await setuju(id, 'admin2')).status).toBe(403);
+    expect((await setuju(id, 'sa')).status).toBe(204);
+    expect((await db.query('SELECT name, email FROM users WHERE id = $1', [uid]))[0]).toEqual({ name: 'Bu Hana', email: 'hrguru@x.id' }); // email tidak diubah, jadi tetap
+  });
+  it('peran Guru dari Akun pengguna langsung punya data guru, dan akun yang dibuat ulang tersambung lagi', async () => {
+    const buat = () => api('post', '/api/access/users', 'sa', { name: 'Rangkap Dua', email: 'rd@x.id', password: PASSWORD, roles: ['Staff'] }).expect(201);
+    await buat();
+    const id = async () => (await db.query<{ id: string }>(`SELECT id FROM users WHERE email = 'rd@x.id' AND deleted_at IS NULL`))[0]!.id;
+    const guru = () => db.query(`SELECT nama, status, user_id FROM guru WHERE email = 'rd@x.id'`);
+    await api('put', `/api/access/users/${await id()}/roles`, 'sa', { roles: ['Staff', 'Guru'] }).expect(204);
+    expect(await guru()).toEqual([{ nama: 'Rangkap Dua', status: 'approved', user_id: await id() }]);
+    await api('delete', `/api/access/users/${await id()}`, 'sa').expect(204);
+    await buat();
+    await api('put', `/api/access/users/${await id()}/roles`, 'sa', { roles: ['Guru'] }).expect(204);
+    expect(await guru()).toEqual([{ nama: 'Rangkap Dua', status: 'approved', user_id: await id() }]);
   });
 });

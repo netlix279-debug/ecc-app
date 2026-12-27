@@ -21,7 +21,7 @@ const KALIMAT: Record<string, string> = {
   ujian_petugas_tunjuk: 'menunjuk petugas ujian {o}', ujian_petugas_selesai: 'menandai tugas ujian {o} selesai', ujian_petugas_batal_selesai: 'membatalkan tanda selesai tugas ujian {o}', ujian_petugas_hapus: 'menghapus petugas ujian {o}', ujian_penguji_pilih: 'memilih penguji di ujian {o}',
   raport_generate: 'membuat draft raport', raport_catatan: 'menulis catatan raport {o}', raport_terbit: 'menerbitkan raport {o}', raport_hapus: 'menghapus draft raport',
 
-  tagihan_buat: 'membuat tagihan {o}', tagihan_generate: 'membuat tagihan bulanan', tagihan_ubah: 'mengubah tagihan {o}', tagihan_batal: 'membatalkan tagihan {o}', tagihan_diskon: 'memberi diskon tagihan {o}', pembayaran_catat: 'mencatat pembayaran tagihan {o}',
+  tagihan_buat: 'membuat tagihan {o}', tagihan_generate: 'membuat tagihan bulanan', tagihan_ubah: 'mengubah tagihan {o}', tagihan_batal: 'membatalkan tagihan {o}', tagihan_diskon: 'memberi diskon tagihan {o}', tagihan_tutup_sisa: 'menutup sisa tagihan {o}', pembayaran_catat: 'mencatat pembayaran tagihan {o}',
   klaim_bayar_ajukan: 'mengirim bukti pembayaran tagihan {o}', klaim_bayar_setuju: 'menyetujui pembayaran siswa untuk tagihan {o}', klaim_bayar_tolak: 'menolak pembayaran siswa untuk tagihan {o}',
   koreksi_ajukan: 'mengajukan koreksi pembayaran', koreksi_approve: 'menyetujui koreksi pembayaran', koreksi_reject: 'menolak koreksi pembayaran',
   tarif_set: 'mengatur tarif {o}', tarif_hapus: 'menghapus tarif', tarif_usul: 'mengusulkan tarif', tarif_usul_approve: 'menyetujui usulan tarif', tarif_usul_reject: 'menolak usulan tarif',
@@ -34,6 +34,7 @@ const KALIMAT: Record<string, string> = {
   payroll_buka: 'membuka payroll bulan {o}', payroll_hitung: 'menghitung ulang payroll {o}', payroll_hapus: 'menghapus payroll {o}', payroll_ajukan: 'mengajukan payroll {o}', payroll_kembalikan: 'mengembalikan payroll {o} untuk diperbaiki', payroll_setujui: 'menyetujui payroll {o}', payroll_terbit: 'menerbitkan slip gaji {o}',
   slip_lihat: 'membuka slip gaji {o}', slip_buka_kunci: 'membuka kunci slip gaji {o}', slip_baris_tambah: 'menambah baris di slip gaji', slip_baris_hapus: 'menghapus baris di slip gaji',
 
+  honor_berubah: 'mengubah dasar honor yang sudah masuk slip gaji',
   thr_lihat: 'membuka rincian {o}', thr_buka: 'menyiapkan {o}', thr_ubah_dasar: 'mengubah dasar perhitungan THR', thr_ubah_tanggal: 'mengubah tanggal THR', thr_ajukan: 'mengajukan {o}', thr_kembalikan: 'mengembalikan {o} untuk diperbaiki', thr_setujui: 'menyetujui {o}', thr_terbit: 'menerbitkan slip {o}', thr_hapus: 'menghapus {o}',
   opname_mulai: 'memulai stock opname {o}', opname_ajukan: 'mengajukan hasil stock opname {o}', opname_setujui: 'menyetujui stock opname {o}', opname_kembalikan: 'mengembalikan stock opname {o} untuk dihitung lagi', opname_batal: 'membatalkan stock opname {o}',
   pembelian_buku_terima: 'mencatat penerimaan buku {o}', pembelian_buku_batal_terima: 'membatalkan penerimaan buku {o}', pembelian_buku_tutup: 'menutup pembelian buku {o}',

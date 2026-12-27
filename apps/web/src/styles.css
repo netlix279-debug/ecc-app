@@ -57,7 +57,7 @@ html[data-busy] body { cursor: progress; }
 
 /* ---- paket 10: samakan font, desain, tema dengan portal ---- */
 body { margin: 0; font: 15px/1.5 Inter, "Segoe UI", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
-h1, h2, h3 { letter-spacing: -.01em; } h2 { font-size: 18px; margin: 0 0 12px; }
+h1, h2, h3 { letter-spacing: -.01em; } h1, h2 { font-size: 18px; margin: 0 0 12px; } h2.sub { font-size: 1.17em; margin: 1em 0; }
 a { color: var(--accent); }
 .site-nav { height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 20px; background: #fff; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-weight: 700; font-size: 17px; }
@@ -142,14 +142,14 @@ input:focus, select:focus, textarea:focus { outline: 0; border-color: var(--acce
 .bayar-total { font-size: 22px; } .bayar-box .pay { margin: 6px 0 0; font-size: 16px; overflow-wrap: anywhere; } .bayar-box .banner { margin: 6px 0 0; } .bayar-form > p { margin: 0; } .bayar-form .pay { margin: 0; }
 
 /* ---- beranda siswa, bantuan, halaman kosong ---- */
-.beranda { display: grid; gap: 14px; } .beranda h2 { font-size: 21px; margin: 0; }
+.beranda { display: grid; gap: 14px; } .beranda h1 { font-size: 21px; margin: 0; }
 .beranda article { border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 8px; justify-items: start; } .beranda article p { margin: 0; }
-.beranda h3 { margin: 0; font-size: 15px; font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 8px; } .beranda-utama { font-size: 20px; font-weight: 700; }
+.beranda h2.sub { margin: 0; font-size: 15px; font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 8px; } .beranda-utama { font-size: 20px; font-weight: 700; }
 .beranda ul { list-style: none; margin: 0; padding: 0; width: 100%; } .beranda li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); } .beranda li small { display: block; } .beranda li b { white-space: nowrap; }
 .bantuan details { border-top: 1px solid var(--line); } .bantuan details:last-of-type { border-bottom: 1px solid var(--line); margin-bottom: 16px; }
 .bantuan summary { cursor: pointer; padding: 13px 4px; font-weight: 600; } .bantuan details p { margin: 0; padding: 0 4px 14px 20px; max-width: 65ch; }
 .kosong { text-align: center; padding: 26px 16px; border: 1px dashed var(--line); border-radius: 12px; margin: 0 0 12px; } .kosong p { margin: 4px auto 12px; color: var(--muted); max-width: 46ch; } .kosong p:last-child { margin-bottom: 0; }
-.lainnya { display: grid; gap: 8px; } .lainnya a { display: flex; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); text-decoration: none; font-weight: 500; } .lainnya svg { color: var(--accent); }
+.lainnya { display: grid; gap: 8px; } .lainnya a, .lainnya button { font-size: inherit; text-align: left; justify-content: flex-start; background: none; display: flex; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); text-decoration: none; font-weight: 500; } .lainnya svg { color: var(--accent); }
 .akun-nav .hp-saja { display: none; }
 @media (max-width: 760px) {
   .akun-nav .lain { display: none; } .akun-nav .hp-saja { display: flex; } .akun-wa { display: none; }

@@ -5,6 +5,7 @@ import { AppError, conflict, forbidden, invalid } from '../../core/errors';
 import { likePattern, offsetOf, paged, type PageQuery } from '../../core/paging';
 import { hashPassword } from '../../core/security';
 import { periksaPassword } from '../../core/validators';
+import { pastikanDataGuru } from '../approval/guru-account';
 import { clearReset } from '../auth/service';
 
 export interface Actor { userId: string; roles: Role[] }
@@ -91,6 +92,7 @@ export async function createUser(db: Db, actor: Actor, input: { name: string; em
   return db.transaction(async (tx) => {
     const id = await insertUser(tx, { ...input, gantiPassword: true });
     await simpanPegangan(tx, id, pegangan);
+    if (input.roles.includes('Guru')) await pastikanDataGuru(tx, id, actor.userId);
     await audit(tx, { actorId: actor.userId, action: 'user_create', entity: 'user', entityId: id, meta: { roles: input.roles, ...pegangan }, ip });
     return id;
   });
@@ -104,6 +106,7 @@ export async function updateUser(
   assertManageable(actor, t.roles);
   // akun 'pending' dibuat bersama master guru dan hanya aktif lewat persetujuan data gurunya
   if (patch.status && t.status === 'pending') throw conflict('Akun ini aktif otomatis setelah data gurunya disetujui.');
+  if (patch.name && (await db.query('SELECT 1 FROM guru WHERE user_id = $1', [id])).length) throw conflict('Nama guru diubah lewat menu Guru, dan akunnya ikut berubah.', 'name');
   if (patch.status === 'active' && t.siswa) {
     const [s] = await db.query<{ status: string }>('SELECT status FROM siswa WHERE user_id = $1', [id]);
     if (s?.status === 'inactive') throw conflict('Data siswanya juga nonaktif. Aktifkan dari menu Siswa, dan akunnya ikut aktif.');
@@ -140,6 +143,7 @@ export async function setRoles(db: Db, actor: Actor, id: string, roles: Role[], 
     await tx.query('DELETE FROM user_roles WHERE user_id = $1', [id]);
     await tx.query('INSERT INTO user_roles (user_id, role_id) SELECT $1::uuid, id FROM roles WHERE code = ANY($2::text[])', [id, roles]);
     await simpanPegangan(tx, id, pegangan);
+    if (roles.includes('Guru')) await pastikanDataGuru(tx, id, actor.userId);
     await clearReset(tx, id); // tautan lama tidak boleh tetap berlaku bila akun naik menjadi Admin/SA
     await audit(tx, { actorId: actor.userId, action: 'user_roles_set', entity: 'user', entityId: id, meta: { from: t.roles, to: roles, ...pegangan }, ip });
   });

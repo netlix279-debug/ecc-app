@@ -30,8 +30,8 @@ export async function loadAuthUser(db: Db, id: string, sesiId?: string): Promise
   return rows[0] ?? null;
 }
 
-/** Data akun untuk layar: ditambah jenis ujian di program yang dipegang, diajar, diikuti (siswa), atau ditugaskan kepadanya, dipakai untuk nama menu Ujian / Try Out. */
-async function profil<T extends AuthUser | null>(db: Db, u: T): Promise<T & { jenis_ujian?: JenisUjian[] }> {
+/** Data akun untuk layar: ditambah tanda punya data guru (namanya diubah di sana) dan jenis ujian di program yang dipegang, diajar, diikuti (siswa), atau ditugaskan kepadanya, dipakai untuk nama menu Ujian / Try Out. */
+async function profil<T extends AuthUser | null>(db: Db, u: T): Promise<T & { jenis_ujian?: JenisUjian[]; data_guru?: boolean }> {
   if (!u) return u as T & { jenis_ujian?: JenisUjian[] };
   // guru membaca semua daftar ujian, tetapi nama menunya mengikuti kelasnya
   const semua = scopesOf(u.roles.filter((r) => r !== 'Guru' && r !== 'Siswa'), 'ujian', 'read').includes('all');
@@ -40,7 +40,8 @@ async function profil<T extends AuthUser | null>(db: Db, u: T): Promise<T & { je
         OR p.id IN (SELECT j.program_id FROM jadwal j JOIN guru g ON g.id = j.guru_id WHERE g.user_id = $4 AND j.status = 'approved')
         OR p.id IN (SELECT e.program_id FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE s.user_id = $4 AND e.status = 'active')
         OR p.id IN (SELECT x.program_id FROM ujian x JOIN ujian_petugas up ON up.ujian_id = x.id WHERE up.user_id = $4 AND x.aktif) ORDER BY p.id`, [semua, u.program_ids, u.level_ids, u.id]);
-  return { ...u, jenis_ujian: [...new Set(program.flatMap((p) => JENIS_UJIAN_PROGRAM[p.code] ?? []))] };
+  const guru = await db.query('SELECT 1 FROM guru WHERE user_id = $1', [u.id]);
+  return { ...u, data_guru: guru.length > 0, jenis_ujian: [...new Set(program.flatMap((p) => JENIS_UJIAN_PROGRAM[p.code] ?? []))] };
 }
 export const loadProfil = async (db: Db, id: string) => profil(db, await loadAuthUser(db, id));
 

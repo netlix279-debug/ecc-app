@@ -74,7 +74,7 @@ const CARI: Record<JenisAlert, Pencari> = {
     return rows.map((x) => ({ jenis: a.jenis, kunci: `jadwal:${x.kunci}`, ke: '/jadwal', teks: `Kelas ${x.kelas} jam ${x.jam} (${x.guru}) berakhir ${tgl(x.tanggal)} dan belum ada jadwal lanjutannya.` }));
   },
 
-  /** Level tanpa koordinator digabung per program supaya tidak memenuhi beranda. */
+  /** Level tanpa koordinator digabung jadi satu baris supaya tidak memenuhi beranda. */
   async tanpa_koordinator(db, a) {
     const pegang = (tabel: string, kolom: string, nilai: string, peran: Role) => `EXISTS (SELECT 1 FROM ${tabel} x JOIN users u ON u.id = x.user_id AND u.status = 'active' AND u.deleted_at IS NULL
       JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id AND r.code = '${peran}' WHERE x.${kolom} = ${nilai})`;
@@ -84,7 +84,9 @@ const CARI: Record<JenisAlert, Pencari> = {
         WHERE l.status = 'approved' AND l.nama <> 'Placement Test' AND NOT ${pegang('user_level', 'level_id', 'l.id', 'KoorLevel')} GROUP BY p.id, p.name ORDER BY p.id`);
     return [
       ...program.map((x) => ({ jenis: a.jenis, kunci: `kp:${x.id}`, ke: '/access', teks: `Program ${x.name} belum punya Koordinator Program.` })),
-      ...level.map((x) => ({ jenis: a.jenis, kunci: `kl:${x.id}`, ke: '/access', teks: `${x.level.length} level ${x.name} belum punya Koordinator Level: ${x.level.slice(0, 3).join(', ')}${x.level.length > 3 ? ', dan lainnya' : ''}.` })),
+      ...(level.length ? [{ jenis: a.jenis, kunci: 'kl', ke: '/access', teks: level.length === 1
+        ? `${level[0].level.length} level ${level[0].name} belum punya Koordinator Level: ${level[0].level.slice(0, 3).join(', ')}${level[0].level.length > 3 ? ', dan lainnya' : ''}.`
+        : `${level.reduce((n, x) => n + x.level.length, 0)} level belum punya Koordinator Level: ${level.map((x) => `${x.name} ${x.level.length}`).join(', ')}.` }] : []),
     ];
   },
 

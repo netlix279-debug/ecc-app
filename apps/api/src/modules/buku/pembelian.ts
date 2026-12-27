@@ -38,8 +38,8 @@ export async function isiPembelian(db: Db, a: AuthContext, id: string) {
   const items = await db.query<{ buku_id: string; judul: string; level: string | null; qty: number; harga: number; diterima: number }>(
     `SELECT i.buku_id, b.judul, l.nama AS level, i.qty, i.harga::float8 AS harga, ${DITERIMA('AND k.buku_id = i.buku_id')} AS diterima
        FROM pembelian_buku x JOIN pembelian_buku_item i ON i.pembelian_id = x.id JOIN buku b ON b.id = i.buku_id LEFT JOIN levels l ON l.id = b.level_id WHERE x.id = $1 ORDER BY l.urutan NULLS LAST, b.judul`, [id]);
-  const [x] = await db.query<{ biaya_lain: number }>('SELECT biaya_lain::float8 AS biaya_lain FROM pembelian_buku WHERE id = $1', [id]);
-  return lihatHarga(a) ? { items, biaya_lain: x!.biaya_lain } : { items: items.map(({ harga: _, ...i }) => i) };
+  const [x] = await db.query<{ biaya_lain: number; ditutup: boolean }>('SELECT biaya_lain::float8 AS biaya_lain, ditutup_at IS NOT NULL AS ditutup FROM pembelian_buku WHERE id = $1', [id]);
+  return lihatHarga(a) ? { items, ditutup: x!.ditutup, biaya_lain: x!.biaya_lain } : { ditutup: x!.ditutup, items: items.map(({ harga: _, ...i }) => i) };
 }
 
 /** Pembelian buku: diajukan bersama uangnya sebagai pengeluaran, disetujui sekali di sana, lalu stok bertambah saat bukunya datang. */

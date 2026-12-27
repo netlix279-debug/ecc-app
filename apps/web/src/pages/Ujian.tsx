@@ -29,12 +29,12 @@ export default function Ujian({ nama }: { nama: string }) {
   const terbuka = list.filter((u) => u.tanggal >= hariIniWib()), buka = terbuka.filter((u) => !joined.has(u.id));
   return (
     <section>
-      <h2>{nama}</h2>
+      <h1>{nama}</h1>
       {msg && <p className="ok" role="status">{msg}</p>}{err && <p className="error" role="alert">{err}</p>}
-      <h3>Yang saya ikuti</h3>
+      <h2 className="sub">Yang saya ikuti</h2>
       {mine.length === 0 && <p className="muted">Belum ada yang Anda ikuti. Hasilnya muncul di sini setelah dinilai.</p>}
       <ul className="bills">{mine.map((m) => <li className="bill" key={m.ujian_id}><div className="bill-head"><strong>{m.nama}</strong><span>{m.nilai ?? 'Belum ada hasil'}</span></div><div className="bill-meta"><span>{kapan(m)}</span></div></li>)}</ul>
-      <h3>Yang bisa diikuti</h3>
+      <h2 className="sub">Yang bisa diikuti</h2>
       {terbuka.length > 0 && buka.length === 0 && <p className="muted">Semua yang dibuka sudah Anda ikuti.</p>}
       {terbuka.length === 0 && <Kosong judul={`Belum ada ${nama.toLowerCase()} yang dibuka`} ke="/akun/kalender" tombol="Lihat kalender">Jadwalnya muncul di sini setelah dibuka.</Kosong>}
       <ul className="bills">

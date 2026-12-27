@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import { METODE_LABEL, type MetodeBayar } from '@ecc/shared';
 import { bukaKwitansi, hariIniWib, InputRupiah, KartuBayaran, type DataKartu, ketTempo, PilihMetode, prepareBukti, rupiah as rp, selisihHari, tgl, useRealtime, type Upload } from '@ecc/ui';
@@ -12,7 +13,7 @@ import Kosong from '../Kosong';
 export interface T { id: string; nomor: string; jenis: string; deskripsi: string; jumlah_kotor: number; jumlah: number; dibayar: number; sisa: number; status: string; jatuh_tempo: string; diskon: number; batal_alasan: string | null; klaim_status: string | null; klaim_alasan: string | null }
 interface Halaman<X> { items: X[]; total: number; page: number; pageSize: number }
 interface Res extends Halaman<T> { total_sisa: number; telat_n: number; telat_sisa: number }
-interface Kwitansi { id: string; nomor: string; siswa_nama: string; no_induk: string; deskripsi: string; tanggal: string; jumlah: number; metode: string; dicatat_oleh: string | null; total_tagihan: number; sisa_setelah: number; /** salah catat dan sudah dikoreksi */ dibatalkan: boolean }
+interface Kwitansi { id: string; nomor: string; siswa_nama: string; no_induk: string; deskripsi: string; tanggal: string; jumlah: number; metode: string; dicatat_oleh: string | null; total_tagihan: number; sisa_setelah: number; /** salah catat dan sudah dikoreksi */ dibatalkan: boolean; /** membatalkan uang kembali yang salah catat, bukan pembayaran */ pemulihan?: boolean }
 
 const lihatKwitansi = (k: Kwitansi) => bukaKwitansi({ nomor: k.nomor, siswa: k.siswa_nama, noInduk: k.no_induk, deskripsi: k.deskripsi, tanggal: k.tanggal, jumlah: k.jumlah, metode: k.metode, dicatatOleh: k.dicatat_oleh, totalTagihan: k.total_tagihan, sisa: k.sisa_setelah, dibatalkan: k.dibatalkan });
 
@@ -25,9 +26,12 @@ function BayarForm({ t, onDone, onCancel }: { t: T; onDone: () => void; onCancel
     setFileErr(''); setFile(null); if (!x) return;
     try { setFile(await prepareBukti(x)); } catch (e) { setFileErr((e as Error).message); }
   };
+  // tombol Bayar hilang saat formulir terbuka, jadi fokus dipindah ke pilihan pertama
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => { form.current?.querySelector<HTMLElement>('input[type=radio]')?.focus(); }, []);
   const tunai = f.metode === 'tunai';
   return (
-    <form className="bayar-form" noValidate onSubmit={fm.submit(async () => {
+    <form ref={form} className="bayar-form" noValidate onSubmit={fm.submit(async () => {
       await api(`/keuangan/tagihan/${t.id}/klaim`, { method: 'POST', body: JSON.stringify({ jumlah: Number(f.jumlah), metode: f.metode, tanggal: f.tanggal, bukti: (!tunai && file) || undefined }) });
       onDone();
     })}>
@@ -68,13 +72,15 @@ function Rincian({ t }: { t: T }) {
         <div><dt>Jatuh tempo</dt><dd>{tgl(t.jatuh_tempo)}</dd></div>
         <div><dt>No. tagihan</dt><dd>{t.nomor}</dd></div>
       </dl>
-      {p.length > 0 && <ul>{p.map((x) => <li key={x.id}><span>{x.dibatalkan ? <s>{rp(x.jumlah)}</s> : <strong>{rp(x.jumlah)}</strong>}<small className="muted">{tgl(x.tanggal)}, {METODE_LABEL[x.metode as MetodeBayar] ?? x.metode}{x.dibatalkan ? ', dibatalkan' : x.jumlah < 0 ? ', uang dikembalikan' : ''}</small></span>{x.jumlah > 0 && <button type="button" onClick={() => lihatKwitansi({ ...x, ...siswa, deskripsi: t.deskripsi, total_tagihan: t.jumlah })}>Lihat kwitansi</button>}</li>)}</ul>}
+      {p.length > 0 && <ul>{p.map((x) => <li key={x.id}><span>{x.dibatalkan ? <s>{rp(x.jumlah)}</s> : <strong>{rp(x.jumlah)}</strong>}<small className="muted">{tgl(x.tanggal)}, {METODE_LABEL[x.metode as MetodeBayar] ?? x.metode}{x.dibatalkan ? ', dibatalkan' : x.jumlah < 0 ? ', uang dikembalikan' : x.pemulihan ? ', pengembalian dibatalkan' : ''}</small></span>{x.jumlah > 0 && !x.pemulihan && <button type="button" onClick={() => lihatKwitansi({ ...x, ...siswa, deskripsi: t.deskripsi, total_tagihan: t.jumlah })}>Lihat kwitansi</button>}</li>)}</ul>}
     </div>
   );
 }
 
 function Kartu({ t, onTerkirim }: { t: T; onTerkirim: () => void }) {
   const [buka, setBuka] = useState<'bayar' | 'rinci' | null>(null);
+  const tombolBayar = useRef<HTMLButtonElement>(null);
+  const tutupBayar = () => { flushSync(() => setBuka(null)); tombolBayar.current?.focus(); };
   const belum = t.status === 'belum_bayar' || t.status === 'sebagian';
   const diperiksa = belum && t.klaim_status === 'pending';
   const telat = belum && selisihHari(t.jatuh_tempo) < 0;
@@ -88,10 +94,10 @@ function Kartu({ t, onTerkirim }: { t: T; onTerkirim: () => void }) {
       {t.status === 'sebagian' && <div className="bill-maju"><progress max={t.jumlah} value={t.dibayar} aria-label="Bagian yang sudah dibayar" /><small className="muted">Sudah dibayar {rp(t.dibayar)} dari {rp(t.jumlah)}</small></div>}
       {t.klaim_status === 'ditolak' && belum && <p className="banner bad">Pembayaran terakhir belum bisa diterima{t.klaim_alasan ? `: ${t.klaim_alasan}` : ''}. Silakan kirim lagi.</p>}
       <div className="row-actions">
-        {belum && !diperiksa && buka !== 'bayar' && <button className="primary" onClick={() => setBuka('bayar')}>Bayar</button>}
+        {belum && !diperiksa && buka !== 'bayar' && <button ref={tombolBayar} className="primary" onClick={() => setBuka('bayar')}>Bayar</button>}
         <button aria-expanded={buka === 'rinci'} onClick={() => setBuka(buka === 'rinci' ? null : 'rinci')}>{buka === 'rinci' ? 'Tutup rincian' : t.dibayar > 0 ? 'Rincian dan kwitansi' : 'Rincian'}</button>
       </div>
-      {buka === 'bayar' && <BayarForm t={t} onCancel={() => setBuka(null)} onDone={() => { setBuka(null); onTerkirim(); }} />}
+      {buka === 'bayar' && <BayarForm t={t} onCancel={tutupBayar} onDone={() => { setBuka(null); onTerkirim(); }} />}
       {buka === 'rinci' && <Rincian t={t} />}
     </li>
   );
@@ -160,7 +166,7 @@ export default function Tagihan() {
   const terkirim = () => { setMsg('Terima kasih. Pembayaran Anda akan diperiksa admin, lalu kwitansinya muncul di tab Kwitansi.'); setTick((x) => x + 1); window.scrollTo({ top: 0 }); };
   return (
     <section>
-      <h2>Tagihan</h2>
+      <h1>Tagihan</h1>
       <div className="tabs tab-isi" role="tablist" aria-label="Tagihan dan kwitansi">
         {TAB.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => pindah(k)}>{l}</button>)}
       </div>

@@ -184,7 +184,7 @@ describe('alert', () => {
   });
   it('level tanpa koordinator ke SA dan Admin; kiriman lama ke Front Office, merah', async () => {
     const teks = (await alert('admin', 'tanpa_koordinator')).map((x) => x.teks).join('\n');
-    expect(teks).toContain('1 level Bahasa Inggris belum punya Koordinator Level: Level B.'); expect(teks).toContain('Program Coding belum punya Koordinator Program.'); expect(teks).not.toContain('Program Bimbel');
+    expect(teks).toContain('18 level belum punya Koordinator Level: Bahasa Inggris 1, Bimbel 14, Coding 3.'); expect(teks).toContain('Program Coding belum punya Koordinator Program.'); expect(teks).not.toContain('Program Bimbel');
     expect(await alert('front')).toEqual([]);
     await ctx.db.query(`UPDATE registrasi SET created_at = now() - interval '3 days' WHERE email = 'p1@x.id'`);
     expect(await alert('front')).toEqual([expect.objectContaining({ penting: true, teks: '1 pendaftaran menunggu lebih dari 2 hari.' })]);

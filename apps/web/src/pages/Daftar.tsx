@@ -21,12 +21,12 @@ export default function Daftar() {
     const perluBayar = done.total > 0 && !done.bukti;
     return (
       <div className="card">
-        <h2>Pendaftaran terkirim</h2>
+        <h1>Pendaftaran terkirim</h1>
         <p>Simpan kode pendaftaran Anda. Kode ini dibutuhkan untuk cek status.</p>
         <p><strong className="kode">{done.kode}</strong> <button type="button" onClick={copy}>{copied ? 'Tersalin ✓' : 'Salin kode'}</button></p>
         {perluBayar ? (
           <>
-            <h3>Langkah berikutnya: pembayaran</h3>
+            <h2 className="sub">Langkah berikutnya: pembayaran</h2>
             <BayarPendaftaran kode={done.kode} email={done.email} key={done.metode} total={done.total} metode={done.metode} onTerkirim={(metode, bukti) => { setDone({ ...done, metode, bukti }); if (bukti) window.scrollTo({ top: 0 }); }} />
             <p className="muted">Belum bisa bayar sekarang? Buka halaman Cek status kapan saja untuk melihat nomor rekening atau mengganti cara bayar.</p>
           </>
@@ -39,7 +39,7 @@ export default function Daftar() {
   if (!info) return <div className="card">{loadError ? <div className="alert-load"><p className="error" role="alert" style={{ margin: 0 }}>{loadError}</p><button className="primary" onClick={muat}>Coba lagi</button></div> : <Loading />}</div>;
   return (
     <div className="card">
-      <h2>Formulir pendaftaran siswa baru</h2>
+      <h1>Formulir pendaftaran siswa baru</h1>
       <RegistrasiForm mode="publik" info={info} jadwal={jadwal} sekolah={sekolah} programAwal={Number(sp.get('program')) || undefined} draf="ecc.pendaftaran.draf" loadBiaya={loadBiaya} onSubmit={async (body) => {
         const r = await api<{ kode: string; biaya: number; total?: number }>('/public/registrasi', { method: 'POST', body: JSON.stringify(body) });
         const email = String(body.email ?? '');

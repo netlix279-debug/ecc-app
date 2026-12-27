@@ -22,7 +22,7 @@ type Status = 'disiapkan' | 'diajukan' | 'disetujui';
 interface PB { id: string; bulan: string; status: Status; catatan: string | null; diajukan_nama: string | null; diajukan_at: string | null; umum_nama: string | null; umum_at: string | null; principal_nama: string | null; principal_at: string | null; pengeluaran_id: string | null; status_bayar: string | null; nomor_pengeluaran: string | null; pegawai: number }
 interface SlipRingkas { id: string; nama: string; jabatan: string; tambah: number; kurang: number; bersih: number; perusahaan: number; tanda: boolean; saya: boolean; oleh_sa: boolean; lewat_batas: boolean }
 interface Jml { nama: string; n: number }
-interface Peringatan { belum_absensi: { tanggal: string; guru: string; kelas: string }[]; guru_tanpa_data: Jml[]; tanpa_tarif: Jml[]; jam_tertinggal: Jml[]; petugas_tanpa_data: Jml[]; insentif_belum_diisi: string[]; tengah_bulan: string[]; tanpa_rekening: string[] }
+interface Peringatan { honor_berubah: { nama: string; untuk: string; jumlah: number; sekarang: string }[]; belum_absensi: { tanggal: string; guru: string; kelas: string }[]; guru_tanpa_data: Jml[]; tanpa_tarif: Jml[]; jam_tertinggal: Jml[]; petugas_tanpa_data: Jml[]; insentif_belum_diisi: string[]; tengah_bulan: string[]; perlu_berhenti: string[]; tanpa_rekening: string[] }
 interface Rinci extends PB { slip: SlipRingkas[]; total: number; peringatan: Peringatan | null; boleh_ubah: boolean; boleh_ajukan: boolean; ajukan_mulai: string; boleh_putus: boolean; tunggu_sa: boolean; boleh_bayar: boolean }
 
 /** Kuning = masih ada yang harus dikerjakan, hijau = selesai. */
@@ -37,6 +37,7 @@ const Lencana = ({ p }: { p: PB }) => { const [l, c] = statusPayroll(p); return 
 function PeriksaDulu({ p }: { p: Peringatan }) {
   const jml = (x: Jml[], satuan: string) => x.map((y) => `${y.nama} (${y.n} ${satuan})`).join(', ');
   const isi: [string, ReactNode][] = ([
+    ['berubah', p.honor_berubah.length > 0 && <details><summary>{p.honor_berubah.length} honor di slip bulan lalu dasarnya berubah setelah diajukan. Tambahkan selisihnya sebagai Koreksi bulan lalu</summary><ul>{p.honor_berubah.map((x) => <li key={x.nama + x.untuk}>{x.nama}, {x.untuk}, {rp(x.jumlah)}. Sekarang {x.sekarang}.</li>)}</ul></details>],
     ['absensi', p.belum_absensi.length > 0 && <details><summary>{p.belum_absensi.length} pertemuan belum ada absensinya, jadi honornya belum dihitung</summary><ul>{p.belum_absensi.map((x) => <li key={x.guru + x.tanggal + x.kelas}>{x.guru}, {x.kelas}, {tgl(x.tanggal)}</li>)}</ul></details>],
     ['guru', p.guru_tanpa_data.length > 0 && <>Mengajar, tetapi belum punya data gaji: {jml(p.guru_tanpa_data, 'pertemuan')}.</>],
     ['tarif', p.tanpa_tarif.length > 0 && <>Belum ada tarif honornya: {jml(p.tanpa_tarif, 'pertemuan')}.</>],
@@ -44,6 +45,7 @@ function PeriksaDulu({ p }: { p: Peringatan }) {
     ['petugas', p.petugas_tanpa_data.length > 0 && <>Bertugas di ujian, tetapi belum punya data gaji: {jml(p.petugas_tanpa_data, 'tugas')}.</>],
     ['insentif', p.insentif_belum_diisi.length > 0 && <>Insentif {p.insentif_belum_diisi.join(', ').toLowerCase()} masih 0. Isi di tab Pengaturan bila memang dibayar.</>],
     ['tengah', p.tengah_bulan.length > 0 && <>Masuk atau berhenti di tengah bulan: {p.tengah_bulan.join(', ')}. Gaji pokoknya dihitung penuh, jadi sesuaikan bila perlu.</>],
+    ['berhenti', p.perlu_berhenti.length > 0 && <>Akunnya sudah nonaktif, tetapi tanggal berhentinya kosong: {p.perlu_berhenti.join(', ')}. Gajinya tetap dihitung sampai tanggal itu diisi di tab Data gaji.</>],
     ['rekening', p.tanpa_rekening.length > 0 && <>Belum ada nomor rekening: {p.tanpa_rekening.join(', ')}.</>],
   ] as [string, ReactNode][]).filter(([, x]) => x);
   if (!isi.length) return null;
@@ -192,19 +194,19 @@ export function PayrollMenunggu() {
 }
 
 /* ===================== DATA GAJI ===================== */
-interface Pegawai { id: string; user_id: string; nama: string; email: string; akun_dihapus: boolean; status_akun: string; jabatan: string | null; mulai: string; selesai: string | null; guru: boolean; roles: Role[]; slip_terkunci: boolean; ganti_password: boolean; slip_dibuka_at: string | null; slip_dibuka_oleh: string | null; ada_tarif: boolean; ada_rekening: boolean }
+interface Pegawai { /** kosong = data gajinya belum diisi */ id: string | null; user_id: string; nama: string; email: string; akun_dihapus: boolean; status_akun: string; jabatan: string | null; mulai: string | null; selesai: string | null; guru: boolean; roles: Role[]; slip_terkunci: boolean; ganti_password: boolean; slip_dibuka_at: string | null; slip_dibuka_oleh: string | null; ada_tarif: boolean; ada_rekening: boolean; perlu_berhenti: boolean }
 interface Tarif { id: string; jenis: JenisTarifGaji; program_id: number | null; program: string | null; nominal: number; berlaku: string }
 interface Pinjaman { id: string; jumlah: number; cicilan: number; mulai: string; keterangan: string; batal: boolean; dibayar: number }
-interface RinciPegawai extends Pegawai { nik: string | null; npwp: string | null; bank: string | null; no_rekening: string | null; atas_nama: string | null; bpjs_kesehatan: boolean; bpjs_tk: boolean; bpjs_jp: boolean; bpjs_dasar: number | null; tarif: Tarif[]; pinjaman: Pinjaman[]; tarif_mulai_min: string | null; canWrite: boolean }
+interface RinciPegawai extends Pegawai { id: string; mulai: string; nik: string | null; npwp: string | null; bank: string | null; no_rekening: string | null; atas_nama: string | null; bpjs_kesehatan: boolean; bpjs_tk: boolean; bpjs_jp: boolean; bpjs_dasar: number | null; tarif: Tarif[]; pinjaman: Pinjaman[]; tarif_mulai_min: string | null; canWrite: boolean }
 interface Calon { id: string; nama: string; roles: Role[] }
 const peran = (r: Role[]) => r.map((x) => ROLE_LABEL[x]).join(', ');
 
-function FormPegawai({ d, onDone, onBatal }: { d?: RinciPegawai; onDone: (id: string) => void; onBatal: () => void }) {
+function FormPegawai({ d, untuk, onDone, onBatal }: { d?: RinciPegawai; /** orang yang data gajinya baru diisi */ untuk?: Pegawai; onDone: (id: string) => void; onBatal: () => void }) {
   const fm = useForm();
-  const pilihAkun = !d || d.akun_dihapus;
+  const pilihAkun = !!d?.akun_dihapus;
   const [calon, setCalon] = useState<Calon[]>([]);
   useEffect(() => { if (pilihAkun) api<{ items: Calon[] }>('/payroll/pegawai/calon').then((x) => setCalon(x.items)).catch(fm.fail); }, [pilihAkun]);
-  const [f, setF] = useState({ user_id: '', jabatan: d?.jabatan ?? '', mulai: d?.mulai ?? '', selesai: d?.selesai ?? '', nik: d?.nik ?? '', npwp: d?.npwp ?? '', bank: d?.bank ?? '', no_rekening: d?.no_rekening ?? '', atas_nama: d?.atas_nama ?? '', bpjs_kesehatan: d?.bpjs_kesehatan ?? false, bpjs_tk: d?.bpjs_tk ?? false, bpjs_jp: d?.bpjs_jp ?? false, bpjs_dasar: d?.bpjs_dasar == null ? '' : String(d.bpjs_dasar) });
+  const [f, setF] = useState({ user_id: untuk?.user_id ?? '', jabatan: d?.jabatan ?? '', mulai: d?.mulai ?? '', selesai: d?.selesai ?? '', nik: d?.nik ?? '', npwp: d?.npwp ?? '', bank: d?.bank ?? '', no_rekening: d?.no_rekening ?? '', atas_nama: d?.atas_nama ?? '', bpjs_kesehatan: d?.bpjs_kesehatan ?? false, bpjs_tk: d?.bpjs_tk ?? false, bpjs_jp: d?.bpjs_jp ?? false, bpjs_dasar: d?.bpjs_dasar == null ? '' : String(d.bpjs_dasar) });
   const set = (k: 'user_id' | 'jabatan' | 'mulai' | 'selesai' | 'nik' | 'npwp' | 'bank' | 'no_rekening' | 'atas_nama') => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const centang = (k: 'bpjs_kesehatan' | 'bpjs_tk' | 'bpjs_jp', l: string) => <label className="check"><input type="checkbox" checked={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.checked })} />{l}</label>;
   return (
@@ -213,8 +215,8 @@ function FormPegawai({ d, onDone, onBatal }: { d?: RinciPegawai; onDone: (id: st
       const r = d ? (await api(`/payroll/pegawai/${d.id}`, { method: 'PUT', body }), d) : await api<{ id: string }>('/payroll/pegawai', { method: 'POST', body });
       ui.toast(d ? 'Data gaji disimpan.' : 'Data gaji dibuat. Isi tarifnya sekarang.'); onDone(r.id);
     })}>
-      <h2 style={{ margin: 0 }}>{d ? `Ubah data ${d.nama}` : 'Tambah data gaji'}</h2>
-      {pilihAkun && <Field label={d ? 'Ganti ke akun' : 'Pegawai *'} name="user_id" hint={d ? 'Akun lamanya sudah dihapus. Slip lama ikut pindah ke akun yang dipilih.' : 'Hanya akun portal yang belum punya data gaji'} error={fm.errors.user_id}><select required={!d} value={f.user_id} onChange={set('user_id')}><option value="">Pilih orangnya</option>{calon.map((x) => <option key={x.id} value={x.id}>{x.nama} ({peran(x.roles)})</option>)}</select></Field>}
+      <h2 style={{ margin: 0 }}>{d ? `Ubah data ${d.nama}` : `Isi data gaji ${untuk?.nama ?? ''}`}</h2>
+      {pilihAkun && <Field label="Ganti ke akun" name="user_id" hint="Akun lamanya sudah dihapus. Slip lama ikut pindah ke akun yang dipilih." error={fm.errors.user_id}><select value={f.user_id} onChange={set('user_id')}><option value="">Pilih orangnya</option>{calon.map((x) => <option key={x.id} value={x.id}>{x.nama} ({peran(x.roles)})</option>)}</select></Field>}
       <div className="grid2">
         <Field label="Jabatan di slip" name="jabatan" hint="Kosong = memakai nama perannya" error={fm.errors.jabatan}><input maxLength={80} value={f.jabatan} onChange={set('jabatan')} /></Field>
         <Field label="Mulai bekerja *" name="mulai" error={fm.errors.mulai}><input type="date" required value={f.mulai} onChange={set('mulai')} /></Field>
@@ -298,6 +300,7 @@ function RincianPegawai({ id, onChanged }: { id: string; onChanged: () => void }
   return (
     <div className="panel stack">
       <div className="toolbar"><div><h2 style={{ margin: 0 }}>{d.nama}</h2><span className="muted">{d.jabatan || peran(d.roles) || 'Tanpa peran'}</span></div>{d.canWrite && <button onClick={() => setBuka('ubah')}>Ubah data</button>}</div>
+      {d.perlu_berhenti && <p className="peringatan" style={{ margin: 0 }}>Akunnya sudah nonaktif, tetapi gajinya masih dihitung. Bila sudah berhenti, klik Ubah data dan isi Berhenti bekerja.</p>}
       {d.akun_dihapus && <p className="peringatan" style={{ margin: 0 }}>Akunnya sudah dihapus. Bila orangnya punya akun baru, klik Ubah data untuk memindahkannya.</p>}
       <div className="card-lite">
         <span>Bekerja sejak {tgl(d.mulai)}{d.selesai && ` sampai ${tgl(d.selesai)}`}</span>
@@ -322,27 +325,28 @@ function RincianPegawai({ id, onChanged }: { id: string; onChanged: () => void }
 }
 
 function DataGaji() {
-  const list = usePaged<Pegawai, { canWrite: boolean; belum_ada_data: number }>('/payroll/pegawai');
+  const [belum, setBelum] = useState(false);
+  const list = usePaged<Pegawai, { canWrite: boolean; belum_ada_data: number }>('/payroll/pegawai', belum ? { isi: 'belum' } : undefined);
   const [sel, setSel] = useState<string | null>(null);
-  const [baru, setBaru] = useState(false);
+  const [baru, setBaru] = useState<Pegawai | null>(null);
   const d = list.data;
   return (
     <div className="stack">
       {list.error && <p className="error" role="alert">{list.error}</p>}
-      {d && d.canWrite && d.belum_ada_data > 0 && <p className="notice">{d.belum_ada_data} akun portal belum punya data gaji. Tambahkan hanya yang digaji ECC.</p>}
-      <div className="toolbar"><SearchBox value={list.q} onChange={list.setQ} placeholder="Cari nama atau email…" />{d?.canWrite && <button className="primary" onClick={() => setBaru(true)}>Tambah data gaji</button>}</div>
+      {d && d.canWrite && d.belum_ada_data > 0 && <p className="notice">{d.belum_ada_data} orang belum diisi data gajinya. Isi hanya yang digaji ECC, dan biarkan yang lain.</p>}
+      <div className="toolbar"><SearchBox value={list.q} onChange={list.setQ} placeholder="Cari nama atau email…" /><label className="check"><input type="checkbox" checked={belum} onChange={(e) => setBelum(e.target.checked)} />Belum diisi saja</label></div>
       <div className="panel"><table data-kartu="Nama,Kelengkapan,Slip">
         <thead><tr><th>Nama</th><th>Mulai bekerja</th><th>Kelengkapan</th><th>Slip</th><th className="kol-aksi">Aksi</th></tr></thead>
         <tbody>
-          {d && !list.items.length && <BarisKosong kolom={5} judul={list.q ? 'Tidak ada yang cocok' : 'Belum ada data gaji'} {...(d.canWrite && !list.q ? { tombol: 'Tambah data gaji', onClick: () => setBaru(true) } : {})}>{list.q ? 'Ubah kata pencariannya.' : 'Satu data untuk setiap orang yang digaji ECC.'}</BarisKosong>}
-          {list.items.map((x) => { const kurang = [!x.ada_tarif && 'tarif', !x.ada_rekening && 'rekening'].filter(Boolean); return <tr key={x.id} className={x.selesai && x.selesai < hariIniWib() ? 'dim' : ''}>
-            <td>{x.nama}<br /><small className="muted">{x.jabatan || peran(x.roles)}</small></td><td>{tgl(x.mulai)}{x.selesai && <><br /><small className="muted">berhenti {tgl(x.selesai)}</small></>}</td>
-            <td>{kurang.length ? <span className="status pending">Belum ada {kurang.join(' dan ')}</span> : <span className="status approved">Lengkap</span>}</td>
-            <td><span className={`status ${x.slip_terkunci ? 'pending' : 'approved'}`}>{x.slip_terkunci ? 'Terkunci' : 'Terbuka'}</span></td>
-            <td><div className="actions"><Aksi ikon={d?.canWrite ? Pencil : Eye} label={d?.canWrite ? 'Buka dan ubah' : 'Lihat'} onClick={() => setSel(x.id)} /></div></td></tr>; })}
+          {d && !list.items.length && <BarisKosong kolom={5} judul={list.q ? 'Tidak ada yang cocok' : belum ? 'Semua sudah diisi' : 'Belum ada pegawai'}>{list.q ? 'Ubah kata pencariannya.' : 'Setiap orang yang punya akun portal muncul di sini.'}</BarisKosong>}
+          {list.items.map((x) => { const id = x.id, kurang = [!x.ada_tarif && 'tarif', !x.ada_rekening && 'rekening'].filter(Boolean); return <tr key={x.user_id} className={x.selesai && x.selesai < hariIniWib() ? 'dim' : ''}>
+            <td>{x.nama}<br /><small className="muted">{x.jabatan || peran(x.roles)}</small></td><td>{x.mulai ? tgl(x.mulai) : '-'}{x.selesai && <><br /><small className="muted">berhenti {tgl(x.selesai)}</small></>}</td>
+            <td>{!id ? <span className="status">Belum diisi</span> : x.perlu_berhenti ? <span className="status pending">Isi tanggal berhenti</span> : kurang.length ? <span className="status pending">Belum ada {kurang.join(' dan ')}</span> : <span className="status approved">Lengkap</span>}</td>
+            <td>{id ? <span className={`status ${x.slip_terkunci ? 'pending' : 'approved'}`}>{x.slip_terkunci ? 'Terkunci' : 'Terbuka'}</span> : '-'}</td>
+            <td><div className="actions">{id ? <Aksi ikon={d?.canWrite ? Pencil : Eye} label={d?.canWrite ? 'Buka dan ubah' : 'Lihat'} onClick={() => setSel(id)} /> : d?.canWrite && <Aksi ikon={Pencil} label="Isi data gaji" onClick={() => setBaru(x)} />}</div></td></tr>; })}
         </tbody>
       </table><Pager data={d} onPage={list.setPage} /></div>
-      {baru && <Drawer isian onClose={() => setBaru(false)}><FormPegawai onDone={(id) => { setBaru(false); setSel(id); list.reload(); }} onBatal={() => setBaru(false)} /></Drawer>}
+      {baru && <Drawer isian onClose={() => setBaru(null)}><FormPegawai untuk={baru} onDone={(id) => { setBaru(null); setSel(id); list.reload(); }} onBatal={() => setBaru(null)} /></Drawer>}
       {sel && <Drawer isian={d?.canWrite} onClose={() => setSel(null)}><RincianPegawai key={sel} id={sel} onChanged={list.reload} /></Drawer>}
     </div>
   );

@@ -13,7 +13,7 @@ import { authorize, type AuthContext } from '../../core/rbac';
 import { hariIni, tanggalBayar } from '../../core/validators';
 import { angkaDashboard } from '../alert/angka';
 import { isiPembelian, sudahDiterima } from '../buku/pembelian';
-import { buatPengeluaran, rp } from './service';
+import { buatPengeluaran, cekLaci, rp } from './service';
 
 const idSchema = z.guid();
 const kategori = z.enum(Object.keys(KATEGORI_PENGELUARAN) as [KategoriPengeluaran, ...KategoriPengeluaran[]], { error: 'Pilih jenis pengeluaran' });
@@ -166,8 +166,10 @@ export function pengeluaranRoutes(db: Db) {
     const a = actorOf(req), x = await muatSatu(db, a, idSchema.parse(req.params.id));
     const [bayar, bukti] = await Promise.all([
       db.query(`SELECT b.id, b.jumlah::float8 AS jumlah, b.sumber, b.tanggal::text AS tanggal, b.tanggal_buku::text AS tanggal_buku, b.catatan, u.name AS dicatat_oleh, k.jenis AS jenis_koreksi,
-          EXISTS (SELECT 1 FROM pengeluaran_bayar y JOIN koreksi_kas ky ON ky.id = y.koreksi_id WHERE y.membalik = b.id AND ky.jenis = 'salah_catat') AS dibatalkan,
-          EXISTS (SELECT 1 FROM koreksi_kas kt WHERE kt.pengeluaran_bayar_id = b.id AND kt.status = 'pending') AS menunggu_koreksi
+          EXISTS (SELECT 1 FROM pengeluaran_bayar y JOIN koreksi_kas ky ON ky.id = y.koreksi_id WHERE y.membalik = b.id AND ky.jenis = 'salah_catat')
+            OR (b.jumlah < 0 AND EXISTS (SELECT 1 FROM koreksi_kas kx WHERE kx.pengeluaran_bayar_id = b.id AND kx.jenis = 'salah_catat' AND kx.status = 'approved')) AS dibatalkan,
+          EXISTS (SELECT 1 FROM koreksi_kas kt WHERE kt.pengeluaran_bayar_id = b.id AND kt.status = 'pending') AS menunggu_koreksi,
+          b.jumlah > 0 AND EXISTS (SELECT 1 FROM pengeluaran_bayar pa WHERE pa.id = k.pengeluaran_bayar_id AND pa.jumlah < 0) AS pemulihan
         FROM pengeluaran_bayar b LEFT JOIN users u ON u.id = b.dicatat_oleh LEFT JOIN koreksi_kas k ON k.id = b.koreksi_id WHERE b.pengeluaran_id = $1 ORDER BY b.created_at, b.id`, [x.id]),
       db.query('SELECT b.id, b.nama, b.tipe, u.name AS oleh, b.created_at FROM pengeluaran_bukti b LEFT JOIN users u ON u.id = b.diunggah_oleh WHERE b.pengeluaran_id = $1 ORDER BY b.created_at', [x.id]),
     ]);
@@ -207,7 +209,10 @@ export function pengeluaranRoutes(db: Db) {
       const dari = b.sumber ?? x.sumber;
       if (!bolehBayar(a, dari) || !bolehBayar(a, x.sumber)) throw forbidden('Front Office hanya membayar dari kas loket.');
       if (dariPayroll(x.kategori) && dari === 'loket') throw invalid('Gaji dan THR tidak dibayar dari kas loket.', 'sumber');
-      if (b.jumlah > x.jumlah) throw invalid(`Melebihi yang disetujui (${rp(x.jumlah)}). Ajukan pengeluaran baru untuk kekurangannya.`, 'jumlah');
+      const sisa = x.jumlah - (x.dibayar ?? 0);
+      if (dariPayroll(x.kategori) && b.jumlah !== sisa) throw invalid(`Gaji dan THR dibayar sekaligus, jadi jumlahnya harus ${rp(sisa)}.`, 'jumlah');
+      if (b.jumlah > sisa) throw invalid(`Melebihi yang disetujui (${rp(sisa)}). Ajukan pengeluaran baru untuk kekurangannya.`, 'jumlah');
+      if (dari === 'loket') await cekLaci(tx, b.jumlah);
       const [p] = await tx.query<{ buku: string }>(
         'INSERT INTO pengeluaran_bayar (pengeluaran_id, jumlah, sumber, tanggal, catatan, dicatat_oleh) VALUES ($1,$2,$3,$4,$5,$6) RETURNING tanggal_buku::text AS buku', [id, b.jumlah, dari, b.tanggal, b.catatan || null, a.userId]);
       await tx.query(`UPDATE pengeluaran SET status = 'paid' WHERE id = $1`, [id]);

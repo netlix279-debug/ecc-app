@@ -463,6 +463,9 @@ Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan 
 - Tab memakai garis bawah di kedua aplikasi; kotak biru penuh hanya untuk tombol utama. Di layar sempit tab digulir ke samping, kecuali yang membawa angka menunggu (kelas `semua`).
 - Judul tab browser diawali nama halaman. Halaman baru di web ditambahkan ke `JUDUL` di `App.tsx`; portal mengikuti `titleFor`.
 - Kata lain untuk pencarian ditulis di `kata` (`menu.ts`) dan di daftar `SISWA` (`CariWeb.tsx`). Nama siswa yang mirip hanya ditawarkan bila tidak ada yang cocok, dengan batas data yang sama.
+- Kolom uang di tabel portal rata kanan otomatis: `labelCells` (`Layout.tsx`) menandai kolom yang semua isinya diawali "Rp" dengan `data-uang`. Tabel baru tidak perlu kelas tambahan.
+- Kartu tabel di HP dibuka lewat tombol sungguhan yang ditambahkan `labelCells` di sel terakhir (`sel-lipat`); status bukanya di `tr[data-buka]`. Seluruh kartu tetap bisa diketuk.
+- Tiap halaman web dan halaman masuk punya satu `h1`; bagian di dalamnya memakai `h2.sub`. Tombol Keluar siswa di HP ada di halaman Lainnya.
 
 ## Private menjadi level, dan tambahan formulir pendaftaran (2026-12-26, migrasi 036)
 - Keputusan pemilik: privat dipilih sebagai level, untuk sekarang hanya di Bahasa Inggris; pilihan kelas biasa atau privat dihapus. Bimbel tidak bisa didaftarkan privat. Membuka privat di program lain cukup dengan satu baris `levels` ber-`privat` dan tarif `privat8`-nya.
@@ -472,3 +475,26 @@ Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan 
 - Alamat wajib saat mendaftar, minimal `ALAMAT_MIN` karakter. Mengubah data siswa lama tanpa alamat tetap boleh. No. HP siswa hanya diminta dari pendaftar dewasa, karena mereka tidak mengisi data wali.
 - Keterangan "(umumnya ...)" di nama level dihapus. Tahu dari mana dan tujuan kursus ada di bagian Survey, tidak wajib.
 - Pertemuan Coding gratis disebut di bawah level yang mendapatkannya dan sebagai baris Rp 0 di rincian biaya. Jumlah dan levelnya dibaca dari `levels.pertemuan_gratis`, bukan ditulis di formulir.
+
+## Diskon di tagihan lunas (2026-12-27)
+- Keputusan pemilik: tagihan yang lunas karena dibayar terkunci, diskonnya tidak bisa ditambah, dikurangi, atau dihapus. Dibayar sebagian tetap boleh, paling banyak sebesar sisanya. Tagihan Rp 0 karena digratiskan tetap bisa diubah.
+- Berhak diskon setelah lunas: Koreksi "uang kembali" dulu, lalu diskon sebesar uang yang dikembalikan. Aturannya ada di `aturDiskon`, dipakai tagihan dan biaya peserta ujian.
+
+## Perbaikan uji aksi per status (2026-12-27, tanpa migrasi)
+- Tagihan yang punya kabar bayar berstatus menunggu tidak bisa dibayar, didiskon, diubah, atau dibatalkan (`tolakBilaAdaKabar`). Jalan baru yang mengubah tagihan harus memanggilnya juga setelah mengunci tagihannya.
+- Menaikkan nominal tagihan Rp 0 ditolak dengan field `jadi_ditagih`; portal bertanya lalu mengirim lagi. Pola yang sama (`kirimDenganPeringatan`) dipakai untuk `tetap` di guru pengganti dan hasil ujian.
+- Uang tunai yang keluar dari laci tidak boleh melebihi saldo catatan (`cekLaci`): sisa tutup buku terakhir ditambah gerakan sesudahnya. Belum berlaku sebelum tutup buku pertama, karena uang awalnya belum diketahui. Pesannya tidak menyebut saldonya dan tidak menunjuk field, karena formulir Front Office tidak punya pilihan asal uang. Salah catat tidak diperiksa, karena uangnya tidak bergerak.
+- Tutup sisa: setelah sebagian uang dikembalikan, sisanya menjadi diskon dengan alasan berawalan `SISA_DITUTUP`, juga untuk paket. Harus ada uang kembali yang masih berlaku.
+- Uang kembali yang salah catat hanya bisa dibatalkan, tidak diubah: baris positif pada tanggal yang sama, terhubung lewat `koreksi_id` (bukan `membalik`, yang wajib negatif). Sisa yang terlanjur ditutup dibuka lagi.
+- Gaji dan THR dibayar sekaligus. Bila uangnya kembali, sebagian atau seluruhnya, pengeluarannya kembali menunggu dibayar sebesar kekurangannya, dan slip tidak menampilkan tanggal bayar selama tidak ada uang yang keluar.
+- Dasar honor yang diubah setelah slip diajukan tidak mengubah slip. Yang mengubah diberi peringatan, tercatat sebagai `honor_berubah`, dan tampil di Periksa dulu payroll bulan berikutnya selama masih berbeda dari slipnya. Baris koreksinya tetap diisi HR & Keuangan.
+- Tagihan yang dibuat ulang setelah cuti batal atau selesai memakai diskon tagihan yang digantikannya.
+- Ujian: program terkunci setelah ada peserta. Mengubah biaya atau menonaktifkan ujian harus memilih `tagihan: ikut | tetap` bila ada yang belum dibayar; yang sudah dibayar tidak pernah berubah. Mengaktifkan lagi memulihkan tagihan yang dibatalkan karena itu. Peserta yang uangnya masih ada di tagihan tidak bisa dikeluarkan.
+- Siswa berhenti atau nonaktif: tagihan biaya kursus bulan sesudah bulan ini yang belum dibayar ditawarkan untuk dibatalkan, sebatas hak keringanan programnya. Tagihan sampai bulan berjalan tetap.
+- Pembelian buku yang uangnya kembali penuh ditutup sendiri, dan dibuka lagi bila uang kembalinya dibatalkan. Urutan kunci: `pembelian_buku`, lalu `pengeluaran`.
+
+## Akun guru, data guru, dan data gaji (2026-12-27, tanpa migrasi)
+- Disetujui pemilik: data guru diisi sekali. Nama dan email akun mengikuti master guru setelah perubahannya disetujui (`syncGuruAccount`), jadi nama tidak bisa diubah dari Profil atau Akun pengguna. Akun yang juga SA, Principal, atau HR & Keuangan hanya ikut berubah bila SA yang menyetujui.
+- Setiap akun yang diberi peran Guru lewat Akun pengguna punya data guru (`pastikanDataGuru`). Untuk guru baru, portal mengarahkan ke formulir Guru.
+- Tab Data gaji memuat semua akun portal yang aktif; yang belum diisi bertanda "Belum diisi". Data gaji tetap terpisah dari master guru karena Admin dan Staff tidak boleh melihat gaji.
+- Akun nonaktif dengan tanggal berhenti kosong masuk antrean HR & Keuangan (`berhenti_kosong`). Tanggalnya tidak diisi sendiri, karena hari kerja terakhir bisa berbeda dari hari akunnya dinonaktifkan.

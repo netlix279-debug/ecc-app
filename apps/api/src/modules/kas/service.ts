@@ -1,6 +1,7 @@
 import type { KategoriPengeluaran, SumberKas } from '@ecc/shared';
 import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
+import { conflict } from '../../core/errors';
 import { hariIni } from '../../core/validators';
 
 export const rp = (n: number) => `Rp ${n.toLocaleString('id-ID')}`;
@@ -30,6 +31,21 @@ export async function hitungKas(db: Db, dari: string, sampai: string) {
        FROM pembayaran WHERE hitung_tutup AND tanggal_buku BETWEEN $1::date AND $2::date`, [dari, sampai]);
   const [k] = await db.query<{ n: number }>(`SELECT COALESCE(sum(jumlah), 0)::float8 AS n FROM pengeluaran_bayar WHERE hitung_tutup AND sumber = 'loket' AND tanggal_buku BETWEEN $1::date AND $2::date`, [dari, sampai]);
   return { tunai_masuk: m!.tunai, tunai_keluar: k!.n, qris: m!.qris, transfer: m!.transfer };
+}
+
+/**
+ * Menolak uang tunai yang keluar melebihi isi laci menurut catatan: sisa tutup buku terakhir ditambah gerakan uang sesudahnya.
+ * Sebelum tutup buku pertama, uang awal laci belum diketahui, jadi belum bisa diperiksa. Jumlahnya sengaja tidak disebut:
+ * Front Office baru melihatnya setelah menghitung sendiri.
+ */
+export async function cekLaci(tx: Db, keluar: number) {
+  const sampai = await tutupSampai(tx, 'UPDATE');
+  const [awal] = await tx.query<{ n: number }>(`SELECT (uang_fisik - belum_tercatat - disetor)::float8 AS n FROM tutup_buku WHERE status <> 'dibuka' ORDER BY tanggal DESC LIMIT 1`);
+  if (!awal || !sampai) return;
+  const [x] = await tx.query<{ n: number }>(
+    `SELECT ((SELECT COALESCE(sum(jumlah), 0) FROM pembayaran WHERE hitung_tutup AND metode = 'tunai' AND tanggal_buku > $1::date)
+      - (SELECT COALESCE(sum(jumlah), 0) FROM pengeluaran_bayar WHERE hitung_tutup AND sumber = 'loket' AND tanggal_buku > $1::date))::float8 AS n`, [sampai]);
+  if (keluar > awal.n + x!.n) throw conflict('Uang tunai di kas loket tidak cukup menurut catatan. Catat dulu uang masuk yang belum tercatat, atau bayarkan lewat transfer.');
 }
 
 /** Hari sebelum hari ini yang ada uang tunainya di loket tetapi belum ditutup. Baru dihitung setelah tutup buku pertama. */

@@ -42,7 +42,7 @@ function KartuPrivat({ p }: { p: Privat }) {
   const habis = p.sisa <= PRIVAT_SISA_INGAT;
   return (
     <article>
-      <h3><UserRound size={18} aria-hidden />{tandaPrivat(true, p.level) && 'Kelas privat '}{p.program} {p.level}</h3>
+      <h2 className="sub"><UserRound size={18} aria-hidden />{tandaPrivat(true, p.level) && 'Kelas privat '}{p.program} {p.level}</h2>
       <p className="beranda-utama">{p.sisa > 0 ? `Sisa ${p.sisa} pertemuan` : 'Paket sudah habis'}</p>
       <p>Sudah hadir {p.terpakai} dari {p.dibeli} pertemuan. Pertemuan yang tidak dihadiri tidak hangus dan dijadwal ulang.</p>
       {p.belum_lunas !== null ? <><p>Paket terakhir belum lunas: <strong>{rupiah(p.belum_lunas)}</strong>.</p><Link to="/akun/tagihan">Bayar tagihan</Link></>
@@ -68,11 +68,11 @@ export default function Beranda() {
   const lagi = kelas ? selisihHari(kelas.tanggal) : 0;
   return (
     <section className="beranda">
-      <h2>Home</h2>
+      <h1>Home</h1>
       <InfoCuti />
       {d.privat.map((p) => <KartuPrivat key={p.id} p={p} />)}
       <article>
-        <h3><CalendarDays size={18} aria-hidden />Kelas berikutnya</h3>
+        <h2 className="sub"><CalendarDays size={18} aria-hidden />Kelas berikutnya</h2>
         {kelas ? (
           <>
             <p className="beranda-utama">{lagi === 0 ? 'Hari ini' : lagi === 1 ? 'Besok' : tanggalPanjang(kelas.tanggal)}, {kelas.jam?.replace(/:/g, '.')}</p>
@@ -83,7 +83,7 @@ export default function Beranda() {
         <Link to="/akun/kalender">Lihat kalender</Link>
       </article>
       <article>
-        <h3><Receipt size={18} aria-hidden />Perlu dibayar</h3>
+        <h2 className="sub"><Receipt size={18} aria-hidden />Perlu dibayar</h2>
         {d.tagihan.length === 0 ? <p className="muted">Tidak ada tagihan yang perlu dibayar.</p> : (
           <>
             <p className="beranda-utama">{rupiah(d.sisa)}</p>
@@ -93,7 +93,7 @@ export default function Beranda() {
         <Link className={d.tagihan.length ? 'btn-link primary' : ''} to="/akun/tagihan">{d.tagihan.length ? 'Bayar tagihan' : 'Lihat riwayat tagihan'}</Link>
       </article>
       <article>
-        <h3><Bell size={18} aria-hidden />Pesan</h3>
+        <h2 className="sub"><Bell size={18} aria-hidden />Pesan</h2>
         <p>{d.pesan > 0 ? <strong>{d.pesan} pesan baru</strong> : <span className="muted">Tidak ada pesan baru.</span>}</p>
         <Link to="/akun/pesan">Buka pesan</Link>
       </article>

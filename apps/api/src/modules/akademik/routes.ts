@@ -10,7 +10,8 @@ import { likePattern, offsetOf, paged, pageQuery, pageQueryPanjang } from '../..
 import { authorize, type AuthContext } from '../../core/rbac';
 import { batas, batasEnrollment, batasJadwal, batasSiswa, bolehProgram } from '../../core/scope';
 import { tanggalId } from '../../core/validators';
-import { aturDiskon, cancelUjianTagihan, createUjianTagihan, privatSisa } from '../keuangan/service';
+import { catatHonorBerubah, insentifTerkunci } from '../payroll/berubah';
+import { aturDiskon, cancelUjianTagihan, createUjianTagihan, privatSisa, sesuaikanTagihanUjian } from '../keuangan/service';
 import { angkaDashboard } from '../alert/angka';
 import { cekGuruPertemuan, hariIniWib, pertemuanAntara, kunciPertemuan, pertemuanDi, pertemuanTerakhir, siswaTidakMasuk } from '../pertemuan/service';
 import { belajarRoutes } from './belajar';
@@ -435,6 +436,7 @@ export function akademikRoutes(db: Db) {
     const [cur] = await db.query<any>('SELECT nama, jenis, program_id, level_id, tanggal::text AS tanggal, left(jam_mulai::text, 5) AS jam_mulai, left(jam_selesai::text, 5) AS jam_selesai, ruang_id, biaya::float8 AS biaya, aktif FROM ujian WHERE id = $1', [id]);
     if (!cur || !bolehProgram(actorOf(req), 'ujian', 'update', cur.program_id)) throw new AppError(404, 'NOT_FOUND', 'Ujian tidak ditemukan.');
     const patch = z.record(z.string(), z.unknown()).parse(req.body);
+    const { tagihan } = z.object({ tagihan: z.enum(['ikut', 'tetap']).optional() }).parse(req.body);
     const d = ujianSchema.parse({ ...cur, ...patch });
     cekProgramUjian(req, d.program_id);
     await assertUjianLevel(d);
@@ -449,6 +451,10 @@ export function akademikRoutes(db: Db) {
     const cols = KOLOM_UJIAN.filter((c) => c in patch);
     if (!cols.length && !gantiKelas) throw new AppError(400, 'VALIDATION', 'Tidak ada perubahan.');
     await db.transaction(async (tx) => {
+      const [kini] = await tx.query<{ biaya: number; aktif: boolean }>('SELECT biaya::float8 AS biaya, aktif FROM ujian WHERE id = $1 FOR UPDATE', [id]);
+      if (d.program_id !== cur.program_id && (await tx.query('SELECT 1 FROM ujian_peserta WHERE ujian_id = $1 LIMIT 1', [id])).length)
+        throw conflict('Programnya tidak bisa diganti karena sudah ada peserta. Buat ujian baru untuk program lain.', 'program_id');
+      await sesuaikanTagihanUjian(tx, id, kini!, d, tagihan);
       await assertWaktu(tx, d, id, kelas);
       if (gantiKelas) await simpanKelas(tx, id, kelas);
       if (cols.length) await tx.query(`UPDATE ujian SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1`, [id, ...cols.map((c) => d[c])]);
@@ -577,12 +583,14 @@ export function akademikRoutes(db: Db) {
   r.delete('/ujian/:id/peserta/:siswaId', authorize('ujian', 'update'), h(async (req, res) => {
     const id = idSchema.parse(req.params.id), sid = idSchema.parse(req.params.siswaId);
     await ujianDikelola(req, id, 'update');
-    const [p] = await db.query<{ nilai: number | null }>('SELECT nilai FROM ujian_peserta WHERE ujian_id = $1 AND siswa_id = $2', [id, sid]);
-    if (!p) throw new AppError(404, 'NOT_FOUND', 'Peserta tidak ditemukan.');
-    if (p.nilai !== null) throw conflict('Peserta sudah punya hasil, tidak bisa dihapus.');
-    await db.query('DELETE FROM ujian_peserta WHERE ujian_id = $1 AND siswa_id = $2', [id, sid]);
-    await cancelUjianTagihan(db, sid, id);
-    await audit(db, { actorId: actorOf(req).userId, action: 'ujian_peserta_hapus', entity: 'ujian', entityId: id, ip: req.ip });
+    await db.transaction(async (tx) => {
+      const [p] = await tx.query<{ nilai: number | null }>('SELECT nilai FROM ujian_peserta WHERE ujian_id = $1 AND siswa_id = $2 FOR UPDATE', [id, sid]);
+      if (!p) throw new AppError(404, 'NOT_FOUND', 'Peserta tidak ditemukan.');
+      if (p.nilai !== null) throw conflict('Peserta sudah punya hasil, tidak bisa dihapus.');
+      await cancelUjianTagihan(tx, sid, id);
+      await tx.query('DELETE FROM ujian_peserta WHERE ujian_id = $1 AND siswa_id = $2', [id, sid]);
+      await audit(tx, { actorId: actorOf(req).userId, action: 'ujian_peserta_hapus', entity: 'ujian', entityId: id, ip: req.ip });
+    });
     res.status(204).end();
   }));
 
@@ -594,12 +602,16 @@ export function akademikRoutes(db: Db) {
     const penguji = await pengujiUjian(db, id, a.userId);
     if (!cs && !us && !penguji) throw forbidden();
     const scope = cs ?? us;
-    const b = z.object({ rows: z.array(z.object({ siswa_id: idSchema, nilai: z.number().min(0).max(100).nullable(), catatan: z.string().trim().max(200).nullable().optional() })).min(1).max(500) }).parse(req.body);
+    const b = z.object({ rows: z.array(z.object({ siswa_id: idSchema, nilai: z.number().min(0).max(100).nullable(), catatan: z.string().trim().max(200).nullable().optional() })).min(1).max(500), /** pengguna tahu honor mengujinya sudah masuk slip */ tetap: z.boolean().optional() }).parse(req.body);
     if (b.rows.some((x) => x.nilai !== null)) {
       const [u] = await db.query(`SELECT 1 FROM ujian WHERE id = $1 AND tanggal > ${TODAY}`, [id]);
       if (u) throw new AppError(400, 'VALIDATION', 'Hasil tidak bisa diisi untuk ujian yang belum berlangsung.');
     }
+    const kosong = b.rows.filter((x) => x.nilai === null).map((x) => x.siswa_id);
     await db.transaction(async (tx) => {
+      const dibayar = kosong.length ? await insentifTerkunci(tx, id, kosong) : [];
+      if (dibayar.length && !b.tetap) throw conflict('Honor menguji siswa ini sudah masuk slip gaji yang diajukan atau terbit. Bila nilainya tetap dikosongkan, HR & Keuangan diberi tahu di payroll bulan berikutnya.', 'tetap');
+      for (const x of dibayar) await catatHonorBerubah(tx, { petugas_id: x.petugas_id, siswa_id: x.siswa_id }, a.userId, req.ip);
       for (const row of b.rows) {
         const args: unknown[] = [id, row.siswa_id];
         let guard = '';

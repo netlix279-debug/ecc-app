@@ -45,7 +45,7 @@ export default function Akun({ me, siswa, onKeluar }: { me: Me; siswa: boolean; 
 
   if (!siswa) return (
     <div className="card">
-      <h2>Halo, {me.name}</h2>
+      <h1>Halo, {me.name}</h1>
       <p>Akun ini adalah akun staf. Silakan gunakan portal admin, bukan halaman ini.</p>
       {PORTAL_URL && <p><a className="btn-link" href={PORTAL_URL}>Buka portal admin</a></p>}
       <button onClick={() => logout()}>Keluar</button>
@@ -73,15 +73,17 @@ export default function Akun({ me, siswa, onKeluar }: { me: Me; siswa: boolean; 
         <button className="akun-out" onClick={() => logout()}><LogOut size={16} />Keluar</button>
       </aside>
       <div>
-        <div className="akun-top"><span>Halo, <strong>{me.name}</strong></span>{wa && <a className="btn-link" href={wa} target="_blank" rel="noreferrer"><MessageCircle size={16} />Admin</a>}<button onClick={() => logout()}><LogOut size={16} /> Keluar</button></div>
+        {pathname.endsWith('/beranda') && <div className="akun-top"><span>Halo, <strong>{me.name}</strong></span>{wa && <a className="btn-link" href={wa} target="_blank" rel="noreferrer"><MessageCircle size={16} />Admin</a>}</div>}
       <div className="card akun-body">
         <Suspense fallback={<Loading />}><Routes>
           <Route index element={<Navigate to="beranda" replace />} />
           <Route path="beranda" element={<Beranda />} />
           <Route path="bantuan" element={<Bantuan siswa />} />
-          <Route path="lainnya" element={<nav className="lainnya" aria-label="Menu lainnya">{lain.map(([to, label, Icon]) => <Link key={to} to={`/akun/${to}`}><Icon size={20} aria-hidden />{label}</Link>)}</nav>} />
+          <Route path="lainnya" element={<><h1>Lainnya</h1><nav className="lainnya" aria-label="Menu lainnya">{lain.map(([to, label, Icon]) => <Link key={to} to={`/akun/${to}`}><Icon size={20} aria-hidden />{label}</Link>)}
+            {wa && <a href={wa} target="_blank" rel="noreferrer"><MessageCircle size={20} aria-hidden />Hubungi admin</a>}
+            <button onClick={() => logout()}><LogOut size={20} aria-hidden />Keluar</button></nav></>} />
           <Route path="tagihan" element={<Tagihan />} />
-          <Route path="kalender" element={<><h2>Kalender saya</h2><Kalender /></>} />
+          <Route path="kalender" element={<><h1>Kalender saya</h1><Kalender /></>} />
           <Route path="raport" element={<Raport />} />
           <Route path="ujian" element={<Ujian nama={namaJenisUjian(me.jenis_ujian)} />} />
           <Route path="cuti" element={<Cuti />} />
