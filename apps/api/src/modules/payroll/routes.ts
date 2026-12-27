@@ -117,7 +117,7 @@ export function payrollRoutes(db: Db) {
 
   async function muatSlip(id: string, userId: string) {
     const [s] = await db.query<JumlahSlip & { payroll_id: string; bulan: string; status: Payroll['status']; dibayar: string | null }>(
-      `SELECT x.*, p.id AS payroll_id, p.bulan::text AS bulan, p.status, (SELECT max(b.tanggal)::text FROM pengeluaran_bayar b WHERE b.pengeluaran_id = p.pengeluaran_id AND b.jumlah > 0) AS dibayar
+      `SELECT x.*, p.id AS payroll_id, p.bulan::text AS bulan, p.status, (SELECT max(b.tanggal) FILTER (WHERE b.jumlah > 0)::text FROM pengeluaran_bayar b WHERE b.pengeluaran_id = p.pengeluaran_id HAVING sum(b.jumlah) > 0) AS dibayar
          FROM (${SLIP_SQL}) x JOIN payroll_slip sl ON sl.id = x.id JOIN payroll p ON p.id = sl.payroll_id WHERE x.id = $1`, [id, userId]);
     if (!s) return undefined;
     const [baris, jam] = await Promise.all([

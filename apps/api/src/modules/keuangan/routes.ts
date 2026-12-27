@@ -15,7 +15,7 @@ import { koreksiRoutes } from '../kas/koreksi';
 import { klaimRoutes } from './klaim';
 import { cakupan, kartuBayaran } from './kartu';
 import { bulanCuti } from '../cuti/tagihan';
-import { BULAN, bukuUntuk, createPaketPrivat, jualBuku, KWITANSI_SQL, createCourseFee, createCourseFeeBulanan, defaultPeriode, findTarif, gantiLevel, hadirSejakMulai, isPlacement, masihGratis, aturDiskon, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, privatDibeli, privatSisa, privatTerpakai, TAGIHAN_SEDIKIT_SQL, TAGIHAN_SQL, tanggalDaftar, TIPE_LABEL, type Enr } from './service';
+import { BULAN, bukuUntuk, createPaketPrivat, jualBuku, KWITANSI_SQL, SISA_DITUTUP, tolakBilaAdaKabar, createCourseFee, createCourseFeeBulanan, defaultPeriode, findTarif, gantiLevel, hadirSejakMulai, isPlacement, masihGratis, aturDiskon, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, privatDibeli, privatSisa, privatTerpakai, TAGIHAN_SEDIKIT_SQL, TAGIHAN_SQL, tanggalDaftar, TIPE_LABEL, type Enr } from './service';
 import { assertLevelsValid } from '../siswa/service';
 
 const idSchema = z.guid();
@@ -233,6 +233,9 @@ export function keuanganRoutes(db: Db) {
   /** Alasan koreksi dan koreksi yang belum disetujui juga catatan internal. */
   const kwitansiUntukPembaca = ({ menunggu_koreksi, ...x }: any, req: Request) => (req.scope !== 'own' ? { ...x, menunggu_koreksi } : x.jenis_koreksi ? { ...x, catatan: null } : x);
 
+  /** Tagihan `t` punya uang kembali yang tidak dibatalkan lagi. */
+  const ADA_UANG_KEMBALI = `EXISTS (SELECT 1 FROM pembayaran pk JOIN koreksi_kas kk ON kk.id = pk.koreksi_id AND kk.jenis = 'uang_kembali' WHERE pk.tagihan_id = t.id
+    AND NOT EXISTS (SELECT 1 FROM koreksi_kas kx WHERE kx.pembayaran_id = pk.id AND kx.jenis = 'salah_catat' AND kx.status = 'approved'))`;
   async function loadOne(req: Request, id: string) {
     const args: unknown[] = [id];
     const bt = batasTagihan(actorOf(req), req.scopes!, args);
@@ -415,6 +418,7 @@ export function keuanganRoutes(db: Db) {
       const [t] = await tx.query<{ sisa: number; batal: boolean }>(`SELECT t.sisa, t.batal FROM (${TAGIHAN_SEDIKIT_SQL}) t WHERE t.id = $1`, [id]);
       if (!t) throw new AppError(404, 'NOT_FOUND', 'Tagihan tidak ditemukan.');
       if (t.batal) throw conflict('Tagihan sudah dibatalkan.');
+      await tolakBilaAdaKabar(tx, id);
       if (b.jumlah > t.sisa) throw invalid(`Melebihi sisa tagihan (Rp ${t.sisa.toLocaleString('id-ID')}).`, 'jumlah');
       const [p] = await tx.query<{ tanggal: string; tanggal_buku: string }>(`INSERT INTO pembayaran (tagihan_id, jumlah, metode, tanggal, catatan, dicatat_oleh) VALUES ($1,$2,$3,COALESCE($4::date,(now() AT TIME ZONE 'Asia/Jakarta')::date),$5,$6)
         RETURNING tanggal::text AS tanggal, tanggal_buku::text AS tanggal_buku`,
@@ -445,6 +449,8 @@ export function keuanganRoutes(db: Db) {
     const b = z.object({
       jatuh_tempo: tanggalId.optional(),
       jumlah_kotor: rupiah.refine((v) => v > 0, 'Harus lebih dari 0').optional(),
+      /** pengguna sudah tahu tagihan gratis ini menjadi harus dibayar */
+      jadi_ditagih: z.boolean().optional(),
       alasan: z.string({ error: (i) => (i.input === undefined ? 'Alasan wajib diisi' : undefined) }).trim().min(1, 'Alasan wajib diisi').max(300),
     }).parse(req.body);
     await db.transaction(async (tx) => {
@@ -454,8 +460,7 @@ export function keuanganRoutes(db: Db) {
       const [t] = await tx.query<any>(`SELECT t.* FROM (${TAGIHAN_SEDIKIT_SQL}) t WHERE t.id = $1`, [id]);
       if (t.batal) throw conflict('Tagihan sudah dibatalkan.');
       if (t.dibayar > 0) throw conflict('Tagihan sudah memiliki pembayaran, tidak dapat diubah.');
-      const [k] = await tx.query(`SELECT 1 FROM pembayaran_klaim WHERE tagihan_id = $1 AND status = 'pending'`, [id]);
-      if (k) throw conflict('Ada pembayaran dari siswa yang menunggu diperiksa. Setujui atau tolak dulu.');
+      await tolakBilaAdaKabar(tx, id);
       const tempo = b.jatuh_tempo ?? t.jatuh_tempo, kotor = b.jumlah_kotor ?? t.jumlah_kotor;
       if (tempo === t.jatuh_tempo && kotor === t.jumlah_kotor) throw invalid('Belum ada yang diubah.', 'jatuh_tempo');
       const daftar = await tanggalDaftar(tx, t.siswa_id);
@@ -463,6 +468,7 @@ export function keuanganRoutes(db: Db) {
       if (kotor !== t.jumlah_kotor) {
         if ((t.periode_bulan ?? 1) > 1 || t.pertemuan) throw conflict('Nominal tagihan paket mengikuti menu Tarif. Batalkan lalu buat ulang bila salah.', 'jumlah_kotor');
         if (kotor < t.diskon) throw invalid(`Nominal tidak boleh lebih kecil dari diskonnya (Rp ${t.diskon.toLocaleString('id-ID')}).`, 'jumlah_kotor');
+        if (t.jumlah === 0 && kotor > t.diskon && !b.jadi_ditagih) throw conflict(`Tagihan ini gratis. Dengan nominal baru, siswa harus membayar Rp ${(kotor - t.diskon).toLocaleString('id-ID')}.`, 'jadi_ditagih');
       }
       await tx.query('UPDATE tagihan SET jatuh_tempo = $2::date, jumlah_kotor = $3::bigint, jumlah = $3::bigint - diskon WHERE id = $1', [id, tempo, kotor]);
       await audit(tx, { actorId: actorOf(req).userId, action: 'tagihan_ubah', entity: 'tagihan', entityId: id, ip: req.ip,
@@ -482,9 +488,29 @@ export function keuanganRoutes(db: Db) {
       if (!t) throw new AppError(404, 'NOT_FOUND', 'Tagihan tidak ditemukan.');
       if (t.batal) throw conflict('Tagihan sudah dibatalkan.');
       if (t.dibayar > 0) throw conflict('Tagihan sudah memiliki pembayaran, tidak dapat dibatalkan.');
+      await tolakBilaAdaKabar(tx, id);
       await tx.query('UPDATE tagihan SET batal = true, batal_alasan = $2 WHERE id = $1', [id, b.alasan]);
       if (t.jenis === 'buku' && t.buku_id) await tx.query('UPDATE buku SET stok = stok + $2 WHERE id = $1', [t.buku_id, t.qty]);
       await audit(tx, { actorId: actorOf(req).userId, action: 'tagihan_batal', entity: 'tagihan', entityId: id, meta: { alasan: b.alasan }, ip: req.ip });
+    });
+    res.status(204).end();
+  }));
+
+  /** Sisa setelah sebagian uangnya dikembalikan tidak ditagih lagi, juga untuk paket yang tidak bisa diberi diskon biasa. */
+  r.post('/tagihan/:id/tutup-sisa', authorize('tagihan', 'update'), h(async (req, res) => {
+    keringananOnly(req);
+    const id = idSchema.parse(req.params.id);
+    const b = z.object({ alasan: z.string({ error: 'Alasan wajib diisi' }).trim().min(3, 'Minimal 3 karakter').max(200) }).parse(req.body);
+    await db.transaction(async (tx) => {
+      await kunciTagihan(tx, id);
+      await cekTagihan(tx, req, id, 'keringanan');
+      const [t] = await tx.query<any>(`SELECT t.*, ${ADA_UANG_KEMBALI} AS uang_kembali FROM (${TAGIHAN_SEDIKIT_SQL}) t WHERE t.id = $1`, [id]);
+      if (t.batal || t.sisa <= 0) throw conflict('Tagihan ini tidak punya sisa.');
+      if (!t.uang_kembali) throw conflict('Sisa hanya bisa ditutup setelah ada uang yang dikembalikan ke siswa.');
+      if (t.dibayar <= 0) throw conflict('Semua uangnya sudah dikembalikan. Batalkan tagihannya.');
+      await tolakBilaAdaKabar(tx, id);
+      await tx.query('UPDATE tagihan SET diskon = diskon + $2::bigint, jumlah = jumlah - $2::bigint, diskon_alasan = $3 WHERE id = $1', [id, t.sisa, `${SISA_DITUTUP}: ${b.alasan}${t.diskon_alasan ? `. ${t.diskon_alasan}` : ''}`]);
+      await audit(tx, { actorId: actorOf(req).userId, action: 'tagihan_tutup_sisa', entity: 'tagihan', entityId: id, meta: { sisa: t.sisa, alasan: b.alasan }, ip: req.ip });
     });
     res.status(204).end();
   }));

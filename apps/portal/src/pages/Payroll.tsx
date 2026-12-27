@@ -22,7 +22,7 @@ type Status = 'disiapkan' | 'diajukan' | 'disetujui';
 interface PB { id: string; bulan: string; status: Status; catatan: string | null; diajukan_nama: string | null; diajukan_at: string | null; umum_nama: string | null; umum_at: string | null; principal_nama: string | null; principal_at: string | null; pengeluaran_id: string | null; status_bayar: string | null; nomor_pengeluaran: string | null; pegawai: number }
 interface SlipRingkas { id: string; nama: string; jabatan: string; tambah: number; kurang: number; bersih: number; perusahaan: number; tanda: boolean; saya: boolean; oleh_sa: boolean; lewat_batas: boolean }
 interface Jml { nama: string; n: number }
-interface Peringatan { belum_absensi: { tanggal: string; guru: string; kelas: string }[]; guru_tanpa_data: Jml[]; tanpa_tarif: Jml[]; jam_tertinggal: Jml[]; petugas_tanpa_data: Jml[]; insentif_belum_diisi: string[]; tengah_bulan: string[]; perlu_berhenti: string[]; tanpa_rekening: string[] }
+interface Peringatan { honor_berubah: { nama: string; untuk: string; jumlah: number; sekarang: string }[]; belum_absensi: { tanggal: string; guru: string; kelas: string }[]; guru_tanpa_data: Jml[]; tanpa_tarif: Jml[]; jam_tertinggal: Jml[]; petugas_tanpa_data: Jml[]; insentif_belum_diisi: string[]; tengah_bulan: string[]; perlu_berhenti: string[]; tanpa_rekening: string[] }
 interface Rinci extends PB { slip: SlipRingkas[]; total: number; peringatan: Peringatan | null; boleh_ubah: boolean; boleh_ajukan: boolean; ajukan_mulai: string; boleh_putus: boolean; tunggu_sa: boolean; boleh_bayar: boolean }
 
 /** Kuning = masih ada yang harus dikerjakan, hijau = selesai. */
@@ -37,6 +37,7 @@ const Lencana = ({ p }: { p: PB }) => { const [l, c] = statusPayroll(p); return 
 function PeriksaDulu({ p }: { p: Peringatan }) {
   const jml = (x: Jml[], satuan: string) => x.map((y) => `${y.nama} (${y.n} ${satuan})`).join(', ');
   const isi: [string, ReactNode][] = ([
+    ['berubah', p.honor_berubah.length > 0 && <details><summary>{p.honor_berubah.length} honor di slip bulan lalu dasarnya berubah setelah diajukan. Tambahkan selisihnya sebagai Koreksi bulan lalu</summary><ul>{p.honor_berubah.map((x) => <li key={x.nama + x.untuk}>{x.nama}, {x.untuk}, {rp(x.jumlah)}. Sekarang {x.sekarang}.</li>)}</ul></details>],
     ['absensi', p.belum_absensi.length > 0 && <details><summary>{p.belum_absensi.length} pertemuan belum ada absensinya, jadi honornya belum dihitung</summary><ul>{p.belum_absensi.map((x) => <li key={x.guru + x.tanggal + x.kelas}>{x.guru}, {x.kelas}, {tgl(x.tanggal)}</li>)}</ul></details>],
     ['guru', p.guru_tanpa_data.length > 0 && <>Mengajar, tetapi belum punya data gaji: {jml(p.guru_tanpa_data, 'pertemuan')}.</>],
     ['tarif', p.tanpa_tarif.length > 0 && <>Belum ada tarif honornya: {jml(p.tanpa_tarif, 'pertemuan')}.</>],

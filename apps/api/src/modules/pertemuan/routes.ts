@@ -10,6 +10,7 @@ import { authorize } from '../../core/rbac';
 import { batas, bolehProgram } from '../../core/scope';
 import { tanggalId } from '../../core/validators';
 import { ENTITIES } from '../approval/entities';
+import { catatHonorBerubah, jamTerkunci } from '../payroll/berubah';
 import { batalJadwalUlang, guruSibuk, jadwalUlang, kunciPertemuan, pertemuanDi, pertemuanSekelas } from './service';
 
 const idSchema = z.guid();
@@ -60,6 +61,8 @@ export function pertemuanRoutes(db: Db) {
       pertemuan: z.array(kunci).min(1, 'Pilih minimal satu pertemuan').max(60),
       guru_id: idSchema.nullable(), // null = ditiadakan
       alasan: z.string().trim().min(3, 'Minimal 3 karakter').max(200),
+      /** pengguna tahu honornya sudah masuk slip guru yang lama */
+      tetap: z.boolean().optional(),
     }).parse(req.body);
     const userId = req.auth!.userId;
     await db.transaction(async (tx) => {
@@ -80,6 +83,10 @@ export function pertemuanRoutes(db: Db) {
         if (!b.guru_id && m.ada_absensi) throw conflict(`Absensi ${tglId(k.tanggal)} sudah diisi, jadi pertemuannya tidak bisa ditiadakan.`, 'pertemuan');
         if (b.guru_id && (await guruSibuk(tx, { tanggal: k.tanggal, mulai: m.jam_mulai, selesai: m.jam_selesai, kecuali: k.jadwal_id, denganCuti: true, guruId: b.guru_id })).size)
           throw conflict(`Bentrok: guru ini cuti, mengajar, atau bertugas di ujian pada ${tglId(k.tanggal)} jam ${m.jam_mulai}-${m.jam_selesai}.`, 'guru_id');
+        if (b.guru_id && (await jamTerkunci(tx, k.jadwal_id, k.tanggal, b.guru_id))) {
+          if (!b.tetap) throw conflict(`Honor pertemuan ${tglId(k.tanggal)} sudah masuk slip gaji guru sebelumnya. Bila gurunya tetap diganti, HR & Keuangan diberi tahu di payroll bulan berikutnya.`, 'tetap');
+          await catatHonorBerubah(tx, { jadwal_id: k.jadwal_id, tanggal: k.tanggal }, userId, req.ip);
+        }
         await tx.query(
           `INSERT INTO pertemuan (jadwal_id, tanggal, guru_pengganti_id, alasan, created_by) VALUES ($1,$2,$3,$4,$5)
            ON CONFLICT (jadwal_id, tanggal) DO UPDATE SET guru_pengganti_id = $3, alasan = $4, created_by = $5, updated_at = now()`, [k.jadwal_id, k.tanggal, b.guru_id, b.alasan, userId]);

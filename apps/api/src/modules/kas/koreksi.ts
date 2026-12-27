@@ -1,4 +1,4 @@
-import { canCreateRequest, canDecide, isApprover, METODE_BAYAR, METODE_LABEL, scopesOf, SUMBER_KAS, type MetodeBayar, type SumberKas } from '@ecc/shared';
+import { canCreateRequest, canDecide, dariPayroll, isApprover, METODE_BAYAR, METODE_LABEL, scopesOf, SUMBER_KAS, type MetodeBayar, type SumberKas } from '@ecc/shared';
 import type { Request, RequestHandler, Router } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
@@ -9,13 +9,13 @@ import { ruteSetujuiSemua } from '../../core/massal';
 import { offsetOf, paged, pageQuery } from '../../core/paging';
 import { batasTagihan } from '../../core/scope';
 import { hariIni } from '../../core/validators';
-import { kunciTagihan, KWITANSI_SQL, TAGIHAN_SEDIKIT_SQL } from '../keuangan/service';
+import { kunciTagihan, KWITANSI_SQL, SISA_DITUTUP, TAGIHAN_SEDIKIT_SQL } from '../keuangan/service';
 import { batasPengeluaran } from './pengeluaran';
-import { rp, tutupSampai } from './service';
+import { cekLaci, rp, tutupSampai } from './service';
 
 const idSchema = z.guid();
 interface Koreksi { pembayaran_id: string | null; pengeluaran_bayar_id: string | null; jenis: 'salah_catat' | 'uang_kembali'; jumlah: number; cara: string; tagihan_id: string | null; alasan: string }
-/** Baris uang yang dibetulkan. `induk` = tagihan atau pengeluarannya; `cara` = metode bayar atau asal uangnya. */
+/** Baris uang yang dibetulkan. `jumlah` negatif = uang kembali yang salah catat. `induk` = tagihan atau pengeluarannya; `cara` = metode bayar atau asal uangnya. */
 interface Asal { id: string; induk: string; jumlah: number; cara: string; tanggal: string; tanggal_buku: string; hitung_tutup: boolean; tutup_id: string | null; dibalik: boolean; kembali: number }
 
 const labelCara = (x: { pembayaran_id: string | null }, cara: string) => (x.pembayaran_id ? METODE_LABEL[cara as MetodeBayar] : SUMBER_KAS[cara as SumberKas]);
@@ -31,7 +31,8 @@ const LIHAT_SQL = `SELECT k.id, k.jenis, k.jumlah::float8 AS jumlah, k.cara, k.t
 /**
  * Koreksi uang yang sudah tercatat. Baris lamanya tidak pernah diubah:
  * - salah_catat: baris pembalik, lalu baris yang benar (bila jumlahnya bukan 0), keduanya pada tanggal aslinya;
- * - uang_kembali: baris negatif hari ini, karena uangnya baru bergerak hari ini.
+ * - uang_kembali: baris negatif hari ini, karena uangnya baru bergerak hari ini;
+ * - salah_catat atas uang kembali: hanya bisa dibatalkan (jumlah 0), dengan baris positif sebesar uang kembalinya pada tanggal yang sama.
  * Dipasang di router keuangan (sudah terautentikasi).
  */
 export function koreksiRoutes(db: Db, r: Router) {
@@ -43,29 +44,57 @@ export function koreksiRoutes(db: Db, r: Router) {
 
   async function muatAsal(d: Db, k: Pick<Koreksi, 'pembayaran_id' | 'pengeluaran_bayar_id'>): Promise<Asal> {
     const [tabel, induk, cara] = k.pembayaran_id ? ['pembayaran', 'tagihan_id', 'metode'] : ['pengeluaran_bayar', 'pengeluaran_id', 'sumber'];
+    /** baris uang kembali `x` ternyata salah catat dan sudah dibatalkan */
+    const dibatalkan = (x: string) => `EXISTS (SELECT 1 FROM koreksi_kas k WHERE k.${k.pembayaran_id ? 'pembayaran_id' : 'pengeluaran_bayar_id'} = ${x}.id AND k.jenis = 'salah_catat' AND k.status = 'approved')`;
     const [x] = await d.query<Asal>(
       `SELECT p.id, p.${induk} AS induk, p.jumlah::float8 AS jumlah, p.${cara} AS cara, p.tanggal::text AS tanggal, p.tanggal_buku::text AS tanggal_buku, p.hitung_tutup, p.tutup_id,
-              EXISTS (SELECT 1 FROM ${tabel} b JOIN koreksi_kas k ON k.id = b.koreksi_id WHERE b.membalik = p.id AND k.jenis = 'salah_catat') AS dibalik,
-              COALESCE((SELECT -sum(b.jumlah) FROM ${tabel} b WHERE b.membalik = p.id), 0)::float8 AS kembali
-         FROM ${tabel} p WHERE p.id = $1 AND p.jumlah > 0`, [k.pembayaran_id ?? k.pengeluaran_bayar_id]);
+              EXISTS (SELECT 1 FROM ${tabel} b JOIN koreksi_kas k ON k.id = b.koreksi_id WHERE b.membalik = p.id AND k.jenis = 'salah_catat')
+                OR (p.jumlah < 0 AND ${dibatalkan('p')}) AS dibalik,
+              COALESCE((SELECT -sum(b.jumlah) FROM ${tabel} b WHERE b.membalik = p.id AND NOT ${dibatalkan('b')}), 0)::float8 AS kembali
+         FROM ${tabel} p WHERE p.id = $1 AND (p.jumlah > 0 OR EXISTS (SELECT 1 FROM koreksi_kas k WHERE k.id = p.koreksi_id AND k.jenis = 'uang_kembali'))`, [k.pembayaran_id ?? k.pengeluaran_bayar_id]);
     if (!x) throw new AppError(404, 'NOT_FOUND', 'Pembayaran tidak ditemukan.');
     return x;
   }
 
+  const uangKeluar = async (d: Db, id: string) => (await d.query<{ jumlah: number; dibayar: number; kategori: string }>(
+    'SELECT p.jumlah::float8 AS jumlah, p.kategori, COALESCE((SELECT sum(b.jumlah) FROM pengeluaran_bayar b WHERE b.pengeluaran_id = p.id), 0)::float8 AS dibayar FROM pengeluaran p WHERE p.id = $1', [id]))[0]!;
+  const tagihanTerkini = async (d: Db, id: string) => (await d.query<{ sisa: number; batal: boolean; diskon: number; diskon_alasan: string | null }>(`SELECT t.sisa, t.batal, t.diskon, t.diskon_alasan FROM (${TAGIHAN_SEDIKIT_SQL}) t WHERE t.id = $1`, [id]))[0];
+  /** Sisa yang tadinya ditutup karena uang kembali ini dibuka lagi supaya pembayarannya muat. */
+  const bukaSisa = (t: { diskon: number; diskon_alasan: string | null }, n: number) => t.diskon >= n && !!t.diskon_alasan?.startsWith(SISA_DITUTUP);
+  /** Gaji dan THR dianggap dibayar hanya bila seluruhnya keluar; yang kembali harus bisa dibayarkan lagi. */
+  async function segarkanGaji(tx: Db, id: string) {
+    const x = await uangKeluar(tx, id);
+    if (dariPayroll(x.kategori)) await tx.query('UPDATE pengeluaran SET status = $2 WHERE id = $1', [id, x.dibayar >= x.jumlah ? 'paid' : 'approved']);
+  }
+  const KEMBALI_PENUH = 'Uangnya kembali penuh';
+
   /** Diperiksa saat diajukan dan sekali lagi saat disetujui, karena sisanya bisa berubah di antaranya. */
   async function periksa(d: Db, k: Koreksi, p: Asal) {
     if (p.dibalik) throw conflict('Pembayaran ini sudah dikoreksi. Koreksi catatan penggantinya.');
+    if (p.jumlah < 0) {
+      if (k.jenis !== 'salah_catat' || k.jumlah !== 0 || k.tagihan_id) throw invalid('Uang kembali yang salah catat dibatalkan dulu, lalu dicatat lagi dengan benar.', 'jumlah');
+      if (k.pengeluaran_bayar_id) {
+        const x = await uangKeluar(d, p.induk);
+        if (x.dibayar - p.jumlah > x.jumlah) throw conflict('Pengeluaran ini sudah dibayar lagi, jadi uang kembalinya tidak bisa dibatalkan. Koreksi dulu pembayaran yang baru.');
+        return;
+      }
+      const t = await tagihanTerkini(d, p.induk);
+      if (!t || t.batal) throw conflict('Tagihannya sudah dibatalkan, jadi uang kembalinya tidak bisa dibatalkan.');
+      if (-p.jumlah > t.sisa && !bukaSisa(t, -p.jumlah)) throw conflict('Tagihannya sudah dibayar lagi atau diberi diskon, jadi uang kembalinya tidak bisa dibatalkan. Koreksi dulu pembayaran yang baru.');
+      return;
+    }
     if (k.jenis === 'uang_kembali') {
       if (k.jumlah < 1) throw invalid('Harus lebih dari 0', 'jumlah');
       if (k.jumlah > p.jumlah - p.kembali) throw invalid(`Paling banyak ${rp(p.jumlah - p.kembali)}.`, 'jumlah');
+      if (k.pembayaran_id && k.cara === 'tunai') await cekLaci(d, k.jumlah);
       return;
     }
     if (p.kembali > 0) throw conflict('Sebagian uangnya sudah dikembalikan, jadi catatan ini tidak bisa diubah lagi.');
     const tujuan = k.tagihan_id ?? p.induk;
     if (k.jumlah === p.jumlah && k.cara === p.cara && tujuan === p.induk) throw invalid('Belum ada yang berbeda dari catatan sekarang.', 'jumlah');
     if (k.pengeluaran_bayar_id) {
-      const [x] = await d.query<{ jumlah: number }>('SELECT jumlah::float8 AS jumlah FROM pengeluaran WHERE id = $1', [p.induk]);
-      if (k.jumlah > x!.jumlah) throw invalid(`Melebihi yang disetujui (${rp(x!.jumlah)}).`, 'jumlah');
+      const x = await uangKeluar(d, p.induk), muat = x.jumlah - (x.dibayar - p.jumlah);
+      if (k.jumlah > muat) throw invalid(`Melebihi yang disetujui (${rp(muat)}).`, 'jumlah');
       return;
     }
     if (k.jumlah === 0) return;
@@ -126,11 +155,31 @@ export function koreksiRoutes(db: Db, r: Router) {
     const tambah = (x: { induk: string; jumlah: number; cara: string; tanggal: string; buku: string | null; hitung: boolean; tutup: string | null; membalik: string | null; catatan: string }) => tx.query(
       `INSERT INTO ${uang.tabel} (${uang.induk}, jumlah, ${uang.cara}, tanggal, tanggal_buku, hitung_tutup, tutup_id, membalik, koreksi_id, catatan, dicatat_oleh, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, clock_timestamp() + $12 * interval '1 ms')`,
       [x.induk, x.jumlah, x.cara, x.tanggal, x.buku, x.hitung, x.tutup, x.membalik, id, x.catatan, oleh, urut++]);
-    if (k.jenis === 'uang_kembali') return tambah({ induk: p.induk, jumlah: -k.jumlah, cara: k.cara, tanggal: hariIni(), buku: null, hitung: true, tutup: null, membalik: p.id, catatan: k.alasan });
+    if (k.jenis === 'uang_kembali') {
+      await tambah({ induk: p.induk, jumlah: -k.jumlah, cara: k.cara, tanggal: hariIni(), buku: null, hitung: true, tutup: null, membalik: p.id, catatan: k.alasan });
+      if (!k.pengeluaran_bayar_id) return;
+      await segarkanGaji(tx, p.induk);
+      // bukunya tidak jadi dibeli
+      if ((await uangKeluar(tx, p.induk)).dibayar <= 0) await tx.query('UPDATE pembelian_buku SET ditutup_alasan = $2, ditutup_oleh = $3, ditutup_at = now() WHERE pengeluaran_id = $1 AND ditutup_at IS NULL', [p.induk, KEMBALI_PENUH, oleh]);
+      return;
+    }
     const sama = { tanggal: p.tanggal, buku: terbuka ? p.tanggal_buku : null, hitung: terbuka, tutup };
+    if (p.jumlah < 0) {
+      if (k.pembayaran_id) {
+        const t = (await tagihanTerkini(tx, p.induk))!;
+        if (-p.jumlah > t.sisa) await tx.query('UPDATE tagihan SET diskon = diskon - $2::bigint, jumlah = jumlah + $2::bigint, diskon_alasan = CASE WHEN diskon = $2::bigint THEN NULL ELSE diskon_alasan END WHERE id = $1', [p.induk, -p.jumlah]);
+      }
+      await tambah({ ...sama, induk: p.induk, jumlah: -p.jumlah, cara: p.cara, membalik: null, catatan: `Uang kembali yang salah catat: ${k.alasan}` });
+      if (k.pengeluaran_bayar_id) {
+        await segarkanGaji(tx, p.induk);
+        await tx.query('UPDATE pembelian_buku SET ditutup_alasan = NULL, ditutup_oleh = NULL, ditutup_at = NULL WHERE pengeluaran_id = $1 AND ditutup_alasan = $2', [p.induk, KEMBALI_PENUH]);
+      }
+      return;
+    }
     await tambah({ ...sama, induk: p.induk, jumlah: -p.jumlah, cara: p.cara, membalik: p.id, catatan: k.alasan });
     if (k.jumlah > 0) await tambah({ ...sama, induk: k.tagihan_id ?? p.induk, jumlah: k.jumlah, cara: k.cara, membalik: null, catatan: `Pengganti catatan yang salah: ${k.alasan}` });
     else if (k.pengeluaran_bayar_id) await tx.query(`UPDATE pengeluaran SET status = 'approved' WHERE id = $1`, [p.induk]);
+    if (k.pengeluaran_bayar_id) await segarkanGaji(tx, p.induk);
   }
 
   async function putuskan(req: Request, id: string, b: { decision: 'approve' | 'reject'; reason?: string }) {
@@ -146,7 +195,9 @@ export function koreksiRoutes(db: Db, r: Router) {
       if (b.decision === 'approve') {
         const { induk } = await muatAsal(tx, k);
         if (k.pembayaran_id) for (const t of [...new Set([induk, k.tagihan_id ?? induk])].sort()) await kunciTagihan(tx, t);
-        else await tx.query('SELECT 1 FROM pengeluaran WHERE id = $1 FOR UPDATE', [induk]);
+        // pembelian bukunya dulu, urutannya sama dengan saat mencatat buku datang
+        else await tx.query('SELECT 1 FROM pembelian_buku WHERE pengeluaran_id = $1 FOR UPDATE', [induk]);
+        if (!k.pembayaran_id) await tx.query('SELECT 1 FROM pengeluaran WHERE id = $1 FOR UPDATE', [induk]);
         const p = await muatAsal(tx, k);
         await periksa(tx, k, p);
         await terapkan(tx, id, k, p, a.userId);
@@ -161,7 +212,7 @@ export function koreksiRoutes(db: Db, r: Router) {
       const a = actorOf(req);
       const rows = await db.query<any>(`${LIHAT_SQL} WHERE k.status = 'pending' ORDER BY k.created_at, k.id`);
       return rows.map((x) => ({ id: x.id, judul: `${x.nomor}, ${x.untuk}`, boleh: canDecide({ id: a.userId, roles: a.roles }, 'koreksi_kas', x.requested_by ?? '').allowed,
-        ket: x.jenis === 'uang_kembali' ? `Uang kembali ${rp(x.jumlah)}, ${labelCara(x, x.cara)}` : x.jumlah === 0 ? `${rp(x.jumlah_lama)} dibatalkan` : `${rp(x.jumlah_lama)}, ${labelCara(x, x.cara_lama)} menjadi ${rp(x.jumlah)}, ${labelCara(x, x.cara)}` }));
+        ket: x.jumlah_lama < 0 ? `Uang kembali ${rp(-x.jumlah_lama)} dibatalkan` : x.jenis === 'uang_kembali' ? `Uang kembali ${rp(x.jumlah)}, ${labelCara(x, x.cara)}` : x.jumlah === 0 ? `${rp(x.jumlah_lama)} dibatalkan` : `${rp(x.jumlah_lama)}, ${labelCara(x, x.cara_lama)} menjadi ${rp(x.jumlah)}, ${labelCara(x, x.cara)}` }));
     },
     setujui: (req, id) => putuskan(req, id, { decision: 'approve' }),
   });

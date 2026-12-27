@@ -5,6 +5,7 @@ import { rp } from '../kas/service';
 import { bulanLabel } from '../keuangan/service';
 import { pertemuanAntara } from '../pertemuan/service';
 import { getSetting } from '../siswa/service';
+import { honorBerubah } from './berubah';
 
 export const plusBulan = (iso: string, n: number) => new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1 + n, 1)).toISOString().slice(0, 10);
 export const akhirBulan = (iso: string) => new Date(Date.parse(plusBulan(iso, 1)) - 864e5).toISOString().slice(0, 10);
@@ -232,18 +233,19 @@ export const PERLU_BERHENTI = `(pg.id IS NOT NULL AND pg.selesai IS NULL AND u.s
 /* ===================== YANG PERLU DIPERIKSA SEBELUM DIAJUKAN ===================== */
 export async function peringatan(db: Db, p: Payroll) {
   const akhir = akhirBulan(p.bulan), awal = await awalHitung(db, p.bulan);
-  const [jam, tugas, pertemuan, pegawai, atur] = await Promise.all([
+  const [jam, tugas, pertemuan, pegawai, atur, berubah] = await Promise.all([
     jamBelumDibayar(db, awal, akhir), tugasBelumDibayar(db, awal, akhir), pertemuanAntara(db, null, awal, akhir),
     db.query<{ user_id: string; guru_id: string | null; nama: string; mulai: string; selesai: string | null; rekening: boolean; honor: boolean; pokok: boolean; perlu_berhenti: boolean }>(
       `SELECT pg.user_id, coalesce(pg.guru_id, g.id) AS guru_id, u.name AS nama, pg.mulai::text AS mulai, pg.selesai::text AS selesai, pg.no_rekening IS NOT NULL AS rekening, ${PERLU_BERHENTI} AS perlu_berhenti,
               EXISTS (SELECT 1 FROM payroll_tarif t WHERE t.pegawai_id = pg.id AND t.jenis = 'honor_jam') AS honor, EXISTS (SELECT 1 FROM payroll_tarif t WHERE t.pegawai_id = pg.id AND t.jenis = 'gaji_pokok' AND t.nominal > 0) AS pokok
          FROM payroll_pegawai pg JOIN users u ON u.id = pg.user_id LEFT JOIN guru g ON g.user_id = pg.user_id ORDER BY u.name`),
-    pengaturanGaji(db),
+    pengaturanGaji(db), honorBerubah(db, p.bulan),
   ]);
   const per = <T>(xs: T[], kunci: (x: T) => string) => Object.entries(xs.reduce<Record<string, number>>((o, x) => ({ ...o, [kunci(x)]: (o[kunci(x)] ?? 0) + 1 }), {})).map(([nama, n]) => ({ nama, n }));
   const punya = (guruId: string) => pegawai.find((x) => x.guru_id === guruId);
   const petugas = [...new Map(tugas.map((x) => [x.petugas_id, x])).values()];
   return {
+    honor_berubah: berubah,
     belum_absensi: pertemuan.filter((x) => !x.terisi && !x.libur && !x.ditiadakan && x.siswa > 0).map((x) => ({ tanggal: x.tanggal, guru: x.guru, kelas: `${x.program} ${x.level} ${x.jam_mulai.replace(':', '.')}` })),
     guru_tanpa_data: per(jam.filter((x) => !punya(x.guru_id)), (x) => x.guru),
     // guru bergaji pokok tanpa tarif honor memang dibayar lewat gaji pokoknya saja

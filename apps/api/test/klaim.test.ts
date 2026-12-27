@@ -76,7 +76,9 @@ describe('bukti bayar tagihan oleh siswa', () => {
   it('jumlah melebihi sisa saat disetujui ditolak; tagihan lunas tidak bisa diklaim', async () => {
     await api('post', `/api/keuangan/tagihan/${tagB}/klaim`, 's2', { ...klaim, jumlah: 300000 }).expect(201);
     const id = (await api('get', '/api/keuangan/klaim', 'front')).body.items[0].id;
-    await api('post', `/api/keuangan/tagihan/${tagB}/pembayaran`, 'front', { jumlah: 100000, metode: 'tunai' }).expect(201); // sisa kini 200000
+    // selama kabarnya belum diputuskan, uang yang sama tidak bisa dicatat lewat jalan lain
+    await api('post', `/api/keuangan/tagihan/${tagB}/pembayaran`, 'front', { jumlah: 100000, metode: 'tunai' }).expect(409);
+    await db.query(`INSERT INTO pembayaran (tagihan_id, jumlah, metode, tanggal) VALUES ($1, 100000, 'tunai', current_date)`, [tagB]); // data lama: sisa kini 200000
     await api('post', `/api/keuangan/klaim/${id}/decide`, 'front', { decision: 'approve' }).expect(409);
     await api('post', `/api/keuangan/klaim/${id}/decide`, 'front', { decision: 'reject', alasan: 'Sudah dibayar tunai' }).expect(204);
     await api('post', `/api/keuangan/tagihan/${tagB}/pembayaran`, 'front', { jumlah: 200000, metode: 'tunai' }).expect(201);

@@ -120,7 +120,7 @@ const adaSlip = (sa: boolean) => `EXISTS (SELECT 1 FROM thr_slip s WHERE s.thr_i
 /** Satu slip THR beserta tambahan dan potongannya. */
 export async function muatSlipThr(db: Db, id: string, userId: string) {
   const [s] = await db.query<SlipThr & Pick<Thr, 'hari_raya' | 'tanggal' | 'status'> & { dibayar: string | null }>(
-    `SELECT x.*, t.hari_raya, t.tanggal::text AS tanggal, t.status, (SELECT max(b.tanggal)::text FROM pengeluaran_bayar b WHERE b.pengeluaran_id = t.pengeluaran_id AND b.jumlah > 0) AS dibayar
+    `SELECT x.*, t.hari_raya, t.tanggal::text AS tanggal, t.status, (SELECT max(b.tanggal) FILTER (WHERE b.jumlah > 0)::text FROM pengeluaran_bayar b WHERE b.pengeluaran_id = t.pengeluaran_id HAVING sum(b.jumlah) > 0) AS dibayar
        FROM (${SLIP_THR_SQL}) x JOIN thr t ON t.id = x.thr_id WHERE x.id = $1`, [id, userId]);
   if (!s) return undefined;
   const baris = await db.query<{ id: string }>('SELECT id, arah, jenis, keterangan, jumlah::float8 AS jumlah FROM thr_baris WHERE slip_id = $1 ORDER BY created_at, id', [id]);

@@ -1,6 +1,6 @@
 import { ClipboardPen, HandCoins, Pencil, Trash2, UserPlus, Users } from 'lucide-react';
 import Aksi from '../components/Aksi';
-import { Drawer, ui } from '../components/Ui';
+import { Drawer, kirimDenganPeringatan, ui } from '../components/Ui';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { hariIniWib, InputRupiah, tgl } from '@ecc/ui';
@@ -64,6 +64,13 @@ function Peserta({ u, canManage, onChanged }: { u: U; canManage: boolean; onChan
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const run = async (fn: () => Promise<unknown>, ok = '') => { setError(''); setMsg(''); try { await fn(); setMsg(ok); list.reload(); muatCalon(); onChanged(); } catch (e) { setError((e as Error).message); } };
+  const simpanHasil = async () => {
+    const rows = Object.entries(pending).map(([siswa_id, nilai]) => ({ siswa_id, nilai }));
+    let jadi = false;
+    try { jadi = await kirimDenganPeringatan('tetap', { title: 'Honornya sudah masuk slip gaji', confirmLabel: 'Tetap kosongkan' }, (tetap) => api(`/akademik/ujian/${u.id}/hasil`, { method: 'PUT', body: JSON.stringify({ rows, ...(tetap && { tetap }) }) })); }
+    catch (e) { setMsg(''); setError((e as Error).message); }
+    if (jadi) run(async () => setPending({}), 'Hasil tersimpan.');
+  };
   const n = Object.keys(pending).length;
   const lihatBiaya = !!list.data?.lihatBiaya && (u.biaya > 0 || list.items.some((p) => p.biaya));
   const bolehRingan = !!list.data?.canKeringanan && u.biaya > 0;
@@ -120,7 +127,7 @@ function Peserta({ u, canManage, onChanged }: { u: U; canManage: boolean; onChan
         </tbody>
       </table>
       <Pager data={list.data} onPage={list.setPage} />
-      {canGrade && <div className="sticky-save"><button className="primary" disabled={!n} onClick={() => run(async () => { await api(`/akademik/ujian/${u.id}/hasil`, { method: 'PUT', body: JSON.stringify({ rows: Object.entries(pending).map(([siswa_id, nilai]) => ({ siswa_id, nilai })) }) }); setPending({}); }, 'Hasil tersimpan.')}>Simpan hasil{n ? ` (${n})` : ''}</button></div>}
+      {canGrade && <div className="sticky-save"><button className="primary" disabled={!n} onClick={() => simpanHasil}>Simpan hasil{n ? ` (${n})` : ''}</button></div>}
     </div>
   );
 }
@@ -155,8 +162,11 @@ function Form({ u, nama, onDone }: { u: U | null; nama: string; onDone: () => vo
   const terpilih = (k: Kelas) => k.jadwal_ids.some((id) => f.jadwal_ids.includes(id));
   const pilihKelas = (k: Kelas, ya: boolean) => setF((x) => ({ ...x, jadwal_ids: [...x.jadwal_ids.filter((id: string) => !k.jadwal_ids.includes(id)), ...(ya ? k.jadwal_ids : [])] }));
   useEffect(() => { if (satu) pilihProgram(satu); }, [satu]);
+  // muncul setelah server memberi tahu ada tagihan yang belum dibayar
+  const [tagihan, setTagihan] = useState<string | null>(null);
+  useEffect(() => { if (fm.errors.tagihan) setTagihan((x) => x ?? ''); }, [fm.errors.tagihan]);
   const submit = fm.submit(async () => {
-    await api(u ? `/akademik/ujian/${u.id}` : '/akademik/ujian', { method: u ? 'PATCH' : 'POST', body: JSON.stringify(f) });
+    await api(u ? `/akademik/ujian/${u.id}` : '/akademik/ujian', { method: u ? 'PATCH' : 'POST', body: JSON.stringify(tagihan ? { ...f, tagihan } : f) });
     onDone();
   });
   return (
@@ -181,6 +191,8 @@ function Form({ u, nama, onDone }: { u: U | null; nama: string; onDone: () => vo
       <Field label="Ruang" name="ruang_id" hint="Boleh dikosongkan bila belum ditentukan" error={fm.errors.ruang_id}><select value={f.ruang_id ?? ''} onChange={(e) => setF({ ...f, ruang_id: e.target.value || null })}><option value="">Belum ditentukan</option>{lk.ruang.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}</select></Field>
       <Field label="Biaya (Rp)" name="biaya" hint="Terisi dari menu Tarif bila sudah diatur. Isi 0 bila gratis untuk semua. Gratis atau diskon per siswa diatur di daftar peserta." error={fm.errors.biaya}><InputRupiah value={f.biaya} onChange={(v) => setF({ ...f, biaya: Number(v) })} /></Field>
       <label className="check" style={{ marginBottom: 14 }}><input type="checkbox" checked={f.aktif} onChange={(e) => setF({ ...f, aktif: e.target.checked })} />Aktif (terlihat siswa, juga di kalender)</label>
+      {tagihan !== null && <Field label="Tagihan peserta yang belum dibayar *" name="tagihan" hint="Yang sudah dibayar, walau sebagian, tidak berubah" error={fm.errors.tagihan}><select required value={tagihan} onChange={(e) => setTagihan(e.target.value)}><option value="">Pilih</option>
+        <option value="ikut">{!f.aktif || !Number(f.biaya) ? 'Batalkan tagihannya' : 'Ikuti biaya yang baru'}</option><option value="tetap">Biarkan seperti sekarang</option></select></Field>}
       {fm.error && <p className="error" role="alert">{fm.error}</p>}
       <div className="actions"><button className="primary" disabled={fm.busy}>Simpan</button><button type="button" onClick={onDone}>Batal</button></div>
     </form>

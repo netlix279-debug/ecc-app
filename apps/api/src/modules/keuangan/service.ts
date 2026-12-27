@@ -30,6 +30,15 @@ export const TAGIHAN_SEDIKIT_SQL = tagihanSql('LATERAL (SELECT sum(b.jumlah) AS 
 /** Mengunci baris tagihan sampai transaksi selesai, supaya dua permintaan bersamaan tidak sama-sama membaca sisa atau status yang lama. */
 export const kunciTagihan = (tx: Db, id: string) => tx.query('SELECT 1 FROM tagihan WHERE id = $1 FOR UPDATE', [id]);
 
+/** Kabar bayar dari siswa diputuskan dulu, supaya uang yang sama tidak tercatat dua kali dan kabarnya tidak tertinggal di tagihan yang sudah berubah. Tagihannya sudah dikunci pemanggil. */
+export async function tolakBilaAdaKabar(tx: Db, tagihanId: string) {
+  const [k] = await tx.query(`SELECT 1 FROM pembayaran_klaim WHERE tagihan_id = $1 AND status = 'pending' LIMIT 1`, [tagihanId]);
+  if (k) throw conflict('Ada kabar pembayaran dari siswa yang menunggu diperiksa. Setujui atau tolak dulu di menu Persetujuan.');
+}
+
+/** Awal alasan diskon untuk sisa yang ditutup setelah uangnya dikembalikan. Dibaca lagi bila pengembaliannya ternyata salah catat. */
+export const SISA_DITUTUP = 'Sisa ditutup';
+
 /**
  * Satu baris per pembayaran. Nomor kwitansi mengikuti urutan pencatatan, bukan tanggal bayar, supaya kwitansi yang sudah dicetak
  * tidak berganti nomor saat pembayaran bertanggal lebih lama dicatat belakangan. `sisa_setelah` = sisa tagihan sesudah pembayaran itu.
@@ -37,7 +46,8 @@ export const kunciTagihan = (tx: Db, id: string) => tx.query('SELECT 1 FROM tagi
  */
 export const KWITANSI_SQL = `SELECT x.*, x.nomor_tagihan || '-' || x.urut AS nomor, (x.total - x.kumulatif)::float8 AS sisa_setelah FROM (
     SELECT p.id, p.tagihan_id, p.jumlah::float8 AS jumlah, p.metode, p.tanggal::text AS tanggal, p.catatan, p.created_at, u.name AS dicatat_oleh, t.nomor AS nomor_tagihan, t.jumlah AS total,
-           p.tanggal_buku::text AS tanggal_buku, k.jenis AS jenis_koreksi, EXISTS (SELECT 1 FROM pembayaran b JOIN koreksi_kas kb ON kb.id = b.koreksi_id WHERE b.membalik = p.id AND kb.jenis = 'salah_catat') AS dibatalkan,
+           p.tanggal_buku::text AS tanggal_buku, k.jenis AS jenis_koreksi, EXISTS (SELECT 1 FROM pembayaran b JOIN koreksi_kas kb ON kb.id = b.koreksi_id WHERE b.membalik = p.id AND kb.jenis = 'salah_catat')
+             OR (p.jumlah < 0 AND EXISTS (SELECT 1 FROM koreksi_kas kx WHERE kx.pembayaran_id = p.id AND kx.jenis = 'salah_catat' AND kx.status = 'approved')) AS dibatalkan,
            EXISTS (SELECT 1 FROM koreksi_kas kt WHERE kt.pembayaran_id = p.id AND kt.status = 'pending') AS menunggu_koreksi,
            (row_number() OVER w)::int AS urut, sum(p.jumlah) OVER w AS kumulatif
       FROM pembayaran p JOIN tagihan t ON t.id = p.tagihan_id LEFT JOIN users u ON u.id = p.dicatat_oleh LEFT JOIN koreksi_kas k ON k.id = p.koreksi_id
@@ -105,8 +115,8 @@ function cekBulanTagihan(start: string) {
   if (start > batas) throw invalid(`Bulan tagihan paling jauh ${bulanLabel(batas)}.`, 'periode');
 }
 
-/** Membuat tagihan course fee untuk satu enrollment. Menolak periode yang sudah tertagih. Panggil di dalam transaksi. */
-export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TipeBayar; periode: string; actor: string | null; skipIfCovered?: boolean; lewatiSebelumDaftar?: boolean }): Promise<string | null> {
+/** Membuat tagihan course fee untuk satu enrollment. Menolak periode yang sudah tertagih. `diskon` = diskon tagihan yang digantikan, dipakai apa adanya. Panggil di dalam transaksi. */
+export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TipeBayar; periode: string; actor: string | null; skipIfCovered?: boolean; lewatiSebelumDaftar?: boolean; diskon?: { jumlah: number; alasan: string | null } }): Promise<string | null> {
   const bulan = BULAN_TIPE[o.tipe];
   const start = `${o.periode.slice(0, 7)}-01`;
   cekBulanTagihan(start);
@@ -147,6 +157,7 @@ export async function createCourseFee(db: Db, o: { enrollment: Enr; tipe: TipeBa
   }
   const [dk] = await db.query<{ d: number; a: string | null }>(`SELECT diskon_cf::float8 AS d, diskon_cf_alasan AS a FROM enrollment WHERE id = $1`, [o.enrollment.id]);
   const isi = isiCourseFee(o.enrollment, o.tipe, start, harga, dk?.d ?? 0, dk?.a ?? null);
+  if (o.diskon && !o.enrollment.gratis) { isi.diskon = Math.min(harga, o.diskon.jumlah); isi.diskon_alasan = isi.diskon > 0 ? o.diskon.alasan : null; }
   const catatan = lewat.length ? ` [berlaku s.d. ${bulanLabel(addMonths(end, -1))} karena cuti]` : '';
   const [row] = await db.query<{ id: string }>(
     `INSERT INTO tagihan (nomor, siswa_id, jenis, enrollment_id, periode_mulai, periode_bulan, deskripsi, jumlah_kotor, diskon, diskon_alasan, jumlah, jatuh_tempo, created_by, bulan_dilewati)
@@ -243,6 +254,7 @@ export async function aturDiskon(tx: Db, o: { id: string; diskon: number | 'grat
   if (!t) throw new AppError(404, 'NOT_FOUND', 'Tagihan tidak ditemukan.');
   if (t.batal) throw conflict('Tagihan sudah dibatalkan.');
   if (t.dibayar > 0 && t.sisa <= 0) throw conflict('Tagihan sudah lunas, diskonnya tidak bisa diubah. Bila siswa berhak diskon, ajukan Koreksi "uang kembali" dulu.');
+  await tolakBilaAdaKabar(tx, o.id);
   const diskon = o.diskon === 'gratis' ? t.jumlah_kotor : o.diskon;
   if (diskon > 0 && !o.alasan) throw invalid('Alasan diskon wajib diisi.', 'alasan');
   if (diskon > 0 && ((t.periode_bulan ?? 1) > 1 || t.pertemuan)) throw conflict('Tagihan paket tidak bisa diberi diskon manual; harga paket sudah termasuk diskon.', 'diskon');
@@ -267,11 +279,55 @@ export async function createUjianTagihan(db: Db, siswaId: string, ujianId: strin
   return row!.id;
 }
 
-/** Peserta dikeluarkan: tagihan ujian yang belum dibayar ikut dibatalkan. */
-export async function cancelUjianTagihan(db: Db, siswaId: string, ujianId: string) {
-  await db.query(
-    `UPDATE tagihan SET batal = true, batal_alasan = 'Peserta dikeluarkan dari ujian'
-      WHERE siswa_id = $1 AND ujian_id = $2 AND NOT batal AND COALESCE((SELECT sum(p.jumlah) FROM pembayaran p WHERE p.tagihan_id = tagihan.id), 0) = 0`, [siswaId, ujianId]);
+/** Peserta dikeluarkan: tagihan ujiannya ikut dibatalkan. Ditolak selama masih ada uang siswa di tagihan itu. */
+export async function cancelUjianTagihan(tx: Db, siswaId: string, ujianId: string) {
+  const rows = await tx.query<{ id: string }>('SELECT id FROM tagihan WHERE siswa_id = $1 AND ujian_id = $2 AND NOT batal ORDER BY id FOR UPDATE', [siswaId, ujianId]);
+  for (const { id } of rows) {
+    const [p] = await tx.query<{ n: number }>('SELECT COALESCE(sum(jumlah), 0)::float8 AS n FROM pembayaran WHERE tagihan_id = $1', [id]);
+    if (p!.n > 0) throw conflict('Peserta ini sudah membayar biaya ujian. Buka tagihannya, ajukan Koreksi untuk mengembalikan uangnya atau memindahkannya ke tagihan lain, baru keluarkan.');
+    await tolakBilaAdaKabar(tx, id);
+    await tx.query(`UPDATE tagihan SET batal = true, batal_alasan = 'Peserta dikeluarkan dari ujian' WHERE id = $1`, [id]);
+  }
+}
+
+/** Penanda tagihan yang dibatalkan karena ujiannya dinonaktifkan, supaya bisa dipulihkan saat ujiannya aktif lagi. */
+const UJIAN_NONAKTIF = 'Ujian dinonaktifkan';
+/**
+ * Menyesuaikan tagihan peserta dengan biaya atau status ujian yang baru. Yang sudah dibayar, walau sebagian, tidak pernah berubah.
+ * `pilihan` wajib bila ada tagihan yang belum dibayar: 'ikut' = mengikuti ujiannya, 'tetap' = dibiarkan.
+ */
+export async function sesuaikanTagihanUjian(tx: Db, ujianId: string, lama: { biaya: number; aktif: boolean }, baru: { biaya: number; aktif: boolean }, pilihan?: 'ikut' | 'tetap') {
+  if (baru.aktif && !lama.aktif)
+    await tx.query(`UPDATE tagihan t SET batal = false, batal_alasan = NULL WHERE t.ujian_id = $1 AND t.batal AND t.batal_alasan = $2 AND EXISTS (SELECT 1 FROM ujian_peserta x WHERE x.ujian_id = $1 AND x.siswa_id = t.siswa_id)
+      AND NOT EXISTS (SELECT 1 FROM tagihan y WHERE y.ujian_id = $1 AND y.siswa_id = t.siswa_id AND NOT y.batal)`, [ujianId, UJIAN_NONAKTIF]);
+  const tutup = lama.aktif && !baru.aktif, ganti = lama.biaya !== baru.biaya;
+  if (!tutup && !ganti) return;
+  await tx.query('SELECT 1 FROM tagihan WHERE ujian_id = $1 ORDER BY id FOR UPDATE', [ujianId]);
+  const buka = await tx.query<{ id: string; kabar: boolean }>(
+    `SELECT t.id, EXISTS (SELECT 1 FROM pembayaran_klaim k WHERE k.tagihan_id = t.id AND k.status = 'pending') AS kabar FROM tagihan t
+      WHERE t.ujian_id = $1 AND NOT t.batal AND COALESCE((SELECT sum(p.jumlah) FROM pembayaran p WHERE p.tagihan_id = t.id), 0) = 0`, [ujianId]);
+  if (buka.length && !pilihan) throw conflict(`Ada ${buka.length} tagihan peserta yang belum dibayar. Pilih apa yang terjadi pada tagihan itu.`, 'tagihan');
+  if (pilihan !== 'ikut') return;
+  if (buka.some((x) => x.kabar)) throw conflict('Ada kabar pembayaran dari peserta yang menunggu diperiksa. Setujui atau tolak dulu di menu Persetujuan.', 'tagihan');
+  const ids = buka.map((x) => x.id);
+  if (tutup || baru.biaya === 0) await tx.query('UPDATE tagihan SET batal = true, batal_alasan = $2 WHERE id = ANY($1::uuid[])', [ids, baru.biaya === 0 ? 'Ujian menjadi gratis untuk semua' : UJIAN_NONAKTIF]);
+  // yang digratiskan tetap gratis; diskon lain tidak melebihi biaya barunya
+  if (ganti && baru.biaya > 0) await tx.query(
+    `UPDATE tagihan SET diskon = d.x, jumlah_kotor = $2::bigint, jumlah = $2::bigint - d.x FROM (SELECT id, CASE WHEN diskon >= jumlah_kotor THEN $2::bigint ELSE least(diskon, $2::bigint) END AS x FROM tagihan) d WHERE d.id = tagihan.id AND tagihan.id = ANY($1::uuid[])`, [ids, baru.biaya]);
+}
+
+/** Tagihan biaya kursus untuk bulan sesudah bulan ini yang belum dibayar dan tidak ada kabar bayarnya. `enrollmentId` membatasi satu program. */
+export const tagihanMendatang = (db: Db, siswaId: string, enrollmentId: string | null) => db.query<{ id: string; program_id: number; jumlah: number }>(
+  `SELECT t.id, e.program_id::int AS program_id, t.jumlah::float8 AS jumlah FROM tagihan t JOIN enrollment e ON e.id = t.enrollment_id
+    WHERE t.siswa_id = $1 AND ($2::uuid IS NULL OR t.enrollment_id = $2) AND t.jenis = 'course_fee' AND NOT t.batal AND t.periode_mulai > $3::date
+      AND COALESCE((SELECT sum(p.jumlah) FROM pembayaran p WHERE p.tagihan_id = t.id), 0) = 0
+      AND NOT EXISTS (SELECT 1 FROM pembayaran_klaim k WHERE k.tagihan_id = t.id AND k.status = 'pending') ORDER BY t.id`, [siswaId, enrollmentId, todayJakarta()]);
+export async function batalkanMendatang(tx: Db, siswaId: string, enrollmentId: string | null, alasan: string, actor: string, boleh: (programId: number) => boolean) {
+  await tx.query(`SELECT 1 FROM tagihan WHERE siswa_id = $1 AND jenis = 'course_fee' AND NOT batal ORDER BY id FOR UPDATE`, [siswaId]);
+  for (const t of (await tagihanMendatang(tx, siswaId, enrollmentId)).filter((x) => boleh(x.program_id))) {
+    await tx.query('UPDATE tagihan SET batal = true, batal_alasan = $2 WHERE id = $1', [t.id, alasan]);
+    await audit(tx, { actorId: actor, action: 'tagihan_batal', entity: 'tagihan', entityId: t.id, meta: { alasan } });
+  }
 }
 
 /** Tanggal hari ini di Jakarta (YYYY-MM-DD). */

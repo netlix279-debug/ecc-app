@@ -10,7 +10,7 @@ import { likePattern, MAKS_UNDUH, offsetOf, paged, pageQuery, tanpaJumlah } from
 import { authorize } from '../../core/rbac';
 import { batas, bolehProgram, siswaLengkap, siswaScopeSql, tahuJumlahSiswa } from '../../core/scope';
 import { assertLevelsValid, biodataSchema, emailTaken, validateBiodata } from './service';
-import { cekTarifPrivat, gantiLevel, hadirSejakMulai, jatahGratis, levelPrivat, masihGratis, privatHampirHabis } from '../keuangan/service';
+import { batalkanMendatang, tagihanMendatang, cekTarifPrivat, gantiLevel, hadirSejakMulai, jatahGratis, levelPrivat, masihGratis, privatHampirHabis } from '../keuangan/service';
 import { namaResmi } from '../sekolah/service';
 import { daftarUlangBilaPerlu } from '../cuti/service';
 import { metodeBayar, parseSebagian } from '../../core/validators';
@@ -140,11 +140,22 @@ export function siswaRoutes(db: Db) {
     res.status(204).end();
   }));
 
+  const bolehBatalTagihan = (req: Request) => (programId: number) => bolehProgram(actorOf(req), 'keringanan', 'update', programId);
+  /** Tagihan bulan mendatang yang masih terbuka, ditawarkan untuk dibatalkan saat siswa berhenti atau dinonaktifkan. */
+  r.get('/:id/tagihan-mendatang', authorize('siswa', 'update'), h(async (req, res) => {
+    needWrite(req);
+    const id = idSchema.parse(req.params.id);
+    const { enrollment_id } = z.object({ enrollment_id: idSchema.optional() }).parse(req.query);
+    await load(req, id);
+    const boleh = bolehBatalTagihan(req), rows = (await tagihanMendatang(db, id, enrollment_id ?? null)).filter((t) => boleh(t.program_id));
+    res.json({ n: rows.length, total: rows.reduce((n, t) => n + t.jumlah, 0) });
+  }));
+
   r.post('/:id/status', authorize('siswa', 'update'), h(async (req, res) => {
     needWrite(req);
     if (!isAdmin(req)) throw forbidden('Hanya Admin atau SA yang boleh mengubah status siswa.');
     const id = idSchema.parse(req.params.id);
-    const { status, daftar_ulang } = z.object({ status: z.enum(['active', 'inactive']),
+    const { status, daftar_ulang, batalkan_tagihan } = z.object({ status: z.enum(['active', 'inactive']), batalkan_tagihan: z.boolean().optional(),
       daftar_ulang: z.object({ metode: metodeBayar.optional(), bebas: z.boolean().optional(), alasan: z.string().trim().max(300).optional() }).optional() }).parse(req.body);
     await load(req, id);
     await db.transaction(async (tx) => {
@@ -154,6 +165,7 @@ export function siswaRoutes(db: Db) {
       await tx.query(`UPDATE users SET status = $2, updated_at = now() WHERE id = (SELECT user_id FROM siswa WHERE id = $1) AND status <> 'pending'`, [id, status]);
       if (status === 'inactive')
         await tx.query(`UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = (SELECT user_id FROM siswa WHERE id = $1) AND revoked_at IS NULL`, [id]);
+      if (status === 'inactive' && batalkan_tagihan) await batalkanMendatang(tx, id, null, 'Siswa nonaktif', actorOf(req).userId, bolehBatalTagihan(req));
       await audit(tx, { actorId: actorOf(req).userId, action: `siswa_${status}`, entity: 'siswa', entityId: id, ip: req.ip });
     });
     res.status(204).end();
@@ -206,7 +218,7 @@ export function siswaRoutes(db: Db) {
   r.patch('/enrollments/:eid', authorize('siswa', 'update'), h(async (req, res) => {
     needWrite(req);
     const eid = idSchema.parse(req.params.eid);
-    const b = z.object({ level_id: z.guid().optional(), status: z.enum(['active', 'selesai', 'berhenti']).optional(), gratis: z.boolean().optional(), alasan }).strict().parse(req.body);
+    const b = z.object({ level_id: z.guid().optional(), status: z.enum(['active', 'selesai', 'berhenti']).optional(), gratis: z.boolean().optional(), alasan, batalkan_tagihan: z.boolean().optional() }).strict().parse(req.body);
     cekGratis(req, b);
     const [cur] = await db.query<{ program_id: number; status: string; siswa_id: string }>('SELECT program_id, status, siswa_id FROM enrollment WHERE id = $1', [eid]);
     if (!cur || !bolehProgram(actorOf(req), 'siswa', 'update', cur.program_id)) throw new AppError(404, 'NOT_FOUND', 'Enrollment tidak ditemukan.');
@@ -215,7 +227,7 @@ export function siswaRoutes(db: Db) {
       const [dup] = await db.query(`SELECT 1 FROM enrollment WHERE siswa_id = $1 AND program_id = $2 AND status = 'active'`, [cur.siswa_id, cur.program_id]);
       if (dup) throw conflict('Siswa sudah punya enrollment aktif di program ini.');
     }
-    const { level_id: levelId, alasan: _alasan, ...rest } = b;
+    const { level_id: levelId, alasan: _alasan, batalkan_tagihan, ...rest } = b;
     const cols = Object.keys(rest);
     const [before] = await db.query<{ level_id: string }>('SELECT level_id FROM enrollment WHERE id = $1', [eid]);
     const gantiLv = !!levelId && levelId !== before!.level_id;
@@ -223,6 +235,7 @@ export function siswaRoutes(db: Db) {
     const out = await db.transaction(async (tx) => {
       if (cols.length) await tx.query(`UPDATE enrollment SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1`, [eid, ...cols.map((c) => (rest as any)[c])]);
       const r = gantiLv ? await gantiLevel(tx, eid, levelId!, { actor: actorOf(req).userId }) : null;
+      if (b.status && b.status !== 'active' && batalkan_tagihan) await batalkanMendatang(tx, cur.siswa_id, eid, 'Siswa berhenti dari program', actorOf(req).userId, bolehBatalTagihan(req));
       await audit(tx, { actorId: actorOf(req).userId, action: 'enrollment_update', entity: 'enrollment', entityId: eid, meta: b, ip: req.ip });
       return r;
     });
