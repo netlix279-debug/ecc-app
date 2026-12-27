@@ -339,7 +339,7 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Menu dikelompokkan Ringkasan, Harian, Akademik, Keuangan, Data, Sistem (`menu.ts`). Untuk peran dengan lebih dari 12 menu, hanya Ringkasan, Harian, dan kelompok halaman yang dibuka yang terbuka; pilihan pengguna disimpan di perangkatnya.
 - Semua persetujuan ada di `/approval?jenis=`. Jenisnya didaftarkan di `persetujuan.ts`, isinya di `pages/Persetujuan.tsx`, dan jumlahnya dari `/dashboard/antrean`. Halaman modul hanya menampilkan `AdaPersetujuan`. Angka persetujuan hanya ada di menu Persetujuan, supaya tidak dihitung dua kali. Pendaftaran dan pembayaran siswa tetap satu per satu.
 - Alamat lama `/perubahan-siswa`, `/blast-tagihan`, dan `/pengaturan-alert` dialihkan ke tab penggantinya.
-- Daftar: yang perlu tindakan di atas (diurutkan di API), satu tombol utama per halaman, sisanya di `MenuLain`. Tabel 20 baris di laptop; 8 di HP dan untuk daftar kartu.
+- Daftar: satu tombol utama per halaman, sisanya di `MenuLain`. Jumlah baris dan urutannya: lihat "Tabel yang seragam".
 - Status data memakai Aktif/Nonaktif (`STATUS_DATA`); Menunggu/Disetujui/Ditolak hanya untuk pengajuan.
 - Batas angka laporan disimpan di `settings` (`modules/alert/angka.ts`) dan diatur bersama alert. Batas kelas sepi harus lebih kecil daripada kelas hampir penuh.
 - Beranda "Hari ini" berurutan sama untuk semua peran: yang perlu dikerjakan (antrean, alert, dan yang menonjol di Laporan Principal dalam satu daftar), kelas hari ini, lalu angka penting. Grafik dan tabel panjang ada di tab `?tab=siswa`, `keuangan`, dan `laporan`. Principal kini juga mulai dari Hari ini.
@@ -444,6 +444,9 @@ Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan 
 - Kabar langsung untuk siswa hanya dikirim ke siswa yang datanya berubah. Daftarnya di `core/penerima.ts`. Ini hanya mengurangi pemuatan ulang, bukan hak akses. Rute yang belum didaftarkan di sana tetap dikabarkan ke semua siswa, jadi rute baru tidak pernah terlewat, hanya kurang hemat.
 - Perubahan untuk banyak siswa sekaligus (tagihan bulanan, API baru dinyalakan) membawa tanda `luas`; browser menunggu waktu acak sampai 5 detik sebelum memuat ulang. Akun yang hanya Guru tidak dikabari soal keuangan, pengeluaran, dan tutup buku.
 - Kode tiap halaman diunduh saat dibuka lewat `halaman()` di `packages/ui`, dan halaman lain disiapkan saat browser menganggur. Bila berkasnya sudah diganti rilis baru, tab memuat ulang sendiri satu kali. Halaman baru didaftarkan di `App.tsx` dengan cara yang sama, dan komponen lain tidak mengimpor dari berkas halaman hanya untuk satu fungsi kecil, karena seluruh halamannya ikut terunduh.
+- Uji ulang 2026-12-27: database ada di server lain, jadi yang menentukan lama proses massal adalah banyaknya perintah, bukan beratnya. Pesan ke banyak siswa (`dispatchPesan`), raport satu level (`buildSnapshots`), peserta ujian (`createUjianTagihanMassal`), dan slip payroll (`hitungPayroll`) menulis semua barisnya dengan satu perintah. Proses baru untuk banyak siswa atau pegawai mengikuti pola ini, bukan satu perintah per orang.
+- `pertemuanAntara` dipakai lonceng di setiap halaman, jadi query itu yang paling sering membebani database. Ukur lagi bila diubah. Untuk mencari absensi yang belum diisi di semua kelas, pakai `belumTerisi`.
+- Koneksi database paling banyak 10 per server (sebelumnya 5).
 
 ## Perbaikan dari tes negatif (2026-12-26, tanpa migrasi)
 - Bukti pendaftaran disimpan dengan syarat statusnya masih menunggu atau perlu revisi, dalam satu UPDATE (`simpanBukti`), jadi pendaftaran yang sudah diputuskan tidak bisa terbuka lagi.
@@ -492,9 +495,24 @@ Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan 
 - Ujian: program terkunci setelah ada peserta. Mengubah biaya atau menonaktifkan ujian harus memilih `tagihan: ikut | tetap` bila ada yang belum dibayar; yang sudah dibayar tidak pernah berubah. Mengaktifkan lagi memulihkan tagihan yang dibatalkan karena itu. Peserta yang uangnya masih ada di tagihan tidak bisa dikeluarkan.
 - Siswa berhenti atau nonaktif: tagihan biaya kursus bulan sesudah bulan ini yang belum dibayar ditawarkan untuk dibatalkan, sebatas hak keringanan programnya. Tagihan sampai bulan berjalan tetap.
 - Pembelian buku yang uangnya kembali penuh ditutup sendiri, dan dibuka lagi bila uang kembalinya dibatalkan. Urutan kunci: `pembelian_buku`, lalu `pengeluaran`.
+- Level, jadwal, diskon, gratis, dan program baru hanya bisa diubah selama siswa dan programnya aktif (`siswaHarusAktif`). Menghentikan program siswa nonaktif tetap boleh. Program yang sudah berhenti tidak diubah; siswa yang ikut lagi ditambahkan programnya.
+- Tanggal ujian terkunci setelah ada nilai. Bila tanggalnya salah, nilainya dikosongkan dulu.
+- Tagihan yang gratis karena diskon penuh menampilkan "Kurangi diskon", bukan "Diskon / beasiswa".
 
 ## Akun guru, data guru, dan data gaji (2026-12-27, tanpa migrasi)
 - Disetujui pemilik: data guru diisi sekali. Nama dan email akun mengikuti master guru setelah perubahannya disetujui (`syncGuruAccount`), jadi nama tidak bisa diubah dari Profil atau Akun pengguna. Akun yang juga SA, Principal, atau HR & Keuangan hanya ikut berubah bila SA yang menyetujui.
 - Setiap akun yang diberi peran Guru lewat Akun pengguna punya data guru (`pastikanDataGuru`). Untuk guru baru, portal mengarahkan ke formulir Guru.
 - Tab Data gaji memuat semua akun portal yang aktif; yang belum diisi bertanda "Belum diisi". Data gaji tetap terpisah dari master guru karena Admin dan Staff tidak boleh melihat gaji.
 - Akun nonaktif dengan tanggal berhenti kosong masuk antrean HR & Keuangan (`berhenti_kosong`). Tanggalnya tidak diisi sendiri, karena hari kerja terakhir bisa berbeda dari hari akunnya dinonaktifkan.
+
+## Batas pendaftaran online dan jejak perubahan rekening (2026-12-27, tanpa migrasi)
+- Pendaftaran dari web umum dibatasi bersama untuk semua pengunjung (`MAKS_DAFTAR_ONLINE`: 40 per jam, 150 per hari), selain batas per alamat IP. Pendaftaran dari portal tidak dihitung dan tidak dibatasi.
+- Email dan nama akun Guru yang juga Admin hanya ikut berubah bila Admin atau SA yang menyetujui.
+- Periksa dulu di payroll dan THR menyebut orang yang rekeningnya berbeda dari slip terbit terakhirnya. Riwayat data gaji mencatat nama kolom yang berubah, tanpa isinya; riwayat pengaturan mencatat info pembayaran lama dan baru.
+- Jawaban API berisi data pribadi, gaji, dan bukti bayar memakai `Cache-Control: no-store`.
+
+## Tabel yang seragam (2026-12-27, tanpa migrasi)
+- Semua tabel dan daftar 8 baris per halaman (`BARIS`), di laptop dan HP. Daftar dari server memakai `usePaged`; yang datanya sudah dimuat seluruhnya memakai `Potong` (`paging.tsx`). Pengecualian: lembar isian satu kelas (absensi, hitung stok) dan tabel di laporan yang dicetak, yang tetap lengkap di kertas.
+- Urutan, ditetapkan di API: catatan kejadian terbaru di atas; antrean yang menunggu (saringan status menunggu) paling lama di atas; ujian yang akan datang mulai dari yang terdekat; jadwal menurut hari dan jam; siswa, guru, akun, dan sekolah menurut nama; buku dan tarif menurut level.
+- Tagihan: terbaru di atas, kecuali saat dipakai menagih atau membayar (saringan Belum lunas dan Terlambat, tagihan satu siswa, akun siswa): yang belum lunas di atas, mulai dari jatuh tempo paling lama.
+- Judul kolom tetap terlihat saat digulir di semua tabel. Tabel yang lebih lebar dari tempatnya digeser di wadahnya sendiri (`data-geser`), dan judulnya diturunkan oleh `judulKolom.ts` karena sticky tidak bekerja di wadah seperti itu.

@@ -8,10 +8,10 @@ import Field from '../Field';
 import { useForm } from '../form';
 import Loading from '../Loading';
 import { CaraBayar } from '../Bayar';
+import Hal, { type Halaman } from '../Hal';
 import Kosong from '../Kosong';
 
 export interface T { id: string; nomor: string; jenis: string; deskripsi: string; jumlah_kotor: number; jumlah: number; dibayar: number; sisa: number; status: string; jatuh_tempo: string; diskon: number; batal_alasan: string | null; klaim_status: string | null; klaim_alasan: string | null }
-interface Halaman<X> { items: X[]; total: number; page: number; pageSize: number }
 interface Res extends Halaman<T> { total_sisa: number; telat_n: number; telat_sisa: number }
 interface Kwitansi { id: string; nomor: string; siswa_nama: string; no_induk: string; deskripsi: string; tanggal: string; jumlah: number; metode: string; dicatat_oleh: string | null; total_tagihan: number; sisa_setelah: number; /** salah catat dan sudah dikoreksi */ dibatalkan: boolean; /** membatalkan uang kembali yang salah catat, bukan pembayaran */ pemulihan?: boolean }
 
@@ -100,18 +100,6 @@ function Kartu({ t, onTerkirim }: { t: T; onTerkirim: () => void }) {
       {buka === 'bayar' && <BayarForm t={t} onCancel={tutupBayar} onDone={() => { setBuka(null); onTerkirim(); }} />}
       {buka === 'rinci' && <Rincian t={t} />}
     </li>
-  );
-}
-
-function Hal({ d, onPage }: { d: Halaman<unknown>; onPage: (n: number) => void }) {
-  const pages = Math.ceil(d.total / d.pageSize);
-  if (pages <= 1) return null;
-  return (
-    <div className="pager">
-      <button disabled={d.page <= 1} onClick={() => onPage(d.page - 1)}>Sebelumnya</button>
-      <span className="muted">Hal. {d.page} / {pages}</span>
-      <button disabled={d.page >= pages} onClick={() => onPage(d.page + 1)}>Berikutnya</button>
-    </div>
   );
 }
 

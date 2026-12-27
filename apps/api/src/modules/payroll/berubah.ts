@@ -32,3 +32,15 @@ export async function honorBerubah(db: Db, bulan: string): Promise<{ nama: strin
       WHERE x.nilai IS NULL
       ORDER BY 1, 2`, [bulan, AKSI]);
 }
+
+/**
+ * Orang yang rekeningnya berbeda dari slip terbit terakhirnya (gaji atau THR), supaya penggantian rekening yang tidak wajar terlihat sebelum uangnya dikirim.
+ * `slip` = potongan SQL yang menghasilkan pegawai_id, nama, bank, dan no_rekening slip yang sedang diperiksa, dengan `$1` = id-nya.
+ */
+export const rekeningBerubah = async (db: Db, slip: string, id: string) => (await db.query<{ nama: string }>(
+  `SELECT x.nama FROM (${slip}) x JOIN LATERAL (
+     SELECT y.bank, y.no_rekening FROM (
+       SELECT s.bank, s.no_rekening, p.principal_at, p.umum_at FROM payroll_slip s JOIN payroll p ON p.id = s.payroll_id AND p.status = 'disetujui' WHERE s.pegawai_id = x.pegawai_id
+       UNION ALL SELECT s.bank, s.no_rekening, t.principal_at, t.umum_at FROM thr_slip s JOIN thr t ON t.id = s.thr_id AND t.status = 'disetujui' WHERE s.pegawai_id = x.pegawai_id AND s.ikut) y
+     WHERE y.no_rekening IS NOT NULL ORDER BY greatest(y.principal_at, y.umum_at) DESC NULLS LAST LIMIT 1) l ON true
+   WHERE x.no_rekening IS NOT NULL AND (x.no_rekening <> l.no_rekening OR coalesce(x.bank, '') <> coalesce(l.bank, '')) ORDER BY 1`, [id])).map((x) => x.nama);

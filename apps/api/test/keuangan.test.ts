@@ -152,6 +152,16 @@ describe('buku & ujian', () => {
     await api('delete', `/api/akademik/ujian/${uid}/peserta/${siswaB}`, 'admin').expect(204);
     expect((await api('get', `/api/keuangan/tagihan?jenis=ujian&status=batal`, 'admin')).body.total).toBe(1);
   });
+  it('mendaftarkan banyak peserta sekaligus: yang sudah terdaftar dan yang tertulis dua kali tidak ditagih lagi, nomor berurutan', async () => {
+    const id = (await api('post', '/api/akademik/ujian', 'admin', { nama: 'Ujian Massal', jenis: 'ujian', program_id: progInggris, level_id: lvBeginner, tanggal: '2099-03-01', biaya: 50000 }).expect(201)).body.id;
+    await api('post', `/api/akademik/ujian/${id}/peserta`, 'admin', { siswa_ids: [siswaB] }).expect(204);
+    await api('post', `/api/akademik/ujian/${id}/peserta`, 'admin', { siswa_ids: [siswaA, siswaB, siswaA] }).expect(204);
+    const t = await db.query<{ nomor: string; siswa_id: string; jumlah: number; deskripsi: string }>('SELECT nomor, siswa_id, jumlah::float8 AS jumlah, deskripsi FROM tagihan WHERE ujian_id = $1 ORDER BY nomor', [id]);
+    expect(t.map((x) => x.siswa_id)).toEqual([siswaB, siswaA]);
+    expect(t[0]).toMatchObject({ jumlah: 50000, deskripsi: 'Ujian: Ujian Massal' });
+    expect(Number(t[1]!.nomor.split('-')[2]) - Number(t[0]!.nomor.split('-')[2])).toBe(1);
+    await db.query('DELETE FROM tagihan WHERE ujian_id = $1', [id]);
+  });
   it('ujian gratis tidak membuat tagihan', async () => {
     const uid = (await api('post', '/api/akademik/ujian', 'admin', { nama: 'Quiz', jenis: 'ujian', program_id: progInggris, level_id: lvBeginner, tanggal: '2099-02-01', biaya: 0 }).expect(201)).body.id;
     await api('post', `/api/akademik/ujian/${uid}/peserta`, 'admin', { siswa_ids: [siswaA] }).expect(204);

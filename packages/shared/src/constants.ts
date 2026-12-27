@@ -12,6 +12,8 @@ export const TEKS_SETUJU_DATA = 'Data ini dipakai ECC untuk proses pendaftaran, 
 
 /** Data pribadi dan bukti bayar pendaftar yang ditolak atau dibatalkan dihapus otomatis setelah sekian hari. */
 export const SIMPAN_PENDAFTAR_HARI = 90;
+/** Paling banyak pendaftaran dari web umum untuk semua pengunjung bersama. Front Office tetap bisa mendaftarkan siswa dari portal. */
+export const MAKS_DAFTAR_ONLINE = { sejam: 40, sehari: 150 } as const;
 
 /** Cuti siswa paling lama (bulan kalender). Lewat dari ini siswa dinonaktifkan dan membayar pendaftaran lagi. */
 export const CUTI_MAKS_BULAN = 2;

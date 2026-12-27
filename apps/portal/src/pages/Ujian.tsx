@@ -127,7 +127,7 @@ function Peserta({ u, canManage, onChanged }: { u: U; canManage: boolean; onChan
         </tbody>
       </table>
       <Pager data={list.data} onPage={list.setPage} />
-      {canGrade && <div className="sticky-save"><button className="primary" disabled={!n} onClick={() => simpanHasil}>Simpan hasil{n ? ` (${n})` : ''}</button></div>}
+      {canGrade && <div className="sticky-save"><button className="primary" disabled={!n} onClick={() => simpanHasil()}>Simpan hasil{n ? ` (${n})` : ''}</button></div>}
     </div>
   );
 }

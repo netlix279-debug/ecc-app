@@ -17,6 +17,6 @@ export function decodeBukti(b: Bukti, isian = 'bukti') {
 }
 
 export function kirimBukti(res: Response, tipe: string, data: Buffer) {
-  res.set({ 'Content-Type': tipe, 'Content-Disposition': 'inline; filename="bukti"', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+  res.set({ 'Content-Type': tipe, 'Content-Disposition': 'inline; filename="bukti"', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; sandbox" });
   res.send(Buffer.from(data));
 }

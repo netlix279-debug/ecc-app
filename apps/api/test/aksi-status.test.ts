@@ -126,6 +126,50 @@ describe('ujian', () => {
     expect((await tg(a.tg)).batal).toBe(false);
     await ubah({ nama: 'Nama baru' }).expect(204); // tidak menyentuh uang, jadi tidak ditanya
   });
+  it('tanggal terkunci selama ada nilai', async () => {
+    const u = await buat(0), s = await siswa(); await enrol(s);
+    const ubah = (x: object) => api('patch', `/akademik/ujian/${u}`, 'admin', x);
+    await ctx.db.query('INSERT INTO ujian_peserta (ujian_id, siswa_id) VALUES ($1,$2)', [u, s]);
+    await ubah({ tanggal: wib(5) }).expect(204);
+    await ctx.db.query('UPDATE ujian_peserta SET nilai = 80 WHERE ujian_id = $1', [u]);
+    expect((await ubah({ tanggal: wib(6) }).expect(409)).body.error.details.tanggal).toBeTruthy();
+    await ubah({ tanggal: wib(5), nama: 'Tanggal tetap' }).expect(204);
+    await ctx.db.query('UPDATE ujian_peserta SET nilai = NULL WHERE ujian_id = $1', [u]);
+    await ubah({ tanggal: wib(6) }).expect(204);
+  });
+});
+
+describe('siswa dan program yang tidak aktif', () => {
+  it('siswa nonaktif: hanya menghentikan program yang boleh, dan bisa diubah lagi setelah diaktifkan', async () => {
+    const s = await siswa(), e = await enrol(s), lv2 = (await one(`SELECT id FROM levels WHERE program_id = $1 AND id <> $2 AND status = 'approved' AND NOT privat ORDER BY urutan DESC LIMIT 1`, [ing, level])).id;
+    const lvCoding = (await one(`SELECT id FROM levels WHERE program_id = $1 AND status = 'approved' LIMIT 1`, [coding])).id;
+    const status = (x: string) => api('post', `/siswa/${s}/status`, 'admin', { status: x }).expect(204);
+    await status('inactive');
+    const tolak = async (r: any) => expect((await r.expect(409)).body.error.message).toContain('nonaktif');
+    await tolak(api('patch', `/siswa/enrollments/${e}`, 'admin', { level_id: lv2 }));
+    await tolak(api('patch', `/siswa/enrollments/${e}`, 'admin', { gratis: true, alasan: 'Uji' }));
+    await tolak(api('put', `/siswa/enrollments/${e}/jadwal`, 'admin', { jadwal_ids: [] }));
+    await tolak(api('post', `/siswa/${s}/enrollments`, 'admin', { program_id: coding, level_id: lvCoding }));
+    await tolak(api('put', `/keuangan/enrollment/${e}/biaya`, 'admin', { diskon: 0 }));
+    await tolak(api('post', `/keuangan/enrollment/${e}/level`, 'admin', { level_id: lv2 }));
+    await status('active');
+    await api('patch', `/siswa/enrollments/${e}`, 'admin', { gratis: true, alasan: 'Uji' }).expect(204);
+    await status('inactive');
+    await api('patch', `/siswa/enrollments/${e}`, 'admin', { status: 'berhenti' }).expect(204);
+    await tolak(api('patch', `/siswa/enrollments/${e}`, 'admin', { status: 'active' }));
+  });
+  it('program yang sudah berhenti tidak bisa diubah level atau gratisnya', async () => {
+    const e = await enrol(await siswa());
+    await api('patch', `/siswa/enrollments/${e}`, 'admin', { status: 'berhenti' }).expect(204);
+    await api('patch', `/siswa/enrollments/${e}`, 'admin', { gratis: true, alasan: 'Uji' }).expect(409);
+    await api('put', `/keuangan/enrollment/${e}/biaya`, 'admin', { diskon: 0 }).expect(404);
+    await api('patch', `/siswa/enrollments/${e}`, 'admin', { status: 'active' }).expect(204);
+  });
+  it('cuti yang dibatalkan dua kali mendapat pesan yang benar', async () => {
+    const c = (await one(`INSERT INTO cuti_siswa (siswa_id, bulan_mulai, lama, tanggal_mulai, status, alasan) VALUES ($1, $2, 1, $2, 'pending', 'Uji') RETURNING id`, [await siswa(), bulan(1)])).id;
+    await api('post', `/cuti/siswa/${c}/batal`, 'admin').expect(204);
+    expect((await api('post', `/cuti/siswa/${c}/batal`, 'admin').expect(409)).body.error.message).toBe('Cuti ini sudah dibatalkan.');
+  });
 });
 
 describe('uang keluar', () => {

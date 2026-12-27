@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { api } from './api';
 import Loading from './components/Loading';
@@ -18,9 +18,8 @@ const SEGAR: [RegExp, string[]][] = [
 ];
 const topikDaftar = (path: string) => SEGAR.find(([re]) => re.test(path))?.[1] ?? [];
 
-/** Tabel di laptop memuat 20 baris; di HP dan untuk daftar berupa kartu tetap 8 supaya tidak terlalu panjang. */
-const KARTU = /^\/(approvals|siswa-perubahan|cuti\/)/;
-const barisPerHalaman = (path: string) => (window.matchMedia('(max-width: 800px)').matches || KARTU.test(path) ? 8 : 20);
+/** Semua tabel dan daftar memuat 8 baris per halaman, di laptop maupun HP. */
+export const BARIS = 8;
 
 /** Daftar server-side: pencarian (ditunda 300 ms), halaman, dan reload manual. Query tambahan lewat `extra`, isi awal pencarian lewat `awal`. */
 export function usePaged<T, X extends object = object>(path: string, extra?: Record<string, string>, awal = '') {
@@ -41,7 +40,7 @@ export function usePaged<T, X extends object = object>(path: string, extra?: Rec
 
   useEffect(() => {
     const id = ++seq.current;
-    const sp = new URLSearchParams({ pageSize: String(barisPerHalaman(path)), ...(extra ?? {}), page: String(page), ...(search ? { q: search } : {}) });
+    const sp = new URLSearchParams({ pageSize: String(BARIS), ...(extra ?? {}), page: String(page), ...(search ? { q: search } : {}) });
     api<Paged<T> & X>(`${path}${path.includes('?') ? '&' : '?'}${sp}`)
       .then((d) => {
         if (id !== seq.current) return;
@@ -49,7 +48,7 @@ export function usePaged<T, X extends object = object>(path: string, extra?: Rec
         if (d.items.length === 0 && d.total !== 0 && page > 1) setPage(d.total === null ? page - 1 : Math.ceil(d.total / d.pageSize));
         else { setData(d); setError(''); }
       })
-      .catch((e) => { if (id !== seq.current) return; setError(e.message); setData((d) => d ?? ({ items: [], total: 0, page: 1, pageSize: 8 } as Paged<T> & X)); });
+      .catch((e) => { if (id !== seq.current) return; setError(e.message); setData((d) => d ?? ({ items: [], total: 0, page: 1, pageSize: BARIS } as Paged<T> & X)); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, extraKey, page, search, tick]);
 
@@ -84,4 +83,12 @@ export function Pager({ data, onPage }: { data: Paged<unknown> | null; onPage: (
       </div>
     </nav>
   );
+}
+
+/** Halaman untuk daftar yang datanya sudah dimuat seluruhnya. Kembali ke halaman 1 saat `kunci` (pencarian, saringan, tanggal) berubah. */
+export function Potong<T>({ rows, kunci = '', children }: { rows: T[]; kunci?: string; children: (items: T[], pager: ReactNode) => ReactNode }) {
+  const [hal, setHal] = useState({ kunci, page: 1 });
+  const page = hal.kunci === kunci ? Math.min(hal.page, Math.max(1, Math.ceil(rows.length / BARIS))) : 1;
+  const pager = <Pager data={{ items: rows, total: rows.length, page, pageSize: BARIS }} onPage={(p) => setHal({ kunci, page: p })} />;
+  return <>{children(rows.slice((page - 1) * BARIS, page * BARIS), rows.length > BARIS && pager)}</>;
 }

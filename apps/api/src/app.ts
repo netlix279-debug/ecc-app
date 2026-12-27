@@ -41,6 +41,8 @@ export function createApp({ db, tahanMs }: { db: Db; tahanMs?: number }) {
   app.use(cors({ origin: env.CORS_ORIGINS, credentials: true }));
   app.use(express.json({ limit: '4mb' }));
   app.use(cookieParser());
+  // data pribadi dan gaji tidak boleh tersimpan di browser, misalnya di komputer yang dipakai bersama
+  app.use(['/api/auth', '/api/payroll', '/api/siswa', '/api/siswa-perubahan', '/api/registrasi', '/api/raport', '/api/access'], (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   app.get('/health', (_req, res) => res.json({ ok: true }));
   const realtime = createRealtime(db, tahanMs);
   app.use(realtime.catat);

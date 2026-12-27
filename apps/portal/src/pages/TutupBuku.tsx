@@ -11,7 +11,7 @@ import Kosong, { BarisKosong } from '../components/Kosong';
 import Loading from '../components/Loading';
 import { Drawer, ui } from '../components/Ui';
 import { useForm } from '../form';
-import { Pager, usePaged } from '../paging';
+import { Pager, Potong, usePaged } from '../paging';
 
 interface Tutup {
   id: string; dari: string; tanggal: string; status: string; selisih: number; koreksi: number; catatan: string | null; hasil: string | null; ditutup_oleh_nama: string | null; ditutup_at: string; diperiksa_oleh_nama: string | null; diperiksa_at: string | null;
@@ -107,7 +107,7 @@ export function SelisihMenunggu() {
     <section className="panel stack">
       {list.error && <p className="error" role="alert">{list.error}</p>}
       {!list.data ? <Loading /> : !rows.length && <Kosong judul="Tidak ada selisih kas yang perlu diperiksa">Tutup buku yang uangnya tidak cocok, atau ada uang yang belum tercatat, muncul di sini.</Kosong>}
-      {rows.map((x) => <div key={x.id} className="klaim-row"><div className="toolbar"><span><strong>{selisih(x.selisih)}</strong>, {hari(x)}<br /><small className="muted">Ditutup {x.ditutup_oleh_nama ?? '-'}. {x.catatan ? `Penjelasan: ${x.catatan}` : 'Belum ada penjelasan.'}</small></span><button onClick={() => setSel(x.id)}>Periksa</button></div></div>)}
+      <Potong rows={rows}>{(isi, pager) => <>{isi.map((x) => <div key={x.id} className="klaim-row"><div className="toolbar"><span><strong>{selisih(x.selisih)}</strong>, {hari(x)}<br /><small className="muted">Ditutup {x.ditutup_oleh_nama ?? '-'}. {x.catatan ? `Penjelasan: ${x.catatan}` : 'Belum ada penjelasan.'}</small></span><button onClick={() => setSel(x.id)}>Periksa</button></div></div>)}{pager}</>}</Potong>
       {sel && <Drawer onClose={() => setSel(null)}><RincianTutup id={sel} onChanged={list.reload} /></Drawer>}
     </section>
   );

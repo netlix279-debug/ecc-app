@@ -29,7 +29,7 @@ const KALIMAT: Record<string, string> = {
   tutup_buku: 'menutup buku {o}', tutup_buku_catatan: 'menambah catatan tutup buku {o}', tutup_buku_periksa: 'memeriksa tutup buku {o}', tutup_buku_buka: 'membuka lagi tutup buku {o}',
   unduh_tagihan: 'mengunduh daftar tagihan', unduh_siswa: 'mengunduh daftar siswa', unduh_laporan_principal: 'mengunduh Laporan Principal',
 
-  payroll_lihat: 'membuka payroll {o}', payroll_lihat_data: 'membuka data gaji {o}', payroll_pegawai_buat: 'menambah data gaji pegawai', payroll_pegawai_ubah: 'mengubah data gaji pegawai', payroll_tarif_simpan: 'mengatur komponen gaji pegawai', payroll_tarif_hapus: 'menghapus komponen gaji pegawai',
+  payroll_lihat: 'membuka payroll {o}', payroll_lihat_data: 'membuka data gaji {o}', payroll_pegawai_buat: 'menambah data gaji pegawai', payroll_pegawai_ubah: 'mengubah data gaji pegawai {o}', payroll_tarif_simpan: 'mengatur komponen gaji pegawai', payroll_tarif_hapus: 'menghapus komponen gaji pegawai',
   payroll_kasbon_buat: 'mencatat kasbon pegawai', payroll_kasbon_ubah: 'mengubah kasbon pegawai', payroll_kasbon_hentikan: 'menghentikan kasbon pegawai', payroll_pengaturan: 'mengubah pengaturan payroll',
   payroll_buka: 'membuka payroll bulan {o}', payroll_hitung: 'menghitung ulang payroll {o}', payroll_hapus: 'menghapus payroll {o}', payroll_ajukan: 'mengajukan payroll {o}', payroll_kembalikan: 'mengembalikan payroll {o} untuk diperbaiki', payroll_setujui: 'menyetujui payroll {o}', payroll_terbit: 'menerbitkan slip gaji {o}',
   slip_lihat: 'membuka slip gaji {o}', slip_buka_kunci: 'membuka kunci slip gaji {o}', slip_baris_tambah: 'menambah baris di slip gaji', slip_baris_hapus: 'menghapus baris di slip gaji',
@@ -65,6 +65,18 @@ const PELAKU: Record<string, string> = { login_failed: 'Seseorang', password_res
 export function kalimatRiwayat(l: { action: string; entity: string; actor_name?: string | null; objek?: string | null }): string {
   const siapa = l.actor_name ?? PELAKU[l.action] ?? 'Sistem';
   return `${siapa} ${pola(l.action, l.entity).replace('{o}', l.objek ?? '')}`.replace(/\s+/g, ' ').trim();
+}
+
+const KOLOM_GAJI: Record<string, string> = {
+  jabatan: 'jabatan', mulai: 'tanggal mulai', selesai: 'tanggal berhenti', nik: 'NIK', npwp: 'NPWP', bank: 'bank', no_rekening: 'nomor rekening', atas_nama: 'nama pemilik rekening',
+  bpjs_kesehatan: 'BPJS Kesehatan', bpjs_tk: 'BPJS Ketenagakerjaan', bpjs_jp: 'Jaminan Pensiun', bpjs_dasar: 'dasar iuran BPJS',
+};
+/** Baris kedua di Riwayat perubahan untuk perubahan yang menyangkut tujuan uang: apa yang berubah, atau isi lama dan barunya. */
+export function rincianRiwayat(l: { action: string; meta?: Record<string, unknown> | null }): string | null {
+  const m = l.meta ?? {};
+  if (l.action === 'payroll_pegawai_ubah' && Array.isArray(m.kolom)) return m.kolom.length ? `Yang berubah: ${m.kolom.map((k) => KOLOM_GAJI[String(k)] ?? String(k)).join(', ')}` : null;
+  const info = l.action === 'settings_update' ? (m.info_pembayaran as { dari?: string | null; menjadi?: string } | undefined) : undefined;
+  return info ? `Info pembayaran semula "${info.dari || 'kosong'}", menjadi "${info.menjadi || 'kosong'}"` : null;
 }
 
 /** Aksi yang kalimatnya memuat kata yang dicari, supaya pencarian mengikuti yang terbaca di layar. */

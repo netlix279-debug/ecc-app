@@ -102,7 +102,7 @@ export function pengeluaranRoutes(db: Db) {
     if (pq.q) { const q = `$${args.push(likePattern(pq.q))}`; w.push(`(p.nomor ILIKE ${q} OR p.keterangan ILIKE ${q} OR p.penerima ILIKE ${q})`); }
     const [c] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM pengeluaran p WHERE ${w.join(' AND ')}`, args);
     const items = await db.query<Baris>(
-      `${PENGELUARAN_SQL} WHERE ${w.join(' AND ')} ORDER BY CASE p.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, p.created_at DESC, p.nomor DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+      `${PENGELUARAN_SQL} WHERE ${w.join(' AND ')} ORDER BY ${f.status === 'pending' ? 'p.created_at, p.nomor' : 'p.created_at DESC, p.nomor DESC'} LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     const batas = (await angkaDashboard(db)).pengeluaran_besar;
     res.json({
       ...paged(items.map((x) => untukPembaca(x, a, batas)), c!.n, pq), batas,

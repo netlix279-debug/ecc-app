@@ -9,7 +9,7 @@ import Field from '../components/Field';
 import { BarisKosong } from '../components/Kosong';
 import { Drawer, ui } from '../components/Ui';
 import { useForm } from '../form';
-import { Pager, SearchBox, usePaged } from '../paging';
+import { Pager, Potong, SearchBox, usePaged } from '../paging';
 
 interface Row { id: string; nama: string; jenjang: JenjangSekolah; aktif: boolean; /** hanya untuk peran yang menerima rekap siswa */ siswa?: number }
 interface Luar { nama: string; kelas: string | null }
@@ -94,15 +94,15 @@ export default function Sekolah() {
         <div className="panel scroll">
           <h2>Belum ada di daftar</h2>
           <p className="muted">Nama ini diketik sendiri oleh pendaftar. Gabungkan bila sekolahnya sudah ada, atau tambahkan ke daftar.</p>
-          <table data-kartu="Nama yang diketik,Kelas">
+          <Potong rows={luar}>{(isi, pager) => <><table data-kartu="Nama yang diketik,Kelas">
             <thead><tr><th>Nama yang diketik</th><th>Kelas</th><th className="kol-aksi">Aksi</th></tr></thead>
-            <tbody>{luar.map((l) => (
+            <tbody>{isi.map((l) => (
               <tr key={l.nama}><td>{l.nama}</td><td>{l.kelas ?? '-'}</td><td><div className="actions">
                 <Aksi ikon={Merge} label="Gabungkan" onClick={() => setGabung(l.nama)} />
                 <Aksi ikon={Plus} label="Tambahkan ke daftar" onClick={() => setForm({ dari: l.nama, nama: l.nama, jenjang: tebakJenjang(l) })} />
               </div></td></tr>
             ))}</tbody>
-          </table>
+          </table>{pager}</>}</Potong>
         </div>
       )}
       <div className="toolbar">

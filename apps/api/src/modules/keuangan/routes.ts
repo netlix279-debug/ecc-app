@@ -16,7 +16,7 @@ import { klaimRoutes } from './klaim';
 import { cakupan, kartuBayaran } from './kartu';
 import { bulanCuti } from '../cuti/tagihan';
 import { BULAN, bukuUntuk, createPaketPrivat, jualBuku, KWITANSI_SQL, SISA_DITUTUP, tolakBilaAdaKabar, createCourseFee, createCourseFeeBulanan, defaultPeriode, findTarif, gantiLevel, hadirSejakMulai, isPlacement, masihGratis, aturDiskon, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, privatDibeli, privatSisa, privatTerpakai, TAGIHAN_SEDIKIT_SQL, TAGIHAN_SQL, tanggalDaftar, TIPE_LABEL, type Enr } from './service';
-import { assertLevelsValid } from '../siswa/service';
+import { assertLevelsValid, siswaHarusAktif } from '../siswa/service';
 
 const idSchema = z.guid();
 const tipeSchema = z.enum(TIPE_BAYAR);
@@ -48,10 +48,11 @@ export function keuanganRoutes(db: Db) {
   /** Program siswa (enrollment `e`) yang boleh ditagih pengguna ini. */
   const enrDitagih = (req: Request, args: unknown[]) => { const b = batas(actorOf(req), scopesOf(actorOf(req).roles, 'tagihan', 'create'), args, { program: 'e.program_id' }); return b ? `AND ${b}` : ''; };
   /** Enrollment yang boleh ditagih, dengan syarat tambahan atas `e`. */
-  async function cekEnrollment(req: Request, eid: string, syarat = `e.status = 'active'`) {
+  async function cekEnrollment(req: Request, eid: string, syarat = 'true') {
     const args: unknown[] = [eid];
-    const [e] = await db.query<{ program_id: number; level_id: string; siswa_id: string }>(`SELECT e.program_id, e.level_id, e.siswa_id FROM enrollment e WHERE e.id = $1 AND ${syarat} ${enrDitagih(req, args)}`, args);
+    const [e] = await db.query<{ program_id: number; level_id: string; siswa_id: string; siswa_status: string }>(`SELECT e.program_id, e.level_id, e.siswa_id, (SELECT s.status FROM siswa s WHERE s.id = e.siswa_id) AS siswa_status FROM enrollment e WHERE e.id = $1 AND e.status = 'active' AND ${syarat} ${enrDitagih(req, args)}`, args);
     if (!e) throw new AppError(404, 'NOT_FOUND', 'Program aktif siswa tidak ditemukan.');
+    siswaHarusAktif(e.siswa_status);
     return e;
   }
 
@@ -103,7 +104,7 @@ export function keuanganRoutes(db: Db) {
     if (!isApprover(a.roles, 'tarif') && !canCreateRequest(a.roles, 'tarif')) throw forbidden();
     const args: unknown[] = [];
     const b = batas(a, req.scopes!, args, { program: 'u.program_id' });
-    const items = await db.query<{ status: string; requested_by: string | null }>(`${USULAN} WHERE (u.status = 'pending' OR u.created_at > now() - interval '90 days') ${b ? `AND ${b}` : ''} ORDER BY (u.status = 'pending') DESC, u.created_at DESC LIMIT 50`, args);
+    const items = await db.query<{ status: string; requested_by: string | null }>(`${USULAN} WHERE (u.status = 'pending' OR u.created_at > now() - interval '90 days') ${b ? `AND ${b}` : ''} ORDER BY (u.status = 'pending') DESC, CASE WHEN u.status = 'pending' THEN u.created_at END, u.created_at DESC LIMIT 50`, args);
     res.json({ items: items.map((x) => ({ ...x, milik: x.requested_by === a.userId, boleh: x.status === 'pending' && canDecide({ id: a.userId, roles: a.roles }, 'tarif', x.requested_by ?? '').allowed })) });
   }));
 
@@ -207,8 +208,9 @@ export function keuanganRoutes(db: Db) {
     const { where: w0, args } = saringTagihan(req, pq.q, f);
     const bd = f.siswa_id ? null : batasDaftar(req, args);
     const where = bd ? `${w0 ? `${w0} AND` : 'WHERE'} (${bd} OR t.nomor = $${args.push(pq.q)})` : w0;
-    // yang belum lunas selalu di atas, mulai dari jatuh tempo paling lama; sisanya yang terbaru dulu
-    const urut = `(t.status IN ('belum_bayar','sebagian')) DESC, CASE WHEN t.status IN ('belum_bayar','sebagian') THEN t.jatuh_tempo END ASC, t.created_at DESC, t.nomor DESC`;
+    // terbaru dulu. Siswa, tagihan satu siswa, dan saringan belum lunas dipakai untuk membayar atau menagih: yang belum lunas di atas, mulai dari jatuh tempo paling lama
+    const menagih = req.scope === 'own' || !!f.siswa_id || f.status === 'belum_lunas' || f.status === 'terlambat';
+    const urut = `${menagih ? `(t.status IN ('belum_bayar','sebagian')) DESC, CASE WHEN t.status IN ('belum_bayar','sebagian') THEN t.jatuh_tempo END ASC, ` : ''}t.created_at DESC, t.nomor DESC`;
     // satu kali baca untuk jumlah, total, dan urutannya; rincian hanya dibaca untuk halaman yang tampil
     const [{ ids, n, total_sisa, telat_n, telat_sisa }] = await db.query<{ ids: string[]; n: number; total_sisa: number; telat_n: number; telat_sisa: number }>(
       `WITH t AS MATERIALIZED (SELECT t.id, t.nomor, t.status, t.sisa, t.jatuh_tempo, t.created_at FROM (${req.scope === 'own' || f.siswa_id ? TAGIHAN_SEDIKIT_SQL : TAGIHAN_SQL}) t ${where})

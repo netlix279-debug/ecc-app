@@ -9,6 +9,7 @@ import { authorize, type AuthContext } from '../../core/rbac';
 import { hariIni, tanggalId } from '../../core/validators';
 import { rp } from '../kas/service';
 import { geserHari } from '../pertemuan/service';
+import { rekeningBerubah } from './berubah';
 import { lewatBatas, tarifPada, type Tarif } from './service';
 
 export interface Thr { id: string; hari_raya: HariRaya; tanggal: string; status: 'disiapkan' | 'diajukan' | 'disetujui'; diajukan_oleh: string | null; umum_at: string | null; principal_at: string | null }
@@ -239,6 +240,7 @@ export function thrRoutes(db: Db, catat: Catat, catatLihat: CatatLihat) {
     res.json({
       ...denganNama(t), slip: slip.map((x) => ({ ...x, lewat_batas: x.ikut && lewatBatas(x) })), total,
       peringatan: t.status === 'disetujui' ? null : {
+        rekening_berubah: await rekeningBerubah(db, 'SELECT pegawai_id, nama, bank, no_rekening FROM thr_slip WHERE thr_id = $1 AND ikut', id),
         tanpa_upah: nama(ikut.filter((x) => x.tambah === 0)),
         kurang_data: ikut.filter((x) => x.dasar === 'rata' && x.upah_manual === null && x.bulan_data > 0 && x.bulan_data < Math.min(x.masa, 12)).map((x) => ({ nama: x.nama, n: x.bulan_data })),
         baru_berhenti: nama(slip.filter((x) => !x.ikut && x.ikut_manual === null && x.sebab === 'Berhenti sebelum hari raya')),

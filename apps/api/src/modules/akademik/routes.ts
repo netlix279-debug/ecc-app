@@ -11,7 +11,7 @@ import { authorize, type AuthContext } from '../../core/rbac';
 import { batas, batasEnrollment, batasJadwal, batasSiswa, bolehProgram } from '../../core/scope';
 import { tanggalId } from '../../core/validators';
 import { catatHonorBerubah, insentifTerkunci } from '../payroll/berubah';
-import { aturDiskon, cancelUjianTagihan, createUjianTagihan, privatSisa, sesuaikanTagihanUjian } from '../keuangan/service';
+import { aturDiskon, cancelUjianTagihan, createUjianTagihan, createUjianTagihanMassal, privatSisa, sesuaikanTagihanUjian } from '../keuangan/service';
 import { angkaDashboard } from '../alert/angka';
 import { cekGuruPertemuan, hariIniWib, pertemuanAntara, kunciPertemuan, pertemuanDi, pertemuanTerakhir, siswaTidakMasuk } from '../pertemuan/service';
 import { belajarRoutes } from './belajar';
@@ -200,7 +200,7 @@ export function akademikRoutes(db: Db) {
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
     const items = await db.query(
       `SELECT a.id, a.tanggal::text AS tanggal, a.status, a.catatan, s.nama AS siswa, s.no_induk, coalesce(gp.nama, g.nama) AS guru, CASE WHEN gp.id IS NOT NULL THEN g.nama END AS menggantikan, p.name AS program, l.nama AS level
-         ${from} ORDER BY a.tanggal DESC, s.nama LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+         ${from} ORDER BY a.tanggal DESC, s.nama, a.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     res.json(paged(items, n!, pq));
   }));
 
@@ -454,6 +454,8 @@ export function akademikRoutes(db: Db) {
       const [kini] = await tx.query<{ biaya: number; aktif: boolean }>('SELECT biaya::float8 AS biaya, aktif FROM ujian WHERE id = $1 FOR UPDATE', [id]);
       if (d.program_id !== cur.program_id && (await tx.query('SELECT 1 FROM ujian_peserta WHERE ujian_id = $1 LIMIT 1', [id])).length)
         throw conflict('Programnya tidak bisa diganti karena sudah ada peserta. Buat ujian baru untuk program lain.', 'program_id');
+      if (d.tanggal !== cur.tanggal && (await tx.query('SELECT 1 FROM ujian_peserta WHERE ujian_id = $1 AND nilai IS NOT NULL LIMIT 1', [id])).length)
+        throw conflict('Tanggalnya tidak bisa diganti karena nilainya sudah diisi. Bila tanggalnya memang salah, kosongkan dulu nilainya.', 'tanggal');
       await sesuaikanTagihanUjian(tx, id, kini!, d, tagihan);
       await assertWaktu(tx, d, id, kelas);
       if (gantiKelas) await simpanKelas(tx, id, kelas);
@@ -552,12 +554,10 @@ export function akademikRoutes(db: Db) {
         WHERE u.id = $2 AND s.id = ANY($1::uuid[])`, [siswaIds, id]);
     if (eligible.length !== new Set(siswaIds).size) throw new AppError(400, 'VALIDATION', 'Siswa harus aktif di program, level, dan kelas yang diujikan.');
     await db.transaction(async (tx) => {
-      for (const sid of new Set(siswaIds)) {
-        const ins = await tx.query('INSERT INTO ujian_peserta (ujian_id, siswa_id, didaftarkan_oleh) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING siswa_id', [id, sid, a.userId]);
-        if (!ins.length) continue;
-        const tid = await createUjianTagihan(tx, sid, id, a.userId);
-        if (ringan && tid) await beriKeringanan(tx, req, tid, ringan);
-      }
+      const baru = await tx.query<{ siswa_id: string }>(
+        'INSERT INTO ujian_peserta (ujian_id, siswa_id, didaftarkan_oleh) SELECT $1, x, $3 FROM unnest($2::uuid[]) x ON CONFLICT DO NOTHING RETURNING siswa_id', [id, [...new Set(siswaIds)], a.userId]);
+      const tagihan = await createUjianTagihanMassal(tx, baru.map((x) => x.siswa_id), id, a.userId);
+      if (ringan) for (const tid of tagihan) await beriKeringanan(tx, req, tid, ringan);
       await audit(tx, { actorId: a.userId, action: 'ujian_daftar', entity: 'ujian', entityId: id, meta: { n: siswaIds.length }, ip: req.ip });
     });
     res.status(204).end();

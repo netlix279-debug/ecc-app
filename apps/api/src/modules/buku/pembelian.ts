@@ -81,7 +81,7 @@ export function pembelianRoutes(db: Db) {
     if (pq.q) { const q = `$${args.push(likePattern(pq.q))}`; w.push(`(y.nomor ILIKE ${q} OR y.pemasok ILIKE ${q} OR y.judul ILIKE ${q})`); }
     const dari = `FROM (${BELI_SQL}) y WHERE ${w.join(' AND ')} ${f.status ? `AND y.status = $${args.push(f.status)}` : ''}`;
     const [c] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${dari}`, args);
-    const items = await db.query<Beli>(`SELECT y.* ${dari} ORDER BY CASE WHEN y.status IN ('menunggu','dipesan','sebagian') THEN 0 ELSE 1 END, y.created_at DESC, y.nomor DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+    const items = await db.query<Beli>(`SELECT y.* ${dari} ORDER BY y.created_at DESC, y.nomor DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     res.json({ ...paged(items.map((x) => untukPembaca(a, x)), c!.n, pq), canCreate: !!can(a.roles, 'pembelian_buku', 'create') });
   }));
 

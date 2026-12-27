@@ -162,39 +162,46 @@ export interface PertemuanAbsensi {
 /**
  * Pertemuan antara dua tanggal (tidak melewati hari ini) beserta rekap absensinya, terbaru dulu.
  * `b` = batas kelasnya (lihat batasJadwal): program, level, dan/atau yang diajar guru itu termasuk sebagai pengganti; null = semua kelas.
+ * `belumTerisi` = hanya yang absensinya belum disimpan, tanpa libur dan yang ditiadakan. Disaring di database supaya tetap cepat untuk semua kelas dan rentang bertahun-tahun; untuk satu guru lebih cepat tanpa ini.
  */
-export async function pertemuanAntara(db: Db, b: BatasJadwal | null, dari: string, sampai: string): Promise<PertemuanAbsensi[]> {
+export async function pertemuanAntara(db: Db, b: BatasJadwal | null, dari: string, sampai: string, belumTerisi = false): Promise<PertemuanAbsensi[]> {
   // Peserta di sini sama dengan pesertaJadwal() di siswa/jadwal.ts, ditulis lain supaya tetap cepat saat datanya banyak. Ubah keduanya bersamaan.
   // aktif.sampai = akhir jadwal terakhir yang dipilih siswa; tanpa_jadwal = belum memilih atau jadwalnya sudah habis, jadi ikut semua jadwal biasa levelnya. Kelas privat hanya diikuti yang memilihnya.
+  const absensi = `FROM absensi b WHERE b.jadwal_id = j.id AND b.tanggal = d.tgl::date AND NOT ${sedangCuti('b.siswa_id', 'b.tanggal')}`;
   return db.query<PertemuanAbsensi>(
-    `WITH aktif AS MATERIALIZED (
-       SELECT e.id, e.siswa_id, e.program_id, e.level_id, e.mulai, e.privat,
-              (SELECT max(jj.tanggal_selesai) FROM enrollment_jadwal ej JOIN jadwal jj ON jj.id = ej.jadwal_id WHERE ej.enrollment_id = e.id AND jj.status = 'approved' AND jj.level_id = e.level_id) AS sampai
+    `WITH anggota AS MATERIALIZED (
+       SELECT e.id, e.siswa_id, e.program_id, e.level_id, e.mulai, e.privat
          FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE e.status = 'active' AND s.status = 'active'
           AND ($4::boolean OR e.level_id IN (SELECT jd.level_id FROM jadwal jd JOIN guru gd ON gd.id = jd.guru_id WHERE jd.program_id = ANY($5::int[]) OR jd.level_id = ANY($6::uuid[]) OR gd.user_id = $1::uuid
               OR EXISTS (SELECT 1 FROM pertemuan px JOIN guru gx ON gx.id = px.guru_pengganti_id WHERE px.jadwal_id = jd.id AND gx.user_id = $1::uuid)))
+     ), pilihan AS MATERIALIZED (
+       SELECT a.id, a.siswa_id, a.mulai, ej.jadwal_id, jp.status, jp.tanggal_selesai, a.level_id = jp.level_id AS selevel, a.program_id = jp.program_id AS seprogram
+         FROM anggota a JOIN enrollment_jadwal ej ON ej.enrollment_id = a.id JOIN jadwal jp ON jp.id = ej.jadwal_id
+     ), aktif AS MATERIALIZED (
+       SELECT a.*, x.sampai FROM anggota a LEFT JOIN (SELECT id, max(tanggal_selesai) AS sampai FROM pilihan WHERE selevel AND status = 'approved' GROUP BY id) x ON x.id = a.id
      ), pemilih AS MATERIALIZED (
-       SELECT ej.jadwal_id, array_agg(a.siswa_id) AS siswa, array_agg(a.mulai) AS mulai FROM aktif a JOIN enrollment_jadwal ej ON ej.enrollment_id = a.id
-         JOIN jadwal jp ON jp.id = ej.jadwal_id AND jp.program_id = a.program_id AND jp.level_id = a.level_id GROUP BY ej.jadwal_id
+       SELECT jadwal_id, array_agg(siswa_id) AS siswa, array_agg(mulai) AS mulai FROM pilihan WHERE selevel AND seprogram GROUP BY jadwal_id
      ), tanpa_jadwal AS MATERIALIZED (SELECT * FROM aktif WHERE NOT privat AND (sampai IS NULL OR sampai < $3::date))
      SELECT j.id AS jadwal_id, d.tgl::date::text AS tanggal, d.tgl::date = ${WIB} AS hari_ini, left(j.jam_mulai::text, 5) AS jam_mulai, left(j.jam_selesai::text, 5) AS jam_selesai,
             p.name AS program, l.nama || CASE WHEN j.privat AND NOT l.privat THEN ' privat' ELSE '' END AS level, r.kode AS ruang, coalesce(gp.nama, g.nama) AS guru, CASE WHEN gp.id IS NOT NULL THEN g.nama END AS menggantikan,
             ${libur('d.tgl::date')} AS libur, (pt.id IS NOT NULL AND gp.id IS NULL) AS ditiadakan,
             ps.siswa, ps.peserta, a.n > 0 AS terisi, a.hadir, a.izin, a.sakit, a.alpa
        FROM jadwal j JOIN guru g ON g.id = j.guru_id JOIN programs p ON p.id = j.program_id JOIN levels l ON l.id = j.level_id JOIN ruang r ON r.id = j.ruang_id
-       CROSS JOIN LATERAL generate_series(greatest(j.tanggal_mulai, $2::date)::timestamp, least(j.tanggal_selesai, $3::date, ${WIB})::timestamp, interval '1 day') AS d(tgl)
+       CROSS JOIN LATERAL (SELECT d.tgl FROM generate_series(greatest(j.tanggal_mulai, $2::date)::timestamp, least(j.tanggal_selesai, $3::date, ${WIB})::timestamp, interval '1 day') AS d(tgl)
+                            WHERE extract(isodow FROM d.tgl) = j.hari ${belumTerisi ? `AND NOT EXISTS (SELECT 1 ${absensi}) AND NOT ${libur('d.tgl::date')}` : ''} OFFSET 0) d -- OFFSET 0: tanggalnya disaring dulu, baru pesertanya dihitung
        LEFT JOIN pertemuan pt ON pt.jadwal_id = j.id AND pt.tanggal = d.tgl::date LEFT JOIN guru gp ON gp.id = pt.guru_pengganti_id
        CROSS JOIN LATERAL (SELECT count(*)::int AS n, count(*) FILTER (WHERE status = 'hadir')::int AS hadir, count(*) FILTER (WHERE status = 'izin')::int AS izin,
                                   count(*) FILTER (WHERE status = 'sakit')::int AS sakit, count(*) FILTER (WHERE status = 'alpa')::int AS alpa
-                             FROM absensi b WHERE b.jadwal_id = j.id AND b.tanggal = d.tgl::date AND NOT ${sedangCuti('b.siswa_id', 'b.tanggal')}) a
+                             ${absensi}) a
        LEFT JOIN pemilih pj ON pj.jadwal_id = j.id
        CROSS JOIN LATERAL (SELECT count(DISTINCT x.siswa_id) FILTER (WHERE d.tgl::date >= x.mulai)::int AS siswa, count(DISTINCT x.siswa_id)::int AS peserta
                              FROM (SELECT * FROM unnest(pj.siswa, pj.mulai) AS u(siswa_id, mulai)
                                    UNION ALL SELECT tj.siswa_id, tj.mulai FROM tanpa_jadwal tj
                                     WHERE NOT j.privat AND tj.program_id = j.program_id AND tj.level_id = j.level_id AND (tj.sampai IS NULL OR tj.sampai < d.tgl::date)) x
                             WHERE NOT ${sedangCuti('x.siswa_id', 'd.tgl')}) ps
-      WHERE j.status = 'approved' AND extract(isodow FROM d.tgl) = j.hari
+      WHERE j.status = 'approved'
         AND ($4::boolean OR j.program_id = ANY($5::int[]) OR j.level_id = ANY($6::uuid[]) OR CASE WHEN gp.id IS NULL THEN g.user_id = $1::uuid ELSE coalesce(gp.user_id = $1::uuid, false) END)
+        ${belumTerisi ? `AND (pt.id IS NULL OR gp.id IS NOT NULL)` : ''}
       ORDER BY d.tgl DESC, j.jam_mulai, l.nama, j.id`, [b?.userId ?? null, dari, sampai, !b, b?.program_ids ?? [], b?.level_ids ?? []]);
 }
 

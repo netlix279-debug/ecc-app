@@ -16,7 +16,7 @@ import { Drawer, ui } from '../components/Ui';
 import { useAuth } from '../auth';
 import { useForm } from '../form';
 import { ketBuku, labelKategori } from '../kas';
-import { dariUrl, Pager, SearchBox, usePaged } from '../paging';
+import { dariUrl, Pager, Potong, SearchBox, usePaged } from '../paging';
 import { useLookups } from './Lookups';
 
 interface P { id: string; nomor: string; kategori: KategoriPengeluaran; program_id: number | null; program: string | null; keterangan: string; penerima: string | null; jumlah: number; sumber: SumberKas; status: string; alasan: string | null; requested_by_name: string | null; created_at: string; decided_by_name: string | null; decided_at: string | null; dibayar: number | null; tanggal_bayar: string | null; lampiran: number; milik: boolean; besar: boolean; boleh_putus: boolean; boleh_bayar: boolean; boleh_batal: boolean; boleh_lampir: boolean }
@@ -179,7 +179,7 @@ export function PengeluaranMenunggu() {
       <SetujuiSemua dasar="/pengeluaran" benda="pengeluaran" akibat="Setelah disetujui, uangnya boleh dibayarkan." topik={['pengeluaran']} versi={list.data} onSelesai={list.reload} />
       {list.error && <p className="error" role="alert">{list.error}</p>}
       {!list.data ? <Loading /> : !rows.length && <Kosong judul="Tidak ada pengeluaran yang menunggu Anda">Pengeluaran diajukan dari menu Pengeluaran, lalu dibayar setelah disetujui.</Kosong>}
-      {rows.map((x) => <div key={x.id} className="klaim-row"><div className="toolbar"><span><strong>{rp(x.jumlah)}</strong>, {x.keterangan}<br /><small className="muted">{labelKategori(x.kategori)}, dari {SUMBER_KAS[x.sumber]}{x.program && `, ${x.program}`}. Diajukan {x.requested_by_name ?? '-'}, {tglJam(x.created_at)}{x.lampiran > 0 && `. ${x.lampiran} nota`}</small></span><button onClick={() => setSel(x.id)}>Periksa</button></div></div>)}
+      <Potong rows={rows}>{(isi, pager) => <>{isi.map((x) => <div key={x.id} className="klaim-row"><div className="toolbar"><span><strong>{rp(x.jumlah)}</strong>, {x.keterangan}<br /><small className="muted">{labelKategori(x.kategori)}, dari {SUMBER_KAS[x.sumber]}{x.program && `, ${x.program}`}. Diajukan {x.requested_by_name ?? '-'}, {tglJam(x.created_at)}{x.lampiran > 0 && `. ${x.lampiran} nota`}</small></span><button onClick={() => setSel(x.id)}>Periksa</button></div></div>)}{pager}</>}</Potong>
       {sel && <Drawer onClose={() => setSel(null)}><RincianPengeluaran id={sel} onChanged={() => { setSel(null); list.reload(); }} /></Drawer>}
     </section>
   );

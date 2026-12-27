@@ -12,7 +12,7 @@ import Loading from '../components/Loading';
 import SetujuiSemua from '../components/SetujuiSemua';
 import { Drawer, ui } from '../components/Ui';
 import { useForm } from '../form';
-import { Pager, SearchBox, usePaged } from '../paging';
+import { Pager, Potong, SearchBox, usePaged } from '../paging';
 import { useLookups } from './Lookups';
 
 interface O { id: string; program: string; status: string; alasan: string | null; created_at: string; dibuat_oleh_nama: string | null; diajukan_oleh_nama: string | null; diajukan_at: string | null; diputus_oleh_nama: string | null; diputus_at: string | null; dihitung: number; beda: number; lebih: number; kurang: number; judul: number; boleh_hitung: boolean; boleh_batal: boolean; boleh_putus: boolean }
@@ -121,11 +121,11 @@ export function RincianOpname({ id, onChanged }: { id: string; onChanged: () => 
           {kurangAlasan && tanpa > 0 && !umum && <p className="error" role="alert" style={{ margin: 0 }}>{tanpa} judul yang berbeda belum ada alasannya.</p>}
           <div className="actions"><button className="primary" disabled={busy || !dihitung.length} onClick={ajukan}>{beda.length || !dihitung.length ? 'Ajukan hasil' : 'Selesaikan'}</button><button className="danger" disabled={busy} onClick={batal}>Batalkan</button></div>
         </div>
-      </> : <div className="panel"><table data-kartu="Buku,Selisih">
+      </> : <div className="panel"><Potong rows={[...tampil].sort((a, b) => Number(!!b.selisih) - Number(!!a.selisih))} kunci={q + saring}>{(isi, pager) => <><table data-kartu="Buku,Selisih">
         <thead><tr><th>Buku</th><th>Di aplikasi</th><th>Hasil hitung</th><th>Selisih</th><th>Alasan</th><th>Dihitung oleh</th></tr></thead>
         <tbody>{!tampil.length && <BarisKosong kolom={6} judul="Tidak ada judul yang cocok" />}
-          {[...tampil].sort((a, b) => Number(!!b.selisih) - Number(!!a.selisih)).map((x) => <tr key={x.buku_id}><td>{x.judul}<br /><small className="muted">{x.level ?? '-'}</small></td><td>{x.stok_sistem}</td><td>{x.stok_fisik}</td><td>{x.selisih ? <strong className="error-teks">{selisih(x.selisih)}</strong> : 'Cocok'}</td><td>{x.alasan ?? '-'}</td><td>{x.dihitung_oleh ?? '-'}</td></tr>)}</tbody>
-      </table></div>}
+          {isi.map((x) => <tr key={x.buku_id}><td>{x.judul}<br /><small className="muted">{x.level ?? '-'}</small></td><td>{x.stok_sistem}</td><td>{x.stok_fisik}</td><td>{x.selisih ? <strong className="error-teks">{selisih(x.selisih)}</strong> : 'Cocok'}</td><td>{x.alasan ?? '-'}</td><td>{x.dihitung_oleh ?? '-'}</td></tr>)}</tbody>
+      </table>{pager}</>}</Potong></div>}
     </div>
   );
 }
@@ -140,7 +140,7 @@ export function OpnameMenunggu() {
       <SetujuiSemua dasar="/opname-buku" benda="stock opname" akibat="Stok langsung disesuaikan dengan hasil hitungan." topik={['opname-buku']} versi={list.data} onSelesai={list.reload} />
       {list.error && <p className="error" role="alert">{list.error}</p>}
       {!list.data ? <Loading /> : !rows.length && <Kosong judul="Tidak ada stock opname yang menunggu Anda">Hasil hitungan buku yang jumlahnya berbeda muncul di sini.</Kosong>}
-      {rows.map((x) => <div key={x.id} className="klaim-row"><div className="toolbar"><span><strong>{x.program}</strong>, {ringkas(x)}<br /><small className="muted">Diajukan {x.diajukan_oleh_nama ?? '-'}, {tglJam(x.diajukan_at)}</small></span><button onClick={() => setSel(x.id)}>Periksa</button></div></div>)}
+      <Potong rows={rows}>{(isi, pager) => <>{isi.map((x) => <div key={x.id} className="klaim-row"><div className="toolbar"><span><strong>{x.program}</strong>, {ringkas(x)}<br /><small className="muted">Diajukan {x.diajukan_oleh_nama ?? '-'}, {tglJam(x.diajukan_at)}</small></span><button onClick={() => setSel(x.id)}>Periksa</button></div></div>)}{pager}</>}</Potong>
       {sel && <Drawer onClose={() => setSel(null)}><RincianOpname id={sel} onChanged={() => { setSel(null); list.reload(); }} /></Drawer>}
     </section>
   );

@@ -14,7 +14,7 @@ import Loading from '../components/Loading';
 import SlipKertas, { type BarisSlip, type Slip } from '../components/SlipKertas';
 import { Drawer, ui } from '../components/Ui';
 import { useForm } from '../form';
-import { Pager, SearchBox, usePaged } from '../paging';
+import { Pager, Potong, SearchBox, usePaged } from '../paging';
 import { useLookups } from './Lookups';
 import HitunganThr, { RincianThr, type ThrRingkas } from './Thr';
 
@@ -22,7 +22,7 @@ type Status = 'disiapkan' | 'diajukan' | 'disetujui';
 interface PB { id: string; bulan: string; status: Status; catatan: string | null; diajukan_nama: string | null; diajukan_at: string | null; umum_nama: string | null; umum_at: string | null; principal_nama: string | null; principal_at: string | null; pengeluaran_id: string | null; status_bayar: string | null; nomor_pengeluaran: string | null; pegawai: number }
 interface SlipRingkas { id: string; nama: string; jabatan: string; tambah: number; kurang: number; bersih: number; perusahaan: number; tanda: boolean; saya: boolean; oleh_sa: boolean; lewat_batas: boolean }
 interface Jml { nama: string; n: number }
-interface Peringatan { honor_berubah: { nama: string; untuk: string; jumlah: number; sekarang: string }[]; belum_absensi: { tanggal: string; guru: string; kelas: string }[]; guru_tanpa_data: Jml[]; tanpa_tarif: Jml[]; jam_tertinggal: Jml[]; petugas_tanpa_data: Jml[]; insentif_belum_diisi: string[]; tengah_bulan: string[]; perlu_berhenti: string[]; tanpa_rekening: string[] }
+interface Peringatan { honor_berubah: { nama: string; untuk: string; jumlah: number; sekarang: string }[]; belum_absensi: { tanggal: string; guru: string; kelas: string }[]; guru_tanpa_data: Jml[]; tanpa_tarif: Jml[]; jam_tertinggal: Jml[]; petugas_tanpa_data: Jml[]; insentif_belum_diisi: string[]; tengah_bulan: string[]; perlu_berhenti: string[]; rekening_berubah: string[]; tanpa_rekening: string[] }
 interface Rinci extends PB { slip: SlipRingkas[]; total: number; peringatan: Peringatan | null; boleh_ubah: boolean; boleh_ajukan: boolean; ajukan_mulai: string; boleh_putus: boolean; tunggu_sa: boolean; boleh_bayar: boolean }
 
 /** Kuning = masih ada yang harus dikerjakan, hijau = selesai. */
@@ -46,6 +46,7 @@ function PeriksaDulu({ p }: { p: Peringatan }) {
     ['insentif', p.insentif_belum_diisi.length > 0 && <>Insentif {p.insentif_belum_diisi.join(', ').toLowerCase()} masih 0. Isi di tab Pengaturan bila memang dibayar.</>],
     ['tengah', p.tengah_bulan.length > 0 && <>Masuk atau berhenti di tengah bulan: {p.tengah_bulan.join(', ')}. Gaji pokoknya dihitung penuh, jadi sesuaikan bila perlu.</>],
     ['berhenti', p.perlu_berhenti.length > 0 && <>Akunnya sudah nonaktif, tetapi tanggal berhentinya kosong: {p.perlu_berhenti.join(', ')}. Gajinya tetap dihitung sampai tanggal itu diisi di tab Data gaji.</>],
+    ['ganti', p.rekening_berubah.length > 0 && <>Rekeningnya berbeda dari slip terakhir: {p.rekening_berubah.join(', ')}. Pastikan langsung ke orangnya sebelum uangnya dikirim.</>],
     ['rekening', p.tanpa_rekening.length > 0 && <>Belum ada nomor rekening: {p.tanpa_rekening.join(', ')}.</>],
   ] as [string, ReactNode][]).filter(([, x]) => x);
   if (!isi.length) return null;
@@ -132,14 +133,14 @@ export function RincianPayroll({ id, onChanged }: { id: string; onChanged: () =>
       </div>
       {d.peringatan && <PeriksaDulu p={d.peringatan} />}
       {lewat.length > 0 && <p className="error" role="alert">Potongan {lewat.map((x) => x.nama).join(', ')} lebih dari {MAKS_POTONGAN_PERSEN}% gajinya. Kurangi potongan atau cicilannya sebelum diajukan.</p>}
-      <div className="panel scroll"><table data-kartu="Nama,Penghasilan,Potongan,Diterima">
+      <div className="panel scroll"><Potong rows={d.slip}>{(isi, pager) => <><table data-kartu="Nama,Penghasilan,Potongan,Diterima">
         <thead><tr><th>Nama</th><th>Penghasilan</th><th>Potongan</th><th>Diterima</th><th>BPJS dari ECC</th><th className="kol-aksi">Aksi</th></tr></thead>
         <tbody>
           {!d.slip.length && <BarisKosong kolom={6} judul="Belum ada pegawai">Isi data gajinya di tab Data gaji.</BarisKosong>}
-          {d.slip.map((x) => <tr key={x.id}><td>{x.nama}<br /><small className="muted">{x.jabatan}{x.oleh_sa && ', disetujui SA'}{x.tanda && ', ada yang perlu dilihat'}</small></td><td className="nw">{rp(x.tambah)}</td><td className="nw">{x.kurang ? rp(x.kurang) : '-'}</td><td className="nw"><strong>{rp(x.bersih)}</strong></td><td className="nw">{x.perusahaan ? rp(x.perusahaan) : '-'}</td>
+          {isi.map((x) => <tr key={x.id}><td>{x.nama}<br /><small className="muted">{x.jabatan}{x.oleh_sa && ', disetujui SA'}{x.tanda && ', ada yang perlu dilihat'}</small></td><td className="nw">{rp(x.tambah)}</td><td className="nw">{x.kurang ? rp(x.kurang) : '-'}</td><td className="nw"><strong>{rp(x.bersih)}</strong></td><td className="nw">{x.perusahaan ? rp(x.perusahaan) : '-'}</td>
             <td><div className="actions"><Aksi ikon={d.boleh_ubah ? Pencil : Eye} label={d.boleh_ubah ? 'Buka slip dan tambahan' : 'Lihat slip'} onClick={() => setBuka(x.id)} /></div></td></tr>)}
         </tbody>
-      </table></div>
+      </table>{pager}</>}</Potong></div>
       {d.boleh_ubah && <div className="actions"><button className="danger" disabled={busy} onClick={hapus}>Hapus payroll ini</button></div>}
       {buka && <Drawer isian={d.boleh_ubah} onClose={() => setBuka(null)}><RinciSlip id={buka} onChanged={muat} /></Drawer>}
     </div>

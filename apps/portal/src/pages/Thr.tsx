@@ -14,11 +14,11 @@ import Loading from '../components/Loading';
 import SlipThrKertas, { type BarisThr, type SlipThr } from '../components/SlipThrKertas';
 import { Drawer, ui } from '../components/Ui';
 import { useForm } from '../form';
-import { Pager, usePaged } from '../paging';
+import { Pager, Potong, usePaged } from '../paging';
 
 export interface ThrRingkas { id: string; hari_raya: HariRaya; nama: string; tanggal: string; tenggat: string; status: 'disiapkan' | 'diajukan' | 'disetujui'; catatan: string | null; diajukan_nama: string | null; diajukan_at: string | null; umum_nama: string | null; umum_at: string | null; principal_nama: string | null; principal_at: string | null; status_bayar: string | null; nomor_pengeluaran: string | null; pegawai: number }
 interface Orang { id: string; nama: string; jabatan: string; oleh_sa: boolean; ikut: boolean; sebab: string | null; alasan: string | null; masa: number; upah: number; upah_manual: number | null; tambah: number; kurang: number; bersih: number; tanda: string | null; lewat_batas: boolean }
-interface Rinci extends ThrRingkas { slip: Orang[]; total: number; peringatan: { tanpa_upah: string[]; kurang_data: { nama: string; n: number }[]; baru_berhenti: string[]; tanpa_rekening: string[] } | null; boleh_ubah: boolean; boleh_putus: boolean; tunggu_sa: boolean; boleh_bayar: boolean }
+interface Rinci extends ThrRingkas { slip: Orang[]; total: number; peringatan: { tanpa_upah: string[]; kurang_data: { nama: string; n: number }[]; baru_berhenti: string[]; rekening_berubah: string[]; tanpa_rekening: string[] } | null; boleh_ubah: boolean; boleh_putus: boolean; tunggu_sa: boolean; boleh_bayar: boolean }
 interface SlipHr extends SlipThr { ikut: boolean; ikut_manual: boolean | null; sebab: string | null; alasan: string | null; tanda: string | null; canWrite: boolean }
 
 const lunas = (t: ThrRingkas) => t.status === 'disetujui' && t.status_bayar === 'paid';
@@ -97,6 +97,7 @@ function PeriksaDulu({ p }: { p: NonNullable<Rinci['peringatan']> }) {
     ['upah', p.tanpa_upah.length > 0 && <>THR-nya masih 0 karena upahnya belum diketahui: {p.tanpa_upah.join(', ')}. Isi upah sebulannya, atau tandai tidak ikut.</>],
     ['data', p.kurang_data.length > 0 && <>Rata-rata upahnya belum mencakup seluruh masa kerja di 12 bulan terakhir: {p.kurang_data.map((x) => `${x.nama} (baru ${x.n} bulan)`).join(', ')}. Bila bulan sebelum memakai portal berbeda jauh, isi upah sebulannya sendiri.</>],
     ['berhenti', p.baru_berhenti.length > 0 && <>Berhenti kurang dari 30 hari sebelum hari raya: {p.baru_berhenti.join(', ')}. Pegawai tetap yang di-PHK masih berhak, jadi ikutkan bila begitu.</>],
+    ['ganti', p.rekening_berubah.length > 0 && <>Rekeningnya berbeda dari slip terakhir: {p.rekening_berubah.join(', ')}. Pastikan langsung ke orangnya sebelum uangnya dikirim.</>],
     ['rekening', p.tanpa_rekening.length > 0 && <>Belum ada nomor rekening: {p.tanpa_rekening.join(', ')}.</>],
   ] as [string, ReactNode][]).filter(([, x]) => x);
   if (!isi.length) return null;
@@ -156,17 +157,17 @@ export function RincianThr({ id, onChanged }: { id: string; onChanged: () => voi
       </div>
       {d.peringatan && <PeriksaDulu p={d.peringatan} />}
       {lewat.length > 0 && <p className="error" role="alert">Potongan {lewat.map((x) => x.nama).join(', ')} lebih dari {MAKS_POTONGAN_PERSEN}% THR-nya. Kurangi potongannya sebelum diajukan.</p>}
-      <div className="panel scroll"><table data-kartu="Nama,Masa kerja,Upah sebulan,Diterima">
+      <div className="panel scroll"><Potong rows={ikut}>{(isi, pager) => <><table data-kartu="Nama,Masa kerja,Upah sebulan,Diterima">
         <thead><tr><th>Nama</th><th>Masa kerja</th><th>Upah sebulan</th><th>THR dan tambahan</th><th>Potongan</th><th>Diterima</th><th className="kol-aksi">Aksi</th></tr></thead>
         <tbody>
           {!ikut.length && <BarisKosong kolom={7} judul="Belum ada yang menerima">Isi data gajinya di tab Data gaji.</BarisKosong>}
-          {ikut.map((x) => <tr key={x.id}><td>{x.nama}<br /><small className="muted">{x.jabatan}{x.oleh_sa && ', disetujui SA'}{(x.tanda || x.alasan) && ', ada yang perlu dilihat'}</small></td><td>{masaTeks(x.masa)}</td><td className="nw">{rp(x.upah_manual ?? x.upah)}{x.upah_manual !== null && <><br /><small className="muted">diisi HR & Keuangan</small></>}</td><td className="nw">{rp(x.tambah)}</td><td className="nw">{x.kurang ? rp(x.kurang) : '-'}</td><td className="nw"><strong>{rp(x.bersih)}</strong></td><td>{tombol(x)}</td></tr>)}
+          {isi.map((x) => <tr key={x.id}><td>{x.nama}<br /><small className="muted">{x.jabatan}{x.oleh_sa && ', disetujui SA'}{(x.tanda || x.alasan) && ', ada yang perlu dilihat'}</small></td><td>{masaTeks(x.masa)}</td><td className="nw">{rp(x.upah_manual ?? x.upah)}{x.upah_manual !== null && <><br /><small className="muted">diisi HR & Keuangan</small></>}</td><td className="nw">{rp(x.tambah)}</td><td className="nw">{x.kurang ? rp(x.kurang) : '-'}</td><td className="nw"><strong>{rp(x.bersih)}</strong></td><td>{tombol(x)}</td></tr>)}
         </tbody>
-      </table></div>
-      {tidak.length > 0 && <div className="panel scroll"><h3 style={{ marginTop: 0 }}>Tidak ikut THR ini</h3><table data-kartu="Nama,Sebab">
+      </table>{pager}</>}</Potong></div>
+      {tidak.length > 0 && <div className="panel scroll"><h3 style={{ marginTop: 0 }}>Tidak ikut THR ini</h3><Potong rows={tidak}>{(isi, pager) => <><table data-kartu="Nama,Sebab">
         <thead><tr><th>Nama</th><th>Sebab</th><th className="kol-aksi">Aksi</th></tr></thead>
-        <tbody>{tidak.map((x) => <tr key={x.id}><td>{x.nama}<br /><small className="muted">{x.jabatan}</small></td><td>{x.alasan ? `Dikeluarkan HR & Keuangan: ${x.alasan}` : x.sebab}</td><td>{tombol(x)}</td></tr>)}</tbody>
-      </table></div>}
+        <tbody>{isi.map((x) => <tr key={x.id}><td>{x.nama}<br /><small className="muted">{x.jabatan}</small></td><td>{x.alasan ? `Dikeluarkan HR & Keuangan: ${x.alasan}` : x.sebab}</td><td>{tombol(x)}</td></tr>)}</tbody>
+      </table>{pager}</>}</Potong></div>}
       {d.boleh_ubah && <div className="actions"><button className="danger" disabled={busy} onClick={hapus}>Hapus THR ini</button></div>}
       {buka && <Drawer isian={d.boleh_ubah} onClose={() => setBuka(null)}><RinciSlip id={buka} onChanged={muat} /></Drawer>}
     </div>

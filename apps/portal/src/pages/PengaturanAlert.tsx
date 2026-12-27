@@ -9,6 +9,7 @@ import { BarisKosong } from '../components/Kosong';
 import Loading from '../components/Loading';
 import { Drawer, ui } from '../components/Ui';
 import { useForm } from '../form';
+import { Potong } from '../paging';
 
 interface Aturan { id: string; jenis: JenisAlert; aktif: boolean; batas: number | null; batas2: number | null; peran: Role[] }
 type Angka = Record<'absen_beruntun' | 'nilai_turun' | 'harian_beruntun' | 'harian_sebulan' | 'hadir_min' | 'tagih_min' | 'pendapatan_turun' | 'kelas_sepi' | 'kelas_penuh' | 'pengeluaran_besar', number>;
@@ -96,11 +97,11 @@ export default function PengaturanAlert() {
     <section className="stack">
       <div className="toolbar"><p className="muted" style={{ margin: 0 }}>Alert tampil di daftar Perlu dikerjakan di Beranda dan di lonceng, lalu hilang sendiri setelah masalahnya beres.</p><button className="primary" onClick={() => setForm('baru')}>Tambah alert</button></div>
       {form && <Drawer isian onClose={() => setForm(null)}><FormAlert a={form === 'baru' ? null : form} onDone={(ok) => { setForm(null); if (ok) { ui.toast(ok); muat(); } }} /></Drawer>}
-      <div className="panel scroll"><table data-kartu="Alert,Kapan tampil,Status">
+      <div className="panel scroll"><Potong rows={d.items}>{(isi, pager) => <><table data-kartu="Alert,Kapan tampil,Status">
         <thead><tr><th>Alert</th><th>Kapan tampil</th><th>Tampil untuk</th><th>Status</th><th className="kol-aksi">Aksi</th></tr></thead>
         <tbody>
           {d.items.length === 0 && <BarisKosong kolom={5} judul="Belum ada alert" tombol="Tambah alert" onClick={() => setForm('baru')} />}
-          {d.items.map((a) => (
+          {isi.map((a) => (
             <tr key={a.id} className={a.aktif ? '' : 'dim'}>
               <td>{ALERT_JENIS[a.jenis]?.label ?? a.jenis}</td><td>{ALERT_JENIS[a.jenis]?.kalimat(a.batas, a.batas2) ?? '-'}</td><td>{a.peran.map((x) => ROLE_LABEL[x]).join(', ')}</td>
               <td><span className={`status ${a.aktif ? 'approved' : 'inactive'}`}>{a.aktif ? 'Aktif' : 'Nonaktif'}</span></td>
@@ -112,7 +113,7 @@ export default function PengaturanAlert() {
             </tr>
           ))}
         </tbody>
-      </table></div>
+      </table>{pager}</>}</Potong></div>
       <BatasAngka awal={d.angka} />
     </section>
   );

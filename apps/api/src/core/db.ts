@@ -35,7 +35,7 @@ export function pgDb(pool: pg.Pool): Db {
 }
 
 export function createPool(connectionString: string) {
-  const pool = new pg.Pool({ connectionString, max: 5 });
+  const pool = new pg.Pool({ connectionString, max: 10 }); // dengan 5, 300 pengguna bersamaan mengantre dua kali lebih lama
   // Neon menutup koneksi idle; tanpa handler ini proses bisa mati.
   pool.on('error', (err) => console.error('Koneksi database idle error:', err.message));
   return pool;

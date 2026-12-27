@@ -16,11 +16,12 @@ export const bulanLabel = (iso: string) => `${BULAN_ID[Number(iso.slice(5, 7)) -
 const tagihanSql = (dibayar: string) => `SELECT t.id, t.nomor, t.siswa_id, t.jenis, t.enrollment_id, t.buku_id, t.ujian_id, t.qty, t.periode_mulai::text AS periode_mulai, t.periode_bulan, t.pertemuan,
     regexp_replace(t.deskripsi, '^Course fee', 'Biaya kursus') AS deskripsi, t.jumlah_kotor::float8 AS jumlah_kotor, t.diskon::float8 AS diskon, t.diskon_alasan, t.jumlah::float8 AS jumlah, t.jatuh_tempo::text AS jatuh_tempo,
     t.batal, t.batal_alasan, t.created_at,
-    COALESCE(t.program_id, (SELECT et.program_id FROM enrollment et WHERE et.id = t.enrollment_id), (SELECT bt.program_id FROM buku bt WHERE bt.id = t.buku_id), (SELECT ut.program_id FROM ujian ut WHERE ut.id = t.ujian_id))::int AS program_id,
+    COALESCE(t.program_id, et.program_id, bt.program_id, ut.program_id)::int AS program_id,
     COALESCE(p.total, 0)::float8 AS dibayar, (t.jumlah - COALESCE(p.total, 0))::float8 AS sisa,
     CASE WHEN t.batal THEN 'batal' WHEN COALESCE(p.total, 0) >= t.jumlah THEN 'lunas' WHEN COALESCE(p.total, 0) > 0 THEN 'sebagian' ELSE 'belum_bayar' END AS status,
     s.nama AS siswa_nama, s.no_induk, s.user_id AS siswa_user_id
   FROM tagihan t JOIN siswa s ON s.id = t.siswa_id
+  LEFT JOIN enrollment et ON et.id = t.enrollment_id LEFT JOIN buku bt ON bt.id = t.buku_id LEFT JOIN ujian ut ON ut.id = t.ujian_id
   LEFT JOIN ${dibayar}`;
 /** Untuk membaca banyak tagihan sekaligus: semua pembayaran dijumlah satu kali. */
 export const TAGIHAN_SQL = tagihanSql('(SELECT tagihan_id, sum(jumlah) AS total FROM pembayaran GROUP BY tagihan_id) p ON p.tagihan_id = t.id');
@@ -267,19 +268,22 @@ export async function aturDiskon(tx: Db, o: { id: string; diskon: number | 'grat
 }
 
 /** Tagihan ujian/tryout otomatis saat siswa terdaftar sebagai peserta (biaya > 0). Idempotent. */
-export async function createUjianTagihan(db: Db, siswaId: string, ujianId: string, actor: string | null): Promise<string | null> {
+export async function createUjianTagihanMassal(db: Db, siswaIds: string[], ujianId: string, actor: string | null): Promise<string[]> {
   const [u] = await db.query<{ nama: string; biaya: number; tanggal: string; jenis: string }>(`SELECT nama, biaya::float8 AS biaya, tanggal::text AS tanggal, jenis FROM ujian WHERE id = $1`, [ujianId]);
   if (!u) throw new AppError(404, 'NOT_FOUND', 'Ujian tidak ditemukan.');
-  if (u.biaya <= 0) return null;
-  const [dup] = await db.query(`SELECT 1 FROM tagihan WHERE siswa_id = $1 AND ujian_id = $2 AND NOT batal LIMIT 1`, [siswaId, ujianId]);
-  if (dup) return null;
-  const nomor = await nextNomor(db);
-  const [row] = await db.query<{ id: string }>(
+  if (u.biaya <= 0 || !siswaIds.length) return [];
+  // nomor diambil setelah urut, supaya berurutan sesuai daftar siswanya
+  const rows = await db.query<{ id: string }>(
     `INSERT INTO tagihan (nomor, siswa_id, jenis, ujian_id, deskripsi, jumlah_kotor, jumlah, jatuh_tempo, created_by)
-     VALUES ($1,$2,'ujian',$3,$4,$5,$5,$6::date,$7) RETURNING id`,
-    [nomor, siswaId, ujianId, `${u.jenis === 'tryout' ? 'Try out' : 'Ujian'}: ${u.nama}`, u.biaya, jatuhTempoWajar(u.tanggal), actor]);
-  return row!.id;
+     SELECT 'INV-' || to_char(now() AT TIME ZONE 'Asia/Jakarta', 'YYYY') || '-' || lpad(n::text, greatest(6, length(n::text)), '0'), siswa_id, 'ujian', $2, $3, $4, $4, $5::date, $6
+       FROM (SELECT nextval('tagihan_no_seq') AS n, x.siswa_id FROM (
+               SELECT s.siswa_id FROM unnest($1::uuid[]) WITH ORDINALITY AS s(siswa_id, urut)
+                WHERE NOT EXISTS (SELECT 1 FROM tagihan t WHERE t.siswa_id = s.siswa_id AND t.ujian_id = $2 AND NOT t.batal) ORDER BY s.urut) x) y RETURNING id`,
+    [siswaIds, ujianId, `${u.jenis === 'tryout' ? 'Try out' : 'Ujian'}: ${u.nama}`, u.biaya, jatuhTempoWajar(u.tanggal), actor]);
+  return rows.map((x) => x.id);
 }
+export const createUjianTagihan = async (db: Db, siswaId: string, ujianId: string, actor: string | null): Promise<string | null> =>
+  (await createUjianTagihanMassal(db, [siswaId], ujianId, actor))[0] ?? null;
 
 /** Peserta dikeluarkan: tagihan ujiannya ikut dibatalkan. Ditolak selama masih ada uang siswa di tagihan itu. */
 export async function cancelUjianTagihan(tx: Db, siswaId: string, ujianId: string) {

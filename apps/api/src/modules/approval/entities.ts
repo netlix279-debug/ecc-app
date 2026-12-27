@@ -103,7 +103,7 @@ export const bukuDef: EntityDef = {
     /** tidak dipakai lagi; diterima agar pengajuan lama yang memuatnya tetap bisa diputuskan */
     wajib: z.boolean().optional(),
   }),
-  order: "(t.status = 'inactive')",
+  order: "(t.status = 'inactive'), t.program_id, (SELECT l.urutan FROM levels l WHERE l.id = t.level_id), lower(t.judul)",
   search: `judul || ' ' || penerbit || ' ' || coalesce((SELECT name FROM programs p WHERE p.id = program_id), '')`,
   batas: { program: 't.program_id', level: 't.level_id', kelas: diajar('t.level_id') },
   program: (d) => (d.program_id == null ? [] : [d.program_id as number]),
@@ -125,6 +125,7 @@ export const guruDef: EntityDef = {
   type: 'guru', table: 'guru', module: 'guru', label: 'Guru',
   columns: ['nama', 'email', 'hp', 'alamat', 'program_ids'],
   select: 'id, nama, email, hp, alamat, program_ids, user_id, status, created_by, created_at',
+  order: "(t.status = 'inactive'), lower(t.nama)",
   schema: z.object({
     nama: namaOrang(),
     email: emailId,
@@ -163,6 +164,7 @@ export const guruDef: EntityDef = {
 
 export const jadwalDef: EntityDef = {
   type: 'jadwal', table: 'jadwal', module: 'jadwal', label: 'Jadwal',
+  order: 't.hari, t.jam_mulai, t.jam_selesai',
   columns: ['program_id', 'level_id', 'guru_id', 'ruang_id', 'hari', 'jam_mulai', 'jam_selesai', 'tanggal_mulai', 'tanggal_selesai', 'catatan', 'privat'],
   select: `id, program_id, level_id, guru_id, ruang_id, hari, left(jam_mulai::text, 5) AS jam_mulai, left(jam_selesai::text, 5) AS jam_selesai,
            tanggal_mulai::text AS tanggal_mulai, tanggal_selesai::text AS tanggal_selesai, catatan, privat, status, created_by, created_at`,
