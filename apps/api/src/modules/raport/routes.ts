@@ -20,22 +20,33 @@ export interface Snapshot {
   ujian: { nama: string; jenis: string; tanggal: string; nilai: number }[];
 }
 
-/** Menghitung isi raport saat ini: nilai per komponen, rata-rata berbobot (hanya bila semua komponen terisi), rekap absensi, dan hasil ujian. */
-export async function buildSnapshot(db: Db, siswaId: string, programId: number, levelId: string): Promise<{ snapshot: Snapshot; rata: number | null }> {
-  const komponen = await db.query<{ nama: string; bobot: number; nilai: number | null }>(
-    `SELECT k.nama, k.bobot::float8 AS bobot, n.nilai::float8 AS nilai FROM komponen_nilai k
-       LEFT JOIN nilai n ON n.komponen_id = k.id AND n.siswa_id = $1 WHERE k.level_id = $2 ORDER BY k.urutan, k.nama`, [siswaId, levelId]);
+/** Isi raport saat ini untuk beberapa siswa sekaligus: nilai per komponen, rata-rata berbobot (hanya bila semua komponen terisi), rekap absensi, dan hasil ujian. */
+export async function buildSnapshots(db: Db, siswaIds: string[], programId: number, levelId: string): Promise<Map<string, { snapshot: Snapshot; rata: number | null }>> {
+  const komponenSemua = await db.query<{ siswa_id: string; nama: string; bobot: number; nilai: number | null }>(
+    `SELECT x.id AS siswa_id, k.nama, k.bobot::float8 AS bobot, n.nilai::float8 AS nilai FROM unnest($1::uuid[]) x(id) CROSS JOIN komponen_nilai k
+       LEFT JOIN nilai n ON n.komponen_id = k.id AND n.siswa_id = x.id WHERE k.level_id = $2 ORDER BY k.urutan, k.nama`, [siswaIds, levelId]);
+  const absensiSemua = await db.query<{ siswa_id: string; hadir: number; izin: number; sakit: number; alpa: number }>(
+    `SELECT a.siswa_id, count(*) FILTER (WHERE a.status='hadir')::int AS hadir, count(*) FILTER (WHERE a.status='izin')::int AS izin,
+            count(*) FILTER (WHERE a.status='sakit')::int AS sakit, count(*) FILTER (WHERE a.status='alpa')::int AS alpa
+       FROM absensi a JOIN jadwal j ON j.id = a.jadwal_id WHERE a.siswa_id = ANY($1::uuid[]) AND j.program_id = $2 AND j.level_id = $3 GROUP BY a.siswa_id`, [siswaIds, programId, levelId]);
+  const ujianSemua = await db.query<{ siswa_id: string; nama: string; jenis: string; tanggal: string; nilai: number }>(
+    `SELECT x.siswa_id, u.nama, u.jenis, u.tanggal::text AS tanggal, x.nilai::float8 AS nilai FROM ujian_peserta x JOIN ujian u ON u.id = x.ujian_id
+      WHERE x.siswa_id = ANY($1::uuid[]) AND u.program_id = $2 AND (u.level_id IS NULL OR u.level_id = $3) AND x.nilai IS NOT NULL ORDER BY u.tanggal, u.nama`, [siswaIds, programId, levelId]);
+  const per = <T extends { siswa_id: string }>(rows: T[]) => {
+    const m = new Map<string, Omit<T, 'siswa_id'>[]>();
+    for (const { siswa_id, ...x } of rows) { const l = m.get(siswa_id); if (l) l.push(x); else m.set(siswa_id, [x]); }
+    return m;
+  };
+  const k = per(komponenSemua), a = per(absensiSemua), u = per(ujianSemua);
+  return new Map(siswaIds.map((id) => [id, susunRaport(k.get(id) ?? [], a.get(id)?.[0] ?? { hadir: 0, izin: 0, sakit: 0, alpa: 0 }, u.get(id) ?? [])]));
+}
+export const buildSnapshot = async (db: Db, siswaId: string, programId: number, levelId: string) => (await buildSnapshots(db, [siswaId], programId, levelId)).get(siswaId)!;
+
+function susunRaport(komponen: Snapshot['komponen'], a: Pick<Snapshot['absensi'], 'hadir' | 'izin' | 'sakit' | 'alpa'>, ujian: Snapshot['ujian']): { snapshot: Snapshot; rata: number | null } {
   const lengkap = komponen.length > 0 && komponen.every((k) => k.nilai !== null);
   const rata = lengkap ? Math.round((komponen.reduce((s, k) => s + k.bobot * (k.nilai as number), 0) / komponen.reduce((s, k) => s + k.bobot, 0)) * 100) / 100 : null;
-  const [a] = await db.query<{ hadir: number; izin: number; sakit: number; alpa: number }>(
-    `SELECT count(*) FILTER (WHERE a.status='hadir')::int AS hadir, count(*) FILTER (WHERE a.status='izin')::int AS izin,
-            count(*) FILTER (WHERE a.status='sakit')::int AS sakit, count(*) FILTER (WHERE a.status='alpa')::int AS alpa
-       FROM absensi a JOIN jadwal j ON j.id = a.jadwal_id WHERE a.siswa_id = $1 AND j.program_id = $2 AND j.level_id = $3`, [siswaId, programId, levelId]);
-  const total = a!.hadir + a!.izin + a!.sakit + a!.alpa;
-  const ujian = await db.query<{ nama: string; jenis: string; tanggal: string; nilai: number }>(
-    `SELECT u.nama, u.jenis, u.tanggal::text AS tanggal, x.nilai::float8 AS nilai FROM ujian_peserta x JOIN ujian u ON u.id = x.ujian_id
-      WHERE x.siswa_id = $1 AND u.program_id = $2 AND (u.level_id IS NULL OR u.level_id = $3) AND x.nilai IS NOT NULL ORDER BY u.tanggal`, [siswaId, programId, levelId]);
-  return { snapshot: { komponen, lengkap, absensi: { ...a!, total, persen: total ? Math.round((a!.hadir / total) * 1000) / 10 : null }, ujian }, rata };
+  const total = a.hadir + a.izin + a.sakit + a.alpa;
+  return { snapshot: { komponen, lengkap, absensi: { ...a, total, persen: total ? Math.round((a.hadir / total) * 1000) / 10 : null }, ujian }, rata };
 }
 
 export function raportRoutes(db: Db) {
@@ -93,14 +104,11 @@ export function raportRoutes(db: Db) {
       if (b.siswa_id) { args.push(b.siswa_id); only = `AND s.id = $3`; }
       const rows = await tx.query<{ id: string }>(
         `SELECT s.id FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE e.program_id = $1 AND e.level_id = $2 AND e.status = 'active' AND s.status = 'active' ${only} ORDER BY s.nama`, args);
-      let dibuat = 0;
-      for (const s of rows) {
-        const { snapshot, rata } = await buildSnapshot(tx, s.id, b.program_id, b.level_id);
-        const ins = await tx.query(
-          `INSERT INTO raport (siswa_id, program_id, level_id, periode, snapshot, rata_rata, created_by) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7) ON CONFLICT DO NOTHING RETURNING id`,
-          [s.id, b.program_id, b.level_id, b.periode, JSON.stringify(snapshot), rata, a.userId]);
-        dibuat += ins.length;
-      }
+      const isi = await buildSnapshots(tx, rows.map((s) => s.id), b.program_id, b.level_id);
+      const dibuat = (await tx.query(
+        `INSERT INTO raport (siswa_id, program_id, level_id, periode, snapshot, rata_rata, created_by)
+         SELECT x.id, $1, $2, $3, x.snapshot, x.rata, $4 FROM jsonb_to_recordset($5::jsonb) AS x(id uuid, snapshot jsonb, rata numeric) ON CONFLICT DO NOTHING RETURNING id`,
+        [b.program_id, b.level_id, b.periode, a.userId, JSON.stringify([...isi].map(([id, x]) => ({ id, ...x })))])).length;
       await audit(tx, { actorId: a.userId, action: 'raport_generate', entity: 'raport', meta: { ...b, dibuat }, ip: req.ip });
       return { dibuat, dilewati: rows.length - dibuat };
     });

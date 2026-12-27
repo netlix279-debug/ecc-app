@@ -87,13 +87,13 @@ export const jangkauanPesan = (p: { batas: Jangkauan | null; batas_guru_user_id:
 /** Mengirim pesan yang disetujui ke kotak masuk (in-app) tiap siswa. Siswa tanpa akun login dicatat gagal. */
 export async function dispatchPesan(db: Db, pesan: { id: string; jenis: 'umum' | 'tagihan'; judul: string; isi: string; target: Target; batas: Jangkauan | null; batas_guru_user_id: string | null }) {
   const penerima = await resolvePenerima(db, pesan.jenis, targetSchema.parse(pesan.target), jangkauanPesan(pesan));
-  let ok = 0, gagal = 0;
-  for (const p of penerima) {
-    const status = p.user_id ? 'terkirim' : 'gagal';
-    await db.query(`INSERT INTO pesan_penerima (pesan_id, siswa_id, kanal, untuk, isi, status, error) VALUES ($1,$2,'inapp','siswa',$3,$4,$5)`,
-      [pesan.id, p.id, render(pesan.isi, p), status, p.user_id ? null : 'Siswa belum punya akun']);
-    status === 'terkirim' ? ok++ : gagal++;
-  }
+  const ok = penerima.filter((p) => p.user_id).length, gagal = penerima.length - ok;
+  // satu perintah untuk semua penerima: satu perintah per siswa terlalu lama bila databasenya jauh dari server
+  await db.query(
+    `INSERT INTO pesan_penerima (pesan_id, siswa_id, kanal, untuk, isi, status, error)
+     SELECT $1, x.id, 'inapp', 'siswa', x.isi, CASE WHEN x.akun THEN 'terkirim' ELSE 'gagal' END, CASE WHEN NOT x.akun THEN 'Siswa belum punya akun' END
+       FROM jsonb_to_recordset($2::jsonb) AS x(id uuid, isi text, akun boolean)`,
+    [pesan.id, JSON.stringify(penerima.map((p) => ({ id: p.id, isi: render(pesan.isi, p), akun: !!p.user_id })))]);
   await db.query(`UPDATE pesan SET status = 'terkirim', sent_at = now(), jumlah_siswa = $2 WHERE id = $1`, [pesan.id, penerima.length]);
   return { siswa: penerima.length, terkirim: ok, gagal };
 }

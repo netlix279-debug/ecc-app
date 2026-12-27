@@ -11,7 +11,7 @@ import { authorize, type AuthContext } from '../../core/rbac';
 import { batas, batasEnrollment, batasJadwal, batasSiswa, bolehProgram } from '../../core/scope';
 import { tanggalId } from '../../core/validators';
 import { catatHonorBerubah, insentifTerkunci } from '../payroll/berubah';
-import { aturDiskon, cancelUjianTagihan, createUjianTagihan, privatSisa, sesuaikanTagihanUjian } from '../keuangan/service';
+import { aturDiskon, cancelUjianTagihan, createUjianTagihan, createUjianTagihanMassal, privatSisa, sesuaikanTagihanUjian } from '../keuangan/service';
 import { angkaDashboard } from '../alert/angka';
 import { cekGuruPertemuan, hariIniWib, pertemuanAntara, kunciPertemuan, pertemuanDi, pertemuanTerakhir, siswaTidakMasuk } from '../pertemuan/service';
 import { belajarRoutes } from './belajar';
@@ -554,12 +554,10 @@ export function akademikRoutes(db: Db) {
         WHERE u.id = $2 AND s.id = ANY($1::uuid[])`, [siswaIds, id]);
     if (eligible.length !== new Set(siswaIds).size) throw new AppError(400, 'VALIDATION', 'Siswa harus aktif di program, level, dan kelas yang diujikan.');
     await db.transaction(async (tx) => {
-      for (const sid of new Set(siswaIds)) {
-        const ins = await tx.query('INSERT INTO ujian_peserta (ujian_id, siswa_id, didaftarkan_oleh) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING siswa_id', [id, sid, a.userId]);
-        if (!ins.length) continue;
-        const tid = await createUjianTagihan(tx, sid, id, a.userId);
-        if (ringan && tid) await beriKeringanan(tx, req, tid, ringan);
-      }
+      const baru = await tx.query<{ siswa_id: string }>(
+        'INSERT INTO ujian_peserta (ujian_id, siswa_id, didaftarkan_oleh) SELECT $1, x, $3 FROM unnest($2::uuid[]) x ON CONFLICT DO NOTHING RETURNING siswa_id', [id, [...new Set(siswaIds)], a.userId]);
+      const tagihan = await createUjianTagihanMassal(tx, baru.map((x) => x.siswa_id), id, a.userId);
+      if (ringan) for (const tid of tagihan) await beriKeringanan(tx, req, tid, ringan);
       await audit(tx, { actorId: a.userId, action: 'ujian_daftar', entity: 'ujian', entityId: id, meta: { n: siswaIds.length }, ip: req.ip });
     });
     res.status(204).end();
