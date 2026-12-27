@@ -32,7 +32,7 @@ export async function listUsers(db: Db, pq: PageQuery) {
   const args: unknown[] = pq.q ? [likePattern(pq.q)] : [];
   const w = `WHERE u.deleted_at IS NULL${pq.q ? ' AND (u.name ILIKE $1 OR u.email ILIKE $1)' : ''}`;
   const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM users u ${w}`, args);
-  const rows = await db.query<UserRow>(`${USER_SELECT} ${w} GROUP BY u.id ORDER BY u.created_at, u.email LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+  const rows = await db.query<UserRow>(`${USER_SELECT} ${w} GROUP BY u.id ORDER BY lower(u.name), u.email LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
   return paged(rows, n!, pq);
 }
 

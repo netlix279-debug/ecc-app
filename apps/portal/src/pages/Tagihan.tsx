@@ -19,7 +19,7 @@ import { useAuth } from '../auth';
 import ExportButton from '../components/ExportButton';
 import Field from '../components/Field';
 import { useForm } from '../form';
-import { dariUrl, Pager, SearchBox, usePaged } from '../paging';
+import { dariUrl, Pager, Potong, SearchBox, usePaged } from '../paging';
 
 export const rp = rupiah;
 export const STATUS_LABEL: Record<string, string> = { belum_bayar: 'Belum bayar', sebagian: 'Sebagian', lunas: 'Lunas', batal: 'Batal' };
@@ -82,7 +82,7 @@ export function KlaimQueue() {
   return (
     <div className="panel stack">
       <h3 style={{ margin: 0 }}>Cocokkan dengan uang yang masuk, lalu setujui satu per satu</h3>
-      {rows.map((k) => (
+      <Potong rows={rows}>{(isi, pager) => <>{isi.map((k) => (
         <div key={k.id} className="klaim-row">
           <div className="toolbar">
             <span><strong>{k.siswa_nama}</strong> <span className="muted">{k.no_induk} · {k.nomor} · {k.deskripsi}</span><br />
@@ -92,7 +92,7 @@ export function KlaimQueue() {
           </div>
           {open === k.id && <BuktiBayar id={k.id} />}
         </div>
-      ))}
+      ))}{pager}</>}</Potong>
     </div>
   );
 }

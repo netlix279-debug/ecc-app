@@ -11,6 +11,7 @@ import NotifBell from './NotifBell';
 import Tur, { turSelesai } from './Tur';
 import { GraduationCap } from 'lucide-react';
 import { AlertProvider } from './alert';
+import { pasangJudulKolom } from './judulKolom';
 import { AntreanProvider, jumlahMenu, totalAntrean, useAntrean } from './antrean';
 
 const KEY = 'ecc.sidebar.collapsed';
@@ -98,13 +99,14 @@ function LayoutInner() {
   useEffect(() => {
     const el = document.querySelector<HTMLElement>('main.page'); if (!el) return;
     labelCells(el, mobile);
-    const mo = new MutationObserver(() => labelCells(el, mobile));
+    const judul = pasangJudulKolom(el);
+    const mo = new MutationObserver(() => { labelCells(el, mobile); judul.ukur(); });
     mo.observe(el, { childList: true, subtree: true });
     // di layar sempit tab bisa digulir ke samping; yang dipilih digeser supaya terlihat utuh
     const tab = (e: Event) => (e.target as HTMLElement).closest('[role=tab]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     document.addEventListener('click', tab);
     el.addEventListener('click', lipat);
-    return () => { mo.disconnect(); document.removeEventListener('click', tab); el.removeEventListener('click', lipat); };
+    return () => { mo.disconnect(); judul.lepas(); document.removeEventListener('click', tab); el.removeEventListener('click', lipat); };
   }, [mobile]);
   const isCollapsed = collapsed && !mobile;
   const total = totalAntrean(antrean);

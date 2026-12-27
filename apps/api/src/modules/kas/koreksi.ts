@@ -139,7 +139,7 @@ export function koreksiRoutes(db: Db, r: Router) {
     if (!isApprover(a.roles, 'koreksi_kas')) w.push(`k.requested_by = $${args.push(a.userId)}`);
     if (f.status) w.push(`k.status = $${args.push(f.status)}`);
     const [c] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM koreksi_kas k WHERE ${w.join(' AND ')}`, args);
-    const items = await db.query<any>(`${LIHAT_SQL} WHERE ${w.join(' AND ')} ORDER BY (k.status = 'pending') DESC, k.created_at DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+    const items = await db.query<any>(`${LIHAT_SQL} WHERE ${w.join(' AND ')} ORDER BY ${f.status === 'pending' ? 'k.created_at' : 'k.created_at DESC'}, k.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     res.json(paged(items.map((x) => ({ ...x, cara: labelCara(x, x.cara), cara_lama: labelCara(x, x.cara_lama), milik: x.requested_by === a.userId, boleh: x.status === 'pending' && canDecide({ id: a.userId, roles: a.roles }, 'koreksi_kas', x.requested_by ?? '').allowed })), c!.n, pq));
   }));
 

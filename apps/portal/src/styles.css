@@ -228,8 +228,12 @@ button.danger.solid { background: var(--danger); border-color: var(--danger); co
 
 /* ---- kepadatan & sentuh ---- */
 .row-click td:last-child::after { content: "›"; float: right; color: var(--muted); font-size: 18px; line-height: 1; margin-left: 8px; }
-thead th { position: sticky; top: 60px; background: var(--panel); z-index: 1; }
-.scroll thead th { position: static; }
+/* judul kolom tetap terlihat saat digulir; [data-geser] = tabel yang lebih lebar dari tempatnya, lihat components/judulKolom.ts */
+thead th { position: sticky; top: var(--atas, 60px); background: var(--panel); z-index: 1; box-shadow: inset 0 -1px var(--line); }
+.drawer { --atas: 42.5px; } .drawer > .panel > table thead th { background: var(--bg); }
+[data-geser] { position: relative; overflow-x: auto; } [data-geser] > table thead th { position: relative; top: 0; transform: translateY(var(--turun, 0)); }
+[data-geser] > .pager { position: sticky; left: 0; }
+@media screen { .luar-halaman { display: none; } }
 @media screen and (max-width: 800px) { .icon-btn { min-width: 44px; min-height: 44px; place-items: center; } .row-click td:last-child::after { display: none; } thead th { position: static; } }
 
 /* ---- lonceng notifikasi (kiri atas) ---- */
@@ -304,7 +308,7 @@ th.kol-aksi { width: 1%; white-space: nowrap; }
 .gagal-list { margin: 8px 0 0; padding-left: 18px; }
 
 /* tabel berkolom banyak: rapat dulu, baru bisa digeser bila layar tetap kurang lebar */
-@media (min-width: 801px) { .panel.scroll { overflow-x: auto; } .panel.scroll th, .panel.scroll td { padding-inline: 8px; } }
+@media (min-width: 801px) { .panel.scroll th, .panel.scroll td { padding-inline: 8px; } }
 
 /* ---- keadaan kosong, peringatan, langkah ---- */
 .kosong { text-align: center; padding: 22px 12px; } .kosong p { margin: 4px auto 12px; color: var(--muted); max-width: 52ch; } .kosong p:last-child { margin-bottom: 0; }
@@ -399,7 +403,7 @@ tr.sorot td { background: #fff8e6; } tr.sorot td:first-child { box-shadow: inset
   .shell, .shell.collapsed { display: block; }
   .laporan table { font-size: 13px; } .laporan th, .laporan td { padding: 7px 6px; } .laporan .nw { white-space: nowrap; }
   body:not(:has(> .kw-layar, > .kb-cetak)):has(.laporan) :is(.sidebar, .navbar, .tanpa-cetak, .chart-tabel, .toast) { display: none !important; }
-  .laporan .panel, .laporan .stat { break-inside: avoid; box-shadow: none; } .laporan .panel.scroll { break-inside: auto; overflow: visible; } .laporan thead th { position: static; }
+  .laporan .panel, .laporan .stat { break-inside: avoid; box-shadow: none; } .laporan .panel.scroll { break-inside: auto; overflow: visible; } .laporan thead th { position: static; transform: none; } .laporan .pager { display: none; } .laporan [data-geser] { overflow: visible; }
   .laporan .bar, .laporan .dot, .laporan .perhatian li { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
 

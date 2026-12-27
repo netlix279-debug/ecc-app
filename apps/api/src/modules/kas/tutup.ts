@@ -102,7 +102,7 @@ export function tutupBukuRoutes(db: Db) {
     const w = [lingkup(req, args)];
     if (f.status) w.push(`t.status = $${args.push(f.status)}`);
     const [c] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM tutup_buku t WHERE ${w.join(' AND ')}`, args);
-    const items = await db.query(`${TUTUP_SQL} WHERE ${w.join(' AND ')} ORDER BY (t.status = 'perlu_diperiksa') DESC, t.tanggal DESC, t.ditutup_at DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+    const items = await db.query(`${TUTUP_SQL} WHERE ${w.join(' AND ')} ORDER BY ${f.status === 'perlu_diperiksa' ? 't.tanggal, t.ditutup_at' : 't.tanggal DESC, t.ditutup_at DESC'} LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     res.json(paged(items.map((x) => untukPembaca(x, req)), c!.n, pq));
   }));
 

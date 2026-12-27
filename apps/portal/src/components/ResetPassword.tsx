@@ -6,6 +6,7 @@ import { api } from '../api';
 import type { User } from '../auth';
 import Aksi from './Aksi';
 import { TutupX, ui } from './Ui';
+import { Potong } from '../paging';
 
 interface Target { id: string; name: string; email: string }
 interface Link extends Target { url: string; expiresAt: string }
@@ -77,15 +78,15 @@ export function ResetRequests({ onCreate, version }: { onCreate: (t: Target) => 
     <div className="panel scroll">
       <h2>Permintaan reset password</h2>
       <p className="muted">Pastikan permintaan ini memang dari pemilik akun, lalu buat tautan dan kirimkan kepadanya.</p>
-      <table>
+      <Potong rows={items}>{(isi, pager) => <><table>
         <thead><tr><th>Nama</th><th>Email</th><th>Peran</th><th>Diminta</th><th className="kol-aksi">Aksi</th></tr></thead>
-        <tbody>{items.map((r) => (
+        <tbody>{isi.map((r) => (
           <tr key={r.id}>
             <td>{r.name}</td><td>{r.email}</td><td>{r.roles.map((x) => ROLE_LABEL[x]).join(', ')}</td><td>{waktu(r.requested_at)}</td>
             <td><div className="actions"><AksiReset r={r} onCreate={onCreate} /><Aksi ikon={BellOff} label="Abaikan" bahaya tanya={{ judul: `Abaikan permintaan ${r.name}?`, isi: 'Permintaan hilang dari daftar. Password akun ini tidak berubah.' }} onClick={() => dismiss(r)} /></div></td>
           </tr>
         ))}</tbody>
-      </table>
+      </table>{pager}</>}</Potong>
     </div>
   );
 }

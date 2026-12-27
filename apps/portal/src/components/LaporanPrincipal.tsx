@@ -9,6 +9,7 @@ import { useAuth } from '../auth';
 import { HARI } from '../resources';
 import Grafik, { bulanPendek, Peringkat, persen, Stat } from './Grafik';
 import Loading from './Loading';
+import { Potong } from '../paging';
 
 interface KelasIsi { jadwal_id: string; program: string; level: string; guru: string; hari: number; jam: string; kapasitas: number; siswa: number; persen: number }
 export interface Laporan {
@@ -136,10 +137,10 @@ export default function LaporanPrincipal() {
       </div>
       <section className="panel scroll">
         <h3 style={{ marginTop: 0 }}>Beban dan ketertiban guru</h3>
-        <table data-kartu="Guru,Jam per minggu,Absensi belum diisi">
+        <Potong rows={d.guru}>{(isi, pager) => <><table data-kartu="Guru,Jam per minggu,Absensi belum diisi">
           <thead><tr><th>Guru</th><th>Kelas</th><th>Jam per minggu</th><th>Siswa</th><th>Pertemuan bulan ini</th><th>Digantikan</th><th>Absensi belum diisi</th></tr></thead>
-          <tbody>{d.guru.length === 0 && <tr><td colSpan={7} className="muted">Belum ada kelas aktif.</td></tr>}{d.guru.map((g) => <tr key={g.guru}><td>{g.guru}</td><td>{g.kelas}</td><td>{String(g.jam).replace('.', ',')}</td><td>{g.siswa}</td><td>{g.pertemuan}</td><td>{g.digantikan}</td><td>{g.belum_absen}</td></tr>)}</tbody>
-        </table>
+          <tbody>{d.guru.length === 0 && <tr><td colSpan={7} className="muted">Belum ada kelas aktif.</td></tr>}{d.guru.map((g) => <tr key={g.guru} className={isi.includes(g) ? '' : 'luar-halaman'}><td>{g.guru}</td><td>{g.kelas}</td><td>{String(g.jam).replace('.', ',')}</td><td>{g.siswa}</td><td>{g.pertemuan}</td><td>{g.digantikan}</td><td>{g.belum_absen}</td></tr>)}</tbody>
+        </table>{pager}</>}</Potong>
       </section>
     </section>
   );

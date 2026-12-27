@@ -14,6 +14,7 @@ import { useForm } from '../form';
 import { useLookups } from './Lookups';
 import { useEffect } from 'react';
 import { rp } from './Tagihan';
+import { Potong } from '../paging';
 
 interface Row { id: string; program_id: number; program: string; level_id: string | null; level: string | null; tipe: string; harga: number }
 type Harga = Record<JenisTarif, string>;
@@ -55,7 +56,7 @@ function DaftarUsulan({ menunggu = false, tick, onChanged }: { menunggu?: boolea
     <section className="panel stack">
       {!menunggu && <h3 style={{ margin: 0 }}>Usulan tarif</h3>}
       {menunggu && <SetujuiSemua dasar="/keuangan/tarif/usulan" benda="usulan tarif" akibat="Berlaku untuk tagihan berikutnya, bukan tagihan yang sudah dibuat." topik={['keuangan']} versi={rows} onSelesai={onChanged} />}
-      {rows.map((u) => { const [l, c] = STATUS[u.status] ?? [u.status, '']; return (
+      <Potong rows={rows}>{(isi, pager) => <>{isi.map((u) => { const [l, c] = STATUS[u.status] ?? [u.status, '']; return (
         <div key={u.id} className="klaim-row">
           <div className="toolbar"><span><strong>{nama(u)}</strong><br />{u.harga === null ? <>Dihapus, sebelumnya {harga(u.harga_lama)}</> : <>{harga(u.harga_lama)} menjadi <strong>{rp(u.harga)}</strong></>}</span><span className={`status ${c}`}>{l}</span></div>
           <small className="muted">Diusulkan {u.requested_by_name ?? '-'}, {tglJam(u.created_at)}{u.decided_by_name && `. Diputuskan ${u.decided_by_name}`}{u.reason && `. Alasan: ${u.reason}`}</small>
@@ -63,7 +64,7 @@ function DaftarUsulan({ menunggu = false, tick, onChanged }: { menunggu?: boolea
             {u.boleh && <><button className="primary" disabled={busy} onClick={() => setuju(u)}>Setujui</button><button className="danger" disabled={busy} onClick={() => tolak(u)}>Tolak</button></>}
             {u.milik && u.status === 'pending' && <button disabled={busy} onClick={() => kirim(u, 'cancel', undefined, 'Usulan dibatalkan.')}>Batalkan usulan</button>}
           </div>}
-        </div>); })}
+        </div>); })}{pager}</>}</Potong>
     </section>
   );
 }
@@ -136,17 +137,17 @@ export default function Tarif() {
         </form>
       )}
       <div className="panel">
-        <table data-kartu="Program,Level,1 bulan">
+        <Potong rows={baris ?? []}>{(isi, pager) => <><table data-kartu="Program,Level,1 bulan">
           <thead><tr><th>Program</th><th>Level</th>{JENIS_TARIF.map((j) => <th key={j}>{JENIS_TARIF_LABEL[j]}</th>)}{(canWrite || canPropose) && <th className="kol-aksi">Aksi</th>}</tr></thead>
           <tbody>
             {baris && baris.length === 0 && <BarisKosong kolom={8} judul="Belum ada tarif">Tagihan biaya kursus baru bisa dibuat setelah tarifnya ada.{canWrite && ' Isi formulir Atur tarif di atas.'}{canPropose && ' Kirim usulannya di atas.'}</BarisKosong>}
             {!baris && <tr><td colSpan={8} className="muted">Memuat…</td></tr>}
-            {baris?.map((r) => (
+            {isi.map((r) => (
               <tr key={r.kunci}><td>{r.program}</td><td>{r.level ?? 'Semua level'}</td>{JENIS_TARIF.map((j) => <td key={j} className="nw">{r.harga[j] === undefined ? '-' : rp(r.harga[j])}</td>)}
                 {(canWrite || canPropose) && <td><div className="actions"><Aksi ikon={Pencil} label={canWrite ? 'Ubah' : 'Usulkan perubahan'} onClick={() => { pilih(String(r.program_id), r.level_id ?? ''); form.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} /></div></td>}</tr>
             ))}
           </tbody>
-        </table>
+        </table>{pager}</>}</Potong>
       </div>
     </div>
   );

@@ -14,7 +14,7 @@ import Loading from '../components/Loading';
 import SlipKertas, { type BarisSlip, type Slip } from '../components/SlipKertas';
 import { Drawer, ui } from '../components/Ui';
 import { useForm } from '../form';
-import { Pager, SearchBox, usePaged } from '../paging';
+import { Pager, Potong, SearchBox, usePaged } from '../paging';
 import { useLookups } from './Lookups';
 import HitunganThr, { RincianThr, type ThrRingkas } from './Thr';
 
@@ -133,14 +133,14 @@ export function RincianPayroll({ id, onChanged }: { id: string; onChanged: () =>
       </div>
       {d.peringatan && <PeriksaDulu p={d.peringatan} />}
       {lewat.length > 0 && <p className="error" role="alert">Potongan {lewat.map((x) => x.nama).join(', ')} lebih dari {MAKS_POTONGAN_PERSEN}% gajinya. Kurangi potongan atau cicilannya sebelum diajukan.</p>}
-      <div className="panel scroll"><table data-kartu="Nama,Penghasilan,Potongan,Diterima">
+      <div className="panel scroll"><Potong rows={d.slip}>{(isi, pager) => <><table data-kartu="Nama,Penghasilan,Potongan,Diterima">
         <thead><tr><th>Nama</th><th>Penghasilan</th><th>Potongan</th><th>Diterima</th><th>BPJS dari ECC</th><th className="kol-aksi">Aksi</th></tr></thead>
         <tbody>
           {!d.slip.length && <BarisKosong kolom={6} judul="Belum ada pegawai">Isi data gajinya di tab Data gaji.</BarisKosong>}
-          {d.slip.map((x) => <tr key={x.id}><td>{x.nama}<br /><small className="muted">{x.jabatan}{x.oleh_sa && ', disetujui SA'}{x.tanda && ', ada yang perlu dilihat'}</small></td><td className="nw">{rp(x.tambah)}</td><td className="nw">{x.kurang ? rp(x.kurang) : '-'}</td><td className="nw"><strong>{rp(x.bersih)}</strong></td><td className="nw">{x.perusahaan ? rp(x.perusahaan) : '-'}</td>
+          {isi.map((x) => <tr key={x.id}><td>{x.nama}<br /><small className="muted">{x.jabatan}{x.oleh_sa && ', disetujui SA'}{x.tanda && ', ada yang perlu dilihat'}</small></td><td className="nw">{rp(x.tambah)}</td><td className="nw">{x.kurang ? rp(x.kurang) : '-'}</td><td className="nw"><strong>{rp(x.bersih)}</strong></td><td className="nw">{x.perusahaan ? rp(x.perusahaan) : '-'}</td>
             <td><div className="actions"><Aksi ikon={d.boleh_ubah ? Pencil : Eye} label={d.boleh_ubah ? 'Buka slip dan tambahan' : 'Lihat slip'} onClick={() => setBuka(x.id)} /></div></td></tr>)}
         </tbody>
-      </table></div>
+      </table>{pager}</>}</Potong></div>
       {d.boleh_ubah && <div className="actions"><button className="danger" disabled={busy} onClick={hapus}>Hapus payroll ini</button></div>}
       {buka && <Drawer isian={d.boleh_ubah} onClose={() => setBuka(null)}><RinciSlip id={buka} onChanged={muat} /></Drawer>}
     </div>

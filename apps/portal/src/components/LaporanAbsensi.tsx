@@ -5,6 +5,7 @@ import type { Kelas } from './BerandaPeran';
 import { BarisKosong } from './Kosong';
 import Loading from './Loading';
 import PilihTanggal, { hariIni } from './PilihTanggal';
+import { Potong } from '../paging';
 
 interface Absen {
   siswa_id: string; nama: string; no_induk: string; program: string; level: string; guru: string; jam_mulai: string; status: 'izin' | 'sakit' | 'alpa'; catatan: string | null;
@@ -49,11 +50,11 @@ export default function LaporanAbsensi() {
           <div className="panel stack">
             <div className="toolbar"><h2 style={{ margin: 0 }}>Siswa tidak masuk</h2></div>
             {absen.length > 0 && <p className="muted" style={{ margin: 0 }}>Disorot bila tidak masuk {d.batas.beruntun} kali atau lebih berturut-turut, atau {d.batas.sebulan} kali atau lebih dalam 30 hari terakhir. Izin, sakit, dan alpa semuanya dihitung.</p>}
-            <div className="scroll"><table data-kartu="Siswa,Kelas,Perhatian,Status">
+            <div className="scroll"><Potong rows={absen} kunci={tanggal}>{(isi, pager) => <><table data-kartu="Siswa,Kelas,Perhatian,Status">
               <thead><tr><th>Siswa</th><th>Kelas</th><th>Status</th><th>Perhatian</th><th>Tidak masuk 30 hari</th></tr></thead>
               <tbody>
                 {absen.length === 0 && <BarisKosong kolom={5} judul={kelas.some((k) => k.terisi) ? 'Semua siswa hadir' : 'Belum ada absensi pada tanggal ini'} />}
-                {absen.map((r) => (
+                {isi.map((r) => (
                   <tr key={r.siswa_id + r.program + r.jam_mulai} className={perlu(r) ? 'sorot' : ''}>
                     <td><span>{r.nama}<br /><small className="muted">{r.no_induk}</small></span></td>
                     <td><span>{r.program} {r.level}<br /><small className="muted">{r.jam_mulai}, {r.guru}</small></span></td>
@@ -63,20 +64,20 @@ export default function LaporanAbsensi() {
                   </tr>
                 ))}
               </tbody>
-            </table></div>
+            </table>{pager}</>}</Potong></div>
           </div>
           <div className="panel stack">
             <h2 style={{ margin: 0 }}>Rekap per kelas</h2>
-            <div className="scroll"><table data-kartu="Kelas,Jam,Absensi">
+            <div className="scroll"><Potong rows={kelas} kunci={tanggal}>{(isi, pager) => <><table data-kartu="Kelas,Jam,Absensi">
               <thead><tr><th>Kelas</th><th>Jam</th><th>Guru</th><th>Hadir</th><th>Izin</th><th>Sakit</th><th>Alpa</th><th>Absensi</th></tr></thead>
               <tbody>
                 {kelas.length === 0 && <BarisKosong kolom={8} judul="Tidak ada kelas pada tanggal ini" />}
-                {kelas.map((k) => (
+                {isi.map((k) => (
                   <tr key={k.jadwal_id}><td>{k.program} {k.level}</td><td className="nw">{k.jam_mulai}-{k.jam_selesai}</td><td>{k.guru}</td><td>{k.hadir}</td><td>{k.izin}</td><td>{k.sakit}</td><td>{k.alpa}</td>
                     <td>{k.terisi ? <span className="status approved">Terisi</span> : k.ditiadakan ? <span className="status">Ditiadakan</span> : k.libur ? <span className="status">Libur</span> : k.peserta === 0 ? <span className="status">Belum ada siswa</span> : <span className="status pending">Belum diisi</span>}</td></tr>
                 ))}
               </tbody>
-            </table></div>
+            </table>{pager}</>}</Potong></div>
           </div>
         </>
       )}

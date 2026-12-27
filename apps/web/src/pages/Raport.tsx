@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { tgl, useRealtime } from '@ecc/ui';
+import Hal, { type Halaman } from '../Hal';
 import Kosong from '../Kosong';
 import Loading from '../Loading';
 
@@ -8,11 +9,12 @@ interface Row { id: string; program: string; level: string; periode: string; rat
 interface Det extends Row { catatan: string | null; snapshot: { komponen: { nama: string; bobot: number; nilai: number | null }[]; absensi: { hadir: number; izin: number; sakit: number; alpa: number; total: number; persen: number | null }; ujian: { nama: string; tanggal: string; nilai: number }[] } }
 
 export default function Raport() {
-  const [rows, setRows] = useState<Row[] | null>(null);
+  const [rows, setRows] = useState<Halaman<Row> | null>(null);
+  const [page, setPage] = useState(1);
   const [d, setD] = useState<Det | null>(null);
   const [err, setErr] = useState('');
-  const load = () => { api<{ items: Row[] }>('/raport?pageSize=50').then((r) => setRows(r.items)).catch((e) => setErr(e.message)); };
-  useEffect(load, []);
+  const load = () => { api<Halaman<Row>>(`/raport?page=${page}`).then(setRows).catch((e) => setErr(e.message)); };
+  useEffect(load, [page]);
   useRealtime(['raport'], load);
   if (err) return <p className="error" role="alert">{err}</p>;
   if (!rows) return <Loading />;
@@ -35,15 +37,16 @@ export default function Raport() {
   return (
     <section>
       <h1>Raport</h1>
-      {rows.length === 0 && <Kosong judul="Belum ada raport" ke="/akun/kalender" tombol="Lihat kalender">Raport muncul di sini setelah diterbitkan di akhir periode belajar.</Kosong>}
+      {rows.items.length === 0 && <Kosong judul="Belum ada raport" ke="/akun/kalender" tombol="Lihat kalender">Raport muncul di sini setelah diterbitkan di akhir periode belajar.</Kosong>}
       <ul className="bills">
-        {rows.map((r) => (
+        {rows.items.map((r) => (
           <li className="bill" key={r.id}>
             <div className="bill-head"><strong>{r.program} - {r.level}</strong><span>Rata-rata {r.rata_rata ?? '-'}</span></div>
             <div className="bill-meta"><span>{r.periode}</span><button onClick={() => api<Det>(`/raport/${r.id}`).then(setD).catch((e) => setErr(e.message))}>Lihat raport</button></div>
           </li>
         ))}
       </ul>
+      <Hal d={rows} onPage={setPage} />
     </section>
   );
 }

@@ -339,7 +339,7 @@ Pemilik memilih ketiga paket usulan UI/UX. Ikon tabel dan popup konfirmasi tetap
 - Menu dikelompokkan Ringkasan, Harian, Akademik, Keuangan, Data, Sistem (`menu.ts`). Untuk peran dengan lebih dari 12 menu, hanya Ringkasan, Harian, dan kelompok halaman yang dibuka yang terbuka; pilihan pengguna disimpan di perangkatnya.
 - Semua persetujuan ada di `/approval?jenis=`. Jenisnya didaftarkan di `persetujuan.ts`, isinya di `pages/Persetujuan.tsx`, dan jumlahnya dari `/dashboard/antrean`. Halaman modul hanya menampilkan `AdaPersetujuan`. Angka persetujuan hanya ada di menu Persetujuan, supaya tidak dihitung dua kali. Pendaftaran dan pembayaran siswa tetap satu per satu.
 - Alamat lama `/perubahan-siswa`, `/blast-tagihan`, dan `/pengaturan-alert` dialihkan ke tab penggantinya.
-- Daftar: yang perlu tindakan di atas (diurutkan di API), satu tombol utama per halaman, sisanya di `MenuLain`. Tabel 20 baris di laptop; 8 di HP dan untuk daftar kartu.
+- Daftar: satu tombol utama per halaman, sisanya di `MenuLain`. Jumlah baris dan urutannya: lihat "Tabel yang seragam".
 - Status data memakai Aktif/Nonaktif (`STATUS_DATA`); Menunggu/Disetujui/Ditolak hanya untuk pengajuan.
 - Batas angka laporan disimpan di `settings` (`modules/alert/angka.ts`) dan diatur bersama alert. Batas kelas sepi harus lebih kecil daripada kelas hampir penuh.
 - Beranda "Hari ini" berurutan sama untuk semua peran: yang perlu dikerjakan (antrean, alert, dan yang menonjol di Laporan Principal dalam satu daftar), kelas hari ini, lalu angka penting. Grafik dan tabel panjang ada di tab `?tab=siswa`, `keuangan`, dan `laporan`. Principal kini juga mulai dari Hari ini.
@@ -507,3 +507,9 @@ Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan 
 - Email dan nama akun Guru yang juga Admin hanya ikut berubah bila Admin atau SA yang menyetujui.
 - Periksa dulu di payroll dan THR menyebut orang yang rekeningnya berbeda dari slip terbit terakhirnya. Riwayat data gaji mencatat nama kolom yang berubah, tanpa isinya; riwayat pengaturan mencatat info pembayaran lama dan baru.
 - Jawaban API berisi data pribadi, gaji, dan bukti bayar memakai `Cache-Control: no-store`.
+
+## Tabel yang seragam (2026-12-27, tanpa migrasi)
+- Semua tabel dan daftar 8 baris per halaman (`BARIS`), di laptop dan HP. Daftar dari server memakai `usePaged`; yang datanya sudah dimuat seluruhnya memakai `Potong` (`paging.tsx`). Pengecualian: lembar isian satu kelas (absensi, hitung stok) dan tabel di laporan yang dicetak, yang tetap lengkap di kertas.
+- Urutan, ditetapkan di API: catatan kejadian terbaru di atas; antrean yang menunggu (saringan status menunggu) paling lama di atas; ujian yang akan datang mulai dari yang terdekat; jadwal menurut hari dan jam; siswa, guru, akun, dan sekolah menurut nama; buku dan tarif menurut level.
+- Tagihan: terbaru di atas, kecuali saat dipakai menagih atau membayar (saringan Belum lunas dan Terlambat, tagihan satu siswa, akun siswa): yang belum lunas di atas, mulai dari jatuh tempo paling lama.
+- Judul kolom tetap terlihat saat digulir di semua tabel. Tabel yang lebih lebar dari tempatnya digeser di wadahnya sendiri (`data-geser`), dan judulnya diturunkan oleh `judulKolom.ts` karena sticky tidak bekerja di wadah seperti itu.

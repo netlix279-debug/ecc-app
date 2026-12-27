@@ -104,7 +104,7 @@ export function cutiRoutes(db: Db) {
           (SELECT string_agg(p.name || ' - ' || l.nama, ', ' ORDER BY p.id) FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id WHERE e.siswa_id = s.id AND e.status = 'active') AS program,
           ${tunggakan} AS belum_dibayar
         FROM cuti_siswa c`)} JOIN siswa s ON s.id = c.siswa_id LEFT JOIN users u ON u.id = c.decided_by WHERE ${w}
-        ORDER BY (c.status = 'pending') DESC, c.tanggal_mulai DESC, c.created_at DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+        ORDER BY ${status === 'pending' ? 'c.created_at' : 'c.tanggal_mulai DESC, c.created_at DESC'}, c.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     const lengkapi = [];
     // alasannya sering soal kesehatan atau keluarga, jadi hanya untuk yang memutuskan; yang lain cukup tanggalnya
     const putus = isApprover(req.auth!.roles, 'cuti_siswa');
@@ -242,7 +242,7 @@ export function cutiRoutes(db: Db) {
     if (pq.q) { args.push(likePattern(pq.q)); w.push(`u.name ILIKE $${args.length}`); }
     const where = w.length ? `WHERE ${w.join(' AND ')}` : '';
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM cuti_pegawai c JOIN users u ON u.id = c.user_id ${where}`, args) as [{ n: number }];
-    const items = await db.query<Pegawai>(`${PEGAWAI} ${where} ORDER BY (c.status = 'pending') DESC, c.tanggal_mulai DESC, c.created_at DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+    const items = await db.query<Pegawai>(`${PEGAWAI} ${where} ORDER BY ${status === 'pending' ? 'c.created_at' : status === 'approved' ? 'c.tanggal_mulai, c.created_at' : 'c.tanggal_mulai DESC, c.created_at DESC'}, c.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     res.json({ ...paged(await denganKelas(putus ? items : items.map((x) => ({ ...x, alasan: null }))), n, pq), canDecide: putus, canCancel: isAdmin(req) });
   }));
 

@@ -3,6 +3,7 @@ import { tgl, useRealtime } from '@ecc/ui';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { persen, Stat } from './Grafik';
+import { Potong } from '../paging';
 
 interface Hitung { belum: number; dari: number }
 interface Baris { program: string; level: string; course_fee: Hitung; buku: Hitung; ujian: Hitung }
@@ -43,8 +44,8 @@ export default function DashboardKoordinator() {
       {d.belum_bayar.length > 1 && (
         <div className="panel scroll stack">
           <h3 style={{ margin: 0 }}>Belum lunas per level</h3>
-          <table><thead><tr><th>Level</th>{JENIS.map(([k, l]) => <th key={k}>{l}</th>)}</tr></thead>
-            <tbody>{d.belum_bayar.map((x) => <tr key={x.program + x.level}><td>{x.program} {x.level}</td>{JENIS.map(([k]) => <td key={k}>{isi(x[k])}</td>)}</tr>)}</tbody></table>
+          <Potong rows={d.belum_bayar}>{(tampil, pager) => <><table><thead><tr><th>Level</th>{JENIS.map(([k, l]) => <th key={k}>{l}</th>)}</tr></thead>
+            <tbody>{tampil.map((x) => <tr key={x.program + x.level}><td>{x.program} {x.level}</td>{JENIS.map(([k]) => <td key={k}>{isi(x[k])}</td>)}</tr>)}</tbody></table>{pager}</>}</Potong>
           <p className="muted" style={{ margin: 0 }}>Jumlah siswa yang belum lunas dari siswa yang punya tagihannya. Biaya kursus dihitung sampai bulan ini. Tagihan yang dibayar sebagian masih dihitung belum lunas.</p>
         </div>
       )}

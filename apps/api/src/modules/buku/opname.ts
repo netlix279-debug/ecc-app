@@ -62,7 +62,7 @@ export function opnameRoutes(db: Db) {
     if (f.status) w.push(`o.status = $${args.push(f.status)}`);
     if (pq.q) w.push(`pr.name ILIKE $${args.push(likePattern(pq.q))}`);
     const [c] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM opname_buku o JOIN programs pr ON pr.id = o.program_id WHERE ${w.join(' AND ')}`, args);
-    const items = await db.query<Opname>(`${OPNAME_SQL} WHERE ${w.join(' AND ')} ORDER BY CASE o.status WHEN 'pending' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, o.created_at DESC LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+    const items = await db.query<Opname>(`${OPNAME_SQL} WHERE ${w.join(' AND ')} ORDER BY ${f.status === 'pending' ? 'o.diajukan_at' : 'o.created_at DESC'}, o.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     res.json({ ...paged(items.map((o) => ({ ...o, ...hak(a, o) })), c!.n, pq), canCreate: !!can(a.roles, 'stok_opname', 'create') });
   }));
 

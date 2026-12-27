@@ -10,6 +10,7 @@ import LaporanPrincipal from '../components/LaporanPrincipal';
 import HariIni from '../components/HariIni';
 import { labelKategori } from '../kas';
 import { METODE_LABEL, type MetodeBayar } from '@ecc/shared';
+import { Potong } from '../paging';
 
 const KAT: [string, string][] = [['course_fee', 'Biaya kursus'], ['buku', 'Buku'], ['ujian', 'Ujian / try out'], ['registrasi', 'Registrasi'], ['lainnya', 'Lain-lain']];
 type Agg = Record<string, number>;
@@ -89,8 +90,8 @@ function Siswa({ koordinator }: { koordinator: boolean }) {
         </div>
         <div className="panel">
           <h3 style={{ marginTop: 0 }}>Rata-rata nilai per level</h3>
-          <table><thead><tr><th>Level</th><th>Rata-rata</th><th>Siswa dinilai</th></tr></thead>
-            <tbody>{d.nilai_per_level.length === 0 && <tr><td colSpan={3} className="muted">Belum ada nilai.</td></tr>}{d.nilai_per_level.map((n) => <tr key={n.program + n.level}><td>{n.program} {n.level}</td><td>{String(n.rata_rata).replace('.', ',')}</td><td>{n.siswa}</td></tr>)}</tbody></table>
+          <Potong rows={d.nilai_per_level}>{(isi, pager) => <><table><thead><tr><th>Level</th><th>Rata-rata</th><th>Siswa dinilai</th></tr></thead>
+            <tbody>{d.nilai_per_level.length === 0 && <tr><td colSpan={3} className="muted">Belum ada nilai.</td></tr>}{isi.map((n) => <tr key={n.program + n.level}><td>{n.program} {n.level}</td><td>{String(n.rata_rata).replace('.', ',')}</td><td>{n.siswa}</td></tr>)}</tbody></table>{pager}</>}</Potong>
         </div>
       </div>
     </section>

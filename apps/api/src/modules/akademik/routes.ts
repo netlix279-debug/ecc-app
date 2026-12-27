@@ -200,7 +200,7 @@ export function akademikRoutes(db: Db) {
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${from}`, args);
     const items = await db.query(
       `SELECT a.id, a.tanggal::text AS tanggal, a.status, a.catatan, s.nama AS siswa, s.no_induk, coalesce(gp.nama, g.nama) AS guru, CASE WHEN gp.id IS NOT NULL THEN g.nama END AS menggantikan, p.name AS program, l.nama AS level
-         ${from} ORDER BY a.tanggal DESC, s.nama LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
+         ${from} ORDER BY a.tanggal DESC, s.nama, a.id LIMIT ${pq.pageSize} OFFSET ${offsetOf(pq)}`, args);
     res.json(paged(items, n!, pq));
   }));
 

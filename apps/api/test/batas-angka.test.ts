@@ -60,15 +60,38 @@ describe('batas angka', () => {
 });
 
 describe('urutan daftar', () => {
-  it('tagihan: belum lunas di atas mulai dari yang paling lama terlambat, lalu lunas', async () => {
+  it('tagihan: terbaru di atas; saat menagih, yang paling lama terlambat di atas', async () => {
     const siswa = (await one(`SELECT id FROM siswa WHERE no_induk = 'U-0'`)).id;
     for (const [n, tempo, batal] of [['akan', 5, false], ['batal', -90, true], ['lama', -40, false], ['baru', -3, false], ['lunas', -60, false]] as const) {
       const id = (await one(`INSERT INTO tagihan (nomor, siswa_id, jenis, deskripsi, jumlah_kotor, jumlah, jatuh_tempo, batal) VALUES ($1,$2,'lainnya',$1,1000,1000,$3,$4) RETURNING id`, [n, siswa, geser(tempo), batal])).id;
       if (n === 'lunas') await ctx.db.query(`INSERT INTO pembayaran (tagihan_id, jumlah, metode, tanggal) VALUES ($1,1000,'tunai',$2)`, [id, geser(0)]);
     }
-    const urut = (await api('get', '/keuangan/tagihan', 'admin').expect(200)).body.items.map((x: any) => x.nomor);
+    const nomor = async (q = '') => (await api('get', `/keuangan/tagihan${q}`, 'admin').expect(200)).body.items.map((x: any) => x.nomor);
+    expect(await nomor()).toEqual(['lunas', 'baru', 'lama', 'batal', 'akan']);
+    expect(await nomor('?status=belum_lunas')).toEqual(['lama', 'baru', 'akan']);
+    expect(await nomor('?status=terlambat')).toEqual(['lama', 'baru']);
+    const urut = await nomor(`?siswa_id=${siswa}`);
     expect(urut.slice(0, 3)).toEqual(['lama', 'baru', 'akan']);
     expect(urut.slice(3).sort()).toEqual(['batal', 'lunas']);
+  });
+
+  it('pengeluaran: terbaru di atas; yang menunggu persetujuan, paling lama di atas', async () => {
+    const [u] = await ctx.db.query<{ id: string }>('SELECT id FROM users LIMIT 1');
+    for (const [n, h, status] of [['P-1', -3, 'pending'], ['P-2', -2, 'rejected'], ['P-3', -1, 'pending']] as const)
+      await ctx.db.query(`INSERT INTO pengeluaran (nomor, kategori, keterangan, jumlah, sumber, status, requested_by, created_at) VALUES ($1,'lainnya',$1,1000,'rekening',$2,$3,$4)`, [n, status, u!.id, geser(h)]);
+    const nomor = async (q = '') => (await api('get', `/pengeluaran${q}`, 'admin').expect(200)).body.items.map((x: any) => x.nomor);
+    expect(await nomor()).toEqual(['P-3', 'P-2', 'P-1']);
+    expect(await nomor('?status=pending')).toEqual(['P-1', 'P-3']);
+  });
+
+  it('jadwal menurut hari dan jam, akun menurut nama', async () => {
+    // hari sebelumnya, dibuat belakangan: tetap tampil lebih dulu
+    await ctx.db.query(`INSERT INTO jadwal (program_id, level_id, guru_id, ruang_id, hari, jam_mulai, jam_selesai, tanggal_mulai, tanggal_selesai, status)
+      SELECT program_id, level_id, guru_id, ruang_id, x.hari, jam_mulai, jam_selesai, tanggal_mulai, tanggal_selesai, status FROM jadwal, (VALUES (7), (2), (1)) x(hari) WHERE jadwal.hari <> x.hari`);
+    const j = (await api('get', '/master/jadwal?pageSize=500', 'admin').expect(200)).body.items.map((x: any) => `${x.hari} ${x.jam_mulai}`);
+    expect(j.length).toBeGreaterThan(1); expect(j).toEqual([...j].sort());
+    const n = (await api('get', '/access/users?pageSize=50', 'admin').expect(200)).body.items.map((x: any) => x.name.toLowerCase());
+    expect(n).toEqual([...n].sort());
   });
 
   it('ujian: yang akan datang di atas mulai dari yang terdekat, lalu yang sudah lewat', async () => {
