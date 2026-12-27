@@ -45,7 +45,7 @@ export async function cekLaci(tx: Db, keluar: number) {
   const [x] = await tx.query<{ n: number }>(
     `SELECT ((SELECT COALESCE(sum(jumlah), 0) FROM pembayaran WHERE hitung_tutup AND metode = 'tunai' AND tanggal_buku > $1::date)
       - (SELECT COALESCE(sum(jumlah), 0) FROM pengeluaran_bayar WHERE hitung_tutup AND sumber = 'loket' AND tanggal_buku > $1::date))::float8 AS n`, [sampai]);
-  if (keluar > awal.n + x!.n) throw conflict('Uang tunai di kas loket tidak cukup menurut catatan. Catat dulu uang masuk yang belum tercatat, atau keluarkan uangnya dari kas kantor atau rekening.', 'sumber');
+  if (keluar > awal.n + x!.n) throw conflict('Uang tunai di kas loket tidak cukup menurut catatan. Catat dulu uang masuk yang belum tercatat, atau bayarkan lewat transfer.');
 }
 
 /** Hari sebelum hari ini yang ada uang tunainya di loket tetapi belum ditutup. Baru dihitung setelah tutup buku pertama. */
