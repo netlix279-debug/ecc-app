@@ -454,6 +454,8 @@ export function akademikRoutes(db: Db) {
       const [kini] = await tx.query<{ biaya: number; aktif: boolean }>('SELECT biaya::float8 AS biaya, aktif FROM ujian WHERE id = $1 FOR UPDATE', [id]);
       if (d.program_id !== cur.program_id && (await tx.query('SELECT 1 FROM ujian_peserta WHERE ujian_id = $1 LIMIT 1', [id])).length)
         throw conflict('Programnya tidak bisa diganti karena sudah ada peserta. Buat ujian baru untuk program lain.', 'program_id');
+      if (d.tanggal !== cur.tanggal && (await tx.query('SELECT 1 FROM ujian_peserta WHERE ujian_id = $1 AND nilai IS NOT NULL LIMIT 1', [id])).length)
+        throw conflict('Tanggalnya tidak bisa diganti karena nilainya sudah diisi. Bila tanggalnya memang salah, kosongkan dulu nilainya.', 'tanggal');
       await sesuaikanTagihanUjian(tx, id, kini!, d, tagihan);
       await assertWaktu(tx, d, id, kelas);
       if (gantiKelas) await simpanKelas(tx, id, kelas);

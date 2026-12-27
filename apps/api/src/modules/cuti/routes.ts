@@ -163,6 +163,8 @@ export function cutiRoutes(db: Db) {
     const id = idSchema.parse(req.params.id);
     await db.transaction(async (tx) => {
       const c = await ambil(tx, req, id);
+      if (c.status === 'cancelled') throw conflict('Cuti ini sudah dibatalkan.');
+      if (c.status === 'rejected') throw conflict('Pengajuan cuti ini sudah ditolak, jadi tidak perlu dibatalkan.');
       if (!lengkap(c).bisa_batal) throw conflict('Cuti yang sudah berjalan tidak bisa dibatalkan. Pakai Masuk lagi.');
       await batalkanCuti(tx, c, req.auth!.userId);
       await audit(tx, { actorId: req.auth!.userId, action: 'cuti_siswa_batal', entity: 'siswa', entityId: c.siswa_id, ip: req.ip });

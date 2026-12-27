@@ -11,6 +11,9 @@ import { isPlacement, jatahGratis } from '../keuangan/service';
 const phone = phoneId;
 const opt = (s: z.ZodTypeAny) => z.preprocess((v) => (v === '' ? null : v), s.nullable().default(null));
 
+/** Data program siswa (level, jadwal, diskon, gratis, program baru) hanya bisa diubah selama siswanya aktif. */
+export const siswaHarusAktif = (status: string) => { if (status !== 'active') throw conflict('Siswa ini nonaktif. Minta Admin atau SA mengaktifkannya dulu.'); };
+
 export const biodataShape = {
   nama: namaOrang(),
   tgl_lahir: tanggalId,
