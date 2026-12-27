@@ -1,9 +1,10 @@
+import { ApiError } from '../api';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { CheckCircle2, AlertCircle, X } from 'lucide-react';
 
 type Kind = 'ok' | 'error';
 interface Toast { id: number; kind: Kind; text: string }
-interface AskOpts { title: string; message?: ReactNode; label?: string; required?: boolean; confirmLabel: string; danger?: boolean; input?: boolean; secret?: boolean; minLength?: number }
+interface AskOpts { title: string; message?: ReactNode; label?: string; required?: boolean; confirmLabel: string; batalLabel?: string; danger?: boolean; input?: boolean; secret?: boolean; minLength?: number }
 interface Ctx {
   toast: (text: string, kind?: Kind) => void;
   /** Dialog konfirmasi. Mengembalikan true bila dikonfirmasi. */
@@ -13,6 +14,17 @@ interface Ctx {
 }
 const UiCtx = createContext<Ctx | null>(null);
 let current: Ctx | null = null;
+
+/** Mengirim perubahan yang mungkin perlu ditegaskan dulu. Bila server menjawab dengan peringatan di `field`, pengguna ditanya, lalu dikirim lagi dengan `ya`. false = tidak jadi. */
+export async function kirimDenganPeringatan(field: string, o: { title: string; confirmLabel: string }, kirim: (ya: boolean) => Promise<unknown>): Promise<boolean> {
+  try { await kirim(false); return true; } catch (e) {
+    const pesan = e instanceof ApiError ? e.fields[field] : undefined;
+    if (!pesan) throw e;
+    if (!(await ui.confirm({ ...o, message: pesan, danger: true }))) return false;
+    await kirim(true); return true;
+  }
+}
+
 /** Akses tanpa hook, untuk handler di mana saja (mis. `await ui.confirm(...)`). */
 export const ui: Ctx = {
   toast: (t, k) => current?.toast(t, k),
@@ -58,7 +70,7 @@ function Dialog({ o, onDone }: { o: AskOpts; onDone: (v: string | null) => void 
           </div>
         )}
         <div className="actions end">
-          <button onClick={() => onDone(null)}>Batal</button>
+          <button onClick={() => onDone(null)}>{o.batalLabel ?? 'Batal'}</button>
           <button className={o.danger ? 'danger solid' : 'primary'} onClick={ok}>{o.confirmLabel}</button>
         </div>
         <TutupX onClick={() => onDone(null)} />

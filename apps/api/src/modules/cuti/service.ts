@@ -40,9 +40,10 @@ async function tagihBulan(tx: Db, siswaId: string, periode: string, actor: strin
   for (const e of await enrollmentAktif(tx, siswaId)) {
     if (isPlacement(e.level)) continue;
     // paket yang dibatalkan karena cuti ini dibuat lagi sebagai paket
-    const [batal] = cuti ? await tx.query<{ bulan: number }>(
-      `SELECT periode_bulan AS bulan FROM tagihan WHERE enrollment_id = $1 AND batal AND batal_alasan = $2 AND periode_mulai >= $3::date AND periode_mulai <= $4::date ORDER BY periode_mulai LIMIT 1`, [e.id, BATAL_CUTI, cuti.bulan_mulai, periode]) : [];
-    if (await createCourseFee(tx, { enrollment: e, tipe: TIPE[batal?.bulan ?? 1] ?? 'bulanan', periode, actor, skipIfCovered: true, lewatiSebelumDaftar: true })) n++;
+    const [batal] = cuti ? await tx.query<{ bulan: number; mulai: string; diskon: number; alasan: string | null }>(
+      `SELECT periode_bulan AS bulan, periode_mulai::text AS mulai, diskon::float8 AS diskon, diskon_alasan AS alasan FROM tagihan WHERE enrollment_id = $1 AND batal AND batal_alasan = $2 AND periode_mulai >= $3::date AND periode_mulai <= $4::date ORDER BY periode_mulai, created_at DESC LIMIT 1`, [e.id, BATAL_CUTI, cuti.bulan_mulai, periode]) : [];
+    if (await createCourseFee(tx, { enrollment: e, tipe: TIPE[batal?.bulan ?? 1] ?? 'bulanan', periode, actor, skipIfCovered: true, lewatiSebelumDaftar: true,
+      diskon: batal?.mulai.slice(0, 7) === periode.slice(0, 7) ? { jumlah: batal.diskon, alasan: batal.alasan } : undefined })) n++;
   }
   return n;
 }
@@ -64,18 +65,18 @@ export async function dampakCuti(db: Db, c: CutiSiswa) {
 /** Membuat lagi tagihan yang dibatalkan karena cuti ini, untuk bulan `dari` sampai akhir rencana cutinya. */
 async function pulihkanTagihan(tx: Db, c: CutiSiswa, dari: string, actor: string) {
   const enrs = await enrollmentAktif(tx, c.siswa_id);
-  const lama = await tx.query<{ enrollment_id: string; mulai: string; bulan: number }>(
-    `SELECT DISTINCT enrollment_id, periode_mulai::text AS mulai, periode_bulan AS bulan FROM tagihan WHERE siswa_id = $1 AND batal AND batal_alasan = $2 AND periode_mulai >= $3::date AND periode_mulai < $4::date ORDER BY mulai`,
+  const lama = await tx.query<{ enrollment_id: string; mulai: string; bulan: number; diskon: number; alasan: string | null }>(
+    `SELECT DISTINCT ON (periode_mulai, enrollment_id) enrollment_id, periode_mulai::text AS mulai, periode_bulan AS bulan, diskon::float8 AS diskon, diskon_alasan AS alasan FROM tagihan WHERE siswa_id = $1 AND batal AND batal_alasan = $2 AND periode_mulai >= $3::date AND periode_mulai < $4::date ORDER BY periode_mulai, enrollment_id, created_at DESC`,
     [c.siswa_id, BATAL_CUTI, dari, tambahBulan(c.bulan_mulai, c.lama)]);
   let n = 0;
   for (const t of lama) {
     const e = enrs.find((x) => x.id === t.enrollment_id);
-    if (e && await createCourseFee(tx, { enrollment: e, tipe: TIPE[t.bulan] ?? 'bulanan', periode: t.mulai, actor, skipIfCovered: true, lewatiSebelumDaftar: true })) n++;
+    if (e && await createCourseFee(tx, { enrollment: e, tipe: TIPE[t.bulan] ?? 'bulanan', periode: t.mulai, actor, skipIfCovered: true, lewatiSebelumDaftar: true, diskon: { jumlah: t.diskon, alasan: t.alasan } })) n++;
   }
   return n;
 }
 
-/** Cuti yang disetujui tetapi belum mulai: dibatalkan, dan tagihan yang ikut dibatalkan dibuat lagi. */
+/** Cuti yang disetujui tetapi belum mulai: dibatalkan, dan tagihan yang ikut dibatalkan dibuat lagi beserta diskonnya. */
 export async function batalkanCuti(tx: Db, c: CutiSiswa, actor: string) {
   await tx.query(`UPDATE cuti_siswa SET status = 'cancelled' WHERE id = $1`, [c.id]);
   await sesuaikanTagihan(tx, c.siswa_id, await bulanCuti(tx, c.siswa_id), { simpan: true });

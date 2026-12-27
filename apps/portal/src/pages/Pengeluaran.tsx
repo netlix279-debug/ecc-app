@@ -21,7 +21,7 @@ import { useLookups } from './Lookups';
 
 interface P { id: string; nomor: string; kategori: KategoriPengeluaran; program_id: number | null; program: string | null; keterangan: string; penerima: string | null; jumlah: number; sumber: SumberKas; status: string; alasan: string | null; requested_by_name: string | null; created_at: string; decided_by_name: string | null; decided_at: string | null; dibayar: number | null; tanggal_bayar: string | null; lampiran: number; milik: boolean; besar: boolean; boleh_putus: boolean; boleh_bayar: boolean; boleh_batal: boolean; boleh_lampir: boolean }
 interface Bayar { id: string; jumlah: number; sumber: SumberKas; tanggal: string; tanggal_buku: string; catatan: string | null; dicatat_oleh: string | null; jenis_koreksi: string | null; dibatalkan: boolean; menunggu_koreksi: boolean }
-interface Rinci extends P { bayar: Bayar[]; bukti: { id: string; nama: string; oleh: string | null }[]; boleh_koreksi: boolean; pembelian: { items: IsiBeli[]; biaya_lain?: number } | null }
+interface Rinci extends P { bayar: Bayar[]; bukti: { id: string; nama: string; oleh: string | null }[]; boleh_koreksi: boolean; pembelian: { items: IsiBeli[]; biaya_lain?: number; ditutup: boolean } | null }
 interface Hak { batas: number; canCreate: boolean; canRingkas: boolean; wajib_program: boolean }
 type Isian = { kategori: string; jumlah: string; sumber: string; keterangan: string; penerima: string; program_id: string };
 
@@ -67,7 +67,11 @@ function FormPengeluaran({ awal, hak, onDone, onBatal }: { awal?: Isian; hak: Ha
 function FormBayar({ d, onDone, onBatal }: { d: Rinci; onDone: () => void; onBatal: () => void }) {
   const fm = useForm(), { cakupan } = useAuth();
   const semua = cakupan('bayar_pengeluaran', 'create') === 'all';
-  const [f, setF] = useState({ jumlah: String(d.jumlah), sumber: d.sumber as string, tanggal: hariIniWib(), catatan: '' });
+  const gaji = dariPayroll(d.kategori), sisa = d.jumlah - (d.dibayar ?? 0);
+  // sisa pesanan ditutup: yang ditawarkan hanya nilai buku yang datang
+  const b = d.pembelian, qty = b?.items.reduce((n, i) => n + i.qty, 0) ?? 0, datang = b?.items.reduce((n, i) => n + i.diterima, 0) ?? 0;
+  const nilai = b && b.items.every((i) => i.harga !== undefined) ? b.items.reduce((n, i) => n + i.diterima * i.harga!, 0) : null;
+  const [f, setF] = useState({ jumlah: String(b?.ditutup && nilai ? Math.min(sisa, nilai + (b.biaya_lain ?? 0)) : sisa), sumber: d.sumber as string, tanggal: hariIniWib(), catatan: '' });
   const [file, setFile] = useState<File | null>(null);
   return (
     <form className="card-lite stack" noValidate onSubmit={fm.submit(async () => {
@@ -78,8 +82,9 @@ function FormBayar({ d, onDone, onBatal }: { d: Rinci; onDone: () => void; onBat
       ui.toast(gagal ? `Pembayaran dicatat, tetapi notanya belum terkirim: ${gagal}` : `Uang keluar dicatat.${ketBuku(r)}`, gagal ? 'error' : 'ok'); onDone();
     })}>
       <h4 style={{ margin: 0 }}>Catat pembayaran</h4>
+      {b && datang < qty && <p className="notice" style={{ margin: 0 }}>{datang ? `Buku yang datang baru ${datang} dari ${qty}${nilai !== null ? `, senilai ${rp(nilai)}${b.biaya_lain ? ` di luar ongkir ${rp(b.biaya_lain)}` : ''}` : ''}.` : 'Bukunya belum ada yang datang.'} {b.ditutup ? 'Sisa pesanannya sudah ditutup.' : 'Cocokkan dengan nota penjual sebelum membayar.'}</p>}
       <div className="grid2">
-        <Field label="Jumlah yang dibayar (Rp) *" name="jumlah" hint={`Paling banyak ${rp(d.jumlah)}`} error={fm.errors.jumlah}><InputRupiah min={1} max={d.jumlah} required value={f.jumlah} onChange={(jumlah) => setF({ ...f, jumlah })} /></Field>
+        <Field label="Jumlah yang dibayar (Rp) *" name="jumlah" hint={gaji ? 'Gaji dan THR dibayar sekaligus' : `Paling banyak ${rp(sisa)}`} error={fm.errors.jumlah}><InputRupiah min={1} max={sisa} disabled={gaji} required value={f.jumlah} onChange={(jumlah) => setF({ ...f, jumlah })} /></Field>
         <Field label="Tanggal bayar *" name="tanggal" error={fm.errors.tanggal}><input type="date" required max={hariIniWib()} value={f.tanggal} onChange={(e) => setF({ ...f, tanggal: e.target.value })} /></Field>
         {semua && <Field label="Uangnya dari *" name="sumber" error={fm.errors.sumber}><select value={f.sumber} onChange={(e) => setF({ ...f, sumber: e.target.value })}>{SUMBER.filter(([k]) => !dariPayroll(d.kategori) || k !== 'loket').map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>}
         <Field label="Catatan" name="catatan" error={fm.errors.catatan}><input maxLength={300} value={f.catatan} onChange={(e) => setF({ ...f, catatan: e.target.value })} /></Field>
@@ -156,7 +161,7 @@ export function RincianPengeluaran({ id, onChanged, onUlang }: { id: string; onC
         <h3 style={{ margin: 0 }}>Uang keluar</h3>
         {d.bayar.map((b) => <div key={b.id} className="klaim-row"><div className="toolbar"><span>{b.dibatalkan ? <s>{rp(b.jumlah)}</s> : <strong>{rp(b.jumlah)}</strong>}, {SUMBER_KAS[b.sumber]}, {tgl(b.tanggal)} {b.dibatalkan && <span className="status cancelled">Dikoreksi</span>}{b.menunggu_koreksi && <span className="status pending">Koreksi menunggu</span>}<br />
           <small className="muted">{b.jumlah < 0 ? LABEL_KOREKSI[b.jenis_koreksi ?? ''] : `Dicatat ${b.dicatat_oleh ?? '-'}`}{b.catatan && `. ${b.catatan}`}{ketBuku(b) && `. Masuk buku ${tgl(b.tanggal_buku)}`}</small></span>
-          {d.boleh_koreksi && b.jumlah > 0 && !b.dibatalkan && !b.menunggu_koreksi && <button aria-expanded={buka === b.id} onClick={() => setBuka(buka === b.id ? null : b.id)}>Koreksi</button>}</div>
+          {d.boleh_koreksi && (b.jumlah > 0 || b.jenis_koreksi === 'uang_kembali') && !b.dibatalkan && !b.menunggu_koreksi && <button aria-expanded={buka === b.id} onClick={() => setBuka(buka === b.id ? null : b.id)}>Koreksi</button>}</div>
           {buka === b.id && <FormKoreksi u={{ id: b.id, jumlah: b.jumlah, cara: b.sumber, tanggal: b.tanggal, dari: 'pengeluaran' }} onDone={segar} onBatal={() => setBuka(null)} />}</div>)}
       </>}
       <Lampiran d={d} onChanged={() => setTick((t) => t + 1)} />

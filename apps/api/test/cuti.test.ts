@@ -112,8 +112,11 @@ describe('cuti siswa: tagihan', () => {
   });
   it('batal sebelum mulai: tagihan yang ikut dibatalkan dibuat lagi', async () => {
     const s = await siswa(); await tagih(s, bl(1));
+    await db.query(`UPDATE tagihan SET diskon = 50000, jumlah = jumlah - 50000, diskon_alasan = 'Beasiswa' WHERE siswa_id = $1`, [s.id]);
     const id = await setujui(s, bl(1));
     await api('post', `/api/cuti/siswa/${id}/batal`, s.k).expect(204);
+    // diskonnya ikut kembali
+    expect((await db.query(`SELECT diskon::int AS diskon, (jumlah_kotor - jumlah)::int AS beda, diskon_alasan FROM tagihan WHERE siswa_id = $1 AND NOT batal`, [s.id]))).toEqual([{ diskon: 50000, beda: 50000, diskon_alasan: 'Beasiswa' }]);
     expect((await tagihan(s)).filter((x) => !x.batal).map((x) => x.mulai)).toEqual([bl(1)]);
     await setujui(s, bl(2));
   });
