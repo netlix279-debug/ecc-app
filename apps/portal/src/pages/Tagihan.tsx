@@ -174,6 +174,8 @@ function DetailPanel({ id, canPay, isAdmin, onChanged, onKartu }: { id: string; 
   const lunasDibayar = d.dibayar > 0 && d.sisa <= 0;
   const bolehTutup = isAdmin && aktif && !diperiksa && d.dibayar > 0 && d.sisa > 0 && d.pembayaran.some((x) => x.jenis_koreksi === 'uang_kembali' && !x.dibatalkan);
   const bolehDiskon = isAdmin && aktif && !diperiksa && !lunasDibayar && (!paket || d.diskon > 0);
+  // tagihan gratis sudah memakai diskon penuh, jadi yang tersisa hanya menguranginya
+  const gratis = d.jumlah === 0 && d.diskon > 0, labelDiskon = gratis ? 'Kurangi diskon' : 'Diskon / beasiswa';
   const pilih = (b: Buka) => { [pay, disk, cancel, tutup].forEach((x) => x.clear()); setBuka(buka === b ? null : b); };
   const tombol = (b: Buka, label: string, kelas = '') => <button className={kelas} aria-expanded={buka === b} onClick={() => pilih(b)}>{label}</button>;
   return (
@@ -193,7 +195,7 @@ function DetailPanel({ id, canPay, isAdmin, onChanged, onKartu }: { id: string; 
       <div className="actions">
         {bolehBayar && tombol('bayar', 'Catat pembayaran', 'primary')}
         {bolehUbah && tombol('ubah', 'Ubah tagihan')}
-        {bolehDiskon && tombol('diskon', 'Diskon / beasiswa')}
+        {bolehDiskon && tombol('diskon', labelDiskon)}
         {bolehTutup && tombol('tutup', 'Tutup sisa')}
         {onKartu && <button onClick={() => onKartu(d.siswa_id)}>Kartu bayaran</button>}
         {bolehUbah && tombol('batal', 'Batalkan tagihan', 'danger')}
@@ -221,9 +223,9 @@ function DetailPanel({ id, canPay, isAdmin, onChanged, onKartu }: { id: string; 
         <form className="card-lite stack" noValidate onSubmit={disk.submit(async () => {
           await api(`/keuangan/tagihan/${id}/diskon`, { method: 'POST', body: JSON.stringify({ diskon: Number(dk.diskon || 0), alasan: dk.alasan }) }); done('Diskon disimpan.');
         })}>
-          <h4 style={{ margin: 0 }}>Diskon / beasiswa</h4>
+          <h4 style={{ margin: 0 }}>{labelDiskon}</h4>
           <div className="grid2">
-            <Field label="Nominal diskon (Rp)" name="diskon" hint={d.dibayar > 0 ? `Paling banyak ${rp(d.jumlah_kotor - d.dibayar)}. Setelah tagihan lunas, diskon tidak bisa diubah lagi.` : undefined} error={disk.errors.diskon}><InputRupiah value={dk.diskon} onChange={(diskon) => setDk({ ...dk, diskon })} /></Field>
+            <Field label="Nominal diskon (Rp)" name="diskon" hint={d.dibayar > 0 ? `Paling banyak ${rp(d.jumlah_kotor - d.dibayar)}. Setelah tagihan lunas, diskon tidak bisa diubah lagi.` : gratis ? `Tagihan ini gratis karena diskonnya penuh, ${rp(d.jumlah_kotor)}. Isi angka yang lebih kecil bila siswa harus membayar.` : undefined} error={disk.errors.diskon}><InputRupiah value={dk.diskon} onChange={(diskon) => setDk({ ...dk, diskon })} /></Field>
             <Field label="Alasan" name="alasan" hint="Hanya terlihat oleh staf, tidak oleh siswa." error={disk.errors.alasan}><input value={dk.alasan} onChange={(e) => setDk({ ...dk, alasan: e.target.value })} placeholder="mis. Beasiswa prestasi" /></Field>
           </div>
           {disk.error && <p className="error" role="alert">{disk.error}</p>}

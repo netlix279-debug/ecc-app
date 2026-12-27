@@ -16,7 +16,7 @@ import { klaimRoutes } from './klaim';
 import { cakupan, kartuBayaran } from './kartu';
 import { bulanCuti } from '../cuti/tagihan';
 import { BULAN, bukuUntuk, createPaketPrivat, jualBuku, KWITANSI_SQL, SISA_DITUTUP, tolakBilaAdaKabar, createCourseFee, createCourseFeeBulanan, defaultPeriode, findTarif, gantiLevel, hadirSejakMulai, isPlacement, masihGratis, aturDiskon, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, privatDibeli, privatSisa, privatTerpakai, TAGIHAN_SEDIKIT_SQL, TAGIHAN_SQL, tanggalDaftar, TIPE_LABEL, type Enr } from './service';
-import { assertLevelsValid } from '../siswa/service';
+import { assertLevelsValid, siswaHarusAktif } from '../siswa/service';
 
 const idSchema = z.guid();
 const tipeSchema = z.enum(TIPE_BAYAR);
@@ -48,10 +48,11 @@ export function keuanganRoutes(db: Db) {
   /** Program siswa (enrollment `e`) yang boleh ditagih pengguna ini. */
   const enrDitagih = (req: Request, args: unknown[]) => { const b = batas(actorOf(req), scopesOf(actorOf(req).roles, 'tagihan', 'create'), args, { program: 'e.program_id' }); return b ? `AND ${b}` : ''; };
   /** Enrollment yang boleh ditagih, dengan syarat tambahan atas `e`. */
-  async function cekEnrollment(req: Request, eid: string, syarat = `e.status = 'active'`) {
+  async function cekEnrollment(req: Request, eid: string, syarat = 'true') {
     const args: unknown[] = [eid];
-    const [e] = await db.query<{ program_id: number; level_id: string; siswa_id: string }>(`SELECT e.program_id, e.level_id, e.siswa_id FROM enrollment e WHERE e.id = $1 AND ${syarat} ${enrDitagih(req, args)}`, args);
+    const [e] = await db.query<{ program_id: number; level_id: string; siswa_id: string; siswa_status: string }>(`SELECT e.program_id, e.level_id, e.siswa_id, (SELECT s.status FROM siswa s WHERE s.id = e.siswa_id) AS siswa_status FROM enrollment e WHERE e.id = $1 AND e.status = 'active' AND ${syarat} ${enrDitagih(req, args)}`, args);
     if (!e) throw new AppError(404, 'NOT_FOUND', 'Program aktif siswa tidak ditemukan.');
+    siswaHarusAktif(e.siswa_status);
     return e;
   }
 

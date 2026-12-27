@@ -17,7 +17,7 @@ interface Item {
 const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
 
 /** Biaya per siswa: diskon course fee (melekat ke program siswa, berlaku seterusnya) dan penetapan / kenaikan level beserta pilihan bukunya. */
-export default function BiayaSiswa({ siswaId, version, onChanged }: { siswaId: string; version: number; onChanged: () => void }) {
+export default function BiayaSiswa({ siswaId, siswaAktif, version, onChanged }: { siswaId: string; siswaAktif: boolean; version: number; onChanged: () => void }) {
   const [items, setItems] = useState<Item[] | null>(null);
   const [canDiskon, setCanDiskon] = useState(false);
   const [error, setError] = useState('');
@@ -28,13 +28,14 @@ export default function BiayaSiswa({ siswaId, version, onChanged }: { siswaId: s
   return (
     <div className="stack">
       <h3>Biaya siswa</h3>
+      {!siswaAktif && <p className="muted" style={{ margin: 0 }}>Siswa ini nonaktif, jadi diskon dan levelnya tidak bisa diubah sebelum diaktifkan lagi.</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      {items.map((it) => <Kartu key={it.id} siswaId={siswaId} it={it} canDiskon={canDiskon} reload={async () => { await load(); onChanged(); }} />)}
+      {items.map((it) => <Kartu key={it.id} siswaId={siswaId} siswaAktif={siswaAktif} it={it} canDiskon={canDiskon} reload={async () => { await load(); onChanged(); }} />)}
     </div>
   );
 }
 
-function Kartu({ siswaId, it, canDiskon, reload }: { siswaId: string; it: Item; canDiskon: boolean; reload: () => Promise<void> }) {
+function Kartu({ siswaId, siswaAktif, it, canDiskon, reload }: { siswaId: string; siswaAktif: boolean; it: Item; canDiskon: boolean; reload: () => Promise<void> }) {
   const [edit, setEdit] = useState(false);
   const [f, setF] = useState({ diskon: String(it.diskon), alasan: it.alasan ?? '' });
   const [level, setLevel] = useState(it.level_id);
@@ -70,7 +71,7 @@ function Kartu({ siswaId, it, canDiskon, reload }: { siswaId: string; it: Item; 
           <Field label="Mulai ditagih bulan" name="periode" error={fl.errors.periode} hint="Dibuat sebagai tagihan bulanan. Untuk membayar paket, batalkan tagihan ini lalu buat tagihan paket."><input type="month" required value={periode} onChange={(e) => setPeriode(e.target.value)} /></Field>
           {fl.error && <p className="error" role="alert">{fl.error}</p>}
           <div className="actions"><button className="primary" disabled={fl.busy}>Buat tagihan pertama</button><button type="button" onClick={() => { fl.clear(); setLanjut(false); }}>Batal</button></div>
-        </form> : <div className="actions"><button onClick={() => setLanjut(true)}>Lanjut berbayar</button></div>}
+        </form> : siswaAktif && <div className="actions"><button onClick={() => setLanjut(true)}>Lanjut berbayar</button></div>}
       </div>}
       {it.placement ? <p className="muted">Level masih Placement Test. Tetapkan level setelah tes untuk menagih biaya kursus dan buku.</p> : (
         <dl className="kv">
@@ -85,7 +86,7 @@ function Kartu({ siswaId, it, canDiskon, reload }: { siswaId: string; it: Item; 
           <div><dt>Buku level ini</dt><dd>{it.buku.length ? it.buku.map((b) => `${b.judul}${b.ditagih ? ' (sudah ditagihkan)' : ''}`).join(', ') : '-'}</dd></div>
         </dl>
       )}
-      {!it.placement && !it.gratis && !it.privat && canDiskon && (edit ? (
+      {siswaAktif && !it.placement && !it.gratis && !it.privat && canDiskon && (edit ? (
         <form className="stack" onSubmit={simpan} noValidate>
           <Field label="Diskon biaya kursus (Rp per bulan)" name="diskon" error={fm.errors.diskon} hint="0 untuk menghapus diskon. Hanya memotong tagihan bulanan, tidak untuk paket. Tidak mengubah tagihan yang sudah dibuat.">
             <InputRupiah max={it.tarif ?? undefined} value={f.diskon} onChange={(diskon) => setF({ ...f, diskon })} />
@@ -97,15 +98,15 @@ function Kartu({ siswaId, it, canDiskon, reload }: { siswaId: string; it: Item; 
           <div className="actions"><button className="primary" disabled={fm.busy}>Simpan</button><button type="button" onClick={() => { fm.clear(); setEdit(false); }}>Batal</button></div>
         </form>
       ) : <div className="actions"><button onClick={() => setEdit(true)}>Atur diskon</button></div>)}
-      {it.privat && it.privat_belum_lunas !== null && <p className="muted">Paket berikutnya bisa ditagihkan setelah paket ini lunas.</p>}
-      {it.privat && <div className="actions">
+      {siswaAktif && it.privat && it.privat_belum_lunas !== null && <p className="muted">Paket berikutnya bisa ditagihkan setelah paket ini lunas.</p>}
+      {siswaAktif && it.privat && <div className="actions">
         {it.privat_belum_lunas === null && it.tarif_privat !== null && <button className={it.privat_sisa <= 2 ? 'primary' : ''} onClick={beli}>Tagihkan paket berikutnya</button>}
         {!it.level_privat && <button onClick={jadiBiasa}>Jadikan kelas biasa</button>}
       </div>}
-      <div className="actions">
+      {siswaAktif && <div className="actions">
         <select aria-label={`Level ${it.program}`} value={level} onChange={(e) => setLevel(e.target.value)}>{it.levels.map((l) => <option key={l.id} value={l.id}>{l.nama}</option>)}</select>
         <button disabled={level === it.level_id} onClick={() => setGanti(true)}>{it.placement ? 'Tetapkan level' : 'Naik / ubah level'}</button>
-      </div>
+      </div>}
       {ganti && <GantiLevel enrollmentId={it.id} levelId={level} levelNama={it.levels.find((l) => l.id === level)?.nama ?? ''} onClose={() => setGanti(false)} onDone={async () => { setGanti(false); await reload(); }} />}
     </div>
   );

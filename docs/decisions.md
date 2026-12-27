@@ -492,6 +492,9 @@ Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan 
 - Ujian: program terkunci setelah ada peserta. Mengubah biaya atau menonaktifkan ujian harus memilih `tagihan: ikut | tetap` bila ada yang belum dibayar; yang sudah dibayar tidak pernah berubah. Mengaktifkan lagi memulihkan tagihan yang dibatalkan karena itu. Peserta yang uangnya masih ada di tagihan tidak bisa dikeluarkan.
 - Siswa berhenti atau nonaktif: tagihan biaya kursus bulan sesudah bulan ini yang belum dibayar ditawarkan untuk dibatalkan, sebatas hak keringanan programnya. Tagihan sampai bulan berjalan tetap.
 - Pembelian buku yang uangnya kembali penuh ditutup sendiri, dan dibuka lagi bila uang kembalinya dibatalkan. Urutan kunci: `pembelian_buku`, lalu `pengeluaran`.
+- Level, jadwal, diskon, gratis, dan program baru hanya bisa diubah selama siswa dan programnya aktif (`siswaHarusAktif`). Menghentikan program siswa nonaktif tetap boleh. Program yang sudah berhenti tidak diubah; siswa yang ikut lagi ditambahkan programnya.
+- Tanggal ujian terkunci setelah ada nilai. Bila tanggalnya salah, nilainya dikosongkan dulu.
+- Tagihan yang gratis karena diskon penuh menampilkan "Kurangi diskon", bukan "Diskon / beasiswa".
 
 ## Akun guru, data guru, dan data gaji (2026-12-27, tanpa migrasi)
 - Disetujui pemilik: data guru diisi sekali. Nama dan email akun mengikuti master guru setelah perubahannya disetujui (`syncGuruAccount`), jadi nama tidak bisa diubah dari Profil atau Akun pengguna. Akun yang juga SA, Principal, atau HR & Keuangan hanya ikut berubah bila SA yang menyetujui.

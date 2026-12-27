@@ -9,7 +9,7 @@ import { h } from '../../core/http';
 import { likePattern, MAKS_UNDUH, offsetOf, paged, pageQuery, tanpaJumlah } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import { batas, bolehProgram, siswaLengkap, siswaScopeSql, tahuJumlahSiswa } from '../../core/scope';
-import { assertLevelsValid, biodataSchema, emailTaken, validateBiodata } from './service';
+import { assertLevelsValid, biodataSchema, emailTaken, siswaHarusAktif, validateBiodata } from './service';
 import { batalkanMendatang, tagihanMendatang, cekTarifPrivat, gantiLevel, hadirSejakMulai, jatahGratis, levelPrivat, masihGratis, privatHampirHabis } from '../keuangan/service';
 import { namaResmi } from '../sekolah/service';
 import { daftarUlangBilaPerlu } from '../cuti/service';
@@ -174,7 +174,7 @@ export function siswaRoutes(db: Db) {
   r.post('/:id/enrollments', authorize('siswa', 'update'), h(async (req, res) => {
     needWrite(req);
     const id = idSchema.parse(req.params.id);
-    await load(req, id);
+    siswaHarusAktif((await load(req, id)).status);
     const b = z.object({ program_id: z.number().int().positive(), level_id: z.guid(), gratis: z.boolean().optional(), alasan }).parse(req.body);
     cekProgram(req, b.program_id);
     cekGratis(req, b);
@@ -191,8 +191,9 @@ export function siswaRoutes(db: Db) {
 
   /** Jadwal yang diikuti siswa untuk satu program aktif, beserta pilihan jadwal di levelnya. */
   async function enrollmentAktif(req: Request, eid: string) {
-    const [e] = await db.query<{ program_id: number; level_id: string; privat: boolean }>(`SELECT program_id, level_id, privat FROM enrollment WHERE id = $1 AND status = 'active'`, [eid]);
+    const [e] = await db.query<{ program_id: number; level_id: string; privat: boolean; siswa_status: string }>(`SELECT e.program_id, e.level_id, e.privat, s.status AS siswa_status FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE e.id = $1 AND e.status = 'active'`, [eid]);
     if (!e || !bolehProgram(actorOf(req), 'siswa', 'update', e.program_id)) throw new AppError(404, 'NOT_FOUND', 'Program aktif siswa tidak ditemukan.');
+    siswaHarusAktif(e.siswa_status);
     return e;
   }
   r.get('/enrollments/:eid/jadwal', authorize('siswa', 'update'), h(async (req, res) => {
@@ -220,8 +221,13 @@ export function siswaRoutes(db: Db) {
     const eid = idSchema.parse(req.params.eid);
     const b = z.object({ level_id: z.guid().optional(), status: z.enum(['active', 'selesai', 'berhenti']).optional(), gratis: z.boolean().optional(), alasan, batalkan_tagihan: z.boolean().optional() }).strict().parse(req.body);
     cekGratis(req, b);
-    const [cur] = await db.query<{ program_id: number; status: string; siswa_id: string }>('SELECT program_id, status, siswa_id FROM enrollment WHERE id = $1', [eid]);
+    const [cur] = await db.query<{ program_id: number; status: string; siswa_id: string; siswa_status: string }>('SELECT e.program_id, e.status, e.siswa_id, s.status AS siswa_status FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE e.id = $1', [eid]);
     if (!cur || !bolehProgram(actorOf(req), 'siswa', 'update', cur.program_id)) throw new AppError(404, 'NOT_FOUND', 'Enrollment tidak ditemukan.');
+    // menghentikan program tetap boleh; perubahan lain hanya untuk siswa dan program yang aktif
+    if (b.status === 'active' || b.level_id || b.gratis !== undefined) {
+      siswaHarusAktif(cur.siswa_status);
+      if (cur.status !== 'active' && b.status !== 'active') throw conflict('Program ini sudah tidak aktif, jadi datanya tidak bisa diubah. Tambahkan programnya lagi bila siswa ikut kembali.');
+    }
     if (b.level_id) await assertLevelsValid(db, [{ program_id: cur.program_id, level_id: b.level_id }]);
     if (b.status === 'active' && cur.status !== 'active') {
       const [dup] = await db.query(`SELECT 1 FROM enrollment WHERE siswa_id = $1 AND program_id = $2 AND status = 'active'`, [cur.siswa_id, cur.program_id]);
