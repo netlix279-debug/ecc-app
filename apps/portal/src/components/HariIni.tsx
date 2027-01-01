@@ -11,6 +11,7 @@ import { Stat } from './Grafik';
 import PerluDikerjakan from './PerluDikerjakan';
 
 interface Isi {
+  siswa_bertagihan: { siswa_id: string; nama: string; no_induk: string; program: string; level: string; jam_mulai: string; tagihan: number; sisa: number | null }[] | null;
   uang_hari_ini: { total: number; jumlah: number; per_metode: { nama: string; total: number }[] } | null;
   ujian_dekat: { id: string; nama: string; program: string; level: string | null; tanggal: string; jam: string | null; ruang: string | null; peserta: number }[] | null;
   pendaftaran: { menunggu: number; revisi: number; /** null = rekap bulanan bukan untuk peran ini */ disetujui_bulan_ini: number | null } | null;
@@ -31,12 +32,14 @@ export default function HariIni() {
   const { allowed, hasRole } = auth;
   const [d, setD] = useState<Isi | null>(null);
   const [semua, setSemua] = useState(false);
+  const [semuaTagih, setSemuaTagih] = useState(false);
   const muat = useCallback(() => { api<Isi>('/dashboard/ringkasan').then(setD).catch(() => {}); }, []);
   useEffect(muat, [muat]);
-  useRealtime(['keuangan', 'tutup-buku', 'registrasi', 'absensi', 'pertemuan', 'master', 'ujian'], muat);
+  useRealtime(['siswa', 'keuangan', 'tutup-buku', 'registrasi', 'absensi', 'pertemuan', 'master', 'ujian'], muat);
   const uang = d?.uang_hari_ini, daftar = d?.pendaftaran, kelas = d?.kelas_hari_ini, ujian = d?.ujian_dekat;
   const absensi = allowed('absensi', 'read'), mengisi = allowed('absensi', 'update');
   const guru = hasRole('Guru');
+  const tagih = d?.siswa_bertagihan;
   const angka = [
     uang && <Stat key="u" label="Uang diterima hari ini" ke="/tagihan?tab=kwitansi" value={rp(uang.total)} hint={uang.per_metode.length ? uang.per_metode.map((m) => `${METODE_LABEL[m.nama as MetodeBayar] ?? m.nama} ${rp(m.total)}`).join(', ') : 'belum ada pembayaran'} />,
     !!kelas?.length && <Stat key="k" label="Kelas hari ini sudah diabsen" ke={absensi && '/absensi'} value={`${kelas.filter((k) => k.terisi).length} dari ${kelas.length}`} />,
@@ -60,6 +63,16 @@ export default function HariIni() {
                   return <li key={k.jadwal_id}>{absensi ? <Link to={mengisi ? `/absensi?jadwal=${k.jadwal_id}&tanggal=${tanggal}` : '/absensi'}>{isi}</Link> : isi}</li>;
                 })}</ul>}
               {kelas.length > BANYAK && <div><button onClick={() => setSemua(!semua)}>{semua ? 'Tampilkan lebih sedikit' : `Tampilkan semua (${kelas.length})`}</button></div>}
+            </section>
+          )}
+          {tagih && (
+            <section className="panel stack">
+              <h2 style={{ margin: 0 }}>Siswa hari ini yang punya tagihan</h2>
+              {tagih.length === 0 ? <p className="muted" style={{ margin: 0 }}>Tidak ada siswa berkelas hari ini yang punya tagihan belum lunas.</p>
+                : <ul className="kelas-list tautan">{(semuaTagih ? tagih : tagih.slice(0, BANYAK)).map((x) => (
+                  <li key={x.siswa_id + x.program}><Link to={`/siswa?q=${encodeURIComponent(x.no_induk)}`}><div><strong>{x.nama}</strong><span>{x.jam_mulai}, {x.program} {x.level}, {x.tagihan} tagihan</span></div>{x.sisa !== null && <b className="nw">{rp(x.sisa)}</b>}</Link></li>
+                ))}</ul>}
+              {tagih.length > BANYAK && <div><button onClick={() => setSemuaTagih(!semuaTagih)}>{semuaTagih ? 'Tampilkan lebih sedikit' : `Tampilkan semua (${tagih.length})`}</button></div>}
             </section>
           )}
           {!!ujian?.length && auth.user?.jenis_ujian?.length !== 0 && (

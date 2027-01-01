@@ -6,7 +6,7 @@ import { pesertaJadwal, sedangCuti } from '../siswa/jadwal';
 const WIB = `(now() AT TIME ZONE 'Asia/Jakarta')::date`;
 
 /** Potongan SQL: tanggal `t` jatuh pada libur yang aktif. */
-const libur = (t: string) => `EXISTS (SELECT 1 FROM kegiatan k WHERE k.jenis = 'libur' AND k.aktif AND ${t} BETWEEN k.tanggal_mulai AND k.tanggal_selesai)`;
+export const libur = (t: string) => `EXISTS (SELECT 1 FROM kegiatan k WHERE k.jenis = 'libur' AND k.aktif AND ${t} BETWEEN k.tanggal_mulai AND k.tanggal_selesai)`;
 
 /**
  * Guru yang sudah mengajar pada tanggal dan jam tertentu: lewat jadwalnya sendiri (kecuali pertemuan itu sedang digantikan atau ditiadakan)

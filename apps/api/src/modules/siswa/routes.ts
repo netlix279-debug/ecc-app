@@ -1,4 +1,5 @@
 import { can, scopesOf, WALI_HUBUNGAN, type Role } from '@ecc/shared';
+import { pertemuanSejakMulai } from '../keuangan/coding';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
@@ -10,7 +11,7 @@ import { likePattern, MAKS_UNDUH, offsetOf, paged, pageQuery, tanpaJumlah } from
 import { authorize } from '../../core/rbac';
 import { batas, bolehProgram, siswaLengkap, siswaScopeSql, tahuJumlahSiswa } from '../../core/scope';
 import { assertLevelsValid, biodataSchema, emailTaken, siswaHarusAktif, validateBiodata } from './service';
-import { batalkanMendatang, tagihanMendatang, cekTarifPrivat, gantiLevel, hadirSejakMulai, jatahGratis, levelPrivat, masihGratis, privatHampirHabis } from '../keuangan/service';
+import { batalkanMendatang, tagihanMendatang, cekTarifPrivat, gantiLevel, jatahGratis, levelPrivat, masihGratis, privatHampirHabis } from '../keuangan/service';
 import { namaResmi } from '../sekolah/service';
 import { daftarUlangBilaPerlu } from '../cuti/service';
 import { metodeBayar, parseSebagian } from '../../core/validators';
@@ -53,7 +54,7 @@ export function siswaRoutes(db: Db) {
     const w: string[] = [];
     const sc = siswaScopeSql(req, 's', args);
     if (sc) w.push(sc);
-    if (status === 'gratis_habis') w.push(`s.status = 'active' AND EXISTS (SELECT 1 FROM enrollment e WHERE e.siswa_id = s.id AND e.status = 'active' AND ${masihGratis('e')} AND ${hadirSejakMulai('e')} >= e.pertemuan_gratis ${enrTampil(req, args)})`);
+    if (status === 'gratis_habis') w.push(`s.status = 'active' AND EXISTS (SELECT 1 FROM enrollment e WHERE e.siswa_id = s.id AND e.status = 'active' AND ${masihGratis('e')} AND ${pertemuanSejakMulai('e')} >= e.pertemuan_gratis ${enrTampil(req, args)})`);
     else if (status === 'privat_habis') w.push(`s.status = 'active' AND EXISTS (SELECT 1 FROM enrollment e WHERE e.siswa_id = s.id AND e.status = 'active' AND ${privatHampirHabis('e')} ${enrTampil(req, args)})`);
     else if (status !== 'all') { args.push(status); w.push(`s.status = $${args.length}`); }
     const lengkap = () => siswaLengkap(actorOf(req), req.scopes!, 's', args);

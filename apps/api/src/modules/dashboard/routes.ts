@@ -1,4 +1,5 @@
 import { approverPerProgram, can, canApproveOwn, isApprover, PORTAL_ROLES, scopesOf, type ApprovalObject, type Module, type Scope } from '@ecc/shared';
+import { pertemuanSejakMulai } from '../keuangan/coding';
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate } from '../../core/authenticate';
@@ -15,8 +16,10 @@ import { listApprovable } from '../approval/engine';
 import { batasPutusPegawai } from '../cuti/routes';
 import { antreanPengeluaran } from '../kas/pengeluaran';
 import { belumDitutup, PENGELUARAN_BULANAN, tutupSampai } from '../kas/service';
-import { hadirSejakMulai, masihGratis, privatHampirHabis, TAGIHAN_SEDIKIT_SQL } from '../keuangan/service';
+import { masihGratis, privatHampirHabis, TAGIHAN_SEDIKIT_SQL } from '../keuangan/service';
 import { antreanPayroll } from '../payroll/routes';
+import { siswaBertagihanHariIni } from './hari-ini';
+import { laporanSiswaRoutes } from './siswa-laporan';
 import { sedangCuti } from '../siswa/jadwal';
 import { jumlahTanpaPengganti } from '../cuti/service';
 import { getSetting } from '../siswa/service';
@@ -200,9 +203,11 @@ export function dashboardRoutes(db: Db) {
       return (await pertemuanAntara(db, batasJadwal(auth, luas), hari, hari)).filter((x) => !x.libur && !x.ditiadakan)
         .map((x) => ({ jadwal_id: x.jadwal_id, jam_mulai: x.jam_mulai, jam_selesai: x.jam_selesai, program: x.program, level: x.level, guru: x.guru, ruang: x.ruang, siswa: x.siswa, terisi: x.terisi }));
     });
-    const [uang_hari_ini, ujian_dekat, siswa_per_level, daftar, kelas_hari_ini] = await Promise.all([uang, ujian, perLevel, pendaftaran, kelas]);
-    res.json({ uang_hari_ini, ujian_dekat, siswa_per_level, pendaftaran: daftar, kelas_hari_ini });
+    const [uang_hari_ini, ujian_dekat, siswa_per_level, daftar, kelas_hari_ini, siswa_bertagihan] = await Promise.all([uang, ujian, perLevel, pendaftaran, kelas, siswaBertagihanHariIni(db, auth)]);
+    res.json({ uang_hari_ini, ujian_dekat, siswa_per_level, pendaftaran: daftar, kelas_hari_ini, siswa_bertagihan });
   }));
+
+  laporanSiswaRoutes(db, r);
 
   /** Jumlah pekerjaan yang menunggu tindakan pengguna ini (untuk badge menu dan kartu "Perlu tindakan"). Hanya yang benar-benar boleh ia putuskan. */
   r.get('/antrean', h(async (req, res) => {
@@ -237,7 +242,7 @@ export function dashboardRoutes(db: Db) {
       registrasi: await hitung('registrasi_siswa', (args) => `SELECT count(*)::int AS n FROM registrasi r WHERE r.status = 'pending' ${bukanSendiri('registrasi_siswa', 'r.requested_by', args)}
         ${approverPerProgram(a.roles, 'registrasi_siswa') ? `AND NOT EXISTS (SELECT 1 FROM registrasi_program rp WHERE rp.registrasi_id = r.id AND rp.program_id <> ALL (${milikProgram(args)}))` : ''}`),
       approval: isApprover(a.roles, 'buku') ? (await listApprovable(db, a)).total : 0,
-      gratis_habis: await enrollmentPerlu(`${masihGratis('e')} AND ${hadirSejakMulai('e')} >= e.pertemuan_gratis`),
+      gratis_habis: await enrollmentPerlu(`${masihGratis('e')} AND ${pertemuanSejakMulai('e')} >= e.pertemuan_gratis`),
       privat_habis: await enrollmentPerlu(privatHampirHabis('e')),
       tarif: await hitung('tarif', (args) => `SELECT count(*)::int AS n FROM tarif_usulan WHERE status = 'pending' ${bukanSendiri('tarif', 'requested_by', args)}`),
       perubahan_siswa: await hitung('ubah_data_siswa', (args) => `SELECT count(*)::int AS n FROM siswa_perubahan c JOIN siswa s ON s.id = c.siswa_id WHERE c.status = 'pending' AND ${siswaDiurus(args)}`),

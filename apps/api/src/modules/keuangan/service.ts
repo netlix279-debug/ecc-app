@@ -70,8 +70,6 @@ export async function findTarif(db: Db, programId: number, levelId: string, tipe
 
 /** Enrollment `e` masih memakai pertemuan gratis, jadi biaya kursusnya belum ditagih. */
 export const masihGratis = (e: string) => `(${e}.pertemuan_gratis IS NOT NULL AND ${e}.berbayar_sejak IS NULL)`;
-/** Pertemuan yang sudah dihadiri siswa di program enrollment `e` sejak mulai. Izin, sakit, dan alpa tidak mengurangi jatah. */
-export const hadirSejakMulai = (e: string) => `(SELECT count(*)::int FROM absensi ab JOIN jadwal ja ON ja.id = ab.jadwal_id WHERE ab.siswa_id = ${e}.siswa_id AND ja.program_id = ${e}.program_id AND ab.status = 'hadir' AND ab.tanggal >= ${e}.mulai)`;
 
 /** Pertemuan privat yang sudah dibeli enrollment `e`, termasuk paket yang belum lunas (tagihannya ditagih seperti biasa). */
 export const privatDibeli = (e: string) => `(SELECT coalesce(sum(tp.pertemuan), 0)::int FROM tagihan tp WHERE tp.enrollment_id = ${e}.id AND NOT tp.batal)`;

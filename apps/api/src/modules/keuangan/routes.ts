@@ -1,4 +1,5 @@
 import { can, canCreateRequest, canDecide, isApprover, JENIS_TARIF, labelTarif, PRIVAT, PRIVAT_SISA_INGAT, scopesOf, TIPE_BAYAR, TIPE_DAFTAR } from '@ecc/shared';
+import { pertemuanSejakMulai } from './coding';
 import { Router, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
@@ -15,7 +16,7 @@ import { koreksiRoutes } from '../kas/koreksi';
 import { klaimRoutes } from './klaim';
 import { cakupan, kartuBayaran } from './kartu';
 import { bulanCuti } from '../cuti/tagihan';
-import { BULAN, bukuUntuk, createPaketPrivat, jualBuku, KWITANSI_SQL, SISA_DITUTUP, tolakBilaAdaKabar, createCourseFee, createCourseFeeBulanan, defaultPeriode, findTarif, gantiLevel, hadirSejakMulai, isPlacement, masihGratis, aturDiskon, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, privatDibeli, privatSisa, privatTerpakai, TAGIHAN_SEDIKIT_SQL, TAGIHAN_SQL, tanggalDaftar, TIPE_LABEL, type Enr } from './service';
+import { BULAN, bukuUntuk, createPaketPrivat, jualBuku, KWITANSI_SQL, SISA_DITUTUP, tolakBilaAdaKabar, createCourseFee, createCourseFeeBulanan, defaultPeriode, findTarif, gantiLevel, isPlacement, masihGratis, aturDiskon, createUjianTagihan, kunciTagihan, nextNomor, periksaPilihanBuku, pilihanBukuSchema, privatDibeli, privatSisa, privatTerpakai, TAGIHAN_SEDIKIT_SQL, TAGIHAN_SQL, tanggalDaftar, TIPE_LABEL, type Enr } from './service';
 import { assertLevelsValid, siswaHarusAktif } from '../siswa/service';
 
 const idSchema = z.guid();
@@ -574,7 +575,7 @@ export function keuanganRoutes(db: Db) {
     await cekSiswa(db, req, id);
     const args: unknown[] = [id];
     const enrs = await db.query<any>(
-      `SELECT e.id, e.program_id, e.level_id, e.gratis, e.diskon_cf::float8 AS diskon, e.diskon_cf_alasan AS alasan, ${masihGratis('e')} AS masa_gratis, e.pertemuan_gratis, ${hadirSejakMulai('e')} AS hadir,
+      `SELECT e.id, e.program_id, e.level_id, e.gratis, e.diskon_cf::float8 AS diskon, e.diskon_cf_alasan AS alasan, ${masihGratis('e')} AS masa_gratis, e.pertemuan_gratis, ${pertemuanSejakMulai('e')} AS hadir,
               e.privat, l.privat AS level_privat, ${privatDibeli('e')} AS privat_dibeli, ${privatTerpakai('e')} AS privat_terpakai, ${privatSisa('e')} AS privat_sisa, ${PAKET_BELUM_LUNAS} AS privat_belum_lunas, p.name AS program, l.nama AS level
          FROM enrollment e JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id
         WHERE e.siswa_id = $1 AND e.status = 'active' ${enrDitagih(req, args)} ORDER BY p.id`, args);

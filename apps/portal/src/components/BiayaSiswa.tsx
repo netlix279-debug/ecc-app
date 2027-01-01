@@ -66,7 +66,7 @@ function Kartu({ siswaId, siswaAktif, it, canDiskon, reload }: { siswaId: string
     <div className="card-lite">
       <p><strong>{it.program}</strong> - {it.level}{tandaPrivat(it.privat, it.level) && <span className="badge">privat</span>}{it.gratis && <span className="badge">gratis</span>}</p>
       {it.masa_gratis && !it.privat && <div className="stack">
-        <p style={{ margin: 0 }}>Pertemuan gratis terpakai <strong>{Math.min(it.hadir, it.pertemuan_gratis!)} dari {it.pertemuan_gratis}</strong>. {it.hadir >= it.pertemuan_gratis! ? 'Jatahnya sudah habis. Lanjutkan berbayar, atau hentikan programnya di tab Program dan jadwal.' : 'Biaya kursus belum ditagih.'}</p>
+        <p style={{ margin: 0 }}>Pertemuan gratis terpakai <strong>{Math.min(it.hadir, it.pertemuan_gratis!)} dari {it.pertemuan_gratis}</strong>. {it.hadir >= it.pertemuan_gratis! ? 'Jatahnya sudah habis. Lanjutkan berbayar, atau hentikan programnya di tab Program dan jadwal.' : 'Biaya kursus belum ditagih; tagihannya dibuat otomatis setelah jatahnya habis.'}</p>
         {lanjut ? <form className="stack" onSubmit={berbayar} noValidate>
           <Field label="Mulai ditagih bulan" name="periode" error={fl.errors.periode} hint="Dibuat sebagai tagihan bulanan. Untuk membayar paket, batalkan tagihan ini lalu buat tagihan paket."><input type="month" required value={periode} onChange={(e) => setPeriode(e.target.value)} /></Field>
           {fl.error && <p className="error" role="alert">{fl.error}</p>}
