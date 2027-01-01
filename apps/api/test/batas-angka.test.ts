@@ -62,8 +62,9 @@ describe('batas angka', () => {
 describe('urutan daftar', () => {
   it('tagihan: terbaru di atas; saat menagih, yang paling lama terlambat di atas', async () => {
     const siswa = (await one(`SELECT id FROM siswa WHERE no_induk = 'U-0'`)).id;
-    for (const [n, tempo, batal] of [['akan', 5, false], ['batal', -90, true], ['lama', -40, false], ['baru', -3, false], ['lunas', -60, false]] as const) {
-      const id = (await one(`INSERT INTO tagihan (nomor, siswa_id, jenis, deskripsi, jumlah_kotor, jumlah, jatuh_tempo, batal) VALUES ($1,$2,'lainnya',$1,1000,1000,$3,$4) RETURNING id`, [n, siswa, geser(tempo), batal])).id;
+    // waktu dibuat diisi sendiri: jam basis data uji hanya sampai milidetik, jadi bisa kembar
+    for (const [n, tempo, batal, dibuat] of [['akan', 5, false, -5], ['batal', -90, true, -4], ['lama', -40, false, -3], ['baru', -3, false, -2], ['lunas', -60, false, -1]] as const) {
+      const id = (await one(`INSERT INTO tagihan (nomor, siswa_id, jenis, deskripsi, jumlah_kotor, jumlah, jatuh_tempo, batal, created_at) VALUES ($1,$2,'lainnya',$1,1000,1000,$3,$4,$5) RETURNING id`, [n, siswa, geser(tempo), batal, geser(dibuat)])).id;
       if (n === 'lunas') await ctx.db.query(`INSERT INTO pembayaran (tagihan_id, jumlah, metode, tanggal) VALUES ($1,1000,'tunai',$2)`, [id, geser(0)]);
     }
     const nomor = async (q = '') => (await api('get', `/keuangan/tagihan${q}`, 'admin').expect(200)).body.items.map((x: any) => x.nomor);
