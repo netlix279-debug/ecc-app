@@ -77,6 +77,14 @@ describe('pesan umum', () => {
     const sid = (await api('post', '/api/pesan', 'sa', umum({ judul: 'SA' })).expect(201)).body.id;
     await api('post', `/api/pesan/${sid}/decide`, 'sa', { decision: 'approve' }).expect(200);
   });
+  it('pesan promosi hanya ke siswa yang setuju info promo; pesan lain tetap ke semua', async () => {
+    await db.query('UPDATE siswa SET setuju_promosi = (id = $1)', [siswaA]);
+    const jumlah = async (target: object) => (await api('post', '/api/pesan/preview', 'admin', umum({ target })).expect(200)).body.jumlah;
+    expect(await jumlah({ tipe: 'semua' })).toBe(3);
+    expect(await jumlah({ tipe: 'semua', promosi: true })).toBe(1);
+    const pid = (await api('post', '/api/pesan', 'front', umum({ judul: 'Promo', target: { tipe: 'semua', promosi: true } })).expect(201)).body.id;
+    expect((await api('post', `/api/pesan/${pid}/decide`, 'admin', { decision: 'approve' }).expect(200)).body.siswa).toBe(1);
+  });
   it('Guru hanya menjangkau siswa kelasnya; kegagalan per penerima dicatat', async () => {
     const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM siswa`) as any;
     expect((await api('post', '/api/pesan/preview', 'guru', umum()).expect(200)).body.jumlah).toBe(n); // semua siswa ada di level Beginner kelas guru

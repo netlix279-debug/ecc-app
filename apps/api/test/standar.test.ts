@@ -104,14 +104,15 @@ describe('Coding gratis 5 pertemuan', () => {
     expect(await ctx.db.query(`SELECT 1 FROM tagihan WHERE enrollment_id = $1`, [eid])).toEqual([]);
     await api('post', '/api/keuangan/tagihan', { jenis: 'course_fee', siswa_id: sid, enrollment_id: eid, tipe: 'bulanan', periode: kini }).expect(409);
   });
-  it('setelah 5 pertemuan dihadiri masuk daftar pekerjaan, lalu bisa dilanjutkan berbayar sekali', async () => {
+  it('setelah 5 pertemuan berlangsung masuk daftar pekerjaan, lalu bisa dilanjutkan berbayar sekali', async () => {
     const [g] = await ctx.db.query<{ id: string }>(`SELECT id FROM jadwal WHERE program_id = $1 LIMIT 1`, [lv['Coding Level 1']!.program_id]);
     const antrean = async () => (await api('get', '/api/dashboard/antrean', undefined, 'front').expect(200)).body.gratis_habis;
-    const absen = (i: number, status: string) => ctx.db.query(`INSERT INTO absensi (jadwal_id, siswa_id, tanggal, status) VALUES ($1,$2,(now() AT TIME ZONE 'Asia/Jakarta')::date + $3::int,$4)`, [g!.id, sid, i, status]);
-    for (let i = 0; i < 4; i++) await absen(i, 'hadir');
-    await absen(4, 'izin');
+    // dihitung dari keterdaftaran: satu kelas seminggu, tanpa absensi sama sekali
+    await ctx.db.query(`UPDATE jadwal SET hari = extract(isodow FROM now() AT TIME ZONE 'Asia/Jakarta'), jam_mulai = '00:00', jam_selesai = '00:01', tanggal_mulai = '2020-01-01', tanggal_selesai = '2099-12-31' WHERE id = $1`, [g!.id]);
+    const sejak = (hari: number) => ctx.db.query(`UPDATE enrollment SET mulai = (now() AT TIME ZONE 'Asia/Jakarta')::date - $2::int WHERE id = $1`, [eid, hari]);
+    await sejak(21);
     expect(await antrean()).toBe(0);
-    await absen(5, 'hadir');
+    await sejak(28);
     expect(await antrean()).toBe(1);
     expect((await api('get', '/api/siswa?status=gratis_habis')).body.items.map((x: any) => x.id)).toEqual([sid]);
     const b = (await api('get', `/api/keuangan/siswa/${sid}/biaya`)).body.items.find((x: any) => x.id === eid);

@@ -67,6 +67,7 @@ export const MENU: MenuSegment[] = [
     segment: 'Data',
     items: [
       { label: 'Siswa', to: '/siswa', icon: Users, visible: read('siswa') },
+      { label: 'Jumlah siswa', kata: 'laporan rekap siswa per program level kelas', to: '/jumlah-siswa', icon: Users, visible: (a) => a.allowed('tagihan', 'read') && a.cakupan('tagihan', 'read') !== 'own' },
       { label: 'Guru', to: '/guru', icon: Presentation, visible: read('guru') },
       { label: 'Jadwal', to: '/jadwal', icon: CalendarDays, visible: read('jadwal') },
       { label: 'Level', to: '/level', icon: Layers, visible: read('level') },

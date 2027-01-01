@@ -16,7 +16,7 @@ import { useLookups } from './Lookups';
 type Jenis = 'umum' | 'tagihan';
 interface Row { id: string; jenis: Jenis; judul: string; kanal: string[]; status: string; created_at: string; sent_at: string | null; jumlah_siswa: number | null; created_by: string; pembuat: string | null }
 interface Extra { me: string; canCreate: { umum: boolean; tagihan: boolean }; canDecide: boolean }
-interface Det extends Row { /** boleh diputuskan pengguna ini */ boleh: boolean; isi: string; reason: string | null; target: { tipe: string }; /** null = jumlah siswa bukan untuk peran ini */ ringkasan: { terkirim: number; gagal: number } | null }
+interface Det extends Row { /** boleh diputuskan pengguna ini */ boleh: boolean; isi: string; reason: string | null; target: { tipe: string; promosi?: boolean }; /** null = jumlah siswa bukan untuk peran ini */ ringkasan: { terkirim: number; gagal: number } | null }
 interface Pn { id: string; nama: string; no_induk: string; kanal: string; untuk: string; status: string; error: string | null }
 const STATUS: Record<string, [string, string]> = { pending: ['Menunggu', 'pending'], terkirim: ['Terkirim', 'approved'], rejected: ['Ditolak', 'rejected'], cancelled: ['Dibatalkan', 'cancelled'] };
 const KANAL: Record<string, string> = { inapp: 'Di aplikasi' };
@@ -41,6 +41,7 @@ function Detail({ id, x, onChanged }: { id: string; x: Extra; onChanged: () => v
       <div className="toolbar"><h3 style={{ margin: 0 }}>{d.judul} <span className={'status ' + cls}>{label}</span></h3></div>
       {msg && <p className="notice" role="status">{msg}</p>}
       <p className="muted" style={{ margin: 0 }}>Dibuat oleh {d.pembuat ?? '-'} · {tgl(d.created_at)} · Kanal: {d.kanal.map((k) => KANAL[k]).join(', ')}</p>
+      {d.target.promosi && <p className="notice">Pesan promosi: hanya ke siswa yang setuju info promo.</p>}
       <pre className="pre">{d.isi}</pre>
       {d.reason && <p className="error">Alasan penolakan: {d.reason}</p>}
       {d.status === 'terkirim' && !d.ringkasan && <p>Terkirim pada {tgl(d.sent_at)}.</p>}
@@ -78,13 +79,13 @@ function Create({ jenis, onDone, onClose }: { jenis: Jenis; onDone: (m: string) 
   const lk = useLookups();
   const semua = useAuth().cakupan('siswa', 'read') === 'all' ? 'Semua siswa aktif' : 'Semua siswa yang Anda pegang';
   const fm = useForm();
-  const [f, setF] = useState({ judul: '', isi: '', tipe: 'semua', program_id: '', level_id: '', lewat: false });
+  const [f, setF] = useState({ judul: '', isi: '', tipe: 'semua', program_id: '', level_id: '', lewat: false, promosi: false });
   const kanal = ['inapp'];
   const [picked, setPicked] = useState<{ id: string; nama: string }[]>([]);
   const [cari, setCari] = useState('');
   const [hits, setHits] = useState<{ id: string; nama: string; no_induk: string }[]>([]);
   const [pv, setPv] = useState<{ jumlah: number | null; ada: boolean; contoh: { nama: string; total_sisa: number }[] } | null>(null);
-  const body = () => ({ jenis, judul: f.judul, isi: f.isi, kanal, target: { tipe: f.tipe, program_id: f.program_id ? Number(f.program_id) : undefined, level_id: f.level_id || undefined, siswa_ids: f.tipe === 'siswa' ? picked.map((p) => p.id) : undefined, hanya_lewat_jatuh_tempo: f.lewat } });
+  const body = () => ({ jenis, judul: f.judul, isi: f.isi, kanal, target: { tipe: f.tipe, program_id: f.program_id ? Number(f.program_id) : undefined, level_id: f.level_id || undefined, siswa_ids: f.tipe === 'siswa' ? picked.map((p) => p.id) : undefined, hanya_lewat_jatuh_tempo: f.lewat, promosi: f.promosi } });
   const search = (q: string) => { setCari(q); if (q.trim().length < 2) return setHits([]); api<{ items: typeof hits }>(`/siswa?q=${encodeURIComponent(q)}&pageSize=6&status=active`).then((d) => setHits(d.items)).catch(() => setHits([])); };
   // jumlah siswa per program atau level hanya untuk yang melihat ringkasan siswa
   const tahuJumlah = useAuth().allowed('dashboard_siswa', 'read');
@@ -114,6 +115,7 @@ function Create({ jenis, onDone, onClose }: { jenis: Jenis; onDone: (m: string) 
           <div className="chips">{picked.map((p) => <span className="chip" key={p.id}>{p.nama}<button type="button" aria-label={`Hapus ${p.nama}`} onClick={() => { setPicked(picked.filter((x) => x.id !== p.id)); setPv(null); }}>×</button></span>)}</div>
         </div>
       )}
+      {jenis === 'umum' && <label className="check"><input type="checkbox" checked={f.promosi} onChange={(e) => { setF({ ...f, promosi: e.target.checked }); setPv(null); }} />Ini pesan promosi (hanya ke siswa yang setuju info promo)</label>}
       {jenis === 'tagihan' && <label className="check"><input type="checkbox" checked={f.lewat} onChange={(e) => { setF({ ...f, lewat: e.target.checked }); setPv(null); }} />Hanya tagihan yang sudah lewat jatuh tempo</label>}
       {pv && pv.jumlah === null && <p className="notice">{pv.ada ? `Penerima: ${sasaran()}.` : 'Tidak ada penerima pada target ini.'}</p>}
       {pv && pv.jumlah !== null && <p className="notice">{pv.jumlah} siswa akan menerima{pv.contoh.length ? `, mis. ${pv.contoh.map((c) => c.nama).join(', ')}` : ''}.</p>}
