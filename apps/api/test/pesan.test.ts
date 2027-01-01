@@ -30,8 +30,6 @@ beforeAll(async () => {
   lvBeginner = pr.levels.find((l: any) => l.nama === 'Beginner').id;
   siswaA = await daftar(1); siswaB = await daftar(2);
   await daftar(3);
-  // murid 1 dan 2 setuju info promo; murid 3 tidak, jadi tidak menerima pengumuman
-  await db.query(`UPDATE siswa SET setuju_promosi = true WHERE id = ANY($1::uuid[])`, [[siswaA, siswaB]]);
   t.siswaA = (await loginAs(app, 'murid1@x.id')).token; t.siswaB = (await loginAs(app, 'murid2@x.id')).token;
   const [g] = await db.query<{ id: string }>(`INSERT INTO guru (nama, email, status, user_id) VALUES ('Bu Guru','guru@x.id','approved',(SELECT id FROM users WHERE email='guru@x.id')) RETURNING id`);
   const [rg] = await db.query<{ id: string }>(`INSERT INTO ruang (kode) VALUES ('A1') RETURNING id`);
@@ -46,7 +44,7 @@ describe('pesan umum', () => {
     expect(e.body.error.details.judul).toBeTruthy(); expect(e.body.error.details.kanal).toBeTruthy();
     const pv = await api('post', '/api/pesan/preview', 'front', umum()).expect(200);
     expect(pv.body).toEqual({ jumlah: null, ada: true, contoh: [] }); // jumlah siswa bukan untuk Front Office
-    expect((await api('post', '/api/pesan/preview', 'admin', umum()).expect(200)).body.jumlah).toBe(2);
+    expect((await api('post', '/api/pesan/preview', 'admin', umum()).expect(200)).body.jumlah).toBe(3);
     id = (await api('post', '/api/pesan', 'front', umum()).expect(201)).body.id;
     expect((await api('get', '/api/pesan/inbox', 'siswaA')).body.items).toHaveLength(0); // belum terkirim sebelum disetujui
   });
@@ -54,7 +52,7 @@ describe('pesan umum', () => {
     await api('post', `/api/pesan/${id}/decide`, 'front', { decision: 'approve' }).expect(403);
     await api('post', `/api/pesan/${id}/decide`, 'guru', { decision: 'approve' }).expect(404); // guru hanya melihat pesannya sendiri
     const r = await api('post', `/api/pesan/${id}/decide`, 'admin', { decision: 'approve' }).expect(200);
-    expect(r.body).toEqual({ siswa: 2, terkirim: 2, gagal: 0 });
+    expect(r.body).toEqual({ siswa: 3, terkirim: 3, gagal: 0 });
     await api('post', `/api/pesan/${id}/decide`, 'admin2', { decision: 'approve' }).expect(409); // tidak terkirim dua kali
     expect((await api('get', `/api/pesan/${id}`, 'admin')).body.status).toBe('terkirim');
   });
@@ -79,9 +77,17 @@ describe('pesan umum', () => {
     const sid = (await api('post', '/api/pesan', 'sa', umum({ judul: 'SA' })).expect(201)).body.id;
     await api('post', `/api/pesan/${sid}/decide`, 'sa', { decision: 'approve' }).expect(200);
   });
+  it('pesan promosi hanya ke siswa yang setuju info promo; pesan lain tetap ke semua', async () => {
+    await db.query('UPDATE siswa SET setuju_promosi = (id = $1)', [siswaA]);
+    const jumlah = async (target: object) => (await api('post', '/api/pesan/preview', 'admin', umum({ target })).expect(200)).body.jumlah;
+    expect(await jumlah({ tipe: 'semua' })).toBe(3);
+    expect(await jumlah({ tipe: 'semua', promosi: true })).toBe(1);
+    const pid = (await api('post', '/api/pesan', 'front', umum({ judul: 'Promo', target: { tipe: 'semua', promosi: true } })).expect(201)).body.id;
+    expect((await api('post', `/api/pesan/${pid}/decide`, 'admin', { decision: 'approve' }).expect(200)).body.siswa).toBe(1);
+  });
   it('Guru hanya menjangkau siswa kelasnya; kegagalan per penerima dicatat', async () => {
-    const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM siswa WHERE setuju_promosi`) as any;
-    expect((await api('post', '/api/pesan/preview', 'guru', umum()).expect(200)).body.jumlah).toBe(n); // semua siswa yang setuju promo ada di level Beginner kelas guru
+    const [{ n }] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM siswa`) as any;
+    expect((await api('post', '/api/pesan/preview', 'guru', umum()).expect(200)).body.jumlah).toBe(n); // semua siswa ada di level Beginner kelas guru
     await db.query(`UPDATE siswa SET user_id = NULL WHERE id = $1`, [siswaB]);
     const mid = (await api('post', '/api/pesan', 'front', umum({ judul: 'Uji gagal', target: { tipe: 'siswa', siswa_ids: [siswaB] } })).expect(201)).body.id;
     const r = (await api('post', `/api/pesan/${mid}/decide`, 'admin', { decision: 'approve' }).expect(200)).body;

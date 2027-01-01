@@ -50,9 +50,6 @@ beforeAll(async () => {
   await absen('x', 'Ana'); await absen('z', 'Ana'); await absen('y', 'Budi');
 });
 
-// pengumuman hanya sampai ke siswa yang setuju info promo, jadi siswa contoh di sini menyetujuinya
-beforeAll(async () => { await ctx.db.query('UPDATE siswa SET setuju_promosi = true'); });
-
 describe('Guru hanya mengakses kelasnya sendiri', () => {
   it('siswa: hanya peserta jadwalnya dan yang belum memilih jadwal di levelnya', async () => {
     expect([await nama('/api/siswa', 'x'), await nama('/api/siswa', 'y'), await nama('/api/siswa', 'z')]).toEqual([['Ana', 'Cici'], ['Budi', 'Cici'], ['Ana']]);

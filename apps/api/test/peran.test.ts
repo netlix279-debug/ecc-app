@@ -62,9 +62,6 @@ beforeAll(async () => {
   for (const [l, h] of [[ing, 300000], [cod, 400000]] as const) await db.query(`INSERT INTO tarif (program_id, tipe, harga) VALUES ($1,'bulanan',$2)`, [l.program_id, h]);
 });
 
-// pengumuman hanya sampai ke siswa yang setuju info promo, jadi siswa contoh di sini menyetujuinya
-beforeAll(async () => { await ctx.db.query('UPDATE siswa SET setuju_promosi = true'); });
-
 describe('akun koordinator', () => {
   it('program atau level wajib dipilih, tersimpan, dan tampil di daftar akun', async () => {
     const isi = (roles: string[], x: object = {}) => ({ name: 'Koordinator Baru', email: `k${Math.random().toString(36).slice(2, 8)}@x.id`, password: 'Passw0rd!xyz', roles, ...x });
