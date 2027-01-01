@@ -21,6 +21,9 @@ beforeAll(async () => {
   }
 });
 
+// pengumuman hanya sampai ke siswa yang setuju info promo, jadi siswa contoh di sini menyetujuinya
+beforeAll(async () => { await db.query('UPDATE siswa SET setuju_promosi = true'); });
+
 describe('setujui semua: izin', () => {
   it('hanya yang boleh memutuskan; id wajib, maksimal 200; pendaftaran dan pembayaran siswa tidak punya setujui semua', async () => {
     for (const d of ['/api/siswa-perubahan', '/api/pesan', '/api/cuti/siswa', '/api/cuti/pegawai']) for (const w of ['staff', 'guru', 's1']) {

@@ -30,6 +30,8 @@ const authDari = (j: Jangkauan): AuthContext => ({ userId: j.userId, roles: [], 
 export async function resolvePenerima(db: Db, jenis: 'umum' | 'tagihan', t: Target, j: Jangkauan | null): Promise<Penerima[]> {
   const args: unknown[] = [];
   const w: string[] = [`s.status = 'active'`];
+  // pesan dan pengumuman hanya sampai ke siswa yang sudah setuju menerima info promo; tagihan tidak disaring
+  if (jenis === 'umum') w.push('s.setuju_promosi = true');
   // siswa yang sudah berhenti dari programnya masih bisa ditagih, tetapi tidak lagi menerima pesan umum
   if (j) w.push(batasSiswa(authDari(j), j.scopes, 's', args, jenis === 'umum' ? `e.status = 'active'` : 'true') ?? 'true');
   if (t.tipe === 'program' || t.tipe === 'level') {

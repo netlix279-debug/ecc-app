@@ -46,6 +46,9 @@ beforeAll(async () => {
   for (const k of ['ada', 'belum']) reg[k] = (await one('SELECT id FROM registrasi WHERE email = $1', [`${k}@calon.id`])).id;
 });
 
+// pengumuman hanya sampai ke siswa yang setuju info promo, jadi siswa contoh di sini menyetujuinya
+beforeAll(async () => { await ctx.db.query('UPDATE siswa SET setuju_promosi = true'); });
+
 describe('akun yang hanya dikelola SA', () => {
   it('Admin tidak mengubah, mereset, menghapus, membuat, atau memberi peran Principal dan HR & Keuangan; SA bisa', async () => {
     for (const k of ['principal', 'hr', 'sa']) {
