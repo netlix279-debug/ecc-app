@@ -2,6 +2,7 @@ import { CircleStop, Gift } from 'lucide-react';
 import Aksi from '../components/Aksi';
 import BelajarSiswa from '../components/BelajarSiswa';
 import BiayaSiswa from '../components/BiayaSiswa';
+import TambahProgram from '../components/TambahProgram';
 import GantiLevel, { type TujuanLevel } from '../components/GantiLevel';
 import DaftarUlang from '../components/DaftarUlang';
 import JadwalSiswa from '../components/JadwalSiswa';
@@ -53,7 +54,6 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
   const [form, setForm] = useState<Record<string, any> | null>(null);
   const [error, setError] = useState('');
   const fm = useForm();
-  const [add, setAdd] = useState({ program_id: '', level_id: '' });
   const [ver, setVer] = useState(0);
   const [ganti, setGanti] = useState<TujuanLevel | null>(null);
   const [kartu, setKartu] = useState(false);
@@ -104,7 +104,6 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
     if (await ui.confirm({ title: ya ? `${s.nama} bersedia menerima info promo?` : `Hentikan info promo untuk ${s.nama}?`, message: ya ? 'Pastikan siswa atau walinya sudah menyetujuinya.' : 'Siswa atau walinya boleh berubah pikiran kapan saja.', confirmLabel: ya ? 'Sudah setuju' : 'Hentikan' }))
       run(() => api(`/siswa/${id}/promosi`, { method: 'PUT', body: JSON.stringify({ setuju: ya }) }));
   };
-  const levels = lk.levels.filter((l) => l.group === Number(add.program_id));
   const tabs = ([
     ['program', 'Program dan jadwal', true],
     ['tagihan', 'Tagihan', allowed('tagihan', 'read')],
@@ -144,13 +143,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
       </table>
       {bisaUbah && d.enrollments.some((e) => e.status === 'active') && <h3>Jadwal siswa</h3>}
       {bisaUbah && d.enrollments.filter((e) => e.status === 'active').map((e) => <JadwalSiswa key={e.id} enrollmentId={e.id} judul={`${e.program} - ${e.level}${tandaPrivat(e.privat, e.level) ? ' (privat)' : ''}`} version={ver} />)}
-      {bisaUbah && (
-        <div className="actions">
-          <select aria-label="Program" value={add.program_id} onChange={(e) => setAdd({ ...add, program_id: e.target.value, level_id: '' })}><option value="">Program…</option>{lk.programs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select>
-          <select aria-label="Level" value={add.level_id} onChange={(e) => setAdd({ ...add, level_id: e.target.value })} disabled={!add.program_id}><option value="">Level…</option>{levels.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select>
-          <button disabled={!add.level_id} onClick={() => run(async () => { await api(`/siswa/${id}/enrollments`, { method: 'POST', body: JSON.stringify({ program_id: Number(add.program_id), level_id: add.level_id }) }); setAdd({ program_id: '', level_id: '' }); })}>Tambah program</button>
-        </div>
-      )}
+      {bisaUbah && <TambahProgram key={ver} siswaId={id} aktif={d.enrollments.filter((e) => e.status === 'active').map((e) => e.program_id)} lk={lk} onDone={() => run(async () => {})} />}
       </>}
       {tab === 'tagihan' && <>
         <div className="actions"><button onClick={() => setKartu(true)}>Kartu bayaran</button></div>

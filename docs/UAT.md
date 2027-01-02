@@ -42,7 +42,10 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Staff menambah buku tanpa harga; penyetuju tidak bisa menyetujui sebelum harganya diisi.
 - [ ] Laporan Principal: ganti bulan, cetak, dan unduh CSV. Admin juga melihat tabnya. Unduhannya tercatat di Riwayat perubahan.
 - [ ] Unduh CSV siswa hanya ada untuk SA dan Admin; unduh tagihan tidak ada untuk Front Office. Absensi tidak punya unduhan.
-- [ ] Pendaftaran baru di portal: layar penuh, langsung menjadi siswa aktif tanpa persetujuan, lengkap dengan jadwal, tagihan, dan pembayarannya. Front Office bisa memberi diskon biaya kursus dengan alasan, tetapi tidak melihat pembebasan dan buku gratis; Staff tidak mengisi uang dan tagihannya terbuka.
+- [ ] Pendaftaran baru di portal: layar penuh, langsung menjadi siswa aktif tanpa persetujuan, lengkap dengan jadwal, tagihan, dan pembayarannya. Front Office bisa memberi diskon biaya kursus dengan alasan, tetapi tidak melihat pembebasan dan pilihan buku Gratis-nya terkunci; Staff tidak mengisi uang dan tagihannya terbuka.
+- [ ] Urutan Pendaftaran baru: Data siswa, Data wali, Akun, Program dan jadwal, Biaya dan pembayaran, Survey. Tiap buku punya pilihan Beli, Tidak beli, Gratis.
+- [ ] Tanggal lahir di HP (Android dan iPhone) terbaca jelas, tidak bertumpuk.
+- [ ] Tambah program di data siswa: jadwal, biaya kursus, dan buku diisi di tempat yang sama; tagihannya langsung ada di tab Tagihan, tanpa biaya registrasi.
 - [ ] Meninggalkan Pendaftaran baru yang sudah diisi: ditanya dulu.
 - [ ] Tambah ujian: pilih level, lalu satu kelas. Hanya siswa dan guru kelas itu yang melihatnya; Daftarkan semua hanya memuat siswa kelas itu.
 - [ ] Pengaturan, tab Alert dan batas angka (SA, Admin): ubah batas stok buku, lalu lihat Beranda dan lonceng koordinator menyesuaikan. Nonaktifkan alert: barisnya hilang. Ubah batas kelas sepi: Laporan Principal ikut berubah.

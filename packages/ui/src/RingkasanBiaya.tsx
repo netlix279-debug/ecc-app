@@ -6,6 +6,7 @@ export type { TipeBayar, TipeDaftar };
 export type PilihanBuku = 'beli' | 'tidak' | 'gratis';
 export interface BukuBiaya { id: string; judul: string; harga: number; /** Hanya dikirim ke staf. */ stok?: number }
 export interface ItemBiaya {
+  tipe?: TipeDaftar;
   program_id: number; level_id: string; program: string; level: string; placement: boolean; course_fee: number | null;
   /** Harga satu paket kelas privat, bila tarifnya ada. */
   privat?: number | null;
@@ -51,11 +52,13 @@ export interface RingkasanBiayaProps {
   onBuku: (id: string, pilihan: PilihanBuku) => void;
   /** Bila ada, pilihan bulanan / paket bisa diubah; bila tidak, hanya pilihan pendaftar yang ditampilkan. */
   onTipe?: (programId: number, tipe: TipeDaftar) => void;
-  /** Persetujuan oleh Admin/SA: buku juga bisa digratiskan. */
+  /** Diisi untuk staf: tiap buku dipilih Beli, Tidak beli, atau Gratis. false = Gratis terlihat tetapi perlu peran lain. Kosong = pendaftar, cukup centang. */
   bolehGratis?: boolean;
+  /** Siswa lama menambah program: biaya registrasi tidak ditagih lagi. */
+  tanpaRegistrasi?: boolean;
 }
 
-export default function RingkasanBiaya({ picks, loadBiaya, ...rest }: RingkasanBiayaProps) {
+export default function RingkasanBiaya({ picks, loadBiaya, tanpaRegistrasi, ...rest }: RingkasanBiayaProps) {
   const [data, setData] = useState<BiayaResp | null>(null);
   const [err, setErr] = useState('');
   const key = picks.map((p) => `${p.program_id}:${p.level_id}`).join(',');
@@ -76,19 +79,19 @@ export default function RingkasanBiaya({ picks, loadBiaya, ...rest }: RingkasanB
     <div className="rf-biaya">
       <table>
         <tbody>
-          <tr><td>Biaya registrasi (sekali)</td><td className="num">{data.biaya_registrasi > 0 ? rp(data.biaya_registrasi) : 'Gratis'}</td></tr>
+          {!tanpaRegistrasi && <tr><td>Biaya registrasi (sekali)</td><td className="num">{data.biaya_registrasi > 0 ? rp(data.biaya_registrasi) : 'Gratis'}</td></tr>}
           {data.items.map((i) => (
             <FragmentRows key={i.program_id} i={i.coding_gratis && ikutCoding ? { ...i, coding_gratis: null } : i} periode={data.periode} tipe={picks.find((p) => p.program_id === i.program_id)?.tipe ?? 'bulanan'} {...rest} />
           ))}
           <tr className="total"><td>Total dibayar sekarang</td><td className="num">{rp(totalBiaya(data, picks, rest.buku))}</td></tr>
         </tbody>
       </table>
-      <p className="hint">Cukup satu kali pembayaran untuk seluruh rincian di atas. Bila pembayaran kurang, sisanya menjadi tagihan yang bisa dilunasi kemudian.</p>
+      {!tanpaRegistrasi && <p className="hint">Cukup satu kali pembayaran untuk seluruh rincian di atas. Bila pembayaran kurang, sisanya menjadi tagihan yang bisa dilunasi kemudian.</p>}
     </div>
   );
 }
 
-function FragmentRows({ i, periode, tipe, buku, onBuku, onTipe, bolehGratis }: { i: ItemBiaya; periode: string; tipe: TipeDaftar } & Omit<RingkasanBiayaProps, 'picks' | 'loadBiaya'>) {
+function FragmentRows({ i, periode, tipe, buku, onBuku, onTipe, bolehGratis }: { i: ItemBiaya; periode: string; tipe: TipeDaftar } & Omit<RingkasanBiayaProps, 'picks' | 'loadBiaya' | 'tanpaRegistrasi'>) {
   const opsi = i.opsi?.length ? i.opsi : [{ tipe: 'bulanan' as TipeDaftar, bulan: 1, harga: i.course_fee }];
   const kini = opsi.find((o) => o.tipe === tipe) ?? { tipe, bulan: 1, harga: null };
   const maks = Math.max(1, ...opsi.map((o) => o.bulan));
@@ -121,17 +124,17 @@ function FragmentRows({ i, periode, tipe, buku, onBuku, onTipe, bolehGratis }: {
               </tr>
             )}
             {i.coding_gratis && <tr><td>Gratis {i.coding_gratis.pertemuan} pertemuan {i.coding_gratis.level}<small className="muted rf-hitung">Berlaku bila program Coding ikut dipilih, sekarang atau nanti.</small></td><td className="num">{rp(0)}</td></tr>}
-            {!bolehGratis && i.buku.length > 0 && <tr><td colSpan={2}>Buku level ini. Centang yang ingin dibeli:</td></tr>}
+            {bolehGratis === undefined && i.buku.length > 0 && <tr><td colSpan={2}>Buku level ini. Centang yang ingin dibeli:</td></tr>}
             {i.buku.map((b) => {
               const p = pilihanBuku(b, buku);
               const nama = <>{b.judul}{b.stok !== undefined && <small className="muted"> {b.stok > 0 ? `stok ${b.stok}` : 'stok habis'}</small>}</>;
               return (
                 <tr key={b.id}>
-                  <td>{bolehGratis
+                  <td>{bolehGratis !== undefined
                     ? (
                       <label className="rf-buku"><span>{nama}</span>
                         <select value={p} onChange={(e) => onBuku(b.id, e.target.value as PilihanBuku)}>
-                          <option value="beli">Beli</option><option value="gratis">Gratis</option><option value="tidak">Tidak beli</option>
+                          <option value="beli">Beli</option><option value="tidak">Tidak beli</option><option value="gratis" disabled={!bolehGratis && p !== 'gratis'}>{bolehGratis ? 'Gratis' : 'Gratis (perlu Admin)'}</option>
                         </select>
                       </label>
                     )

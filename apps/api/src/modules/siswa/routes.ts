@@ -1,4 +1,4 @@
-import { can, scopesOf, WALI_HUBUNGAN, type Role } from '@ecc/shared';
+import { can, PRIVAT, scopesOf, TIPE_DAFTAR, WALI_HUBUNGAN, type Role } from '@ecc/shared';
 import { pertemuanSejakMulai } from '../keuangan/coding';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
@@ -11,11 +11,13 @@ import { likePattern, MAKS_UNDUH, offsetOf, paged, pageQuery, tanpaJumlah } from
 import { authorize } from '../../core/rbac';
 import { batas, bolehProgram, siswaLengkap, siswaScopeSql, tahuJumlahSiswa } from '../../core/scope';
 import { assertLevelsValid, biodataSchema, emailTaken, siswaHarusAktif, validateBiodata } from './service';
-import { batalkanMendatang, tagihanMendatang, cekTarifPrivat, gantiLevel, jatahGratis, levelPrivat, masihGratis, privatHampirHabis } from '../keuangan/service';
+import { alokasiPembayaran, batalkanMendatang, billEnrollment, bukuUntuk, defaultPeriode, isPlacement, periksaPilihanBuku, pilihanBukuSchema, tagihanMendatang, type Enr, cekTarifPrivat, gantiLevel, jatahGratis, levelPrivat, masihGratis, privatHampirHabis } from '../keuangan/service';
 import { namaResmi } from '../sekolah/service';
 import { daftarUlangBilaPerlu } from '../cuti/service';
 import { metodeBayar, parseSebagian } from '../../core/validators';
 import { jadwalUntuk, sedangCuti, setJadwal } from './jadwal';
+import { bulanCuti } from '../cuti/tagihan';
+import { denganJadwalStok, ringkasanBiaya } from './registrasi';
 
 const idSchema = z.guid();
 const COLS = `s.id, s.no_induk, s.nama, s.tgl_lahir::text AS tgl_lahir, s.jenis_kelamin, s.alamat, s.hp, s.email, s.sekolah, s.wali_nama, s.wali_hp, s.wali_hubungan, s.kelas_sekolah, s.asal_info, s.tujuan_kursus, s.setuju_promosi, s.setuju_promosi_at, s.status, date_part('year', age((now() AT TIME ZONE 'Asia/Jakarta')::date, s.tgl_lahir))::int AS umur, s.user_id IS NOT NULL AS punya_akun, s.created_at,
@@ -172,22 +174,83 @@ export function siswaRoutes(db: Db) {
     res.status(204).end();
   }));
 
+  const levelAktif = async (d: Db, id: string) => (await d.query<{ level_id: string }>(`SELECT level_id FROM enrollment WHERE siswa_id = $1 AND status = 'active'`, [id])).map((x) => x.level_id);
+
+  /** Jadwal, biaya kursus, dan buku satu program sebelum ditambahkan ke siswa ini. Buku yang sudah pernah ditagihkan dipisah supaya tidak ditagih lagi. */
+  r.get('/:id/program-baru', authorize('siswa', 'update'), h(async (req, res) => {
+    needWrite(req);
+    const id = idSchema.parse(req.params.id);
+    await load(req, id);
+    const pick = z.object({ program_id: z.coerce.number().int().positive(), level_id: z.guid() }).parse(req.query);
+    cekProgram(req, pick.program_id);
+    await assertLevelsValid(db, [pick]);
+    const base = await ringkasanBiaya(db, [pick], { siswaId: id, levels: await levelAktif(db, id) });
+    const punya = new Set((await db.query<{ buku_id: string }>(`SELECT buku_id FROM tagihan WHERE siswa_id = $1 AND jenis = 'buku' AND NOT batal`, [id])).map((x) => x.buku_id));
+    const [item] = await denganJadwalStok(db, base);
+    const [pernahCoding] = await db.query(`SELECT 1 FROM enrollment e JOIN programs p ON p.id = e.program_id WHERE e.siswa_id = $1 AND p.code = 'coding' LIMIT 1`, [id]);
+    res.json({
+      biaya_registrasi: 0, periode: base.periode,
+      items: [{ ...item!, coding_gratis: pernahCoding ? null : item!.coding_gratis, buku: item!.buku.filter((b) => !punya.has(b.id)) }],
+      buku_dimiliki: item!.buku.filter((b) => punya.has(b.id)).map((b) => b.judul),
+    });
+  }));
+
+  /** Menambah program sekaligus jadwal, diskon, dan tagihan pertamanya (biaya kursus dan buku). Semuanya tersimpan bersama atau tidak sama sekali. */
   r.post('/:id/enrollments', authorize('siswa', 'update'), h(async (req, res) => {
     needWrite(req);
     const id = idSchema.parse(req.params.id);
     siswaHarusAktif((await load(req, id)).status);
-    const b = z.object({ program_id: z.number().int().positive(), level_id: z.guid(), gratis: z.boolean().optional(), alasan }).parse(req.body);
+    const b = z.object({
+      program_id: z.number().int().positive(), level_id: z.guid(), gratis: z.boolean().optional(), alasan,
+      tipe: z.enum(TIPE_DAFTAR).optional(),
+      periode: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Format bulan YYYY-MM').optional(),
+      jadwal_ids: z.array(z.guid()).max(10).optional(),
+      diskon: z.object({ nominal: z.number().int().min(0).max(100_000_000), alasan: z.string().trim().max(200).optional() }).optional(),
+      dibayar: z.number().int().min(0).max(1_000_000_000).optional(), metode: metodeBayar.optional(),
+      ...pilihanBukuSchema,
+    }).parse(req.body);
+    const { roles, userId } = actorOf(req);
     cekProgram(req, b.program_id);
     cekGratis(req, b);
+    const diskon = b.diskon?.nominal ? b.diskon : null, dibayar = b.dibayar ?? 0;
+    if (diskon && !can(roles, 'diskon_daftar', 'update')) throw forbidden('Diskon hanya boleh diberikan Front Office, Koordinator Program, Admin, atau SA.');
+    if (diskon && !diskon.alasan) throw invalid('Alasan diskon wajib diisi.', 'diskon');
+    if (b.buku?.some((x) => x.pilihan === 'gratis') && !can(roles, 'keringanan', 'update')) throw forbidden('Buku gratis hanya boleh diberikan Koordinator Program, Admin, atau SA.');
+    if (dibayar > 0 && !can(roles, 'pembayaran', 'create')) throw forbidden('Pembayaran dicatat oleh Front Office, Koordinator Program, Admin, atau SA.');
+    if (dibayar > 0 && !b.metode) throw invalid('Pilih metode pembayaran', 'metode');
     await assertLevelsValid(db, [b]);
-    if (await levelPrivat(db, b.level_id)) await cekTarifPrivat(db, b.program_id, b.level_id);
-    const [dup] = await db.query(`SELECT 1 FROM enrollment WHERE siswa_id = $1 AND program_id = $2 AND status = 'active'`, [id, b.program_id]);
-    if (dup) throw conflict('Siswa sudah aktif di program ini. Ubah levelnya saja.');
-    const lain = await db.query<{ level_id: string }>(`SELECT level_id FROM enrollment WHERE siswa_id = $1 AND status = 'active'`, [id]);
-    const jatah = b.gratis ? null : await jatahGratis(db, b.level_id, lain.map((x) => x.level_id), id);
-    const [e] = await db.query<{ id: string }>('INSERT INTO enrollment (siswa_id, program_id, level_id, gratis, pertemuan_gratis) VALUES ($1,$2,$3,$4,$5) RETURNING id', [id, b.program_id, b.level_id, b.gratis ?? false, jatah]);
-    await audit(db, { actorId: actorOf(req).userId, action: 'enrollment_create', entity: 'enrollment', entityId: e!.id, meta: b.gratis ? { gratis: true, alasan: b.alasan } : {}, ip: req.ip });
-    res.status(201).json({ id: e!.id, pertemuan_gratis: jatah });
+    const privat = await levelPrivat(db, b.level_id);
+    if (privat) await cekTarifPrivat(db, b.program_id, b.level_id);
+    if (b.tipe === PRIVAT && !privat) throw invalid('Kelas privat tidak tersedia untuk level ini.', 'tipe');
+    const tipe = privat ? PRIVAT : b.tipe ?? 'bulanan';
+    if (diskon && tipe !== 'bulanan') throw invalid('Paket tidak bisa diberi diskon manual; harga paket sudah termasuk diskon.', 'diskon');
+    const out = await db.transaction(async (tx) => {
+      // dikunci supaya klik dua kali tidak menambah program dan menagih dua kali
+      await tx.query('SELECT 1 FROM siswa WHERE id = $1 FOR UPDATE', [id]);
+      const [dup] = await tx.query(`SELECT 1 FROM enrollment WHERE siswa_id = $1 AND program_id = $2 AND status = 'active'`, [id, b.program_id]);
+      if (dup) throw conflict('Siswa sudah aktif di program ini. Ubah levelnya saja.');
+      const jatah = b.gratis ? null : await jatahGratis(tx, b.level_id, await levelAktif(tx, id), id);
+      if (jatah !== null && (diskon || tipe !== 'bulanan')) throw invalid('Program ini dimulai dengan pertemuan gratis, jadi biaya kursusnya belum bisa dipilih atau didiskon.', diskon ? 'diskon' : 'tipe');
+      const [baru] = await tx.query<{ id: string }>('INSERT INTO enrollment (siswa_id, program_id, level_id, gratis, pertemuan_gratis, diskon_cf, diskon_cf_alasan) VALUES ($1,$2,$3,$4,$5,$6::bigint,$7) RETURNING id',
+        [id, b.program_id, b.level_id, b.gratis ?? false, jatah, diskon?.nominal ?? 0, diskon?.alasan ?? null]);
+      const [e] = await tx.query<Enr>(
+        `SELECT e.id, e.siswa_id, e.program_id, e.level_id, e.gratis, e.privat, p.name AS program, l.nama AS level FROM enrollment e
+           JOIN programs p ON p.id = e.program_id JOIN levels l ON l.id = e.level_id WHERE e.id = $1`, [baru!.id]);
+      if (b.jadwal_ids) await setJadwal(tx, e!.id, b.jadwal_ids);
+      const buku = periksaPilihanBuku(isPlacement(e!.level) ? [] : await bukuUntuk(tx, e!.program_id, e!.level_id), b.buku ?? [], b.buku_alasan);
+      const periode = b.periode ? `${b.periode}-01` : defaultPeriode();
+      const t = await billEnrollment(tx, e!, { periode, actor: userId, tipe, buku, alasanGratis: b.buku_alasan });
+      if (t.bukuHabis.length) throw conflict(`Stok buku habis: ${t.bukuHabis.join(', ')}. Tambah stok di menu Buku, atau pilih "Tidak beli".`, 'buku');
+      if (!isPlacement(e!.level) && (await bulanCuti(tx, id)).has(periode)) t.peringatan.push('Siswa cuti pada bulan itu, jadi biaya kursusnya belum dibuat.');
+      if (dibayar > 0) {
+        const [x] = await tx.query<{ total: number }>('SELECT coalesce(sum(jumlah), 0)::float8 AS total FROM tagihan WHERE id = ANY($1::uuid[])', [t.ids]);
+        if (dibayar > x!.total) throw invalid(`Jumlah yang diterima melebihi total tagihan (Rp ${x!.total.toLocaleString('id-ID')}).`, 'dibayar');
+        await alokasiPembayaran(tx, t.ids, dibayar, { metode: b.metode!, catatan: 'Pembayaran tambah program', actor: userId });
+      }
+      await audit(tx, { actorId: userId, action: 'enrollment_create', entity: 'enrollment', entityId: e!.id, meta: { ...(b.gratis && { gratis: true, alasan: b.alasan }), ...(diskon && { diskon }), ...(b.buku?.length && { buku: b.buku, buku_alasan: b.buku_alasan }), tagihan_baru: t.ids.length, ...(dibayar > 0 && { dibayar }) }, ip: req.ip });
+      return { id: e!.id, pertemuan_gratis: jatah, tagihan_baru: t.ids.length, peringatan: t.peringatan };
+    });
+    res.status(201).json(out);
   }));
 
   /** Jadwal yang diikuti siswa untuk satu program aktif, beserta pilihan jadwal di levelnya. */
