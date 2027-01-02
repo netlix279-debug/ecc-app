@@ -1,10 +1,11 @@
 import { bulanSingkat, geserBulan, isiRentang, PRIVAT, TIPE_LABEL, type RentangBulan } from '@ecc/shared';
 import { useEffect, useRef, useState } from 'react';
-import { bukaKwitansi, hariIniWib, InputRupiah, PilihBulan, PilihMetode, rupiah as rp, tgl } from '@ecc/ui';
+import { bukaKwitansi, hariIniWib, InputRupiah, PilihBulan, PilihMetode, rupiah as rp, tgl, type BarisUang } from '@ecc/ui';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { useForm } from '../form';
 import Field from './Field';
+import { barisBayar, konfirmasiUang } from './konfirmasiUang';
 import Loading from './Loading';
 
 export type JenisTagihan = 'course_fee' | 'buku' | 'ujian' | 'lainnya';
@@ -69,7 +70,7 @@ export default function BuatTagihan({ awal, onDone, onChanged, onClose }: { awal
   const [f, setF] = useState({ enrollment_id: '', ujian_id: '', keterangan: '', jumlah: '', jatuh_tempo: '', program_id: '' });
   // koordinator hanya menagih programnya, jadi tagihannya selalu milik satu program
   const satuProgram = useAuth().cakupan('tagihan', 'create') === 'program';
-  const [enr, setEnr] = useState<{ id: string; program_id: number; program: string; level: string; gratis: boolean; privat: boolean; diskon: number; opsi: { tipe: string; bulan: number; harga: number }[]; /** Bulan (YYYY-MM) yang sudah ditagih. */ tertagih: string[] }[]>([]);
+  const [enr, setEnr] = useState<{ id: string; program_id: number; program: string; level: string; gratis: boolean; privat: boolean; diskon: number; harga_privat: number | null; opsi: { tipe: string; bulan: number; harga: number }[]; /** Bulan (YYYY-MM) yang sudah ditagih. */ tertagih: string[] }[]>([]);
   const [cuti, setCuti] = useState<string[]>([]);
   /** Bulan yang dipilih; null = bulan pertama yang belum ditagih. */
   const [rentang, setRentang] = useState<RentangBulan | null>(null);
@@ -132,6 +133,11 @@ export default function BuatTagihan({ awal, onDone, onChanged, onClose }: { awal
         : jenis === 'buku' ? { items: Object.entries(pilih).map(([buku_id, qty]) => ({ buku_id, qty: Number(qty) })) }
         : jenis === 'ujian' ? { ujian_id: f.ujian_id }
         : { keterangan: f.keterangan, jumlah: Number(f.jumlah), jatuh_tempo: (!bayar && f.jatuh_tempo) || undefined, program_id: f.program_id ? Number(f.program_id) : undefined };
+      const kursus = privat ? (prog!.gratis ? 0 : prog!.harga_privat) : totalKursus;
+      const rinci: BarisUang[] = jenis === 'course_fee' ? [[`${prog?.program} - ${prog?.level}`, privat ? TIPE_LABEL[PRIVAT] : `${bulanSingkat(pilihan!.mulai)}${pilihan!.jumlah > 1 ? ` s.d. ${bulanSingkat(geserBulan(pilihan!.mulai, pilihan!.jumlah - 1))}` : ''}`],
+        opsi?.bulan === 1 && !prog!.gratis && prog!.diskon > 0 && ['Sudah dikurangi diskon', rp(prog!.diskon)], ['Total tagihan', kursus === null ? 'Tarif belum diatur' : rp(kursus), true]]
+        : [...(jenis === 'buku' ? Object.entries(pilih).map(([id, q]): BarisUang => [`${semuaBuku.find((b) => b.id === id)?.judul} x ${q}`, rp((harga.get(id) ?? 0) * Number(q))]) : [[jenis === 'ujian' ? ujians.find((u) => u.id === f.ujian_id)?.nama : f.keterangan, rp(total)] as const]), ...barisBayar(total, bayar ? total : 0, byr.metode), bayar && ['Tanggal bayar', tgl(byr.tanggal)]];
+      if (!(await konfirmasiUang({ title: bayar ? 'Catat pembayaran ini?' : 'Buat tagihan ini?', untuk: `${siswa.nama}, ${siswa.no_induk}`, baris: rinci, catatan: bayar ? 'Tagihannya langsung lunas dan kwitansinya dibuat.' : 'Belum ada uang yang dicatat.', confirmLabel: bayar ? 'Simpan dan catat lunas' : 'Buat tagihan' }))) return;
       try {
         const r = await api<{ kwitansi: Kwitansi[] }>('/keuangan/tagihan', { method: 'POST', body: JSON.stringify({ jenis, siswa_id: siswa.id, ...isi, ...(bayar ? { bayar: { ...byr, total } } : {}) }) });
         if (bayar) { setSelesai(r.kwitansi); onChanged(); } else onDone('Tagihan dibuat.');

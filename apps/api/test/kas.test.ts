@@ -207,7 +207,22 @@ describe('tutup buku', () => {
     await tutup('front', { kas_awal: 0, uang_fisik: 100, disetor: 101 }).expect(400);
     await tutup('front', { kas_awal: 0, uang_fisik: 100, belum_tercatat: 10 }).expect(400);
     await tutup('front', { kas_awal: 0, uang_fisik: 100, tanggal: geser(1) }).expect(400);
-    const x = (await tutup('front', { kas_awal: 200000, uang_fisik: 240000, disetor: 100000 }).expect(201)).body;
+    // ringkasan sebelum menutup: angka sistem baru tampil setelah uangnya dihitung, dan belum menutup apa pun
+    const ringkas = (who: string, b: object) => api('post', '/tutup-buku/ringkasan', who, b);
+    for (const k of ['hr', 'principal', 'kp', 'staff', 'guru', 'ana']) await ringkas(k, { kas_awal: 0, uang_fisik: 0 }).expect(403);
+    await ringkas('front', { kas_awal: 0 }).expect(400);
+    await ringkas('front', { uang_fisik: 100 }).expect(400);
+    await ringkas('front', { kas_awal: 200000, uang_fisik: 245000 }).expect(200);
+    const r = (await ringkas('front', { kas_awal: 200000, uang_fisik: 240000, disetor: 100000 }).expect(200)).body;
+    expect(r).toEqual({ dari: geser(0), tanggal: geser(0), kas_awal: 200000, uang_fisik: 240000, belum_tercatat: 0, disetor: 100000, tunai_masuk: MASUK, tunai_keluar: KELUAR, qris: 10000, transfer: r.transfer, selisih: -5000 });
+    expect((await one('SELECT count(*)::int AS n FROM tutup_buku')).n).toBe(0);
+    const isi = { kas_awal: 200000, uang_fisik: 240000, disetor: 100000, catatan: 'Kembalian kurang' };
+    expect(JSON.stringify((await tutup('front', { ...isi, catatan: '' }).expect(400)).body)).toMatch(/kenapa ada selisih/);
+    await tutup('front', { ...isi, selisih: 0 }).expect(409); // uang baru tercatat sesudah ringkasannya dibuka
+    const x = (await tutup('front', { ...isi, selisih: -5000 }).expect(201)).body;
+    expect([x.catatan, x.hitungan]).toEqual(['Kembalian kurang', undefined]);
+    // pemeriksa melihat hitungan yang diganti sesudah selisihnya tampil
+    expect((await get(`/tutup-buku/${x.id}`, 'hr')).hitungan).toMatchObject([{ uang_fisik: 245000, selisih: 0 }]);
     pertama = x.id;
     expect(x).toMatchObject({ dari: geser(0), tanggal: geser(0), tunai_masuk: MASUK, tunai_keluar: KELUAR, qris: 10000, selisih: 240000 - (200000 + MASUK - KELUAR), status: 'perlu_diperiksa', rinci: true, boleh_periksa: false, boleh_buka: false });
     await tutup('front2', { uang_fisik: 1 }).expect(409);
@@ -244,7 +259,7 @@ describe('tutup buku', () => {
     expect((await get('/dashboard/antrean', 'hr')).tutup_buku).toBe(0);
     await terima('d', 10000);
     const s = await get('/tutup-buku/siap', 'front'); expect(s).toMatchObject({ pertama: false, dari: geser(-1), kas_awal: 200000 });
-    const y = (await tutup('front', { uang_fisik: 225000, kas_awal: 999 }).expect(201)).body;
+    const y = (await tutup('front', { uang_fisik: 225000, kas_awal: 999, catatan: 'Belum tahu' }).expect(201)).body;
     expect(y).toMatchObject({ dari: geser(-1), tanggal: geser(0), kas_awal: 200000, tunai_masuk: 30000, selisih: -5000 });
     // yang bukan terakhir tidak bisa dibuka
     await api('post', `/tutup-buku/${pertama}/buka`, 'hr', { alasan: 'Coba buka' }).expect(409);

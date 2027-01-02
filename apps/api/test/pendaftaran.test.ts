@@ -238,10 +238,10 @@ describe('buku saat pendaftaran', () => {
     await db.query('UPDATE buku SET stok = 100');
   });
 
-  it('pendaftar tidak bisa menggratiskan sendiri; buku level lain ditolak saat persetujuan', async () => {
+  it('pendaftar tidak bisa menggratiskan sendiri, Front Office bisa; buku level lain ditolak saat persetujuan', async () => {
     const d = await daftar([beg()], { buku: [{ buku_id: bk.Utama, pilihan: 'gratis' }] });
     expect(d.total).toBe(400000);
     await setujui(d.regId, { ...pilih(), buku: [{ buku_id: bk['Utama Lain'], pilihan: 'beli' }] }).expect(400);
-    await api('post', `/api/registrasi/${d.regId}/decide`, 'front', { decision: 'approve', ...pilih(), buku: [{ buku_id: bk.Utama, pilihan: 'gratis' }], buku_alasan: 'x' }).expect(403);
+    await api('post', `/api/registrasi/${d.regId}/decide`, 'front', { decision: 'approve', ...pilih(), buku: [{ buku_id: bk.Utama, pilihan: 'gratis' }], buku_alasan: 'x' }).expect(204);
   });
 });

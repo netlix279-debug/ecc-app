@@ -1,5 +1,6 @@
+import { konfirmasiUang } from '../components/konfirmasiUang';
 import { BARIS_THR, HARI_RAYA, MAKS_POTONGAN_PERSEN, type HariRaya } from '@ecc/shared';
-import { hariIniWib, InputRupiah, rupiah as rp, tgl, tglJam, useRealtime } from '@ecc/ui';
+import { hariIniWib, InputRupiah, RingkasUang, rupiah as rp, tgl, tglJam, useRealtime } from '@ecc/ui';
 import { Eye, Pencil, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -38,6 +39,7 @@ function FormDasar({ s, onDone }: { s: SlipHr; onDone: () => void }) {
   const diubah = f.ikut !== '' || f.upah !== '';
   return (
     <form className="card-lite stack" noValidate onSubmit={fm.submit(async () => {
+      if (!(await konfirmasiUang({ title: 'Simpan dasar hitungan THR?', untuk: s.nama, baris: [['Ikut THR ini', f.ikut === '' ? 'Menurut portal' : f.ikut === 'ya' ? 'Ikut' : 'Tidak ikut'], ['Upah sebulan', f.upah === '' ? `${rp(s.upah)}, hitungan portal` : rp(Number(f.upah)), true]], catatan: 'THR-nya langsung dihitung ulang.', confirmLabel: 'Simpan' }))) return;
       await api(`/payroll/thr/slip/${s.id}`, { method: 'PUT', body: JSON.stringify({ ikut: f.ikut === '' ? null : f.ikut === 'ya', upah: f.upah === '' ? null : Number(f.upah), alasan: diubah ? f.alasan : '' }) });
       ui.toast('Perubahan disimpan dan THR dihitung ulang.'); onDone();
     })}>
@@ -56,7 +58,7 @@ function FormBaris({ slipId, onDone }: { slipId: string; onDone: () => void }) {
   const fm = useForm(), awal = { jenis: '', keterangan: '', jumlah: '' };
   const [f, setF] = useState(awal);
   return (
-    <form className="card-lite stack" noValidate onSubmit={fm.submit(async () => { await api(`/payroll/thr/slip/${slipId}/baris`, { method: 'POST', body: JSON.stringify({ ...f, jumlah: Number(f.jumlah) }) }); setF(awal); onDone(); })}>
+    <form className="card-lite stack" noValidate onSubmit={fm.submit(async () => { const kurang = ['pajak', 'potongan'].includes(f.jenis); if (!(await konfirmasiUang({ title: kurang ? 'Tambahkan potongan ini?' : 'Tambahkan ke THR ini?', untuk: f.keterangan, baris: [['Jenis', BARIS_THR[f.jenis as keyof typeof BARIS_THR]], [kurang ? 'Mengurangi THR' : 'Menambah THR', rp(Number(f.jumlah)), true]], confirmLabel: 'Tambahkan' }))) return; await api(`/payroll/thr/slip/${slipId}/baris`, { method: 'POST', body: JSON.stringify({ ...f, jumlah: Number(f.jumlah) }) }); setF(awal); onDone(); })}>
       <h4 style={{ margin: 0 }}>Tambahan atau potongan</h4>
       <div className="grid2">
         <Field label="Jenis *" name="jenis" error={fm.errors.jenis}><select required value={f.jenis} onChange={(e) => setF({ ...f, jenis: e.target.value })}><option value="">Pilih jenis</option>{Object.entries(BARIS_THR).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
@@ -133,7 +135,7 @@ export function RincianThr({ id, onChanged }: { id: string; onChanged: () => voi
   };
   const ikut = d.slip.filter((x) => x.ikut), tidak = d.slip.filter((x) => !x.ikut), lewat = d.slip.filter((x) => x.lewat_batas);
   const terlambat = !lunas(d) && hariIniWib() > d.tenggat;
-  const ringkas = <p><strong>{rp(d.total)} untuk {ikut.length} orang</strong></p>;
+  const ringkas = <RingkasUang baris={[['Penerima', `${ikut.length} orang`], ['Diterima pegawai', rp(ikut.reduce((n, x) => n + x.bersih, 0))], ['Uang yang dikeluarkan', rp(d.total), true]]} />;
   const ajukan = async () => { if (await ui.confirm({ title: `Ajukan ${d.nama}?`, message: <>{ringkas}<p>Setelah diajukan, angkanya tidak bisa diubah kecuali dikembalikan.</p></>, confirmLabel: 'Ajukan' })) kirim('/ajukan', { total: d.total }, `${d.nama} diajukan.`); };
   const setuju = async () => { if (await ui.confirm({ title: `Setujui ${d.nama}?`, message: <>{ringkas}<p>{d.tunggu_sa && !d.umum_at ? 'THR Principal disetujui SA. ' : ''}Setelah semuanya disetujui, slip langsung bisa dibuka pegawai dan tidak bisa diubah lagi.</p></>, confirmLabel: 'Setujui' })) kirim('/putus', { decision: 'approve' }, d.tunggu_sa && !d.umum_at && !hasRole('SA') ? 'Disetujui. THR Principal menunggu SA, lalu slip terbit.' : `${d.nama} disetujui dan slipnya terbit.`); };
   const kembali = async () => { const reason = await ui.ask({ title: `Kembalikan ${d.nama}?`, message: 'HR & Keuangan memperbaikinya, lalu mengajukan lagi.', label: 'Yang perlu diperbaiki', required: true, confirmLabel: 'Kembalikan' }); if (reason) kirim('/putus', { decision: 'reject', reason }, 'THR dikembalikan ke HR & Keuangan.'); };

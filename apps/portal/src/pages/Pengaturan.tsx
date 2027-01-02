@@ -1,6 +1,7 @@
+import { konfirmasiUang } from '../components/konfirmasiUang';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { InputRupiah } from '@ecc/ui';
+import { InputRupiah, rupiah as rp } from '@ecc/ui';
 import { useSearchParams } from 'react-router-dom';
 import Field from '../components/Field';
 import { useForm } from '../form';
@@ -10,12 +11,14 @@ function Umum() {
   const [form, setForm] = useState({ biaya_registrasi: 0, info_pembayaran: '', kontak_wa: '' });
   const [msg, setMsg] = useState('');
   const [siap, setSiap] = useState(false);
+  const [lama, setLama] = useState(0);
   const f = useForm();
-  useEffect(() => { api<typeof form>('/registrasi/settings/all').then((d) => { setForm(d); setSiap(true); }).catch(f.fail); }, []);
+  useEffect(() => { api<typeof form>('/registrasi/settings/all').then((d) => { setForm(d); setLama(d.biaya_registrasi); setSiap(true); }).catch(f.fail); }, []);
   const kurang = [!form.info_pembayaran.trim() && 'info pembayaran', !form.kontak_wa?.trim() && 'nomor WhatsApp'].filter(Boolean);
   return (
     <form className="panel narrow" noValidate onSubmit={f.submit(async () => {
-      setMsg(''); await api('/registrasi/settings/all', { method: 'PUT', body: JSON.stringify(form) }); setMsg('Pengaturan tersimpan.');
+      if (form.biaya_registrasi !== lama && !(await konfirmasiUang({ title: 'Ubah biaya registrasi?', baris: [['Sekarang', rp(lama)], ['Menjadi', rp(form.biaya_registrasi), true]], catatan: 'Berlaku untuk pendaftar berikutnya.', confirmLabel: 'Simpan' }))) return;
+      setMsg(''); await api('/registrasi/settings/all', { method: 'PUT', body: JSON.stringify(form) }); setLama(form.biaya_registrasi); setMsg('Pengaturan tersimpan.');
     })}>
       <h2>Pendaftaran siswa</h2>
       {siap && kurang.length > 0 && <p className="peringatan" role="status">Isi {kurang.join(' dan ')}. Tanpa itu, {!form.info_pembayaran.trim() ? 'pendaftar tidak tahu harus membayar ke mana' : 'siswa tidak bisa menghubungi admin dari web'}.</p>}

@@ -1,10 +1,11 @@
 import { ApiError } from '../api';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { CheckCircle2, AlertCircle, X } from 'lucide-react';
 
 type Kind = 'ok' | 'error';
 interface Toast { id: number; kind: Kind; text: string }
-interface AskOpts { title: string; message?: ReactNode; label?: string; required?: boolean; confirmLabel: string; batalLabel?: string; danger?: boolean; input?: boolean; secret?: boolean; minLength?: number }
+interface AskOpts { title: string; message?: ReactNode; label?: string; required?: boolean; confirmLabel: string; batalLabel?: string; danger?: boolean; input?: boolean; secret?: boolean; minLength?: number; /** isian awal */ awal?: string; maxLength?: number; /** popup lebih lebar untuk isi yang panjang */ lebar?: boolean }
 interface Ctx {
   toast: (text: string, kind?: Kind) => void;
   /** Dialog konfirmasi. Mengembalikan true bila dikonfirmasi. */
@@ -39,12 +40,12 @@ export const TutupX = ({ onClick, disabled }: { onClick: () => void; disabled?: 
 );
 
 function Dialog({ o, onDone }: { o: AskOpts; onDone: (v: string | null) => void }) {
-  const [v, setV] = useState('');
+  const [v, setV] = useState(o.awal ?? '');
   const [err, setErr] = useState('');
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>(o.input ? 'textarea, input' : o.danger ? 'button' : 'button.primary')?.focus();
+    ref.current?.querySelector<HTMLElement>(o.input ? 'textarea, input' : o.danger ? 'button' : 'button.primary')?.focus({ preventScroll: true }); // isi yang panjang dibaca dari atas
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onDone(null); };
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('keydown', onKey); prev?.focus?.(); };
@@ -55,9 +56,10 @@ function Dialog({ o, onDone }: { o: AskOpts; onDone: (v: string | null) => void 
     if (o.input && o.minLength && t.length < o.minLength) { setErr(`Minimal ${o.minLength} karakter`); return; }
     onDone(o.input ? t : '');
   };
-  return (
+  // di akhir body, supaya tampil di atas popup lain yang sedang terbuka
+  return createPortal(
     <div className="modal-scrim" onMouseDown={(e) => e.target === e.currentTarget && onDone(null)}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="dlg-t" ref={ref}>
+      <div className={'modal modal-tanya' + (o.lebar ? ' lebar' : '')} role="dialog" aria-modal="true" aria-labelledby="dlg-t" ref={ref}>
         <h2 id="dlg-t">{o.title}</h2>
         {o.message && <div className="modal-isi">{o.message}</div>}
         {o.input && (
@@ -65,7 +67,7 @@ function Dialog({ o, onDone }: { o: AskOpts; onDone: (v: string | null) => void 
             <label htmlFor="dlg-i">{o.label ?? 'Keterangan'}</label>
             {o.secret
               ? <input id="dlg-i" type="password" autoComplete="new-password" value={v} onChange={(e) => { setV(e.target.value); setErr(''); }} aria-invalid={!!err} onKeyDown={(e) => e.key === 'Enter' && ok()} />
-              : <textarea id="dlg-i" rows={3} value={v} onChange={(e) => { setV(e.target.value); setErr(''); }} aria-invalid={!!err} />}
+              : <textarea id="dlg-i" rows={3} maxLength={o.maxLength} value={v} onChange={(e) => { setV(e.target.value); setErr(''); }} aria-invalid={!!err} />}
             {err && <small className="field-error" role="alert">{err}</small>}
           </div>
         )}
@@ -75,8 +77,7 @@ function Dialog({ o, onDone }: { o: AskOpts; onDone: (v: string | null) => void 
         </div>
         <TutupX onClick={() => onDone(null)} />
       </div>
-    </div>
-  );
+    </div>, document.body);
 }
 
 export function UiProvider({ children }: { children: ReactNode }) {

@@ -394,16 +394,18 @@ export function keuanganRoutes(db: Db) {
   /** Buat tagihan course fee bulanan untuk semua enrollment aktif yang periodenya belum tertagih dan tarifnya ada. */
   r.post('/tagihan/generate-bulanan', authorize('tagihan', 'create'), h(async (req, res) => {
     const a = actorOf(req);
-    const b = z.object({ periode: periodeSchema }).parse(req.body);
+    // `cek`: ringkasan untuk popup konfirmasi, belum membuat tagihan
+    const b = z.object({ periode: periodeSchema, cek: z.boolean().default(false) }).parse(req.body);
     const args: unknown[] = [];
     const milik = enrDitagih(req, args);
     const out = await db.transaction(async (tx) => {
-      const { dibuat, dilewati } = await createCourseFeeBulanan(tx, { periode: b.periode, actor: a.userId, syarat: milik, args });
+      const { dibuat, dilewati, total } = await createCourseFeeBulanan(tx, { periode: b.periode, actor: a.userId, syarat: milik, args, cek: b.cek });
+      if (b.cek) return { dibuat, dilewati, total };
       await audit(tx, { actorId: a.userId, action: 'tagihan_generate', entity: 'tagihan', meta: { periode: b.periode, dibuat, dilewati }, ip: req.ip });
       return { dibuat, dilewati };
     });
     // jumlahnya sama dengan jumlah siswa aktif
-    res.json(tahuJumlahSiswa(a) ? { ...out, ada: out.dibuat > 0 } : { dibuat: null, dilewati: null, ada: out.dibuat > 0 });
+    res.json(tahuJumlahSiswa(a) ? { ...out, ada: out.dibuat > 0 } : { dibuat: null, dilewati: null, ...(b.cek ? { total: null } : {}), ada: out.dibuat > 0 });
   }));
 
   r.post('/tagihan/:id/pembayaran', authorize('pembayaran', 'create'), h(async (req, res) => {
@@ -636,11 +638,11 @@ export function keuanganRoutes(db: Db) {
     res.json({ privat: lv!.privat, harga_privat: lv!.privat ? await findTarif(db, e.program_id, levelId, PRIVAT) : null, items: items.map((b) => ({ id: b.id, judul: b.judul, harga: b.harga_jual, stok: b.stok, ditagih: punya.has(b.id) })) });
   }));
 
-  /** Naik level / penetapan level setelah Placement Test: buku ditagihkan menurut pilihan staf (gratis perlu hak keringanan); course fee pertama dibuat bila belum ada. */
+  /** Naik level / penetapan level setelah Placement Test: buku ditagihkan menurut pilihan staf (gratis perlu hak buku_gratis); course fee pertama dibuat bila belum ada. */
   r.post('/enrollment/:eid/level', authorize('tagihan', 'create'), h(async (req, res) => {
     const eid = idSchema.parse(req.params.eid);
     const b = z.object({ level_id: z.guid(), periode: periodeSchema.optional(), ...pilihanBukuSchema }).parse(req.body);
-    if (b.buku?.some((x) => x.pilihan === 'gratis')) keringananOnly(req);
+    if (b.buku?.some((x) => x.pilihan === 'gratis') && !can(actorOf(req).roles, 'buku_gratis', 'update')) throw forbidden('Buku gratis hanya boleh diberikan Front Office, Koordinator Program, Admin, atau SA.');
     const e = await cekEnrollment(req, eid);
     await assertLevelsValid(db, [{ program_id: e.program_id, level_id: b.level_id }]);
     const buku = periksaPilihanBuku(await bukuUntuk(db, e.program_id, b.level_id), b.buku ?? [], b.buku_alasan);
@@ -690,7 +692,7 @@ export function keuanganRoutes(db: Db) {
       }
       const tertagih = await db.query<{ periode_mulai: string; periode_bulan: number; bulan_dilewati: string[] | null }>(
         `SELECT periode_mulai::text AS periode_mulai, periode_bulan, bulan_dilewati::text[] AS bulan_dilewati FROM tagihan WHERE enrollment_id = $1 AND jenis = 'course_fee' AND NOT batal AND periode_mulai IS NOT NULL`, [e.id]);
-      items.push({ ...e, opsi, tertagih: tertagih.flatMap(cakupan) });
+      items.push({ ...e, opsi, harga_privat: e.privat ? await findTarif(db, e.program_id, level_id, PRIVAT) : null, tertagih: tertagih.flatMap(cakupan) });
     }
     res.json({ items, tanggal_daftar: await tanggalDaftar(db, id), cuti: [...await bulanCuti(db, id)].map((b) => b.slice(0, 7)) });
   }));

@@ -64,10 +64,12 @@ export const MATRIX = {
   tagihan: { ...PENUH, Principal: 'R', KoorProgram: 'CRU@program', FrontOffice: 'CRU', HRKeuangan: 'R', Siswa: 'R@own' },
   // mencatat uang yang diterima dan memeriksa pembayaran kiriman siswa; Koordinator Program sebagai cadangan Front Office
   pembayaran: { ...PENUH, Principal: 'R', KoorProgram: 'CRU@program', FrontOffice: 'CRU', HRKeuangan: 'R', Siswa: 'R@own' },
-  // diskon, pembebasan biaya, buku gratis, mengubah dan membatalkan tagihan
+  // diskon, pembebasan biaya, program gratis, mengubah dan membatalkan tagihan
   keringanan: { ...PENUH, KoorProgram: 'RU@program' },
   // diskon biaya kursus bulanan saat siswa didaftarkan atau pendaftarannya disetujui; Front Office hanya ini (keputusan pemilik)
   diskon_daftar: { ...PENUH, KoorProgram: 'RU@program', FrontOffice: 'RU' },
+  // buku gratis (dengan alasan) saat mendaftar, menambah program, atau ganti level; Front Office boleh (keputusan pemilik)
+  buku_gratis: { ...PENUH, KoorProgram: 'RU@program', FrontOffice: 'RU' },
   // create = mengusulkan, update = langsung berlaku; menyetujui usulan mengikuti APPROVAL_RULES.tarif
   tarif: { ...PENUH, Principal: 'R', KoorProgram: 'CR@program', FrontOffice: 'R', HRKeuangan: 'R' },
   // mengajukan dan melihat pengeluaran; menyetujui mengikuti APPROVAL_RULES.pengeluaran, total bulanan mengikuti dashboard_keuangan

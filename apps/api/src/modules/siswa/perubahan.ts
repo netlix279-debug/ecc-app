@@ -31,7 +31,7 @@ export function perubahanRoutes(db: Db) {
   const batasnya = (req: Request, args: unknown[]) => batasSiswa(actorOf(req), scopesOf(actorOf(req).roles, 'siswa', 'update').filter((x) => x !== 'own'), 's', args) ?? 'true';
 
   async function mySiswa(req: Request) {
-    const [s] = await db.query<any>(`SELECT id, ${COLS.join(', ')}, tgl_lahir::text AS tgl_lahir, email, setuju_promosi FROM siswa WHERE user_id = $1 AND status = 'active'`, [actorOf(req).userId]);
+    const [s] = await db.query<any>(`SELECT id, ${COLS.join(', ')}, tgl_lahir::text AS tgl_lahir, email, (SELECT u.email FROM users u WHERE u.id = siswa.user_id) AS email_masuk, setuju_promosi FROM siswa WHERE user_id = $1 AND status = 'active'`, [actorOf(req).userId]);
     if (!s) throw forbidden('Akun ini tidak terhubung ke data siswa.');
     return s;
   }

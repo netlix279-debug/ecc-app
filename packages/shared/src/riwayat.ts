@@ -26,7 +26,7 @@ const KALIMAT: Record<string, string> = {
   koreksi_ajukan: 'mengajukan koreksi pembayaran', koreksi_approve: 'menyetujui koreksi pembayaran', koreksi_reject: 'menolak koreksi pembayaran',
   tarif_set: 'mengatur tarif {o}', tarif_hapus: 'menghapus tarif', tarif_usul: 'mengusulkan tarif', tarif_usul_approve: 'menyetujui usulan tarif', tarif_usul_reject: 'menolak usulan tarif',
   pengeluaran_ajukan: 'mengajukan pengeluaran {o}', pengeluaran_approve: 'menyetujui pengeluaran {o}', pengeluaran_reject: 'menolak pengeluaran {o}', pengeluaran_batal: 'membatalkan pengeluaran {o}', pengeluaran_bayar: 'mencatat pembayaran pengeluaran {o}', pengeluaran_lampiran: 'menambah bukti pengeluaran {o}',
-  tutup_buku: 'menutup buku {o}', tutup_buku_catatan: 'menambah catatan tutup buku {o}', tutup_buku_periksa: 'memeriksa tutup buku {o}', tutup_buku_buka: 'membuka lagi tutup buku {o}',
+  tutup_buku: 'menutup buku {o}', tutup_buku_hitung: 'menghitung uang di laci untuk tutup buku', tutup_buku_catatan: 'menambah catatan tutup buku {o}', tutup_buku_periksa: 'memeriksa tutup buku {o}', tutup_buku_buka: 'membuka lagi tutup buku {o}',
   unduh_tagihan: 'mengunduh daftar tagihan', unduh_siswa: 'mengunduh daftar siswa', unduh_laporan_principal: 'mengunduh Laporan Principal',
 
   payroll_lihat: 'membuka payroll {o}', payroll_lihat_data: 'membuka data gaji {o}', payroll_pegawai_buat: 'menambah data gaji pegawai', payroll_pegawai_ubah: 'mengubah data gaji pegawai {o}', payroll_tarif_simpan: 'mengatur komponen gaji pegawai', payroll_tarif_hapus: 'menghapus komponen gaji pegawai',

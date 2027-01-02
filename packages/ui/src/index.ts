@@ -28,3 +28,5 @@ export type { Kabar } from './realtime';
 export { default as IsianSekolah } from './IsianSekolah';
 export { useDataPendaftaran, useSekolah } from './dataPendaftaran';
 export { halaman, siapkanHalaman } from './halaman';
+export { default as RingkasUang } from './RingkasUang';
+export type { BarisUang, RingkasUangProps } from './RingkasUang';

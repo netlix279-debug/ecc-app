@@ -5,7 +5,8 @@ import BuatTagihan, { PilihSiswa, type JenisTagihan, type SiswaHit } from '../co
 import { Drawer, kirimDenganPeringatan, ui } from '../components/Ui';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { bukaKwitansi, hariIniWib, InputRupiah, KartuBayaran, type DataKartu, ketTempo, PilihMetode, rupiah, selisihHari, tgl, useRealtime } from '@ecc/ui';
+import { bukaKwitansi, hariIniWib, InputRupiah, KartuBayaran, type DataKartu, bulanLabel, ketTempo, PilihMetode, rupiah, selisihHari, tgl, useRealtime } from '@ecc/ui';
+import { barisBayar, konfirmasiUang } from '../components/konfirmasiUang';
 import Kosong, { BarisKosong } from '../components/Kosong';
 import Loading from '../components/Loading';
 import AdaPersetujuan from '../components/AdaPersetujuan';
@@ -74,7 +75,7 @@ export function KlaimQueue() {
     if (decision === 'reject') {
       const a = await ui.ask({ title: 'Tolak pembayaran ini?', message: 'Siswa akan melihat alasan ini dan bisa mengajukan ulang.', label: 'Alasan penolakan', required: true, confirmLabel: 'Tolak', danger: true });
       if (!a) return; alasan = a;
-    } else if (!(await ui.confirm({ title: k.bukti_nama ? 'Setujui pembayaran?' : 'Uangnya sudah diterima?', message: `${k.bukti_nama ? '' : 'Siswa tidak melampirkan bukti. Pastikan uangnya sudah masuk. '}${rp(k.jumlah)} (${metodeLabel(k.metode)}) dari ${k.siswa_nama} akan dicatat.`, confirmLabel: 'Setujui' }))) return;
+    } else if (!(await konfirmasiUang({ title: k.bukti_nama ? 'Setujui pembayaran?' : 'Uangnya sudah diterima?', untuk: `${k.siswa_nama}, ${k.no_induk}`, baris: [['Untuk', k.deskripsi], ['Sisa tagihan', rp(k.sisa ?? 0)], ['Diterima', rp(k.jumlah), true], ['Cara bayar', metodeLabel(k.metode)], ['Tanggal bayar', tgl(k.tanggal)], ['Sisa setelah ini', rp(Math.max(0, (k.sisa ?? 0) - k.jumlah)), true]], catatan: !k.bukti_nama && 'Siswa tidak melampirkan bukti. Pastikan uangnya sudah masuk.', confirmLabel: 'Setujui' }))) return;
     setBusy(true);
     try { await api(`/keuangan/klaim/${k.id}/decide`, { method: 'POST', body: JSON.stringify({ decision, alasan }) }); ui.toast(decision === 'approve' ? 'Pembayaran dicatat.' : 'Pembayaran ditolak.'); setOpen(null); await load(); }
     catch (e) { ui.toast((e as Error).message, 'error'); } finally { setBusy(false); }
@@ -107,6 +108,11 @@ function FormUbah({ d, onDone }: { d: Detail; onDone: (m: string) => void }) {
   const paket = (d.periode_bulan ?? 1) > 1;
   return (
     <form className="card-lite stack" noValidate onSubmit={fm.submit(async () => {
+      const kotor = paket ? d.jumlah_kotor : Number(f.jumlah_kotor);
+      if (!(await konfirmasiUang({ title: 'Simpan perubahan tagihan?', untuk: `${d.siswa_nama}, ${d.deskripsi}`, baris: [
+        ['Total lama', rp(d.jumlah)], kotor !== d.jumlah_kotor && ['Nominal baru', rp(kotor)], d.diskon > 0 && ['Diskon', `-${rp(d.diskon)}`], ['Total baru', rp(Math.max(0, kotor - d.diskon)), true],
+        ['Jatuh tempo', f.jatuh_tempo === d.jatuh_tempo ? tgl(d.jatuh_tempo) : `${tgl(d.jatuh_tempo)} menjadi ${tgl(f.jatuh_tempo)}`],
+      ], confirmLabel: 'Simpan perubahan' }))) return;
       if (await kirimDenganPeringatan('jadi_ditagih', { title: 'Tagihan gratis ini menjadi harus dibayar?', confirmLabel: 'Ya, tagihkan' },
         (ya) => api(`/keuangan/tagihan/${d.id}`, { method: 'PATCH', body: JSON.stringify({ jatuh_tempo: f.jatuh_tempo, ...(paket ? {} : { jumlah_kotor: Number(f.jumlah_kotor) }), alasan: f.alasan, ...(ya && { jadi_ditagih: true }) }) }))) onDone('Tagihan diubah.');
     })}>
@@ -203,7 +209,7 @@ function DetailPanel({ id, canPay, isAdmin, onChanged, onKartu }: { id: string; 
       {isAdmin && aktif && d.dibayar > 0 && <p className="muted" style={{ margin: 0 }}>Tagihan yang sudah ada pembayarannya tidak bisa diubah atau dibatalkan. Bila pembayarannya salah, klik Koreksi di bawah.{lunasDibayar && ' Diskon juga terkunci karena sudah lunas. Bila siswa berhak diskon, ajukan Koreksi "uang kembali" dulu.'}</p>}
       {bolehBayar && buka === 'bayar' && (
         <form className="card-lite stack" noValidate onSubmit={pay.submit(async () => {
-          if (!(await ui.confirm({ title: 'Catat pembayaran ini?', message: <strong>{rp(Number(p.jumlah))} ({metodeLabel(p.metode)}) dari {d.siswa_nama}</strong>, confirmLabel: 'Catat pembayaran' }))) return;
+          if (!(await konfirmasiUang({ title: 'Catat pembayaran ini?', untuk: `${d.siswa_nama}, ${d.no_induk}`, baris: [['Untuk', d.deskripsi], ['Total tagihan', rp(d.jumlah)], d.dibayar > 0 && ['Sudah dibayar', rp(d.dibayar)], ['Diterima sekarang', rp(Number(p.jumlah)), true], ['Cara bayar', metodeLabel(p.metode)], ['Tanggal bayar', tgl(p.tanggal)], ['Sisa setelah ini', rp(Math.max(0, d.sisa - Number(p.jumlah))), true]], confirmLabel: 'Catat pembayaran' }))) return;
           const r = await api<{ tanggal: string; tanggal_buku: string }>(`/keuangan/tagihan/${id}/pembayaran`, { method: 'POST', body: JSON.stringify({ jumlah: Number(p.jumlah), metode: p.metode || undefined, tanggal: p.tanggal, catatan: p.catatan }) });
           setP(kosong()); done(`Pembayaran dicatat. Kwitansinya ada di bawah.${ketBuku(r)}`);
         })}>
@@ -221,6 +227,8 @@ function DetailPanel({ id, canPay, isAdmin, onChanged, onKartu }: { id: string; 
       {bolehUbah && buka === 'ubah' && <FormUbah d={d} onDone={done} />}
       {bolehDiskon && buka === 'diskon' && (
         <form className="card-lite stack" noValidate onSubmit={disk.submit(async () => {
+          const baru = Number(dk.diskon || 0);
+          if (!(await konfirmasiUang({ title: 'Simpan diskon ini?', untuk: `${d.siswa_nama}, ${d.deskripsi}`, baris: [['Harga', rp(d.jumlah_kotor)], d.diskon > 0 && ['Diskon lama', rp(d.diskon)], ['Diskon baru', rp(baru)], ...barisBayar(d.jumlah_kotor - baru, d.dibayar).map((b) => (b && b[0] === 'Diterima sekarang' ? (['Sudah dibayar', b[1]] as const) : b))], confirmLabel: 'Simpan diskon' }))) return;
           await api(`/keuangan/tagihan/${id}/diskon`, { method: 'POST', body: JSON.stringify({ diskon: Number(dk.diskon || 0), alasan: dk.alasan }) }); done('Diskon disimpan.');
         })}>
           <h4 style={{ margin: 0 }}>{labelDiskon}</h4>
@@ -234,7 +242,7 @@ function DetailPanel({ id, canPay, isAdmin, onChanged, onKartu }: { id: string; 
       )}
       {bolehTutup && buka === 'tutup' && (
         <form className="card-lite stack" noValidate onSubmit={tutup.submit(async () => {
-          if (!(await ui.confirm({ title: `Tutup sisa ${rp(d.sisa)}?`, message: 'Sisanya tidak ditagih lagi dan tagihan menjadi lunas.', confirmLabel: 'Tutup sisa' }))) return;
+          if (!(await konfirmasiUang({ title: `Tutup sisa ${rp(d.sisa)}?`, untuk: `${d.siswa_nama}, ${d.deskripsi}`, baris: [['Total tagihan', rp(d.jumlah)], ['Sudah dibayar', rp(d.dibayar)], ['Sisa yang ditutup', rp(d.sisa), true]], catatan: 'Sisanya tidak ditagih lagi dan tagihan menjadi lunas.', confirmLabel: 'Tutup sisa' }))) return;
           await api(`/keuangan/tagihan/${id}/tutup-sisa`, { method: 'POST', body: JSON.stringify({ alasan }) }); setAlasan(''); done('Sisa tagihan ditutup.');
         })}>
           <h4 style={{ margin: 0 }}>Tutup sisa {rp(d.sisa)}</h4>
@@ -246,7 +254,7 @@ function DetailPanel({ id, canPay, isAdmin, onChanged, onKartu }: { id: string; 
       )}
       {bolehUbah && buka === 'batal' && (
         <form className="card-lite stack" noValidate onSubmit={cancel.submit(async () => {
-          if (!(await ui.confirm({ title: 'Batalkan tagihan ini?', message: 'Tagihan yang dibatalkan tidak bisa dipakai lagi.', confirmLabel: 'Batalkan tagihan', danger: true }))) return;
+          if (!(await konfirmasiUang({ title: 'Batalkan tagihan ini?', untuk: `${d.siswa_nama}, ${d.deskripsi}`, baris: [['No. tagihan', d.nomor], ['Yang dibatalkan', rp(d.jumlah), true]], catatan: 'Tagihan yang dibatalkan tidak bisa dipakai lagi.', confirmLabel: 'Batalkan tagihan', danger: true }))) return;
           await api(`/keuangan/tagihan/${id}/batal`, { method: 'POST', body: JSON.stringify({ alasan }) }); done('Tagihan dibatalkan.');
         })}>
           <h4 style={{ margin: 0 }}>Batalkan tagihan</h4>
@@ -381,7 +389,8 @@ function DaftarTagihan({ perSiswa, siswa, setSiswa }: Terpilih & { perSiswa: boo
       </div>
       {showGen && (
         <Drawer isian onClose={() => setShowGen(false)}><form className="panel stack" noValidate onSubmit={gen.submit(async () => {
-          if (!(await ui.confirm({ title: `Buat tagihan bulan ${periode} sekaligus?`, message: 'Tagihan dibuat untuk semua siswa aktif yang belum ditagih pada bulan itu.', confirmLabel: 'Buat tagihan' }))) return;
+          const c = await api<{ dibuat: number | null; dilewati: number | null; total: number | null; ada: boolean }>('/keuangan/tagihan/generate-bulanan', { method: 'POST', body: JSON.stringify({ periode, cek: true }) });
+          if (c.ada && !(await konfirmasiUang({ title: 'Buat tagihan bulanan sekaligus?', baris: [['Bulan', bulanLabel(`${periode}-01`)], c.dibuat !== null && ['Tagihan yang dibuat', `${c.dibuat}`], c.dilewati !== null && ['Dilewati', `${c.dilewati}`], c.total !== null && ['Total tagihan', rp(c.total), true]], catatan: 'Untuk semua siswa aktif yang belum ditagih pada bulan itu. Belum ada uang yang dicatat.', confirmLabel: 'Buat tagihan' }))) return;
           const r = await api<{ dibuat: number | null; dilewati: number | null; ada: boolean }>('/keuangan/tagihan/generate-bulanan', { method: 'POST', body: JSON.stringify({ periode }) });
           setMsg(r.dibuat === null ? (r.ada ? `Tagihan bulan ${periode} sudah dibuat untuk siswa yang belum ditagih.` : `Tidak ada tagihan baru untuk bulan ${periode}. Semuanya sudah ditagih, atau tarifnya belum diatur.`) : `${r.dibuat} tagihan dibuat, ${r.dilewati} dilewati (sudah ditagih, belum mendaftar pada bulan itu, atau tarif belum diatur).`); setShowGen(false); list.reload();
         })}>

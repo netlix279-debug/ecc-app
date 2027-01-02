@@ -71,8 +71,8 @@ describe('registrasi publik', () => {
     expect(pl).toBeTruthy();
     await request(app).post('/api/public/registrasi').send(dewasa(152, { programs: [{ program_id: progInggris, level_id: pl.id }] })).expect(201);
   });
-  it('email ganda, level tidak cocok program, dan file palsu ditolak', async () => {
-    await request(app).post('/api/public/registrasi').send(dewasa(1)).expect(409);
+  it('pendaftaran ganda, level tidak cocok program, dan file palsu ditolak', async () => {
+    await request(app).post('/api/public/registrasi').send(dewasa(152)).expect(409);
     await request(app).post('/api/public/registrasi').send(dewasa(3, { programs: [{ program_id: progCoding, level_id: lvBeginner }] })).expect(400);
     await request(app).post('/api/public/registrasi').send(dewasa(3, { bukti: { ...png, data: Buffer.from('bukan gambar sama sekali').toString('base64') } })).expect(400);
   });

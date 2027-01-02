@@ -38,3 +38,6 @@ export function checkEmail(raw: string): string | null {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) return 'Format email tidak valid';
   return null;
 }
+
+/** Domain email otomatis siswa: <nomor induk>@ecc.id. */
+export const DOMAIN_EMAIL_SISWA = '@ecc.id';

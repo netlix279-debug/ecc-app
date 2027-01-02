@@ -1,4 +1,4 @@
-import { InputRupiah, rupiah as rp, tgl, tglJam, useRealtime } from '@ecc/ui';
+import { InputRupiah, RingkasUang, rupiah as rp, tgl, tglJam, useRealtime } from '@ecc/ui';
 import { Eye, LockKeyhole } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -19,11 +19,39 @@ interface Tutup {
   /** false = angka selain selisih tidak dikirim untuk peran ini */
   rinci: boolean; kas_awal: number; uang_fisik: number; belum_tercatat: number; disetor: number; tunai_masuk: number; tunai_keluar: number; qris: number; transfer: number;
   keluar?: { nomor: string; keterangan: string; jumlah: number; oleh: string | null }[]; koreksi_rinci?: { alasan: string; decided_at: string; jumlah: number }[]; penerima?: { nama: string | null; tunai: number; n: number }[];
+  /** hitungan yang sempat dilihat selisihnya, lalu diganti sebelum ditutup */
+  hitungan?: { uang_fisik: number; belum_tercatat: number; selisih: number; pada: string }[];
 }
 interface Siap { hari_ini: string; dari: string; pertama: boolean; kas_awal: number | null; sudah: boolean; menunggu: { pendaftaran_tunai: number; konfirmasi_tunai: number; pengeluaran_loket: number } }
 const STATUS: Record<string, [string, string]> = { cocok: ['Cocok', 'approved'], perlu_diperiksa: ['Perlu diperiksa', 'pending'], diperiksa: ['Sudah diperiksa', 'approved'], dibuka: ['Dibuka lagi', 'cancelled'] };
 const hari = (x: { dari: string; tanggal: string }) => (x.dari === x.tanggal ? tgl(x.tanggal) : `${tgl(x.dari)} sampai ${tgl(x.tanggal)}`);
 const selisih = (n: number) => (n === 0 ? 'Tidak ada selisih' : `${n > 0 ? 'Lebih' : 'Kurang'} ${rp(Math.abs(n))}`);
+
+type Hitung = Pick<Tutup, 'dari' | 'tanggal' | 'kas_awal' | 'uang_fisik' | 'belum_tercatat' | 'disetor' | 'tunai_masuk' | 'tunai_keluar' | 'qris' | 'transfer' | 'selisih'>;
+
+/** Isi popup sebelum tutup buku: modal, uang masuk dan keluar, isi laci, lalu cocok atau tidak dan yang biasanya menyebabkan selisihnya. */
+function RingkasTutup({ r, tunggu }: { r: Hitung; tunggu: [number, string, string][] }) {
+  const kurang = r.selisih < 0;
+  return (
+    <div className="stack">
+      <div className="dua-ringkas">
+      <RingkasUang untuk="Uang di laci" baris={[
+        ['Modal (uang awal di laci)', rp(r.kas_awal)], ['Cash diterima', rp(r.tunai_masuk)], ['Pengeluaran dari laci', rp(-r.tunai_keluar)], ['Seharusnya ada di laci', rp(r.kas_awal + r.tunai_masuk - r.tunai_keluar), true],
+        ['Uang di laci, hasil hitungan', rp(r.uang_fisik)], r.belum_tercatat > 0 && ['Di antaranya belum tercatat', rp(r.belum_tercatat)], [r.selisih === 0 ? 'Cocok' : 'Selisih', selisih(r.selisih), true],
+      ]} />
+      <RingkasUang untuk="Bukan cash, dan setoran" baris={[['Transfer', rp(r.transfer)], ['QRIS', rp(r.qris)], ['Disetor dari laci', rp(r.disetor)], ['Tinggal di laci', rp(r.uang_fisik - r.belum_tercatat - r.disetor), true]]} />
+      </div>
+      {r.selisih !== 0 && <div className="peringatan"><strong>Uang di laci {kurang ? 'kurang' : 'lebih'} {rp(Math.abs(r.selisih))} dari catatan.</strong> Yang biasanya menyebabkannya:
+        <ul>
+          {tunggu.filter(([, , ke]) => ke.startsWith('/pengeluaran') === kurang).map(([n, l]) => <li key={l}>{n} {l}.</li>)}
+          {kurang ? <><li>Pengeluaran cash belum dicatat.</li><li>Pembayaran QRIS atau transfer tercatat sebagai cash.</li><li>Uang kembalian terlalu banyak.</li></>
+            : <><li>Pembayaran cash belum dicatat.</li><li>Pembayaran cash tercatat sebagai QRIS atau transfer.</li><li>Uang kembalian terlalu sedikit.</li></>}
+          <li>Salah hitung. Klik Batal untuk menghitung ulang; hitungan ini tetap terlihat oleh pemeriksa.</li>
+        </ul></div>}
+      <p style={{ margin: 0 }}>Angkanya tidak bisa diubah setelah ini. Uang yang dicatat sesudahnya masuk hari berikutnya.</p>
+    </div>
+  );
+}
 
 /** Uang dihitung dulu, baru angka sistemnya tampil, supaya hitungannya jujur. */
 function FormTutup({ s, onDone }: { s: Siap; onDone: (x: Tutup) => void }) {
@@ -37,9 +65,13 @@ function FormTutup({ s, onDone }: { s: Siap; onDone: (x: Tutup) => void }) {
   const sisa = Number(f.uang_fisik || 0) - Number(f.belum_tercatat || 0) - Number(f.disetor || 0);
   return (
     <form className="panel stack" noValidate onSubmit={fm.submit(async () => {
-      if (!(await ui.confirm({ title: `Tutup buku ${hari({ dari: s.dari > f.tanggal ? f.tanggal : s.dari, tanggal: f.tanggal })}?`, message: <><p>Uang di loket <strong>{rp(Number(f.uang_fisik))}</strong>, disetor <strong>{rp(Number(f.disetor || 0))}</strong>.</p><p>Angkanya tidak bisa diubah setelah ini. Uang yang dicatat sesudahnya masuk hari berikutnya.</p></>, confirmLabel: 'Tutup buku' }))) return;
-      const x = await api<Tutup>('/tutup-buku', { method: 'POST', body: JSON.stringify({ tanggal: f.tanggal, ...(s.pertama ? { kas_awal: Number(f.kas_awal) } : {}), uang_fisik: Number(f.uang_fisik), belum_tercatat: adaBelum ? Number(f.belum_tercatat || 0) : 0, disetor: Number(f.disetor || 0), catatan: f.catatan || undefined }) });
-      ui.toast(x.selisih === 0 ? 'Buku ditutup. Uangnya cocok.' : 'Buku ditutup. Ada selisih yang perlu dijelaskan.', x.selisih === 0 ? 'ok' : 'error'); onDone(x);
+      const isi = { tanggal: f.tanggal, ...(s.pertama ? { kas_awal: Number(f.kas_awal) } : {}), uang_fisik: Number(f.uang_fisik), belum_tercatat: adaBelum ? Number(f.belum_tercatat || 0) : 0, disetor: Number(f.disetor || 0), catatan: f.catatan || undefined };
+      const r = await api<Hitung>('/tutup-buku/ringkasan', { method: 'POST', body: JSON.stringify(isi) });
+      const tanya = { title: `Tutup buku ${hari(r)}?`, message: <RingkasTutup r={r} tunggu={tunggu} />, confirmLabel: 'Tutup buku', lebar: true };
+      const catatan = r.selisih === 0 ? (await ui.confirm(tanya)) && f.catatan : await ui.ask({ ...tanya, label: 'Kenapa ada selisih? *', required: true, maxLength: 500, awal: f.catatan });
+      if (catatan === false || catatan === null) return;
+      const x = await api<Tutup>('/tutup-buku', { method: 'POST', body: JSON.stringify({ ...isi, catatan: catatan || undefined, selisih: r.selisih }) });
+      ui.toast(x.selisih === 0 ? 'Buku ditutup. Uangnya cocok.' : 'Buku ditutup. Selisihnya menunggu diperiksa.'); onDone(x);
     })}>
       <div><h2 style={{ margin: 0 }}>Tutup buku {hari({ dari: s.dari, tanggal: s.hari_ini })}</h2>{s.dari < s.hari_ini && <span className="muted">Hari yang terlewat ikut ditutup sekaligus.</span>}</div>
       {tunggu.length > 0 && <div className="notice"><strong>Selesaikan dulu bila uangnya sudah berpindah:</strong><ul style={{ margin: '4px 0 0' }}>{tunggu.map(([n, l, ke]) => <li key={ke}><Link to={ke}>{n} {l}</Link></li>)}</ul></div>}
@@ -91,6 +123,7 @@ function RincianTutup({ id, onChanged }: { id: string; onChanged: () => void }) 
         <ul className="baris">{baris('QRIS', rp(d.qris))}{baris('Transfer bank', rp(d.transfer))}</ul>
         <small className="muted">Cocokkan dengan mutasi rekening. Tidak ikut menghitung selisih.</small>
       </>}
+      {!!d.hitungan?.length && <><h3 style={{ margin: 0 }}>Hitungan sebelum diganti</h3><ul className="baris">{d.hitungan.map((x, i) => <li key={i}><span>{rp(x.uang_fisik)}{x.belum_tercatat > 0 && `, ${rp(x.belum_tercatat)} belum tercatat`}<br /><small className="muted">{tglJam(x.pada)}</small></span><b>{selisih(x.selisih)}</b></li>)}</ul><small className="muted">Dimasukkan lebih dulu, lalu diganti setelah selisihnya terlihat.</small></>}
       {!!d.penerima?.length && <><h3 style={{ margin: 0 }}>Tunai menurut penerima</h3><ul className="baris">{d.penerima.map((x) => baris(`${x.nama ?? '-'}, ${x.n} pembayaran`, rp(x.tunai)))}</ul></>}
       {!!d.keluar?.length && <><h3 style={{ margin: 0 }}>Keluar dari loket</h3><ul className="baris">{d.keluar.map((x, i) => <li key={i}><span>{x.keterangan}<br /><small className="muted">{x.nomor}, {x.oleh ?? '-'}</small></span><b>{rp(x.jumlah)}</b></li>)}</ul></>}
       {!!d.koreksi_rinci?.length && <><h3 style={{ margin: 0 }}>Koreksi setelah ditutup</h3><ul className="baris">{d.koreksi_rinci.map((x, i) => <li key={i}><span>{x.alasan}<br /><small className="muted">{tglJam(x.decided_at)}</small></span><b>{rp(x.jumlah)}</b></li>)}</ul></>}

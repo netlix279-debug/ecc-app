@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { api } from '../api';
 import { useForm } from '../form';
 import Field from './Field';
+import { barisBayar, konfirmasiUang } from './konfirmasiUang';
 import Loading from './Loading';
 import { TutupX, ui } from './Ui';
 
@@ -18,6 +19,8 @@ export default function DaftarUlang({ id, nama, onClose, onDone }: { id: string;
   const gagal = fm.setError;
   useEffect(() => { api<{ biaya_registrasi: number }>('/public/info').then((r) => setBiaya(r.biaya_registrasi)).catch((e) => gagal(e.message)); }, []);
   const simpan = fm.submit(async () => {
+    const tagih = bebas ? 0 : biaya ?? 0;
+    if (!(await konfirmasiUang({ title: 'Aktifkan lagi siswa ini?', untuk: nama, baris: [['Biaya registrasi', bebas ? 'Dibebaskan' : rupiah(tagih)], ...barisBayar(tagih, metode ? tagih : 0, metode)], catatan: 'Tagihan biaya kursus bulan ini dibuat terpisah dan belum dibayar.', confirmLabel: 'Aktifkan' }))) return;
     await api(`/siswa/${id}/status`, { method: 'POST', body: JSON.stringify({ status: 'active', daftar_ulang: bebas ? { bebas, alasan } : { metode: metode || undefined } }) });
     ui.toast('Siswa aktif kembali.'); onDone();
   });

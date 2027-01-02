@@ -6,6 +6,7 @@ import { bukaKwitansi, hariIniWib, InputRupiah, KartuBayaran, type DataKartu, ke
 import { api } from '../api';
 import Field from '../Field';
 import { useForm } from '../form';
+import { useKonfirmasi } from '../Konfirmasi';
 import Loading from '../Loading';
 import { CaraBayar } from '../Bayar';
 import Hal, { type Halaman } from '../Hal';
@@ -22,6 +23,7 @@ function BayarForm({ t, onDone, onCancel }: { t: T; onDone: () => void; onCancel
   const [f, setF] = useState({ jumlah: String(t.sisa), metode: '', tanggal: hariIniWib() });
   const [file, setFile] = useState<Upload | null>(null);
   const [fileErr, setFileErr] = useState('');
+  const [tanya, popup] = useKonfirmasi();
   const pick = async (x: File | undefined) => {
     setFileErr(''); setFile(null); if (!x) return;
     try { setFile(await prepareBukti(x)); } catch (e) { setFileErr((e as Error).message); }
@@ -32,6 +34,8 @@ function BayarForm({ t, onDone, onCancel }: { t: T; onDone: () => void; onCancel
   const tunai = f.metode === 'tunai';
   return (
     <form ref={form} className="bayar-form" noValidate onSubmit={fm.submit(async () => {
+      const bayar = Number(f.jumlah);
+      if (!(await tanya({ title: 'Kirim kabar pembayaran ini?', untuk: t.deskripsi, baris: [['Sisa tagihan', rp(t.sisa)], ['Yang Anda bayar', rp(bayar), true], ['Cara bayar', METODE_LABEL[f.metode as MetodeBayar] ?? f.metode], ['Tanggal bayar', tgl(f.tanggal)], !tunai && ['Bukti', file ? file.nama : 'Tidak dilampirkan'], ['Sisa setelah ini', rp(Math.max(0, t.sisa - bayar)), true]], catatan: 'Tagihannya berubah setelah diperiksa admin.', confirmLabel: 'Ya, saya sudah bayar' }))) return;
       await api(`/keuangan/tagihan/${t.id}/klaim`, { method: 'POST', body: JSON.stringify({ jumlah: Number(f.jumlah), metode: f.metode, tanggal: f.tanggal, bukti: (!tunai && file) || undefined }) });
       onDone();
     })}>
@@ -50,6 +54,7 @@ function BayarForm({ t, onDone, onCancel }: { t: T; onDone: () => void; onCancel
       </>}
       {fm.error && <p className="error" role="alert">{fm.error}</p>}
       <div className="row-actions">{f.metode && <button className="primary" disabled={fm.busy}>{fm.busy ? 'Mengirim…' : 'Saya sudah bayar'}</button>}<button type="button" onClick={onCancel}>Tutup</button></div>
+      {popup}
     </form>
   );
 }

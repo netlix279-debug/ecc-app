@@ -93,6 +93,11 @@ describe('course fee', () => {
     expect(d.diskon).toBe(500000); expect(d.jumlah).toBe(0); expect(d.status).toBe('lunas'); expect(d.diskon_alasan).toBe('Gratis program');
   });
   it('generate bulanan: membuat untuk yang belum tertagih, melewati yang sudah', async () => {
+    // ringkasan untuk popup konfirmasi tidak membuat apa pun
+    const cek = (who: string) => api('post', '/api/keuangan/tagihan/generate-bulanan', who, { periode: '2027-01', cek: true }).expect(200);
+    const c = (await cek('admin')).body;
+    expect(c).toEqual({ dibuat: 1, dilewati: 2, total: expect.any(Number), ada: true }); expect(c.total).toBeGreaterThan(0);
+    expect((await cek('front')).body).toEqual({ dibuat: null, dilewati: null, total: null, ada: true });
     const r = await api('post', '/api/keuangan/tagihan/generate-bulanan', 'admin', { periode: '2027-01' }).expect(200);
     // siswaB inggris dibuat; siswaA inggris & coding sudah tertagih
     expect(r.body).toEqual({ dibuat: 1, dilewati: 2, ada: true });

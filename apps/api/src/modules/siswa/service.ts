@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { ASAL_INFO, TUJUAN_KURSUS, WALI_HUBUNGAN, checkTglLahir } from '@ecc/shared';
+import { ASAL_INFO, DOMAIN_EMAIL_SISWA, TUJUAN_KURSUS, WALI_HUBUNGAN, checkTglLahir } from '@ecc/shared';
 import { z } from 'zod';
 import { audit } from '../../core/audit';
 import type { Db } from '../../core/db';
@@ -64,14 +64,23 @@ export async function assertLevelsValid(db: Db, picks: { program_id: number; lev
   }
 }
 
-export async function emailTaken(db: Db, email: string, exceptSiswaId?: string): Promise<boolean> {
-  const [r] = await db.query<{ n: number }>(
-    `SELECT (SELECT count(*) FROM users WHERE lower(email) = $1 AND deleted_at IS NULL)
-          + (SELECT count(*) FROM siswa WHERE lower(email) = $1 AND ($2::uuid IS NULL OR id <> $2))
-          + (SELECT count(*) FROM registrasi WHERE lower(email) = $1 AND status IN ('pending','needs_revision'))  AS n`,
-    [email.toLowerCase(), exceptSiswaId ?? null],
-  );
-  return Number(r!.n) > 0;
+/** Email boleh dipakai beberapa siswa (kakak dan adik), jadi yang ditolak hanya orang yang sama. Tanpa email, cukup nama dan tanggal lahirnya. */
+export async function sudahTerdaftar(db: Db, b: { nama: string; tgl_lahir: string; email?: string }): Promise<boolean> {
+  const sama = `lower(nama) = lower($1) AND tgl_lahir = $2::date AND ($3::text IS NULL OR lower(email) = lower($3))`;
+  return (await db.query(`SELECT 1 FROM siswa WHERE ${sama} UNION ALL SELECT 1 FROM registrasi WHERE ${sama} AND status IN ('pending','needs_revision') LIMIT 1`, [b.nama, b.tgl_lahir, b.email ?? null])).length > 0;
+}
+
+/** Email akun login harus unik di semua akun, termasuk staf. */
+export const emailAkunDipakai = async (db: Db, email: string, kecualiUser?: string | null) =>
+  (await db.query(`SELECT 1 FROM users WHERE lower(email) = lower($1) AND deleted_at IS NULL AND id IS DISTINCT FROM $2::uuid LIMIT 1`, [email, kecualiUser ?? null])).length > 0;
+
+/** Email otomatis dari nomor induk, mis. ecc20270001@ecc.id. Diberi akhiran bila sudah ada yang memakainya. */
+export async function emailOtomatis(db: Db, noInduk: string): Promise<string> {
+  const dasar = noInduk.toLowerCase();
+  for (let n = 1; ; n++) {
+    const email = `${dasar}${n > 1 ? `-${n}` : ''}${DOMAIN_EMAIL_SISWA}`;
+    if (!(await emailAkunDipakai(db, email))) return email;
+  }
 }
 
 export async function nextNoInduk(db: Db): Promise<string> {
@@ -84,18 +93,18 @@ export const newKode = () => 'REG-' + randomBytes(5).toString('hex').toUpperCase
 /** Membuat siswa + (opsional) akun login Siswa + enrollment. Dipanggil saat registrasi disetujui. */
 export async function createSiswa(
   tx: Db, b: Biodata, picks: { program_id: number; level_id: string; privat?: boolean }[],
-  o: { passwordHash?: string | null; gantiPassword?: boolean; actorId: string | null; ip?: string; promosi?: boolean },
-): Promise<string> {
-  const [dup] = await tx.query<{ n: number }>(
-    `SELECT (SELECT count(*) FROM users WHERE lower(email) = $1 AND deleted_at IS NULL) + (SELECT count(*) FROM siswa WHERE lower(email) = $1) AS n`, [b.email]);
-  if (Number(dup!.n) > 0) throw conflict('Email sudah dipakai akun atau siswa lain.', 'email');
-  let userId: string | null = null;
+  o: { noInduk?: string; passwordHash?: string | null; gantiPassword?: boolean; actorId: string | null; ip?: string; promosi?: boolean },
+): Promise<{ id: string; noInduk: string; emailMasuk: string | null }> {
+  const noInduk = o.noInduk ?? await nextNoInduk(tx);
+  let userId: string | null = null, emailMasuk: string | null = null;
   if (o.passwordHash) {
-    const [u] = await tx.query<{ id: string }>(`INSERT INTO users (name, email, password_hash, ganti_password) VALUES ($1, $2, $3, $4) RETURNING id`, [b.nama, b.email, o.passwordHash, o.gantiPassword ?? false]);
+    await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`akun:${b.email.toLowerCase()}`]);
+    // emailnya sudah menjadi akun lain (kakak, adik, wali): siswa ini masuk dengan email otomatis
+    emailMasuk = (await emailAkunDipakai(tx, b.email)) ? await emailOtomatis(tx, noInduk) : b.email;
+    const [u] = await tx.query<{ id: string }>(`INSERT INTO users (name, email, password_hash, ganti_password) VALUES ($1, $2, $3, $4) RETURNING id`, [b.nama, emailMasuk, o.passwordHash, o.gantiPassword ?? false]);
     userId = u!.id;
     await tx.query(`INSERT INTO user_roles (user_id, role_id) SELECT $1, id FROM roles WHERE code = 'Siswa'`, [userId]);
   }
-  const noInduk = await nextNoInduk(tx);
   const [s] = await tx.query<{ id: string }>(
     `INSERT INTO siswa (no_induk, user_id, nama, tgl_lahir, jenis_kelamin, alamat, hp, email, sekolah, wali_nama, wali_hp, wali_hubungan, created_by,
                         kelas_sekolah, asal_info, tujuan_kursus, setuju_promosi, setuju_promosi_at)
@@ -106,7 +115,7 @@ export async function createSiswa(
   for (const p of picks)
     await tx.query('INSERT INTO enrollment (siswa_id, program_id, level_id, pertemuan_gratis, privat) VALUES ($1,$2,$3,$4,$5)', [s!.id, p.program_id, p.level_id, p.privat ? null : await jatahGratis(tx, p.level_id, picks.map((x) => x.level_id)), !!p.privat]);
   await audit(tx, { actorId: o.actorId, action: 'siswa_create', entity: 'siswa', entityId: s!.id, ip: o.ip });
-  return s!.id;
+  return { id: s!.id, noInduk, emailMasuk };
 }
 
 export const hashOptional = (pw?: string) => (pw ? hashPassword(pw) : Promise.resolve(null));

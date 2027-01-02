@@ -64,7 +64,7 @@ describe('tambah program', () => {
   });
   it('buku gratis perlu hak dan alasan; Staff tidak memberi diskon atau mencatat uang', async () => {
     const gratis = { buku: [{ buku_id: bk.satu, pilihan: 'gratis' }], buku_alasan: 'Beasiswa' };
-    await tambah('front', gratis).expect(403);
+    await tambah('staff', gratis).expect(403);
     await tambah('staff', { diskon: { nominal: 1000, alasan: 'x' } }).expect(403);
     await tambah('staff', { dibayar: 1000, metode: 'tunai' }).expect(403);
     await tambah('admin', { buku: gratis.buku }).expect(400);

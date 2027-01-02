@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import Field from './Field';
+import { konfirmasiUang } from './konfirmasiUang';
 import Loading from './Loading';
 import { TutupX, ui } from './Ui';
 
@@ -11,9 +12,9 @@ interface Buku { id: string; judul: string; harga: number; stok: number; ditagih
 export interface TujuanLevel { enrollmentId: string; levelId: string; levelNama: string }
 const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
 
-/** Konfirmasi ganti level atau penetapan level Placement Test, sekaligus memilih buku level baru: beli, tidak beli, atau gratis (bila boleh memberi keringanan). */
+/** Konfirmasi ganti level atau penetapan level Placement Test, sekaligus memilih buku level baru: beli, tidak beli, atau gratis (bila berhak). */
 export default function GantiLevel({ enrollmentId, levelId, levelNama, onClose, onDone }: TujuanLevel & { onClose: () => void; onDone: () => void }) {
-  const bolehGratis = useAuth().allowed('keringanan', 'update');
+  const bolehGratis = useAuth().allowed('buku_gratis', 'update');
   const [items, setItems] = useState<Buku[] | null>(null);
   const [privat, setPrivat] = useState<{ harga: number | null } | null>(null);
   const [buku, setBuku] = useState<Record<string, PilihanBuku>>({});
@@ -25,7 +26,18 @@ export default function GantiLevel({ enrollmentId, levelId, levelNama, onClose, 
 
   const simpan = async () => {
     if (adaGratis && !alasan.trim()) return setError('Isi alasan buku digratiskan.');
-    setBusy(true); setError('');
+    setError('');
+    const dipilih = (items ?? []).filter((b) => buku[b.id] === 'beli' || buku[b.id] === 'gratis');
+    if (!(await konfirmasiUang({
+      title: `Ubah level ke ${levelNama}?`,
+      baris: [
+        privat ? ['Paket 8 pertemuan, bila paket lama sudah habis', privat.harga === null ? 'Tarif belum diatur' : rp(privat.harga)] : ['Biaya kursus berikutnya', 'Tarif level baru'],
+        ...dipilih.map((b) => [`Buku ${b.judul}`, buku[b.id] === 'gratis' ? 'Gratis' : rp(b.harga)] as const),
+        ['Tagihan buku', rp(dipilih.reduce((n, b) => n + (buku[b.id] === 'beli' ? b.harga : 0), 0)), true],
+      ],
+      catatan: 'Belum ada uang yang dicatat. Pembayarannya dicatat di menu Tagihan.', confirmLabel: 'Ubah level',
+    }))) return;
+    setBusy(true);
     try {
       const r = await api<{ tagihan_baru: number; peringatan: string[] }>(`/keuangan/enrollment/${enrollmentId}/level`, {
         method: 'POST',

@@ -31,7 +31,7 @@ export default function Daftar() {
             <p className="muted">Belum bisa bayar sekarang? Buka halaman Cek status kapan saja untuk melihat nomor rekening atau mengganti cara bayar.</p>
           </>
         ) : <p className="banner good">{done.total > 0 ? 'Bukti pembayaran sudah kami terima. Admin akan memeriksanya.' : 'Tidak ada yang perlu dibayar. Admin akan memeriksa pendaftaran Anda.'}</p>}
-        <p className="muted">Setelah disetujui, masuk dengan email dan password yang Anda buat. Kami tidak mengirim email, jadi cek status secara berkala.</p>
+        <p className="muted">Setelah disetujui, masuk dengan password yang Anda buat dan email yang tampil di Cek status. Kami tidak mengirim email, jadi cek status secara berkala.</p>
         <Link className={'btn-link' + (perluBayar ? '' : ' primary')} to={status}>Cek status pendaftaran</Link>
       </div>
     );
