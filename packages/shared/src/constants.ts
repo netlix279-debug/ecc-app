@@ -7,8 +7,6 @@ export type WaliHubungan = (typeof WALI_HUBUNGAN)[number];
 export const ALAMAT_MIN = 5;
 export const ASAL_INFO = ['Teman atau keluarga', 'Media sosial', 'Pencarian internet', 'Brosur atau spanduk', 'Sekolah', 'Lewat depan ECC', 'Lainnya'] as const;
 export const TUJUAN_KURSUS = ['Nilai sekolah', 'Persiapan ujian atau seleksi', 'Kemampuan berbahasa', 'Pekerjaan', 'Minat pribadi', 'Lainnya'] as const;
-/** Teks yang disetujui pendaftar, sama di web dan yang dibacakan Front Office. */
-export const TEKS_SETUJU_DATA = 'Data ini dipakai ECC untuk proses pendaftaran, administrasi belajar, dan menghubungi siswa atau wali. Data yang salah bisa diperbaiki lewat admin.';
 
 /** Data pribadi dan bukti bayar pendaftar yang ditolak atau dibatalkan dihapus otomatis setelah sekian hari. */
 export const SIMPAN_PENDAFTAR_HARI = 90;

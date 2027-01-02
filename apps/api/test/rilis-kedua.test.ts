@@ -93,18 +93,17 @@ describe('ujian untuk kelas tertentu', () => {
   });
 });
 
-describe('data pendaftaran dan persetujuan', () => {
+describe('data pendaftaran dan izin promo', () => {
   const isi = (email: string, x: object = {}) => ({ nama: 'Pendaftar Baru', alamat: 'Jl. Uji 1', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', email, hp: '081200000000', programs: [{ program_id: prog, level_id: A }], metode: 'tunai', ...x });
-  it('persetujuan wajib di portal dan web, dan tercatat caranya', async () => {
-    expect((await api('post', '/registrasi', 'front', isi('p1@x.id')).expect(400)).body.error.details.setuju).toBeTruthy();
-    const { id } = (await api('post', '/registrasi', 'front', isi('p1@x.id', { setuju: true, asal_info: 'Media sosial', tujuan_kursus: '' })).expect(201)).body;
-    expect((await api('get', `/registrasi/${id}`, 'front').expect(200)).body.item).toMatchObject({ setuju_cara: 'lisan', setuju_petugas: 'front', setuju_nama: 'Pendaftar Baru', setuju_promosi: false, asal_info: 'Media sosial', tujuan_kursus: null });
+  it('tanpa persetujuan data di portal dan web; izin promo dan survey tersimpan', async () => {
+    const { id } = (await api('post', '/registrasi', 'front', isi('p1@x.id', { asal_info: 'Media sosial', tujuan_kursus: '', jadwal: [{ program_id: prog, jadwal_ids: [] }] })).expect(201)).body;
+    expect((await api('get', `/registrasi/${id}`, 'front').expect(200)).body.item).toMatchObject({ status: 'approved', setuju_promosi: false, asal_info: 'Media sosial', tujuan_kursus: null });
+    await ctx.db.query(`UPDATE siswa SET status = 'inactive' WHERE email = 'p1@x.id'`);
     const web = (x: object) => request(ctx.app).post('/api/public/registrasi').send(isi('p2@x.id', { password: 'kopi-pagi-hujan', tgl_lahir: geser(-3650), wali_nama: 'Ibu Wali', wali_hp: '081211112222', wali_hubungan: 'Orang tua', ...x }));
-    await web({}).expect(400);
-    await web({ setuju: true, asal_info: 'Ngarang' }).expect(400);
-    const w = (await web({ setuju: true, setuju_promosi: true, kelas_sekolah: '5 SD', sekolah: 'SDN 1' }).expect(201)).body;
+    await web({ asal_info: 'Ngarang' }).expect(400);
+    const w = (await web({ setuju_promosi: true, kelas_sekolah: '5 SD', sekolah: 'SDN 1' }).expect(201)).body;
     const r = await one('SELECT id FROM registrasi WHERE kode = $1', [w.kode]);
-    expect((await api('get', `/registrasi/${r.id}`, 'front')).body.item).toMatchObject({ setuju_cara: 'formulir', setuju_petugas: null, setuju_nama: 'Ibu Wali', setuju_promosi: true, kelas_sekolah: '5 SD' });
+    expect((await api('get', `/registrasi/${r.id}`, 'front')).body.item).toMatchObject({ status: 'pending', setuju_promosi: true, kelas_sekolah: '5 SD' });
     await api('post', `/registrasi/${r.id}/decide`, 'admin', { decision: 'approve', waive: true, jadwal: [{ program_id: prog, jadwal_ids: [] }], buku: [] }).expect(204);
     expect(await one(`SELECT kelas_sekolah, setuju_promosi, setuju_promosi_at IS NOT NULL AS dicatat FROM siswa WHERE email = 'p2@x.id'`)).toEqual({ kelas_sekolah: '5 SD', setuju_promosi: true, dicatat: true });
     await ctx.db.query(`UPDATE siswa SET status = 'inactive' WHERE email = 'p2@x.id'`);
@@ -186,7 +185,7 @@ describe('alert', () => {
     const teks = (await alert('admin', 'tanpa_koordinator')).map((x) => x.teks).join('\n');
     expect(teks).toContain('18 level belum punya Koordinator Level: Bahasa Inggris 1, Bimbel 14, Coding 3.'); expect(teks).toContain('Program Coding belum punya Koordinator Program.'); expect(teks).not.toContain('Program Bimbel');
     expect(await alert('front')).toEqual([]);
-    await ctx.db.query(`UPDATE registrasi SET created_at = now() - interval '3 days' WHERE email = 'p1@x.id'`);
+    await ctx.db.query(`INSERT INTO registrasi (kode, nama, tgl_lahir, email, created_at) VALUES ('REG-LAMA', 'Kiriman Lama', '2000-01-01', 'lama@x.id', now() - interval '3 days')`);
     expect(await alert('front')).toEqual([expect.objectContaining({ penting: true, teks: '1 pendaftaran menunggu lebih dari 2 hari.' })]);
     for (const w of ['principal', 'hr', 'gi']) expect(await alert(w)).toEqual([]);
     await api('get', '/alert', 'ana').expect(403);

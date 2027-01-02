@@ -10,7 +10,7 @@ const png = { nama: 'b.png', tipe: 'image/png', data: Buffer.from([0x89, 0x50, 0
 /** Bulan ke-n dari bulan ini; tagihan paling jauh 12 bulan ke depan. */
 const bulan = (n: number) => { const d = new Date(Date.now() + 7 * 36e5); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1)).toISOString().slice(0, 7); };
 const api = (m: 'get' | 'post' | 'put', url: string, who: string, body?: object) => { const r = (request(app) as any)[m](url).set(bearer(t[who]!)); return body ? r.send(body) : r; };
-const calon = (email: string, x: object = {}) => ({ nama: 'Calon Negatif', alamat: 'Jl. Uji 1', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', email, password: PASSWORD, setuju: true, metode: 'transfer', hp: '081200000000', programs: [{ program_id: prog, level_id: lv }], bukti: png, ...x });
+const calon = (email: string, x: object = {}) => ({ nama: 'Calon Negatif', alamat: 'Jl. Uji 1', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', email, password: PASSWORD, metode: 'transfer', hp: '081200000000', programs: [{ program_id: prog, level_id: lv }], bukti: png, ...x });
 const daftar = (email: string, x: object = {}) => request(app).post('/api/public/registrasi').send(calon(email, x));
 const buatTagihan = async (periode: string) => (await api('post', '/api/keuangan/tagihan', 'front', { jenis: 'course_fee', siswa_id: sid, enrollment_id: enr, tipe: 'bulanan', periode }).expect(201)).body.id as string;
 const kode = (rs: { status: number }[]) => rs.map((r) => r.status).sort();

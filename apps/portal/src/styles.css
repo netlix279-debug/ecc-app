@@ -468,3 +468,15 @@ a.stat { color: inherit; text-decoration: none; transition: border-color .15s; }
 /* kolom uang, ditandai labelCells di Layout.tsx */
 @media (min-width: 801px) { th[data-uang], td[data-uang] { text-align: right; font-variant-numeric: tabular-nums; } }
 .tombol-ikon { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+
+/* ---- pendaftaran baru: layar penuh tanpa menu samping ---- */
+.penuh .page { max-width: 1280px; margin: 0 auto; box-sizing: border-box; } .penuh .selesai { max-width: 720px; margin: 0 auto; }
+.ringkas-daftar h2 { margin: 0 0 8px; font-size: 16px; } .ringkas-daftar p { margin: 0 0 6px; } .ringkas-daftar ul { margin: 0; padding-left: 18px; }
+.ringkas-daftar dl { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--line); display: grid; gap: 4px; } .ringkas-daftar dl div { display: flex; justify-content: space-between; gap: 12px; }
+.ringkas-daftar dt { color: var(--muted); } .ringkas-daftar dd { margin: 0; font-variant-numeric: tabular-nums; } .ringkas-daftar .total dd { font-size: 19px; font-weight: 700; }
+@media (max-width: 1000px) { .ringkas-daftar h2, .ringkas-daftar .rinci { display: none; } .ringkas-daftar dl { margin: 0; padding: 0; border: 0; grid-template-columns: 1fr 1fr; } .ringkas-daftar dl div { justify-content: flex-start; align-items: baseline; } }
+/* rincian biaya tetap satu baris per isi di HP, bukan kartu seperti tabel daftar */
+@media screen and (max-width: 800px) {
+  .rf-biaya table { display: table; } .rf-biaya tbody { display: table-row-group; } .rf-biaya tbody tr { display: table-row; border: 0; padding: 0; background: none; }
+  .rf-biaya tbody :is(td, th) { display: table-cell; width: auto; padding: 6px 4px; text-align: left; border-bottom: 0; } .rf-biaya tbody td.num { text-align: right; } .rf-biaya tbody td::before { display: none; }
+}

@@ -21,6 +21,7 @@ const Absensi = halaman(() => import('./pages/Absensi'));
 const Nilai = halaman(() => import('./pages/Nilai'));
 const Pengaturan = halaman(() => import('./pages/Pengaturan'));
 const Registrasi = halaman(() => import('./pages/Registrasi'));
+const DaftarBaru = halaman(() => import('./pages/DaftarBaru'));
 const Siswa = halaman(() => import('./pages/Siswa'));
 const JumlahSiswa = halaman(() => import('./pages/JumlahSiswa'));
 const Ujian = halaman(() => import('./pages/Ujian'));
@@ -85,6 +86,8 @@ function Shell() {
   const item = (to: string) => MENU.flatMap((s) => s.items).find((i) => i.to === to)!;
   return (
     <Routes>
+      {/* layar penuh, tanpa menu samping */}
+      <Route path="registrasi/baru" element={<Guarded visible={auth.allowed('registrasi', 'create')}><DaftarBaru /></Guarded>} />
       <Route element={<Layout />}>
         <Route index element={<Guarded visible={item('/').visible(auth)}><Dashboard /></Guarded>} />
         <Route path="access" element={<Guarded visible={item('/access').visible(auth)}><AccessUsers /></Guarded>} />

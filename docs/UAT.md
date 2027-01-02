@@ -5,11 +5,11 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 
 ## Web publik (HP dan desktop)
 - [ ] Header: Home, Daftar, Cek status, Bantuan, dan Masuk untuk pengunjung; hanya Home untuk siswa yang sudah masuk, menuju beranda akunnya. Kartu program tanpa teks harga dan jadwal.
-- [ ] Persetujuan data dan info promo terpisah; info promo boleh kosong. Kelas, sekolah, tahu ECC dari mana, dan tujuan kursus boleh kosong.
+- [ ] Tidak ada centang persetujuan data, di web maupun portal. Info promo, tahu ECC dari mana, dan tujuan kursus boleh kosong.
 - [ ] Kelas 8 hanya menampilkan SMP dan MTs; ketik "53" menemukan SMPN 53 Jakarta; sekolah yang tidak ada bisa dikirim lewat Sekolah lain, lalu dirapikan staf di menu Sekolah.
-- [ ] Daftar dewasa: HP wajib; tanpa centang persetujuan ditolak; password minimal 8 karakter.
+- [ ] Daftar dewasa: HP wajib; password minimal 8 karakter.
 - [ ] Daftar anak (< 18 tahun): data wali muncul dan wajib; sekolah muncul.
-- [ ] Isian formulir portal (Pendaftaran baru) sama dengan web publik; cara bayar wajib dipilih di keduanya.
+- [ ] Isian data pendaftar di portal (Pendaftaran baru) sama dengan web publik; cara bayar wajib dipilih di keduanya.
 - [ ] Placement Test hanya muncul di Bahasa Inggris.
 - [ ] Pilih level "Placement Test"; tambah program kedua; program tidak bisa dipilih dua kali.
 - [ ] Daftar dengan cara bayar tunai, QRIS, dan transfer; tanpa bukti tetap terkirim dan bisa disetujui setelah jumlah diterima diisi.
@@ -26,7 +26,7 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 | Admin | Semua modul seperti SA, termasuk menyetujui buatannya sendiri dan Akun pengguna | Mengubah, mereset, atau menghapus akun SA; memberi peran SA |
 | Koordinator Program | Jadwal, guru pengganti, buku, ujian, raport, tagihan, dan persetujuan di programnya; mencatat pembayaran sebagai cadangan; mengusulkan tarif | Data program lain; menyetujui guru, level, buku baru, atau tarif buatannya sendiri |
 | Koordinator Level | Melihat siswa, nilai, absensi, dan raport levelnya; catatan raport; pesan ke siswanya | Data level lain, tagihan, mengisi absensi |
-| Front Office | Pendaftaran (setujui kecuali buatannya sendiri), tagihan, pembayaran, penjualan buku, pengingat tagihan | Diskon, pembatalan tagihan, nilai, raport |
+| Front Office | Pendaftaran (input langsung jadi, menyetujui yang dari web), tagihan, pembayaran, penjualan buku, pengingat tagihan | Diskon selain saat pendaftaran, pembebasan biaya, pembatalan tagihan, nilai, raport |
 | HR & Keuangan | Dashboard keuangan, melihat tagihan dan pembayaran, memutuskan cuti pegawai | Mencatat pembayaran, data siswa, nilai |
 | Staff | Data master dan data siswa, absensi, buat pendaftaran, cadangan jadwal dan guru pengganti | Harga buku, tarif, tagihan, dashboard keuangan, menyetujui apa pun |
 | Guru | Absensi, nilai, catatan raport untuk kelasnya | Siswa, nilai, raport, dan hasil ujian kelas lain, termasuk kelas guru lain di level yang sama; blast tagihan |
@@ -42,12 +42,13 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Staff menambah buku tanpa harga; penyetuju tidak bisa menyetujui sebelum harganya diisi.
 - [ ] Laporan Principal: ganti bulan, cetak, dan unduh CSV. Admin juga melihat tabnya. Unduhannya tercatat di Riwayat perubahan.
 - [ ] Unduh CSV siswa hanya ada untuk SA dan Admin; unduh tagihan tidak ada untuk Front Office. Absensi tidak punya unduhan.
-- [ ] Pendaftaran baru di portal: tanpa centang "Sudah disetujui secara lisan" ditolak; rinciannya mencatat persetujuan dan petugasnya.
+- [ ] Pendaftaran baru di portal: layar penuh, langsung menjadi siswa aktif tanpa persetujuan, lengkap dengan jadwal, tagihan, dan pembayarannya. Front Office bisa memberi diskon biaya kursus dengan alasan, tetapi tidak melihat pembebasan dan buku gratis; Staff tidak mengisi uang dan tagihannya terbuka.
+- [ ] Meninggalkan Pendaftaran baru yang sudah diisi: ditanya dulu.
 - [ ] Tambah ujian: pilih level, lalu satu kelas. Hanya siswa dan guru kelas itu yang melihatnya; Daftarkan semua hanya memuat siswa kelas itu.
 - [ ] Pengaturan, tab Alert dan batas angka (SA, Admin): ubah batas stok buku, lalu lihat Beranda dan lonceng koordinator menyesuaikan. Nonaktifkan alert: barisnya hilang. Ubah batas kelas sepi: Laporan Principal ikut berubah.
 - [ ] Beranda Koordinator Program dan Koordinator Level: jumlah dan persentase belum lunas tanpa nominal, siswa tidak masuk berturut-turut, dan nilai yang turun; hanya program atau levelnya.
 - [ ] Halaman Siswa di layar lebar: saringan status menempel di kanan.
-- [ ] SA mengubah level/buku/guru/jadwal lalu menyetujuinya sendiri: berhasil. Admin melakukan hal sama: berhasil. Berlaku juga untuk pendaftaran yang dibuat di portal.
+- [ ] SA mengubah level/buku/guru/jadwal lalu menyetujuinya sendiri: berhasil. Admin melakukan hal sama: berhasil.
 - [ ] Login sebagai Admin: Akun pengguna bisa membuat, mengubah peran, menonaktifkan, menghapus, dan mereset akun lain. Baris akun SA tidak punya tombol, dan pilihan peran SA tidak ada.
 - [ ] Setujui semua di Persetujuan, tab Ubah data siswa, Cuti, Data master, Pesan, Pengingat tagihan, dan Usulan tarif: popup menampilkan daftarnya termasuk buatan sendiri, yang gagal tetap menunggu dengan alasannya. Di tab Pendaftaran dan Pembayaran siswa tombolnya tidak ada.
 - [ ] Akun pengguna, Tambah akun, pilih peran Guru saja: diarahkan ke formulir Guru dengan nama dan email terisi. Setelah nama atau email guru diubah dan disetujui, akunnya ikut berubah.
@@ -66,7 +67,7 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 ## Keuangan
 - [ ] Tarif program/level; buat tagihan course fee; pembayaran sebagian lalu lunas; status ikut berubah.
 - [ ] Ubah jatuh tempo dan nominal hanya Admin/SA dan sebelum ada pembayaran; bulan atau jatuh tempo sebelum tanggal daftar ditolak.
-- [ ] Diskon dan pembatalan hanya Admin/SA; tagihan buku mengurangi stok.
+- [ ] Diskon pada tagihan dan pembatalan hanya Koordinator Program, Admin, dan SA; tagihan buku mengurangi stok.
 - [ ] Diskon menurut status tagihan: belum dibayar bisa; dibayar sebagian paling banyak sebesar sisanya; lunas dibayar tombolnya hilang (juga Atur biaya di menu Ujian); digratiskan (Rp 0) tetap bisa diubah; setelah uang kembali disetujui bisa lagi.
 - [ ] Buku, tab Stock opname: mulai untuk satu program, isi beberapa jumlah, jual satu buku selagi menunggu, lalu setujui. Stok akhir = hasil hitung dikurangi yang terjual. Selisih tanpa alasan ditolak.
 - [ ] Buku, tab Pembelian (Koordinator Program): ajukan, setujui sebagai HR & Keuangan di tab Pengeluaran, catat datang sebagian sebagai Staff (tanpa harga). Stok bertambah, sisanya tetap ditunggu.

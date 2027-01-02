@@ -1,5 +1,5 @@
 export { default as RegistrasiForm, PasswordInput } from './RegistrasiForm';
-export type { RegInfo, RegistrasiFormProps } from './RegistrasiForm';
+export type { IsianStaf, KonteksStaf, RegInfo, RegistrasiFormProps } from './RegistrasiForm';
 export { default as JadwalLevel } from './JadwalLevel';
 export type { JadwalPublik } from './JadwalLevel';
 export { prepareBukti, readFile, MAX_BYTES } from './image';

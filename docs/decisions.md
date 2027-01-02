@@ -405,7 +405,7 @@ Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan 
 - Riwayat perubahan ditampilkan sebagai kalimat (`packages/shared/src/riwayat.ts`). Aksi audit baru sebaiknya menambah kalimatnya di sana, dan jenis data baru menambah namanya di `modules/audit/objek.ts`. Yang belum ditambahkan tetap terbaca.
 - Isian tanggal di dalam `Field` otomatis memakai `InputTanggal`, yang menampilkan "25 Des 2026" apa pun bahasa browsernya. Urutan browser hanya terlihat saat mengetik.
 - Tabel kecil yang harus tetap satu baris per isi di HP memakai kelas `ringkas`.
-- Formulir pendaftaran di portal dan web sama-sama tiga langkah. Isian opsional ada di langkah terakhir, sesudah pembayaran. Isian baru yang bukan di langkah pertama harus didaftarkan di `STEP_OF` supaya pesan kesalahannya membuka langkah yang benar.
+- Formulir pendaftaran di web tiga langkah (di portal kini satu halaman penuh, lihat bagian terakhir). Isian opsional ada di langkah terakhir, sesudah pembayaran. Isian baru yang bukan di langkah pertama harus didaftarkan di `STEP_OF` supaya pesan kesalahannya membuka langkah yang benar.
 - Web siswa: "Beranda" kini bernama Home. Kalender di HP membuka hari terdekat yang ada kelasnya.
 
 ## Perbaikan kecil keamanan (2026-12-26, tanpa migrasi)
@@ -516,3 +516,11 @@ Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan 
 - Urutan, ditetapkan di API: catatan kejadian terbaru di atas; antrean yang menunggu (saringan status menunggu) paling lama di atas; ujian yang akan datang mulai dari yang terdekat; jadwal menurut hari dan jam; siswa, guru, akun, dan sekolah menurut nama; buku dan tarif menurut level.
 - Tagihan: terbaru di atas, kecuali saat dipakai menagih atau membayar (saringan Belum lunas dan Terlambat, tagihan satu siswa, akun siswa): yang belum lunas di atas, mulai dari jatuh tempo paling lama.
 - Judul kolom tetap terlihat saat digulir di semua tabel. Tabel yang lebih lebar dari tempatnya digeser di wadahnya sendiri (`data-geser`), dan judulnya diturunkan oleh `judulKolom.ts` karena sticky tidak bekerja di wadah seperti itu.
+
+## Pendaftaran di portal langsung jadi, tanpa persetujuan data (2027-01-02, tanpa migrasi)
+- Keputusan pemilik: pendaftaran yang diinput di portal tidak memerlukan persetujuan, formulirnya satu halaman penuh yang dikelompokkan, dan persetujuan data dihapus dari portal dan web. Ini menggantikan aturan lama tentang `setuju`, persetujuan lisan, dan larangan Front Office atau Staff menyetujui buatannya sendiri. Pendaftaran dari web tetap disetujui satu per satu; pendaftaran lama buatan staf yang masih menunggu tetap diputuskan orang lain.
+- `POST /registrasi` membuat pendaftaran dan siswanya dalam satu transaksi (`insertRegistrasi` dengan `lanjut`, lalu `terima`). Persetujuan pendaftaran web memanggil `terima` yang sama, jadi aturan jadwal, buku, diskon, dan pembayarannya tidak bisa berbeda.
+- Halaman: `/registrasi/baru` (`DaftarBaru`), di luar `Layout`. Isian data pendaftar tetap dari `RegistrasiForm` yang sama dengan web; isian keputusan staf (`IsianStaf`) hanya ada di portal dan berbagi komponen dengan `ApprovePanel` (`KeputusanDaftar.tsx`). Cara bayar dan buku hanya diisi sekali.
+- Pilihan Claude: Staff tidak mencatat uang, jadi tagihannya terbuka sampai Front Office mencatat pembayarannya. Front Office tetap wajib mengisi minimal biaya registrasi bila tidak ada bukti. Pembebasan biaya dan buku gratis tetap hanya Admin dan SA (Koordinator Program tidak menginput pendaftaran).
+- Keputusan pemilik: Front Office juga boleh memberi diskon biaya kursus saat mendaftarkan atau menyetujui pendaftaran (`diskon_daftar`), dengan alasan. Haknya hanya di pendaftaran; diskon tagihan dan mengubah diskon siswa tetap memakai `keringanan`.
+- Izin info promo dipertahankan karena pesan promosi disaring menurut izin itu. Kolom `registrasi.setuju_at`, `setuju_cara`, `setuju_nama`, dan `setuju_petugas` tidak diisi dan tidak ditampilkan lagi; catatan lamanya tidak dihapus.
