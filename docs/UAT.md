@@ -26,7 +26,7 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 | Admin | Semua modul seperti SA, termasuk menyetujui buatannya sendiri dan Akun pengguna | Mengubah, mereset, atau menghapus akun SA; memberi peran SA |
 | Koordinator Program | Jadwal, guru pengganti, buku, ujian, raport, tagihan, dan persetujuan di programnya; mencatat pembayaran sebagai cadangan; mengusulkan tarif | Data program lain; menyetujui guru, level, buku baru, atau tarif buatannya sendiri |
 | Koordinator Level | Melihat siswa, nilai, absensi, dan raport levelnya; catatan raport; pesan ke siswanya | Data level lain, tagihan, mengisi absensi |
-| Front Office | Pendaftaran (input langsung jadi, menyetujui yang dari web), tagihan, pembayaran, penjualan buku, pengingat tagihan | Diskon, pembatalan tagihan, nilai, raport |
+| Front Office | Pendaftaran (input langsung jadi, menyetujui yang dari web), tagihan, pembayaran, penjualan buku, pengingat tagihan | Diskon selain saat pendaftaran, pembebasan biaya, pembatalan tagihan, nilai, raport |
 | HR & Keuangan | Dashboard keuangan, melihat tagihan dan pembayaran, memutuskan cuti pegawai | Mencatat pembayaran, data siswa, nilai |
 | Staff | Data master dan data siswa, absensi, buat pendaftaran, cadangan jadwal dan guru pengganti | Harga buku, tarif, tagihan, dashboard keuangan, menyetujui apa pun |
 | Guru | Absensi, nilai, catatan raport untuk kelasnya | Siswa, nilai, raport, dan hasil ujian kelas lain, termasuk kelas guru lain di level yang sama; blast tagihan |
@@ -42,7 +42,7 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Staff menambah buku tanpa harga; penyetuju tidak bisa menyetujui sebelum harganya diisi.
 - [ ] Laporan Principal: ganti bulan, cetak, dan unduh CSV. Admin juga melihat tabnya. Unduhannya tercatat di Riwayat perubahan.
 - [ ] Unduh CSV siswa hanya ada untuk SA dan Admin; unduh tagihan tidak ada untuk Front Office. Absensi tidak punya unduhan.
-- [ ] Pendaftaran baru di portal: layar penuh, langsung menjadi siswa aktif tanpa persetujuan, lengkap dengan jadwal, tagihan, dan pembayarannya. Front Office tidak melihat diskon dan pembebasan; Staff tidak mengisi uang dan tagihannya terbuka.
+- [ ] Pendaftaran baru di portal: layar penuh, langsung menjadi siswa aktif tanpa persetujuan, lengkap dengan jadwal, tagihan, dan pembayarannya. Front Office bisa memberi diskon biaya kursus dengan alasan, tetapi tidak melihat pembebasan dan buku gratis; Staff tidak mengisi uang dan tagihannya terbuka.
 - [ ] Meninggalkan Pendaftaran baru yang sudah diisi: ditanya dulu.
 - [ ] Tambah ujian: pilih level, lalu satu kelas. Hanya siswa dan guru kelas itu yang melihatnya; Daftarkan semua hanya memuat siswa kelas itu.
 - [ ] Pengaturan, tab Alert dan batas angka (SA, Admin): ubah batas stok buku, lalu lihat Beranda dan lonceng koordinator menyesuaikan. Nonaktifkan alert: barisnya hilang. Ubah batas kelas sepi: Laporan Principal ikut berubah.
@@ -67,7 +67,7 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 ## Keuangan
 - [ ] Tarif program/level; buat tagihan course fee; pembayaran sebagian lalu lunas; status ikut berubah.
 - [ ] Ubah jatuh tempo dan nominal hanya Admin/SA dan sebelum ada pembayaran; bulan atau jatuh tempo sebelum tanggal daftar ditolak.
-- [ ] Diskon dan pembatalan hanya Admin/SA; tagihan buku mengurangi stok.
+- [ ] Diskon pada tagihan dan pembatalan hanya Koordinator Program, Admin, dan SA; tagihan buku mengurangi stok.
 - [ ] Diskon menurut status tagihan: belum dibayar bisa; dibayar sebagian paling banyak sebesar sisanya; lunas dibayar tombolnya hilang (juga Atur biaya di menu Ujian); digratiskan (Rp 0) tetap bisa diubah; setelah uang kembali disetujui bisa lagi.
 - [ ] Buku, tab Stock opname: mulai untuk satu program, isi beberapa jumlah, jual satu buku selagi menunggu, lalu setujui. Stok akhir = hasil hitung dikurangi yang terjual. Selisih tanpa alasan ditolak.
 - [ ] Buku, tab Pembelian (Koordinator Program): ajukan, setujui sebagai HR & Keuangan di tab Pengeluaran, catat datang sebagian sebagai Staff (tanpa harga). Stok bertambah, sisanya tetap ditunggu.

@@ -334,8 +334,8 @@ async function tagihanAwal(tx: Db, o: { siswaId: string; reg: any; bebas: boolea
 
 /** Pendaftaran `reg` menjadi siswa aktif: biodata, akun, program, jadwal, tagihan, dan pembayaran pertamanya. */
 async function terima(tx: Db, reg: any, b: DecideBody & { waive?: boolean; reason?: string }, a: { userId: string; roles: readonly Role[] }, ip?: string) {
-  const adaDiskon = b.waive || b.diskon?.some((x) => x.nominal > 0) || b.buku?.some((x) => x.pilihan === 'gratis');
-  if (adaDiskon && !can(a.roles, 'keringanan', 'update')) throw forbidden('Diskon, pembebasan biaya, dan buku gratis hanya boleh diberikan Koordinator Program, Admin, atau SA.');
+  if (b.diskon?.some((x) => x.nominal > 0) && !can(a.roles, 'diskon_daftar', 'update')) throw forbidden('Diskon hanya boleh diberikan Front Office, Koordinator Program, Admin, atau SA.');
+  if ((b.waive || b.buku?.some((x) => x.pilihan === 'gratis')) && !can(a.roles, 'keringanan', 'update')) throw forbidden('Pembebasan biaya dan buku gratis hanya boleh diberikan Koordinator Program, Admin, atau SA.');
   const bebas = reg.dibebaskan || b.waive === true;
   // bukti opsional: tanpa bukti, staf menyatakan uang yang benar-benar diterima, minimal biaya registrasinya.
   // Peran yang tidak menerima uang (Staff) tidak menyatakannya; tagihannya terbuka sampai Front Office mencatat pembayarannya.
@@ -388,7 +388,7 @@ export function registrasiRoutes(db: Db) {
     const a = actorOf(req);
     const chk = canDecide({ id: a.userId, roles: a.roles }, 'registrasi_siswa', reg.requested_by ?? '');
     const alasan = chk.reason === 'NOT_APPROVER' ? null : !chk.allowed ? 'Pendaftaran ini Anda input sendiri, jadi disetujui orang lain.' : (await semuaProgramDipegang(db, req, reg.id)) ? null : PROGRAM_LAIN;
-    return { canDecide: chk.allowed && !alasan, alasan, canDiskon: !!can(a.roles, 'keringanan', 'update') };
+    return { canDecide: chk.allowed && !alasan, alasan, canDiskon: !!can(a.roles, 'diskon_daftar', 'update'), canGratis: !!can(a.roles, 'keringanan', 'update') };
   }
 
   r.get('/', canView, h(async (req, res) => {

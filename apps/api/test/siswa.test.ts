@@ -152,8 +152,13 @@ describe('pendaftaran yang diinput di portal', () => {
     await api('post', '/api/registrasi', 'front', isi(78, { dibayar: 100000 })).expect(201);
     await api('post', '/api/registrasi', 'front', isi(78, { dibayar: 100000 })).expect(409); // klik dua kali
   });
-  it('pembebasan hanya Admin/SA; Staff mendaftarkan tanpa mencatat uang dan tanpa melihat nominal', async () => {
+  it('diskon juga Front Office, pembebasan hanya Admin/SA; Staff mendaftarkan tanpa mencatat uang dan tanpa melihat nominal', async () => {
     await api('post', '/api/registrasi', 'front', isi(75, { waive: true })).expect(403);
+    const diskon = [{ program_id: progInggris, nominal: 10000, alasan: 'Saudara' }];
+    await api('post', '/api/registrasi', 'staff', isi(79, { diskon })).expect(403);
+    await api('post', '/api/registrasi', 'front', isi(79, { dibayar: 100000, diskon: [{ ...diskon[0], alasan: undefined }] })).expect(400);
+    await api('post', '/api/registrasi', 'front', isi(79, { dibayar: 100000, diskon })).expect(201);
+    expect(await db.query(`SELECT e.diskon_cf::int AS n, e.diskon_cf_alasan AS alasan FROM enrollment e JOIN siswa s ON s.id = e.siswa_id WHERE s.email = 'siswa79@x.id'`)).toEqual([{ n: 10000, alasan: 'Saudara' }]);
     await api('post', '/api/registrasi', 'admin', isi(75, { waive: true })).expect(201);
     expect(await uang('siswa75@x.id')).toEqual({ tagihan: 0, dibayar: 0 });
     const r = (await api('post', '/api/registrasi', 'staff', isi(76, { dibayar: 100000 })).expect(201)).body;
