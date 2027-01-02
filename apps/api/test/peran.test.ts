@@ -292,7 +292,7 @@ describe('uang: siapa boleh menerima, memberi keringanan, dan mengatur tarif', (
 describe('pendaftaran', () => {
   const reg: Record<string, string> = {};
   const pilih = (l: Lv, k: string) => ({ program_id: l.program_id, jadwal_ids: [j[k]] });
-  const isi = (n: string, programs: Lv[]) => ({ nama: `Calon ${n}`, alamat: 'Jl. Uji 1', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', email: `calon${n}@x.id`, password: 'Passw0rd!xyz', setuju: true, metode: 'tunai', hp: '081200000000', programs: programs.map((l) => ({ program_id: l.program_id, level_id: l.id })) });
+  const isi = (n: string, programs: Lv[]) => ({ nama: `Calon ${n}`, alamat: 'Jl. Uji 1', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', email: `calon${n}@x.id`, password: 'Passw0rd!xyz', metode: 'tunai', hp: '081200000000', programs: programs.map((l) => ({ program_id: l.program_id, level_id: l.id })) });
   beforeAll(async () => {
     for (const [k, p] of [['ing', [ing]], ['cod', [cod]], ['dua', [ing, cod]]] as const) {
       await request(ctx.app).post('/api/public/registrasi').send(isi(k, [...p])).expect(201);
@@ -308,11 +308,13 @@ describe('pendaftaran', () => {
     expect((await api('get', '/api/dashboard/antrean', 'kpi')).body.registrasi).toBe(1);
     await api('post', `/api/registrasi/${reg.ing}/decide`, 'kpi', { decision: 'approve', jadwal: [pilih(ing, 'ing')] }).expect(204);
   });
-  it('Front Office menyetujui kecuali buatannya sendiri dan tidak memberi keringanan; Staff dan Principal tidak memutuskan', async () => {
+  it('Front Office menyetujui kecuali pendaftaran lama buatannya sendiri dan tidak memberi keringanan; Staff dan Principal tidak memutuskan', async () => {
     for (const w of ['staff', 'principal']) await api('post', `/api/registrasi/${reg.dua}/decide`, w, { decision: 'approve' }).expect(403);
     await api('post', `/api/registrasi/${reg.dua}/decide`, 'front', { decision: 'approve', waive: true, reason: 'x' }).expect(403);
     await api('post', `/api/registrasi/${reg.dua}/decide`, 'front', { decision: 'approve', jadwal: [pilih(ing, 'ing'), pilih(cod, 'cod')] }).expect(204);
-    const { id } = (await api('post', '/api/registrasi', 'front', isi('front', [ing])).expect(201)).body;
+    // pendaftaran lama buatan Front Office yang masih menunggu tetap diputuskan orang lain
+    await request(ctx.app).post('/api/public/registrasi').send(isi('front', [ing])).expect(201);
+    const { id } = await one(`UPDATE registrasi SET requested_by = (SELECT id FROM users WHERE email = 'front@x.id') WHERE email = 'calonfront@x.id' RETURNING id`);
     expect((await api('get', `/api/registrasi/${id}`, 'front')).body.alasan).toMatch(/Anda input sendiri/);
     await api('post', `/api/registrasi/${id}/decide`, 'front', { decision: 'approve' }).expect(403);
     await api('post', `/api/registrasi/${id}/decide`, 'front2', { decision: 'approve', jadwal: [pilih(ing, 'ing')] }).expect(204);

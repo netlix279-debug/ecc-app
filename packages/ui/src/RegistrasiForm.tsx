@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type InputHTMLAttributes } from 'react';
-import { type PilihanSekolah, type TipeDaftar, ALAMAT_MIN, ASAL_INFO, PASSWORD_MIN_SISWA, PRIVAT, PRIVAT_MAKS_SISWA, PRIVAT_PERTEMUAN, TEKS_SETUJU_DATA, TUJUAN_KURSUS, WALI_HUBUNGAN, batasLahir, isMinor, levelBimbel } from '@ecc/shared';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
+import { type PilihanSekolah, type TipeDaftar, ALAMAT_MIN, ASAL_INFO, PASSWORD_MIN_SISWA, PRIVAT, PRIVAT_MAKS_SISWA, PRIVAT_PERTEMUAN, TUJUAN_KURSUS, WALI_HUBUNGAN, batasLahir, isMinor, levelBimbel } from '@ecc/shared';
 import Field from './Field';
 import IsianSekolah from './IsianSekolah';
 import { collectErrors } from './validate';
@@ -14,15 +14,33 @@ export interface RegInfo {
   biaya_registrasi?: number;
   info_pembayaran?: string;
 }
+/** Pilihan di formulir yang dibutuhkan isian staf. */
+export interface KonteksStaf {
+  nama: string; picks: Pick[]; buku: Record<string, PilihanBuku>; errors: Record<string, string>; busy: boolean;
+  onBuku: (id: string, p: PilihanBuku) => void; onTipe: (programId: number, tipe: TipeDaftar) => void;
+}
+/** Isian keputusan staf, ditempatkan di kelompok yang sesuai. Hanya untuk mode staf. */
+export interface IsianStaf {
+  /** Di bawah program dan levelnya. */
+  jadwal: (p: Pick) => ReactNode;
+  /** Mengganti rincian biaya pendaftar. */
+  biaya: (k: KonteksStaf) => ReactNode;
+  /** Sesudah cara bayar: jumlah diterima dan bukti. */
+  bayar: (k: KonteksStaf) => ReactNode;
+  /** Kolom ringkasan; pesan kesalahan dan tombol simpan ada di bawahnya. */
+  ringkasan: (k: KonteksStaf) => ReactNode;
+  onPicks: (p: Pick[]) => void;
+}
 export interface RegistrasiFormProps {
   /**
-   * Isian di portal dan web publik harus selalu sama (keputusan pemilik). Mode hanya membedakan cara pakainya:
-   * publik = password wajib dan persetujuan dicentang sendiri; staf = password boleh menyusul, dan persetujuan dibacakan lalu dicatat sebagai lisan. Keduanya tiga langkah.
+   * Isian data pendaftar di portal dan web publik harus selalu sama (keputusan pemilik). Mode hanya membedakan cara pakainya:
+   * publik = tiga langkah dan password wajib; staf = satu halaman penuh, password boleh menyusul, dan keputusan staf (`isianStaf`) diisi sekaligus karena tidak ada persetujuan sesudahnya.
    */
   mode: 'publik' | 'staf';
+  isianStaf?: IsianStaf;
   info: RegInfo;
   /** Kirim ke API. Boleh melempar Error; bila punya `fields` (nama field -> pesan) ditampilkan di bawah input. */
-  onSubmit: (body: Record<string, unknown>) => Promise<void>;
+  onSubmit: (body: Record<string, unknown>, k: KonteksStaf) => Promise<void>;
   onCancel?: () => void;
   /** Memuat rincian biaya per program (registrasi, course fee, buku). Bila ada, ringkasan biaya dan pilihan buku ditampilkan. */
   loadBiaya?: (picks: Pick[]) => Promise<BiayaResp>;
@@ -38,7 +56,7 @@ export interface RegistrasiFormProps {
 
 const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
 const STEPS = ['Data diri', 'Program', 'Akun & pembayaran'];
-const stepOf = (name: string) => (/^(program|level)/.test(name) ? 1 : /^(email|password|metode|setuju|asal_info|tujuan_kursus)$/.test(name) ? 2 : 0);
+const stepOf = (name: string) => (/^(program|level)/.test(name) ? 1 : /^(email|password|metode|asal_info|tujuan_kursus)$/.test(name) ? 2 : 0);
 
 type PickForm = { program_id: string; level_id: string; tipe: TipeDaftar };
 interface Draf { waktu: number; step: number; f: Record<string, string>; picks: PickForm[]; buku: Record<string, PilihanBuku> }
@@ -87,7 +105,7 @@ export function PasswordInput(props: InputHTMLAttributes<HTMLInputElement>) {
   );
 }
 
-export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBiaya, jadwal, sekolah = [], programAwal, draf }: RegistrasiFormProps) {
+export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBiaya, jadwal, sekolah = [], programAwal, draf, isianStaf }: RegistrasiFormProps) {
   const staf = mode === 'staf';
   const [awal] = useState(() => bacaDraf(draf, info));
   const [pulih, setPulih] = useState(!!awal);
@@ -97,7 +115,6 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
   const pilihAwal = { ...KOSONG, program_id: idAwal, level_id: levelAwal(info, idAwal) };
   const [picks, setPicks] = useState<PickForm[]>(() => (awal && awal.picks.some((p) => p.program_id) ? awal.picks : [pilihAwal]).map((p) => sesuaiKelas(info, p, awal?.f.kelas_sekolah)));
   const [metode, setMetode] = useState('');
-  const [setuju, setSetuju] = useState(false);
   const [promosi, setPromosi] = useState(false);
   const [buku, setBuku] = useState<Record<string, PilihanBuku>>(awal?.buku ?? {});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -127,7 +144,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
   const taken = new Set(picks.map((p) => p.program_id));
   const coding = info.programs.find((p) => p.code === 'coding');
   const focusFirst = () => queueMicrotask(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
-  const show = (n: number) => step === n;
+  const show = (n: number) => staf || step === n;
 
   const tanpaLevel = (p: PickForm) => !!p.program_id && !levelUntuk(info, p.program_id, f.kelas_sekolah).length;
   const next = () => {
@@ -140,10 +157,12 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (step < 2) return next();
+    if (!staf && step < 2) return next();
     const errs = collectErrors(formRef.current);
+    if (staf) picks.forEach((p, i) => { if (tanpaLevel(p)) errs[`program_${i}`] = 'Pilih program lain, atau perbaiki kelasnya di Data siswa'; });
     if (Object.keys(errs).length) {
       setErrors(errs);
+      if (staf) setError(`Masih ada ${Object.keys(errs).length} isian yang perlu diperbaiki.`);
       setStep(Math.min(...Object.keys(errs).map((k) => stepOf(k))));
       focusFirst(); return;
     }
@@ -158,14 +177,16 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
         programs: picks.map((p) => ({ program_id: Number(p.program_id), level_id: p.level_id, tipe: p.tipe })),
         ...(metode ? { metode } : {}),
         buku_beli: Object.keys(buku).filter((id) => buku[id] === 'beli'),
-        setuju: true, setuju_promosi: promosi,
-      });
+        setuju_promosi: promosi,
+      }, konteks);
       hapusDraf();
     } catch (err) {
       selesai.current = false;
       const fields = ((err as { fields?: Record<string, string> }).fields) ?? {};
       if (Object.keys(fields).length) {
-        setErrors(fields); setError('');
+        // isian tanpa kotak bernama (jadwal, stok buku) tidak punya tempat pesan sendiri, jadi pesannya tampil di dekat tombol
+        const lepas = Object.keys(fields).filter((k) => k !== 'programs' && !formRef.current?.querySelector(`[name="${k}"]`));
+        setErrors(fields); setError(lepas.map((k) => fields[k]).join(' '));
         setStep(Math.min(...Object.keys(fields).map((k) => stepOf(k))));
         focusFirst();
       } else setError(err instanceof Error ? err.message : 'Terjadi kesalahan.');
@@ -180,15 +201,22 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
   const gantiPick = (i: number, p: PickForm) => { setPicks(picks.map((x, k) => (k === i ? sesuaiKelas(info, p, f.kelas_sekolah) : x))); setErrors({}); };
 
   const validPicks: Pick[] = picks.filter((p) => p.program_id && p.level_id).map((p) => ({ program_id: Number(p.program_id), level_id: p.level_id, tipe: p.tipe }));
+  const kunciPicks = validPicks.map((p) => `${p.program_id}:${p.level_id}`).join(',');
+  const onPicks = isianStaf?.onPicks;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { onPicks?.(validPicks); }, [kunciPicks]);
+  const onBuku = (id: string, p: PilihanBuku) => setBuku((x) => ({ ...x, [id]: p }));
+  const onTipe = (pid: number, tipe: TipeDaftar) => setPicks((x) => x.map((p) => (Number(p.program_id) === pid ? { ...p, tipe } : p)));
+  const konteks: KonteksStaf = { nama: f.nama ?? '', picks: validPicks, buku, errors, busy, onBuku, onTipe };
   const adaPlacement = info.programs.filter((p) => info.levels.some((l) => l.program_id === p.id && /^placement/i.test(l.nama))).map((p) => p.name);
   const prog = (id: string) => info.programs.find((p) => String(p.id) === id)?.name ?? '-';
   const lvl = (id: string) => info.levels.find((l) => l.id === id)?.nama ?? '-';
 
   return (
-    <form ref={formRef} className="rf" onSubmit={submit} noValidate>
-      <ol className="rf-steps" aria-label={`Langkah ${step + 1} dari 3`}>
+    <form ref={formRef} className={staf ? 'rf rf-penuh' : 'rf'} onSubmit={submit} onChange={staf ? () => setError('') : undefined} noValidate>
+      {!staf && <ol className="rf-steps" aria-label={`Langkah ${step + 1} dari 3`}>
         {STEPS.map((s, i) => <li key={s} className={i === step ? 'now' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}><span>{i < step ? '✓' : i + 1}</span>{s}</li>)}
-      </ol>
+      </ol>}
 
       {pulih && <p className="rf-draf" role="status">Isian Anda sebelumnya dipulihkan. Password perlu diisi lagi. <button type="button" className="link" onClick={ulang}>Hapus dan mulai dari awal</button></p>}
 
@@ -220,7 +248,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
       </div>
 
       <div ref={(el) => { stepRefs.current[1] = el; }} hidden={!show(1)} className="rf-sec">
-        <fieldset><legend>Program yang diambil</legend>
+        <fieldset><legend>{staf ? 'Program dan jadwal' : 'Program yang diambil'}</legend>
           {adaPlacement.length > 0 && <p className="hint">Belum tahu level {adaPlacement.join(' atau ')}{staf ? ' siswa' : ' Anda'}? Pilih <strong>Placement Test</strong>; level ditentukan setelah tes penempatan.</p>}
           {picks.map((p, i) => (
             <div className="rf-grid" key={i}>
@@ -232,8 +260,8 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
               </Field>
               {(() => {
                 const bimbel = adalah(info, p.program_id, 'bimbel'), ada = levelUntuk(info, p.program_id, f.kelas_sekolah);
-                if (bimbel && !ada.length) return <p className="rf-level">Belum ada level {prog(p.program_id)} untuk {f.kelas_sekolah || 'kelas ini'}. Pilih program lain, atau kembali ke Data diri bila kelasnya salah.</p>;
-                if (bimbel && ada.length === 1) return <p className="rf-level">Level <strong>{ada[0]!.nama}</strong>, mengikuti kelas di Data diri.</p>;
+                if (bimbel && !ada.length) return <p className="rf-level">Belum ada level {prog(p.program_id)} untuk {f.kelas_sekolah || 'kelas ini'}. Pilih program lain, atau {staf ? 'perbaiki kelasnya di Data siswa' : 'kembali ke Data diri'} bila kelasnya salah.</p>;
+                if (bimbel && ada.length === 1) return <p className="rf-level">Level <strong>{ada[0]!.nama}</strong>, mengikuti kelas di {staf ? 'Data siswa' : 'Data diri'}.</p>;
                 return (
                   <Field label="Level *" name={`level_${i}`} hint={p.tipe === PRIVAT ? `Untuk 1-${PRIVAT_MAKS_SISWA} siswa, dibayar di muka untuk ${PRIVAT_PERTEMUAN} pertemuan. Hari dan jamnya disepakati dengan admin.` : undefined} error={errors[`level_${i}`]}>
                     <select required disabled={!p.program_id} value={p.level_id} onChange={(e) => gantiPick(i, { ...p, level_id: e.target.value, tipe: tipeAwal(info, e.target.value) })}>
@@ -247,7 +275,8 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
                 <p className="rf-gratis">Termasuk gratis {info.coding_gratis.pertemuan} pertemuan {info.coding_gratis.level}.
                   {coding && !taken.has(String(coding.id)) && <> <button type="button" className="link" onClick={() => setPicks([...picks, { ...KOSONG, program_id: String(coding.id), level_id: levelAwal(info, String(coding.id)) }])}>Ikut {coding.name}</button></>}</p>
               )}
-              {jadwal && p.level_id && p.tipe !== PRIVAT && !/^placement/i.test(lvl(p.level_id)) && (() => {
+              {isianStaf && p.program_id && p.level_id && !/^placement/i.test(lvl(p.level_id)) && <div className="rf-jadwal">{isianStaf.jadwal({ program_id: Number(p.program_id), level_id: p.level_id, tipe: p.tipe })}</div>}
+              {!staf && jadwal && p.level_id && p.tipe !== PRIVAT && !/^placement/i.test(lvl(p.level_id)) && (() => {
                 const j = jadwal.filter((x) => x.level_id === p.level_id);
                 return <div className="rf-jadwal"><strong>Pilihan jadwal {lvl(p.level_id)}</strong>{j.length ? <><JadwalLevel jadwal={j} /><small className="hint">Jadwal dipilihkan admin saat pendaftaran disetujui.</small></> : <small className="hint">Jadwal kelas ini belum dibuka. Jadwalnya ditentukan admin nanti.</small>}</div>;
               })()}
@@ -268,44 +297,44 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
           </div>
         </fieldset>
         {showBayar && (
-          <fieldset><legend>{loadBiaya ? 'Biaya dan pembayaran' : 'Pembayaran registrasi'}</legend>
-            {loadBiaya && (
-              <RingkasanBiaya picks={validPicks} loadBiaya={loadBiaya} buku={buku} onBuku={(id, p) => setBuku((x) => ({ ...x, [id]: p }))}
-                onTipe={(pid, tipe) => setPicks((x) => x.map((p) => (Number(p.program_id) === pid ? { ...p, tipe } : p)))} />
-            )}
+          <fieldset><legend>{loadBiaya || staf ? 'Biaya dan pembayaran' : 'Pembayaran registrasi'}</legend>
+            {isianStaf ? isianStaf.biaya(konteks) : loadBiaya && <RingkasanBiaya picks={validPicks} loadBiaya={loadBiaya} buku={buku} onBuku={onBuku} onTipe={onTipe} />}
             {!staf && !loadBiaya && <p>Biaya registrasi: <strong>{biaya > 0 ? rp(biaya) : 'Gratis'}</strong>.</p>}
             <PilihMetode value={metode} onChange={(m) => { setMetode(m); setErrors((x) => ({ ...x, metode: '' })); }} label="Cara bayar *" error={errors.metode} />
             {!staf && metode === 'tunai' && <p className="info-tunai">Bayar di kantor ECC dan sebutkan kode pendaftaran Anda. Admin mencatat pembayarannya.</p>}
-            {metode && metode !== 'tunai' && <p className="info-tunai">{staf ? 'Bukti pembayaran bisa diunggah di rincian pendaftaran setelah formulir ini dikirim. Boleh dikosongkan.' : 'Nomor rekening atau QRIS dan tempat mengunggah bukti tampil setelah pendaftaran dikirim.'}</p>}
+            {!staf && metode && metode !== 'tunai' && <p className="info-tunai">Nomor rekening atau QRIS dan tempat mengunggah bukti tampil setelah pendaftaran dikirim.</p>}
+            {isianStaf?.bayar(konteks)}
           </fieldset>
         )}
-        <fieldset><legend>Survey</legend>
+        <fieldset><legend>Survey dan info promo</legend>
           <div className="rf-grid">
             <Field label="Tahu ECC dari mana" name="asal_info" error={errors.asal_info}><select value={f.asal_info ?? ''} onChange={set('asal_info')}><option value="">Belum diisi</option>{ASAL_INFO.map((x) => <option key={x} value={x}>{x}</option>)}</select></Field>
             <Field label="Tujuan kursus" name="tujuan_kursus" error={errors.tujuan_kursus}><select value={f.tujuan_kursus ?? ''} onChange={set('tujuan_kursus')}><option value="">Belum diisi</option>{TUJUAN_KURSUS.map((x) => <option key={x} value={x}>{x}</option>)}</select></Field>
           </div>
-        </fieldset>
-        <fieldset><legend>Persetujuan data</legend>
-          {staf ? <p className="rf-baca"><small className="hint">Bacakan kepada {minor ? 'wali' : 'siswa'}:</small>{TEKS_SETUJU_DATA} Apakah {minor ? 'Bapak atau Ibu' : 'Anda'} setuju?</p> : <p>{TEKS_SETUJU_DATA}</p>}
-          <div className={'field' + (errors.setuju ? ' has-error' : '')}>
-            <label className="rf-check"><input type="checkbox" name="setuju" required checked={setuju} onChange={(e) => { setSetuju(e.target.checked); setErrors({ ...errors, setuju: '' }); }} aria-invalid={errors.setuju ? true : undefined} />
-              <span>{staf ? `Sudah disetujui secara lisan oleh ${minor ? 'wali' : 'siswa'}. *` : `Saya menyetujui penggunaan data ini${minor ? ', dan saya adalah wali atau mendapat izin wali' : ''}. *`}</span></label>
-            {errors.setuju && <small className="field-error" role="alert">{errors.setuju}</small>}
-          </div>
           <label className="rf-check"><input type="checkbox" name="setuju_promosi" checked={promosi} onChange={(e) => setPromosi(e.target.checked)} />
-            <span>{staf ? 'Bersedia menerima info program dan promo ECC. Tanyakan terpisah; boleh ditolak dan bisa dihentikan kapan saja.' : 'Saya bersedia menerima info program dan promo ECC. Boleh dikosongkan dan bisa dihentikan kapan saja.'}</span></label>
+            <span>{staf ? 'Siswa bersedia menerima info program dan promo ECC. Boleh dikosongkan dan bisa dihentikan kapan saja.' : 'Saya bersedia menerima info program dan promo ECC. Boleh dikosongkan dan bisa dihentikan kapan saja.'}</span></label>
         </fieldset>
       </div>
 
-      {error && <p className="error" role="alert">{error}</p>}
-      <div className="rf-actions">
+      {staf && (
+        <aside className="rf-samping">
+          {isianStaf?.ringkasan(konteks)}
+          {error && <p className="error" role="alert">{error}</p>}
+          <div className="rf-actions">
+            <button type="submit" className="primary" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan pendaftaran'}</button>
+            {onCancel && <button type="button" disabled={busy} onClick={onCancel}>Batal</button>}
+          </div>
+        </aside>
+      )}
+      {!staf && error && <p className="error" role="alert">{error}</p>}
+      {!staf && <div className="rf-actions">
         {draf && <small className="hint rf-simpan">Isian tersimpan di perangkat ini, kecuali password.</small>}
         {step > 0 && <button type="button" onClick={() => { setErrors({}); setStep(step - 1); }}>Kembali</button>}
         {onCancel && <button type="button" onClick={onCancel}>Batal</button>}
         {step < 2
           ? <button type="submit" className="primary">Lanjut</button>
           : <button type="submit" className="primary" disabled={busy}>{busy ? 'Mengirim…' : 'Kirim pendaftaran'}</button>}
-      </div>
+      </div>}
     </form>
   );
 }

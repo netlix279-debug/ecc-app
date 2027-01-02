@@ -8,7 +8,7 @@ let ctx: Awaited<ReturnType<typeof setup>>;
 let siswa = '', guru = '', admin = '', prog = 0, lv = '';
 const one = async (sql: string, a: unknown[] = []) => (await ctx.db.query<any>(sql, a))[0]!;
 const daftar = async (email: string) => {
-  const r = await request(ctx.app).post('/api/public/registrasi').send({ nama: 'Calon Siswa', alamat: 'Jl. Uji 1', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-05-17', email, hp: '081234567890', password: PASSWORD, setuju: true, metode: 'tunai', programs: [{ program_id: prog, level_id: lv }] }).expect(201);
+  const r = await request(ctx.app).post('/api/public/registrasi').send({ nama: 'Calon Siswa', alamat: 'Jl. Uji 1', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-05-17', email, hp: '081234567890', password: PASSWORD, metode: 'tunai', programs: [{ program_id: prog, level_id: lv }] }).expect(201);
   return (await one('SELECT id FROM registrasi WHERE kode = $1', [r.body.kode])).id as string;
 };
 
@@ -82,7 +82,7 @@ describe('data pribadi dan jejak perubahan', () => {
 
 describe('batas pendaftaran online', () => {
   it('berlaku bersama untuk semua pengunjung, juga bila dikirim bersamaan; pendaftaran dari staf tidak dihitung', async () => {
-    const kirim = (n: number) => request(ctx.app).post('/api/public/registrasi').set('X-Forwarded-For', `10.0.0.${n}`).send({ nama: 'Calon Siswa', alamat: 'Jl. Uji 1', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-05-17', email: `kuota${n}@x.id`, hp: '081234567890', password: PASSWORD, setuju: true, metode: 'tunai', programs: [{ program_id: prog, level_id: lv }] });
+    const kirim = (n: number) => request(ctx.app).post('/api/public/registrasi').set('X-Forwarded-For', `10.0.0.${n}`).send({ nama: 'Calon Siswa', alamat: 'Jl. Uji 1', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-05-17', email: `kuota${n}@x.id`, hp: '081234567890', password: PASSWORD, metode: 'tunai', programs: [{ program_id: prog, level_id: lv }] });
     const n = (await one(`SELECT count(*)::int AS n FROM registrasi WHERE requested_by IS NULL AND created_at > now() - interval '1 hour'`)).n;
     await ctx.db.query(`INSERT INTO registrasi (kode, nama, email, password_hash, tgl_lahir, hp, alamat, kelas_sekolah, status) SELECT 'KUOTA' || g, 'X', 'k' || g || '@y.id', 'x', '2000-01-01', '081234567890', 'x', 'Lainnya', 'cancelled' FROM generate_series(1, $1::int) g`, [MAKS_DAFTAR_ONLINE.sejam - n - 1]);
     const r = await Promise.all([1, 2, 3].map(kirim));

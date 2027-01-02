@@ -249,7 +249,6 @@ button.kb-kotak { cursor: pointer; } button.kb-kotak[aria-pressed=true] { outlin
   .kb-cetak .kb-kotak { outline: 0 !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; } .kb-cetak section { break-inside: avoid; }
 }
 
-.rf-baca { margin: 0 0 12px; padding: 12px 14px; border-left: 3px solid #2563eb; background: #eef4ff; border-radius: 0 8px 8px 0; } .rf-baca small { display: block; margin-bottom: 4px; }
 
 /* kolom sekolah yang bisa dicari */
 .rf-sekolah { position: relative; min-width: 0; } .rf-sekolah input { width: 100%; box-sizing: border-box; }
@@ -282,3 +281,18 @@ small { font-size: 13px; }
 .lewati { position: absolute; left: -9999px; } .lewati:focus { position: fixed; left: 12px; top: 10px; z-index: 100; padding: 10px 14px; border-radius: 8px; background: #fff; color: #1e4fb5; box-shadow: 0 4px 16px rgba(15,37,71,.25); }
 main:focus, .drawer:focus { outline: 0; }
 .rf-gratis { grid-column: 1 / -1; margin: 0 0 8px; padding: 8px 12px; border-radius: 8px; background: #ecfdf3; color: #05603a; font-size: 14px; }
+
+/* ---- pendaftaran satu halaman penuh di portal: kelompok bernomor di kiri, ringkasan dan tombol simpan di kanan ---- */
+.rf-penuh { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 0 24px; align-items: start; counter-reset: bagian; }
+.rf-penuh > .rf-sec { grid-column: 1; }
+.rf-penuh fieldset { background: #fff; border-radius: 12px; padding: 16px 20px; margin: 0 0 16px; min-width: 0; box-shadow: 0 1px 2px rgba(15,37,71,.04); }
+.rf-penuh legend { float: left; width: 100%; padding: 0 0 12px; font-size: 17px; counter-increment: bagian; } .rf-penuh legend + * { clear: both; }
+.rf-penuh legend::before { content: counter(bagian); display: inline-grid; place-items: center; width: 26px; height: 26px; margin-right: 10px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 14px; }
+.rf-samping { grid-column: 2; grid-row: 1 / span 3; position: sticky; top: 76px; padding: 16px 20px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+.rf-samping .rf-actions button { flex: 1 1 100%; }
+@media (max-width: 1000px) {
+  .rf-penuh { grid-template-columns: minmax(0, 1fr); }
+  .rf-samping { grid-column: 1; grid-row: auto; top: auto; bottom: 0; z-index: 4; margin: 0 -16px -16px; padding: 10px 16px; border-width: 1px 0 0; border-radius: 0; }
+  .rf-samping .rf-actions button { flex: 1; }
+  .rf-penuh fieldset { padding: 14px; }
+}

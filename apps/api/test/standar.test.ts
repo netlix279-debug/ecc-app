@@ -93,9 +93,8 @@ describe('Coding gratis 5 pertemuan', () => {
   });
   it('pendaftaran: Coding tidak ditagih sampai lanjut berbayar', async () => {
     const pick = (n: string) => ({ program_id: lv[n]!.program_id, level_id: lv[n]!.id });
-    const d = await api('post', '/api/registrasi', { nama: 'Anak Gratis', kelas_sekolah: 'Lainnya', tgl_lahir: '2016-05-05', jenis_kelamin: 'L', alamat: 'Jl. A 1', hp: null, email: 'anak@s.id', sekolah: 'SD', wali_nama: 'Wali Anak', wali_hp: '081234567890', wali_hubungan: 'Orang tua', metode: 'tunai', setuju: true, programs: [{ ...pick('SD 1'), tipe: 'paket3' }, pick('Coding Level 1')] }).expect(201);
     const j = [lv['SD 1']!, lv['Coding Level 1']!].map((x) => ({ program_id: x.program_id, jadwal_ids: [] }));
-    await api('post', `/api/registrasi/${d.body.id}/decide`, { decision: 'approve', waive: true, dibayar: 0, jadwal: j, periode: kini }, 'sa').expect(204);
+    await api('post', '/api/registrasi', { nama: 'Anak Gratis', kelas_sekolah: 'Lainnya', tgl_lahir: '2016-05-05', jenis_kelamin: 'L', alamat: 'Jl. A 1', hp: null, email: 'anak@s.id', sekolah: 'SD', wali_nama: 'Wali Anak', wali_hp: '081234567890', wali_hubungan: 'Orang tua', metode: 'tunai', waive: true, dibayar: 0, jadwal: j, periode: kini, programs: [{ ...pick('SD 1'), tipe: 'paket3' }, pick('Coding Level 1')] }, 'sa').expect(201);
     sid = (await ctx.db.query<{ id: string }>(`SELECT id FROM siswa WHERE email = 'anak@s.id'`))[0]!.id;
     const cf = await ctx.db.query<{ jumlah: number; periode_bulan: number }>(`SELECT jumlah::float8 AS jumlah, periode_bulan FROM tagihan WHERE siswa_id = $1 AND jenis = 'course_fee'`, [sid]);
     expect(cf).toEqual([{ jumlah: 248000 * 3, periode_bulan: 3 }]);
