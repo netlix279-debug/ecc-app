@@ -213,7 +213,7 @@ function isiCourseFee(e: Pick<Enr, 'gratis' | 'program' | 'level'>, tipe: TipeBa
  * Dilewati: kelas privat, program yang masih memakai pertemuan gratis, bulan sebelum siswa mendaftar, periode yang sudah tertagih, bulan cuti siswa, tarif yang belum diatur, dan Placement Test.
  * `syarat` (diawali AND, parameternya `args` mulai $1) membatasi enrollment `e` yang boleh ditagih pengguna.
  */
-export async function createCourseFeeBulanan(db: Db, o: { periode: string; actor: string | null; syarat?: string; args?: unknown[] }): Promise<{ dibuat: number; dilewati: number }> {
+export async function createCourseFeeBulanan(db: Db, o: { periode: string; actor: string | null; syarat?: string; args?: unknown[]; /** hanya menghitung, tidak membuat apa pun */ cek?: boolean }): Promise<{ dibuat: number; dilewati: number; total: number }> {
   const start = `${o.periode.slice(0, 7)}-01`;
   cekBulanTagihan(start);
   // dikunci dulu, baru dibaca di perintah berikutnya: tagihan dari permintaan lain yang baru selesai ikut terlihat
@@ -232,8 +232,8 @@ export async function createCourseFeeBulanan(db: Db, o: { periode: string; actor
           AND NOT EXISTS (SELECT 1 FROM cuti_siswa c WHERE c.siswa_id = e.siswa_id AND c.status = 'approved'
                 AND $2::date >= c.bulan_mulai AND $2::date < (c.bulan_mulai + make_interval(months => c.lama))::date)
      ) x WHERE harga IS NOT NULL ORDER BY nama, id`, [aktif.map((x) => x.id), start]);
-  if (rows.length) {
-    const baris = rows.map((e, urut) => ({ urut, siswa_id: e.siswa_id, enrollment_id: e.id, harga: e.harga, ...isiCourseFee(e, 'bulanan', start, e.harga, e.diskon_cf, e.diskon_cf_alasan) }));
+  const baris = rows.map((e, urut) => ({ urut, siswa_id: e.siswa_id, enrollment_id: e.id, harga: e.harga, ...isiCourseFee(e, 'bulanan', start, e.harga, e.diskon_cf, e.diskon_cf_alasan) }));
+  if (rows.length && !o.cek) {
     await db.query(
       `INSERT INTO tagihan (nomor, siswa_id, jenis, enrollment_id, periode_mulai, periode_bulan, deskripsi, jumlah_kotor, diskon, diskon_alasan, jumlah, jatuh_tempo, created_by)
        SELECT 'INV-' || to_char(now() AT TIME ZONE 'Asia/Jakarta', 'YYYY') || '-' || lpad(n::text, greatest(6, length(n::text)), '0'),
@@ -242,7 +242,7 @@ export async function createCourseFeeBulanan(db: Db, o: { periode: string; actor
                  SELECT * FROM jsonb_to_recordset($1::jsonb) AS b(urut int, siswa_id uuid, enrollment_id uuid, harga bigint, diskon bigint, diskon_alasan text, deskripsi text, jatuh_tempo date) ORDER BY urut) x) y`,
       [JSON.stringify(baris), start, o.actor]);
   }
-  return { dibuat: rows.length, dilewati: aktif.length - rows.length };
+  return { dibuat: rows.length, dilewati: aktif.length - rows.length, total: baris.reduce((n, x) => n + x.harga - x.diskon, 0) };
 }
 
 /**

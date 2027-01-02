@@ -1,5 +1,5 @@
-import { hargaCourseFee, InputRupiah, totalBiaya, type BiayaResp, type BiayaPick, type PilihanBuku } from '@ecc/ui';
-import { PRIVAT, tandaPrivat } from '@ecc/shared';
+import { hargaCourseFee, InputRupiah, rupiah as rp, totalBiaya, type BarisUang, type BiayaResp, type BiayaPick, type PilihanBuku } from '@ecc/ui';
+import { PRIVAT, tandaPrivat, TIPE_LABEL } from '@ecc/shared';
 import Field from './Field';
 import PilihJadwal, { type OpsiJadwal } from './PilihJadwal';
 
@@ -29,6 +29,20 @@ const bisaDiskon = (i: ItemDaftar, picks: BiayaPick[]) => !i.placement && !i.per
 export function hitung(d: DataDaftar, picks: BiayaPick[], buku: Record<string, PilihanBuku>, k: Keputusan, registrasi: number) {
   const potongan = d.items.reduce((s, i) => s + (bisaDiskon(i, picks) ? Math.min(hargaCourseFee(i) ?? 0, Number(k.diskon[i.program_id]?.nominal) || 0) : 0), 0);
   return { total: totalBiaya(d, picks, buku, registrasi) - potongan, potongan, adaGratis: d.items.some((i) => i.buku.some((b) => buku[b.id] === 'gratis')) };
+}
+/** Rincian tagihan untuk popup konfirmasi: registrasi, biaya kursus, diskon, dan buku. `registrasi` null = tidak ditagih di sini. */
+export function barisTagihan(d: DataDaftar, picks: BiayaPick[], buku: Record<string, PilihanBuku>, k: Keputusan, registrasi: number | null): BarisUang[] {
+  return [
+    registrasi !== null && ['Biaya registrasi', registrasi ? rp(registrasi) : 'Gratis'],
+    ...d.items.flatMap((i): BarisUang[] => {
+      const tipe = tipeDari(i, picks), harga = hargaCourseFee(i, tipe), diskon = bisaDiskon(i, picks) ? Math.min(harga ?? 0, Number(k.diskon[i.program_id]?.nominal) || 0) : 0;
+      return [
+        i.placement ? [`${i.program}, Placement Test`, 'Ditagih setelah tes'] : i.pertemuan_gratis ? [`${i.program} - ${i.level}`, `Gratis ${i.pertemuan_gratis} pertemuan`] : [`${i.program} - ${i.level}, ${TIPE_LABEL[tipe]}`, harga === null ? 'Tarif belum diatur' : rp(harga)],
+        diskon > 0 && [`Diskon ${i.program}`, `-${rp(diskon)}`],
+        ...i.buku.filter((b) => buku[b.id] === 'beli' || buku[b.id] === 'gratis').map((b): BarisUang => [`Buku ${b.judul}`, buku[b.id] === 'gratis' ? 'Gratis' : rp(b.harga)]),
+      ];
+    }),
+  ];
 }
 const jadwalDipilih = (i: ItemDaftar, k: Keputusan) => (k.nanti[i.program_id] ? [] : (k.jadwal[i.program_id] ?? []).filter((id) => i.jadwal.some((j) => j.id === id)));
 

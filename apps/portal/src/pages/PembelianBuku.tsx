@@ -1,3 +1,4 @@
+import { konfirmasiUang } from '../components/konfirmasiUang';
 import { SUMBER_KAS, type SumberKas } from '@ecc/shared';
 import { hariIniWib, InputRupiah, rupiah as rp, tgl, tglJam, useRealtime } from '@ecc/ui';
 import { Eye, Plus, Trash2 } from 'lucide-react';
@@ -41,6 +42,7 @@ function FormBeli({ awal, onDone, onBatal }: { awal?: Isian; onDone: () => void;
   const total = f.items.reduce((n, i) => n + (Number(i.qty) || 0) * (Number(i.harga) || 0), Number(f.biaya_lain) || 0);
   return (
     <form className="panel stack" noValidate onSubmit={fm.submit(async () => {
+      if (!(await konfirmasiUang({ title: 'Ajukan pembelian ini?', untuk: `Dari ${f.pemasok}`, baris: [...f.items.map((i) => [`${ada.find((b) => b.id === i.buku_id)?.judul ?? '-'} x ${i.qty}`, rp(Number(i.qty) * Number(i.harga))] as const), Number(f.biaya_lain) > 0 && ['Ongkir dan biaya lain', rp(Number(f.biaya_lain))], ['Total', rp(total), true], ['Uangnya dari', SUMBER_KAS[f.sumber as SumberKas]]], catatan: 'Pesan bukunya setelah disetujui.', confirmLabel: 'Ajukan' }))) return;
       const r = await api<{ pengeluaran_id: string }>('/pembelian-buku', { method: 'POST', body: JSON.stringify({ program_id: Number(program), pemasok: f.pemasok, sumber: f.sumber, biaya_lain: Number(f.biaya_lain || 0), catatan: f.catatan || undefined, items: f.items.map((i) => ({ buku_id: i.buku_id, qty: Number(i.qty), harga: Number(i.harga) })) }) });
       let gagal = '';
       if (file) await kirimLampiran(r.pengeluaran_id, file).catch((e) => { gagal = (e as Error).message; });

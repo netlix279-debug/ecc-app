@@ -298,3 +298,12 @@ main:focus, .drawer:focus { outline: 0; }
   .rf-samping .rf-actions button { flex: 1; }
   .rf-penuh fieldset { padding: 14px; }
 }
+
+/* ringkasan uang di popup konfirmasi */
+.ringkas-uang { display: grid; gap: 10px; } .ringkas-uang p { margin: 0; } .ringkas-uang strong { color: var(--ink); }
+.ringkas-uang dl { margin: 0; display: grid; border-block: 1px solid var(--line); }
+.ringkas-uang dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 7px 0; }
+.ringkas-uang dl > div + div { border-top: 1px solid var(--line); }
+.ringkas-uang dt { min-width: 0; overflow-wrap: anywhere; } .ringkas-uang dd { margin: 0; text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ringkas-uang .tebal dt, .ringkas-uang .tebal dd { font-weight: 700; color: var(--ink); }
+.ringkas-uang .beda dd, .ringkas-uang .beda dt { color: var(--danger); }

@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import Field from './Field';
+import { konfirmasiUang } from './konfirmasiUang';
 import Loading from './Loading';
 import { TutupX, ui } from './Ui';
 
@@ -25,7 +26,18 @@ export default function GantiLevel({ enrollmentId, levelId, levelNama, onClose, 
 
   const simpan = async () => {
     if (adaGratis && !alasan.trim()) return setError('Isi alasan buku digratiskan.');
-    setBusy(true); setError('');
+    setError('');
+    const dipilih = (items ?? []).filter((b) => buku[b.id] === 'beli' || buku[b.id] === 'gratis');
+    if (!(await konfirmasiUang({
+      title: `Ubah level ke ${levelNama}?`,
+      baris: [
+        privat ? ['Paket 8 pertemuan, bila paket lama sudah habis', privat.harga === null ? 'Tarif belum diatur' : rp(privat.harga)] : ['Biaya kursus berikutnya', 'Tarif level baru'],
+        ...dipilih.map((b) => [`Buku ${b.judul}`, buku[b.id] === 'gratis' ? 'Gratis' : rp(b.harga)] as const),
+        ['Tagihan buku', rp(dipilih.reduce((n, b) => n + (buku[b.id] === 'beli' ? b.harga : 0), 0)), true],
+      ],
+      catatan: 'Belum ada uang yang dicatat. Pembayarannya dicatat di menu Tagihan.', confirmLabel: 'Ubah level',
+    }))) return;
+    setBusy(true);
     try {
       const r = await api<{ tagihan_baru: number; peringatan: string[] }>(`/keuangan/enrollment/${enrollmentId}/level`, {
         method: 'POST',

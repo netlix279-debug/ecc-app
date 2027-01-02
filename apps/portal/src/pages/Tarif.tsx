@@ -1,3 +1,4 @@
+import { konfirmasiUang } from '../components/konfirmasiUang';
 import { Pencil } from 'lucide-react';
 import { JENIS_TARIF, JENIS_TARIF_LABEL, labelTarif, type JenisTarif } from '@ecc/shared';
 import { tglJam, useRealtime } from '@ecc/ui';
@@ -103,8 +104,12 @@ export default function Tarif() {
     const lama = (j: JenisTarif) => kini.find((r) => r.tipe === j);
     const ubah = JENIS_TARIF.filter((j) => isi[j] !== String(lama(j)?.harga ?? ''));
     if (!ubah.length) { setMsg('Tidak ada perubahan.'); return; }
-    const hapus = ubah.filter((j) => isi[j] === '');
-    if (hapus.length && !(await ui.confirm({ title: canWrite ? 'Hapus harga yang dikosongkan?' : 'Usulkan menghapus harga yang dikosongkan?', message: <p><strong>{hapus.map((j) => JENIS_TARIF_LABEL[j]).join(', ')}</strong>. Pilihan itu tidak lagi memakai harga khusus ini.</p>, confirmLabel: canWrite ? 'Hapus' : 'Kirim usulan', danger: true }))) return;
+    const hapus = ubah.some((j) => isi[j] === '');
+    if (!(await konfirmasiUang({
+      title: canWrite ? 'Simpan tarif ini?' : 'Kirim usulan tarif ini?', untuk: `${lk.programs.find((p) => String(p.value) === f.program_id)?.label ?? ''}, ${levels.find((l) => String(l.value) === f.level_id)?.label ?? 'semua level'}`,
+      baris: ubah.map((j) => [JENIS_TARIF_LABEL[j], `${harga(lama(j)?.harga ?? null)} menjadi ${isi[j] === '' ? 'dihapus' : rp(Number(isi[j]))}`] as const),
+      catatan: `${hapus ? 'Harga yang dihapus tidak lagi dipakai. ' : ''}Berlaku untuk tagihan berikutnya, bukan tagihan yang sudah dibuat.`, confirmLabel: canWrite ? 'Simpan tarif' : 'Kirim usulan', danger: hapus,
+    }))) return;
     try {
       for (const j of ubah) {
         const body = { program_id: Number(f.program_id), level_id: f.level_id || null, tipe: j, harga: isi[j] === '' ? null : Number(isi[j]) };

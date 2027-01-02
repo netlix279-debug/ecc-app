@@ -203,7 +203,7 @@ label.inline { flex-direction: row; align-items: center; gap: 8px; margin: 0; }
 
 /* ---- dialog, toast, drawer (paket 7) ---- */
 .modal-scrim, .drawer-scrim { position: fixed; inset: 0; background: rgba(8,20,44,.5); z-index: 60; display: grid; }
-.modal-scrim { place-items: center; padding: 16px; }
+.modal-scrim { place-items: center; padding: 16px; } .modal-tanya { max-height: 100%; overflow-y: auto; } .modal-tanya.lebar { width: min(720px, 100%); } .dua-ringkas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px 28px; align-items: start; }
 .modal { background: #fff; border-radius: 12px; padding: 20px; width: min(440px, 100%); box-shadow: 0 20px 50px rgba(0,0,0,.3); }
 .modal { position: relative; } .modal h2 { margin-bottom: 8px; padding-right: 36px; }
 .modal .modal-x { position: absolute; top: 10px; right: 10px; color: var(--muted); } .modal textarea, .modal input { width: 100%; }

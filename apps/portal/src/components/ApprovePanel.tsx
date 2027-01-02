@@ -3,8 +3,9 @@ import { InputRupiah, PilihMetode, RingkasanBiaya, rupiah as rp, type PilihanBuk
 import { PRIVAT } from '@ecc/shared';
 import { api } from '../api';
 import Field from './Field';
+import { barisBayar, konfirmasiUang } from './konfirmasiUang';
 import Loading from './Loading';
-import { hitung, isiKeputusan, JadwalProgram, jadwalKurang, KEPUTUSAN_KOSONG, PutusanBiaya, type DataDaftar, type ItemDaftar, type Keputusan } from './KeputusanDaftar';
+import { barisTagihan, hitung, isiKeputusan, JadwalProgram, jadwalKurang, KEPUTUSAN_KOSONG, PutusanBiaya, type DataDaftar, type ItemDaftar, type Keputusan } from './KeputusanDaftar';
 
 interface Ringkasan extends DataDaftar {
   dibebaskan: boolean; ada_bukti: boolean; buku_pilihan: Record<string, PilihanBuku>;
@@ -18,8 +19,8 @@ const LANGKAH = ['Data dan pembayaran', 'Jadwal', 'Biaya'];
  * Staf bisa mengubah bulan biaya kursus pertama, memberi diskon per program, menentukan buku dibeli / gratis / tidak dibeli, dan mengisi jumlah yang benar-benar diterima.
  * Kurang bayar menjadi tagihan terbuka; lebih bayar ditolak server.
  */
-export default function ApprovePanel({ id, canDiskon, canGratis, waive, adaBukti, tanpaBukti, metode: metodeAwal, periksa, tombolLain, onSubmit }: {
-  id: string; /** boleh memberi diskon biaya kursus */ canDiskon: boolean; /** boleh menggratiskan buku */ canGratis: boolean; waive: boolean; adaBukti: boolean;
+export default function ApprovePanel({ id, nama, canDiskon, canGratis, waive, adaBukti, tanpaBukti, metode: metodeAwal, periksa, tombolLain, onSubmit }: {
+  id: string; nama: string; /** boleh memberi diskon biaya kursus */ canDiskon: boolean; /** boleh menggratiskan buku */ canGratis: boolean; waive: boolean; adaBukti: boolean;
   /** Biaya registrasi belum punya bukti dan belum dibebaskan, jadi jumlah yang diterima wajib diisi staf. */
   tanpaBukti: boolean;
   /** Cara bayar pilihan pendaftar. */
@@ -56,7 +57,9 @@ export default function ApprovePanel({ id, canDiskon, canGratis, waive, adaBukti
     if (adaGratis && !k.alasanBuku.trim()) return setError('Isi alasan buku digratiskan.');
     if (tanpaBukti && (Number(nilaiDibayar) || 0) < registrasi) return setError(`Isi jumlah yang sudah diterima, minimal biaya registrasi ${rp(registrasi)}.`);
     if (Number(nilaiDibayar) > 0 && !metode) return setError('Pilih cara bayarnya.');
-    setBusy(true); setError('');
+    setError('');
+    if (!(await konfirmasiUang({ title: 'Setujui pendaftaran ini?', untuk: nama, baris: [...barisTagihan(d, picks, buku, k, registrasi), ...barisBayar(total, Number(nilaiDibayar) || 0, metode)], catatan: 'Akun siswa aktif dan tagihannya dibuat.', confirmLabel: 'Setujui dan buat tagihan' }))) return;
+    setBusy(true);
     try {
       await onSubmit({ ...isiKeputusan(d, picks, buku, k, Number(nilaiDibayar) || 0), ...(metode ? { metode } : {}) });
     } catch (e) { setError((e as Error).message); setBusy(false); }

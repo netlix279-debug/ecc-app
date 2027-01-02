@@ -538,3 +538,10 @@ Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan 
 - `siswa.email` adalah kontak dan boleh sama; `users.email` adalah email untuk masuk dan tetap unik di semua akun. Bila email pendaftar sudah menjadi akun lain, akun siswa baru memakai email otomatis. Dengan begitu kakak dan adik tidak bisa membuka akun satu sama lain karena password yang kebetulan sama, dan batas salah password per akun tetap berlaku.
 - Email untuk masuk tampil setelah pendaftaran disimpan, di biodata siswa, di Data saya, dan di Cek status (perlu kode dan email pendaftarannya).
 - Di web email tetap wajib karena dipakai untuk Cek status. Pendaftaran ganda ditolak menurut nama, tanggal lahir, dan emailnya; tanpa email, cukup nama dan tanggal lahir.
+
+## Popup ringkasan uang, dan ringkasan tutup buku (2027-01-02, tanpa migrasi)
+- Keputusan pemilik: semua tombol yang terkait pembayaran atau keuangan memakai popup konfirmasi berisi ringkasan tagihan atau uang yang diterima. Di portal lewat `konfirmasiUang` (isi: `RingkasUang` di `packages/ui`); di web lewat `useKonfirmasi`. Tombol uang yang baru wajib memakainya.
+- Tagihan bulanan: `generate-bulanan` dengan `cek: true` hanya menghitung, tanpa memakai nomor tagihan.
+- Keputusan pemilik: sebelum buku ditutup, popup menampilkan modal, isi laci, pengeluaran, cash, transfer, QRIS, dan selisihnya beserta penjelasannya. Ini mengubah aturan lama bahwa Front Office baru melihat angka sistem setelah menutup; uang tetap dihitung dan diisi dulu.
+- Pilihan Claude: penjelasan selisih wajib diisi sebelum buku bisa ditutup (`POST /tutup-buku` menolak tanpa `catatan`). Setiap kali ringkasan dibuka, hitungannya dicatat di riwayat (`tutup_buku_hitung`); yang memeriksa melihat hitungan yang diganti sesudah selisihnya tampil.
+- `selisih` ikut dikirim saat menutup. Bila ada uang yang dicatat orang lain sesudah popup terbuka, penutupan ditolak dan ringkasannya dibuka ulang.

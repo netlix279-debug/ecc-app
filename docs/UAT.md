@@ -158,3 +158,12 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - Kelas 8 lalu Bimbel: level SMP 8 langsung tertulis tanpa ditanya. Kembali ke langkah 1, ganti ke Kelas 5: levelnya menjadi SD 5. Kelas 12: memilih SMA 12 atau Kelas UTBK. Kuliah: muncul penjelasan bahwa Bimbel belum ada untuk kelas itu.
 - Pilihan bulan: satu bulan sudah terpilih. Tekan bulan ketiga: tiga bulan berurutan terpilih, harga per bulan dan totalnya berubah. Tidak ada tulisan 0 bulan. Coding dan UTBK hanya satu bulan.
 - Buat tagihan, Biaya kursus: bulan yang sudah ditagih dan bulan cuti tidak bisa dipilih, dan total di layar sama dengan tagihan yang dibuat.
+
+## Popup ringkasan uang dan tutup buku
+- [ ] Setiap tombol yang membuat tagihan, mengubah tagihan, atau mencatat uang menampilkan popup berisi untuk siapa, totalnya, yang diterima, cara bayar, dan sisanya. Klik Batal: tidak ada yang tersimpan dan isian formulirnya tetap ada.
+- [ ] Pendaftaran baru, Tambah program, dan persetujuan pendaftaran: popup merinci registrasi, biaya kursus, diskon, dan buku. Totalnya sama dengan tagihan yang dibuat.
+- [ ] Buat tagihan bulanan: popup menyebut jumlah tagihan dan totalnya sebelum dibuat (Front Office hanya melihat bulannya).
+- [ ] Tutup buku dengan uang yang cocok: popup menampilkan modal, cash, pengeluaran, isi laci, transfer, QRIS, dan tulisan Cocok.
+- [ ] Tutup buku dengan uang kurang atau lebih: popup menampilkan besar selisihnya dan yang biasanya menyebabkannya. Tanpa penjelasan, buku tidak bisa ditutup.
+- [ ] Klik Batal di popup, ubah hitungannya, lalu tutup: pemeriksa melihat Hitungan sebelum diganti di rincian tutup buku.
+- [ ] Siswa di web: Saya sudah bayar menampilkan ringkasan sebelum dikirim.

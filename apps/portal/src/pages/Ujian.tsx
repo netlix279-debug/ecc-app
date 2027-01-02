@@ -1,3 +1,4 @@
+import { konfirmasiUang } from '../components/konfirmasiUang';
 import { ClipboardPen, HandCoins, Pencil, Trash2, UserPlus, Users } from 'lucide-react';
 import Aksi from '../components/Aksi';
 import { Drawer, kirimDenganPeringatan, ui } from '../components/Ui';
@@ -32,7 +33,9 @@ function BiayaPeserta({ judul, biaya, awal, tombol, onSimpan, onBatal }: { judul
   const [alasan, setAlasan] = useState(awal?.alasan ?? '');
   const potong = cara === 'gratis' ? biaya : cara === 'diskon' ? Number(diskon || 0) : 0;
   return (
-    <form className="panel stack" noValidate onSubmit={fm.submit(() => onSimpan(cara === 'penuh' ? null : { gratis: cara === 'gratis', diskon: cara === 'diskon' ? Number(diskon || 0) : 0, alasan }))}>
+    <form className="panel stack" noValidate onSubmit={fm.submit(async () => {
+      if (await konfirmasiUang({ title: `${judul}?`, baris: [['Biaya ujian', rp(biaya)], potong > 0 && ['Diskon', `-${rp(potong)}`], ['Total tagihan', rp(Math.max(0, biaya - potong)), true]], catatan: 'Belum ada uang yang dicatat.', confirmLabel: tombol })) await onSimpan(cara === 'penuh' ? null : { gratis: cara === 'gratis', diskon: cara === 'diskon' ? Number(diskon || 0) : 0, alasan });
+    })}>
       <h4 style={{ margin: 0 }}>{judul}</h4>
       <fieldset className="pilihan"><legend>Biaya</legend>
         {([['penuh', `Penuh, ${rp(biaya)}`], ['diskon', 'Diskon'], ['gratis', 'Gratis']] as const).map(([k, l]) => <label key={k} className="check"><input type="radio" name="cara" checked={cara === k} onChange={() => { fm.clear(); setCara(k); }} />{l}</label>)}
@@ -81,8 +84,7 @@ function Peserta({ u, canManage, onChanged }: { u: U; canManage: boolean; onChan
     setCari(''); setDaftar(null); setError(''); setMsg(`${s.nama} didaftarkan.`); list.reload(); muatCalon(); onChanged();
   };
   const daftarkanSemua = async () => {
-    const isi = `${calon.length} siswa${u.kelas ? ` di kelas yang dipilih` : ''} menjadi peserta ${u.nama}.${u.biaya ? ` Masing-masing mendapat tagihan ${rp(u.biaya)}.` : ''}`;
-    if (await ui.confirm({ title: 'Daftarkan semua siswa?', message: isi, confirmLabel: `Daftarkan ${calon.length} siswa` }))
+    if (await konfirmasiUang({ title: 'Daftarkan semua siswa?', untuk: u.nama, baris: [['Peserta baru', `${calon.length} siswa${u.kelas ? ' di kelas yang dipilih' : ''}`], ['Biaya per siswa', u.biaya ? rp(u.biaya) : 'Gratis'], u.biaya > 0 && ['Total tagihan', rp(u.biaya * calon.length), true]], catatan: u.biaya > 0 && 'Tagihannya dibuat untuk setiap siswa.', confirmLabel: `Daftarkan ${calon.length} siswa` }))
       run(() => api(`/akademik/ujian/${u.id}/peserta`, { method: 'POST', body: JSON.stringify({ siswa_ids: calon.map((s) => s.id) }) }), `${calon.length} siswa didaftarkan.`);
   };
   return (

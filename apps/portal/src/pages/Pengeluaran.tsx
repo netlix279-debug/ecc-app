@@ -1,3 +1,4 @@
+import { konfirmasiUang } from '../components/konfirmasiUang';
 import { dariPayroll, KATEGORI_PENGELUARAN, SUMBER_KAS, type KategoriPengeluaran, type SumberKas } from '@ecc/shared';
 import { hariIniWib, InputRupiah, prepareBukti, rupiah as rp, tgl, tglJam, useRealtime } from '@ecc/ui';
 import { Eye } from 'lucide-react';
@@ -42,6 +43,7 @@ function FormPengeluaran({ awal, hak, onDone, onBatal }: { awal?: Isian; hak: Ha
   const set = (k: keyof Isian) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   return (
     <form className="panel stack" noValidate onSubmit={fm.submit(async () => {
+      if (!(await konfirmasiUang({ title: 'Ajukan pengeluaran ini?', untuk: f.keterangan, baris: [['Jumlah', rp(Number(f.jumlah)), true], ['Jenis', labelKategori(f.kategori)], ['Uangnya dari', SUMBER_KAS[f.sumber as SumberKas]], !!f.penerima && ['Dibayar kepada', f.penerima]], catatan: 'Uangnya dibayar setelah disetujui.', confirmLabel: 'Ajukan' }))) return;
       const { id } = await api<{ id: string }>('/pengeluaran', { method: 'POST', body: JSON.stringify({ ...f, jumlah: Number(f.jumlah), penerima: f.penerima || undefined, program_id: f.program_id ? Number(f.program_id) : null }) });
       let gagal = '';
       if (file) await kirimLampiran(id, file).catch((e) => { gagal = (e as Error).message; });
@@ -75,7 +77,7 @@ function FormBayar({ d, onDone, onBatal }: { d: Rinci; onDone: () => void; onBat
   const [file, setFile] = useState<File | null>(null);
   return (
     <form className="card-lite stack" noValidate onSubmit={fm.submit(async () => {
-      if (!(await ui.confirm({ title: 'Catat uang keluar ini?', message: <><p><strong>{rp(Number(f.jumlah))} dari {SUMBER_KAS[f.sumber as SumberKas]}</strong></p><p>{d.keterangan}</p></>, confirmLabel: 'Catat pembayaran' }))) return;
+      if (!(await konfirmasiUang({ title: 'Catat uang keluar ini?', untuk: d.keterangan, baris: [['Disetujui', rp(d.jumlah)], (d.dibayar ?? 0) > 0 && ['Sudah dibayar', rp(d.dibayar ?? 0)], ['Dibayar sekarang', rp(Number(f.jumlah)), true], ['Uangnya dari', SUMBER_KAS[f.sumber as SumberKas]], ['Tanggal bayar', tgl(f.tanggal)], ['Sisa', rp(Math.max(0, sisa - Number(f.jumlah))), true]], confirmLabel: 'Catat pembayaran' }))) return;
       const r = await api<{ tanggal: string; tanggal_buku: string }>(`/pengeluaran/${d.id}/bayar`, { method: 'POST', body: JSON.stringify({ ...f, jumlah: Number(f.jumlah), catatan: f.catatan || undefined }) });
       let gagal = '';
       if (file) await kirimLampiran(d.id, file).catch((e) => { gagal = (e as Error).message; });
@@ -135,9 +137,9 @@ export function RincianPengeluaran({ id, onChanged, onUlang }: { id: string; onC
     setBusy(true);
     try { await api(`/pengeluaran/${id}/${path}`, { method: 'POST', body: JSON.stringify(body) }); ui.toast(ok); segar(); } catch (e) { ui.toast((e as Error).message, 'error'); setTick((t) => t + 1); } finally { setBusy(false); }
   };
-  const setuju = async () => { if (await ui.confirm({ title: 'Setujui pengeluaran ini?', message: <><p><strong>{rp(d.jumlah)} dari {SUMBER_KAS[d.sumber]}</strong></p><p>{d.keterangan}</p></>, confirmLabel: 'Setujui' })) kirim('decide', { decision: 'approve' }, 'Pengeluaran disetujui dan siap dibayar.'); };
-  const tolak = async () => { const reason = await ui.ask({ title: 'Tolak pengeluaran ini?', message: d.keterangan, label: 'Alasan penolakan', required: true, confirmLabel: 'Tolak', danger: true }); if (reason) kirim('decide', { decision: 'reject', reason }, 'Pengeluaran ditolak.'); };
-  const batal = async () => { const alasan = await ui.ask({ title: 'Batalkan pengeluaran ini?', message: d.keterangan, label: 'Alasan', required: !d.milik, confirmLabel: 'Batalkan pengeluaran', danger: true }); if (alasan !== null) kirim('cancel', { alasan }, 'Pengeluaran dibatalkan.'); };
+  const setuju = async () => { if (await konfirmasiUang({ title: 'Setujui pengeluaran ini?', untuk: d.keterangan, baris: [['Jumlah', rp(d.jumlah), true], ['Jenis', labelKategori(d.kategori)], ['Uangnya dari', SUMBER_KAS[d.sumber]], !!d.penerima && ['Dibayar kepada', d.penerima], ['Diajukan', d.requested_by_name ?? '-']], confirmLabel: 'Setujui' })) kirim('decide', { decision: 'approve' }, 'Pengeluaran disetujui dan siap dibayar.'); };
+  const tolak = async () => { const reason = await ui.ask({ title: 'Tolak pengeluaran ini?', message: `${d.keterangan}, ${rp(d.jumlah)}`, label: 'Alasan penolakan', required: true, confirmLabel: 'Tolak', danger: true }); if (reason) kirim('decide', { decision: 'reject', reason }, 'Pengeluaran ditolak.'); };
+  const batal = async () => { const alasan = await ui.ask({ title: 'Batalkan pengeluaran ini?', message: `${d.keterangan}, ${rp(d.jumlah)}`, label: 'Alasan', required: !d.milik, confirmLabel: 'Batalkan pengeluaran', danger: true }); if (alasan !== null) kirim('cancel', { alasan }, 'Pengeluaran dibatalkan.'); };
   const [l, c] = STATUS[d.status] ?? [d.status, ''];
   return (
     <div className="panel stack">

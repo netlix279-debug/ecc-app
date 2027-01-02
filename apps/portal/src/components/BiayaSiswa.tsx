@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { hariIniWib, InputRupiah } from '@ecc/ui';
+import { bulanLabel, hariIniWib, InputRupiah } from '@ecc/ui';
 import { PRIVAT, tandaPrivat } from '@ecc/shared';
 import { api } from '../api';
 import { useForm } from '../form';
 import Field from './Field';
 import GantiLevel from './GantiLevel';
+import { konfirmasiUang } from './konfirmasiUang';
 import Loading from './Loading';
 import { ui } from './Ui';
 
@@ -43,18 +44,23 @@ function Kartu({ siswaId, siswaAktif, it, canDiskon, reload }: { siswaId: string
   const [periode, setPeriode] = useState(hariIniWib().slice(0, 7));
   const [lanjut, setLanjut] = useState(false);
   const fm = useForm(), fl = useForm();
+  const nama = `${it.program} - ${it.level}`;
   const berbayar = fl.submit(async () => {
+    const potong = Math.min(it.tarif ?? 0, it.diskon);
+    if (!(await konfirmasiUang({ title: 'Buat tagihan pertama?', untuk: nama, baris: [['Mulai bulan', bulanLabel(`${periode}-01`)], ['Tarif bulanan', it.tarif === null ? 'Belum diatur' : rp(it.tarif)], potong > 0 && ['Diskon', `-${rp(potong)}`], it.tarif !== null && ['Total tagihan', rp(it.tarif - potong), true]], catatan: 'Setelah ini, biaya kursusnya ditagih setiap bulan.', confirmLabel: 'Buat tagihan' }))) return;
     await api(`/keuangan/enrollment/${it.id}/berbayar`, { method: 'POST', body: JSON.stringify({ periode }) });
     ui.toast('Tagihan pertama dibuat.'); setLanjut(false); await reload();
   });
   const simpan = fm.submit(async () => {
+    const baru = Number(f.diskon) || 0;
+    if (!(await konfirmasiUang({ title: 'Simpan diskon ini?', untuk: nama, baris: [it.tarif !== null && ['Tarif bulanan', rp(it.tarif)], ['Diskon lama', rp(it.diskon)], ['Diskon baru', rp(baru)], it.tarif !== null && ['Dibayar per bulan', rp(Math.max(0, it.tarif - baru)), true]], catatan: 'Berlaku untuk tagihan berikutnya. Tagihan yang sudah ada tidak berubah.', confirmLabel: 'Simpan diskon' }))) return;
     await api(`/keuangan/enrollment/${it.id}/biaya`, { method: 'PUT', body: JSON.stringify({ diskon: Number(f.diskon) || 0, alasan: f.alasan || undefined }) });
     ui.toast('Diskon disimpan. Berlaku untuk tagihan bulanan berikutnya.'); setEdit(false); await reload();
   });
   const jalan = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); ui.toast(ok); await reload(); } catch (e) { ui.toast((e as Error).message, 'error'); } };
   const harga = it.gratis ? 'gratis' : rp(it.tarif_privat ?? 0);
   const beli = async () => {
-    if (await ui.confirm({ title: 'Tagihkan paket berikutnya?', message: `${it.program} - ${it.level}, 8 pertemuan, ${harga}.`, confirmLabel: 'Buat tagihan' }))
+    if (await konfirmasiUang({ title: 'Tagihkan paket berikutnya?', untuk: nama, baris: [['Paket', '8 pertemuan'], ['Total tagihan', it.gratis ? 'Gratis' : harga, true]], confirmLabel: 'Buat tagihan' }))
       jalan(() => api('/keuangan/tagihan', { method: 'POST', body: JSON.stringify({ jenis: 'course_fee', siswa_id: siswaId, enrollment_id: it.id, tipe: PRIVAT }) }), 'Tagihan paket berikutnya dibuat.');
   };
   /** Siswa privat dari sebelum privat menjadi level. Selain itu, jenis kelasnya berubah dengan mengganti level. */

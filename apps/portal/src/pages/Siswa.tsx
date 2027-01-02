@@ -77,6 +77,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
     setForm(null); await load(); onChanged();
   });
   const ubahGratis = async (e: Enr) => {
+    if (e.gratis && !(await ui.confirm({ title: 'Jadikan program ini berbayar?', message: `${e.program} - ${e.level} untuk ${d!.item.nama}. Biaya kursus berikutnya ditagih sesuai tarif. Tagihan yang sudah ada tidak berubah.`, confirmLabel: 'Jadikan berbayar' }))) return;
     const alasan = e.gratis ? undefined : await ui.ask({ title: 'Jadikan program ini gratis?', message: `${e.program} - ${e.level} untuk ${d!.item.nama}. Biaya kursus berikutnya mendapat diskon penuh.`, label: 'Alasan', required: true, confirmLabel: 'Tandai gratis' });
     if (alasan === null) return;
     run(() => api(`/siswa/enrollments/${e.id}`, { method: 'PATCH', body: JSON.stringify({ gratis: !e.gratis, alasan }) }));

@@ -1,5 +1,6 @@
+import { konfirmasiUang } from '../components/konfirmasiUang';
 import { BARIS_GAJI, MAKS_POTONGAN_PERSEN, ROLE_LABEL, TARIF_GAJI, TUGAS_UJIAN, type JenisTarifGaji, type Role, type TugasUjian } from '@ecc/shared';
-import { bulanLabel, hariIniWib, InputRupiah, rupiah as rp, tgl, tglJam, useRealtime } from '@ecc/ui';
+import { bulanLabel, hariIniWib, InputRupiah, RingkasUang, rupiah as rp, tgl, tglJam, useRealtime } from '@ecc/ui';
 import { Eye, Pencil, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -58,6 +59,8 @@ function FormBaris({ slipId, onDone }: { slipId: string; onDone: () => void }) {
   const [f, setF] = useState(awal);
   return (
     <form className="card-lite stack" noValidate onSubmit={fm.submit(async () => {
+      const kurang = ['pajak', 'potongan'].includes(f.jenis) || f.arah === 'kurang';
+      if (!(await konfirmasiUang({ title: kurang ? 'Tambahkan potongan ini?' : 'Tambahkan ke gaji ini?', untuk: f.keterangan, baris: [['Jenis', BARIS_GAJI[f.jenis as keyof typeof BARIS_GAJI]], [kurang ? 'Mengurangi gaji' : 'Menambah gaji', rp(Number(f.jumlah)), true]], confirmLabel: 'Tambahkan' }))) return;
       await api(`/payroll/slip/${slipId}/baris`, { method: 'POST', body: JSON.stringify({ ...f, arah: f.jenis === 'koreksi' && f.arah ? f.arah : undefined, jumlah: Number(f.jumlah) }) });
       setF(awal); onDone();
     })}>
@@ -110,7 +113,7 @@ export function RincianPayroll({ id, onChanged }: { id: string; onChanged: () =>
     try { await api(`/payroll/${id}${path}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) }); if (ok) ui.toast(ok); if (method !== 'DELETE') muat(); onChanged(); } catch (e) { ui.toast((e as Error).message, 'error'); muat(); } finally { setBusy(false); }
   };
   const bulan = bulanLabel(d.bulan), terima = d.slip.reduce((n, x) => n + x.bersih, 0), lewat = d.slip.filter((x) => x.lewat_batas);
-  const ringkas = <><p><strong>{rp(d.total)} untuk {d.slip.length} orang</strong></p></>;
+  const ringkas = <RingkasUang baris={[['Pegawai', `${d.slip.length} orang`], ['Diterima pegawai', rp(terima)], ['Uang yang dikeluarkan', rp(d.total), true]]} />;
   const ajukan = async () => { if (await ui.confirm({ title: `Ajukan payroll ${bulan}?`, message: <>{ringkas}<p>Setelah diajukan, angkanya tidak bisa diubah kecuali dikembalikan.</p></>, confirmLabel: 'Ajukan' })) kirim('/ajukan', { total: d.total }, `Payroll ${bulan} diajukan.`); };
   const setuju = async () => { if (await ui.confirm({ title: `Setujui payroll ${bulan}?`, message: <>{ringkas}<p>{d.tunggu_sa && !d.umum_at ? 'Gaji Principal disetujui SA. ' : ''}Setelah semuanya disetujui, slip langsung bisa dibuka pegawai dan tidak bisa diubah lagi.</p></>, confirmLabel: 'Setujui' })) kirim('/putus', { decision: 'approve' }, d.tunggu_sa && !d.umum_at && !hasRole('SA') ? 'Disetujui. Gaji Principal menunggu SA, lalu slip terbit.' : `Payroll ${bulan} disetujui dan slipnya terbit.`); };
   const kembali = async () => { const reason = await ui.ask({ title: `Kembalikan payroll ${bulan}?`, message: 'HR & Keuangan memperbaikinya, lalu mengajukan lagi.', label: 'Yang perlu diperbaiki', required: true, confirmLabel: 'Kembalikan' }); if (reason) kirim('/putus', { decision: 'reject', reason }, 'Payroll dikembalikan ke HR & Keuangan.'); };
@@ -242,6 +245,7 @@ function FormTarif({ d, onDone }: { d: RinciPegawai; onDone: () => void }) {
   const [f, setF] = useState(awal);
   return (
     <form className="card-lite stack" noValidate onSubmit={fm.submit(async () => {
+      if (!(await konfirmasiUang({ title: 'Simpan tarif gaji ini?', untuk: d.nama, baris: [['Jenis', TARIF_GAJI[f.jenis as JenisTarifGaji]], f.jenis === 'honor_jam' && ['Program', lk.programs.find((p) => String(p.value) === f.program_id)?.label ?? 'Semua program'], ['Tarif baru', f.jenis === 'jatah_jam' ? `${f.nominal} jam` : rp(Number(f.nominal)), true], ['Berlaku mulai', bulanLabel(`${f.berlaku}-01`)]], catatan: 'Bulan sebelumnya tetap memakai tarif lama.', confirmLabel: 'Simpan tarif' }))) return;
       await api(`/payroll/pegawai/${d.id}/tarif`, { method: 'POST', body: JSON.stringify({ jenis: f.jenis, program_id: f.program_id ? Number(f.program_id) : null, nominal: Number(f.nominal), berlaku: f.berlaku }) });
       ui.toast('Tarif disimpan.'); setF({ ...awal, berlaku: f.berlaku }); onDone();
     })}>
@@ -263,7 +267,7 @@ function FormKasbon({ d, onDone, onBatal }: { d: RinciPegawai; onDone: () => voi
   const [f, setF] = useState({ jumlah: '', cicilan: '', mulai: hariIniWib().slice(0, 7), keterangan: '', perjanjian: false });
   const kali = Number(f.cicilan) > 0 ? Math.ceil(Number(f.jumlah) / Number(f.cicilan)) : 0;
   return (
-    <form className="card-lite stack" noValidate onSubmit={fm.submit(async () => { await api(`/payroll/pegawai/${d.id}/pinjaman`, { method: 'POST', body: JSON.stringify({ ...f, jumlah: Number(f.jumlah), cicilan: Number(f.cicilan) }) }); ui.toast('Kasbon dicatat.'); onDone(); })}>
+    <form className="card-lite stack" noValidate onSubmit={fm.submit(async () => { if (!(await konfirmasiUang({ title: 'Catat kasbon ini?', untuk: `${d.nama}, ${f.keterangan}`, baris: [['Jumlah kasbon', rp(Number(f.jumlah)), true], ['Cicilan per bulan', rp(Number(f.cicilan))], ['Lunas dalam', `${kali} kali`], ['Dipotong mulai gaji', bulanLabel(`${f.mulai}-01`)]], confirmLabel: 'Simpan kasbon' }))) return; await api(`/payroll/pegawai/${d.id}/pinjaman`, { method: 'POST', body: JSON.stringify({ ...f, jumlah: Number(f.jumlah), cicilan: Number(f.cicilan) }) }); ui.toast('Kasbon dicatat.'); onDone(); })}>
       <h4 style={{ margin: 0 }}>Catat kasbon</h4>
       <div className="grid2">
         <Field label="Jumlah kasbon (Rp) *" name="jumlah" error={fm.errors.jumlah}><InputRupiah required min={1} value={f.jumlah} onChange={(jumlah) => setF({ ...f, jumlah })} /></Field>
@@ -295,6 +299,7 @@ function RincianPegawai({ id, onChanged }: { id: string; onChanged: () => void }
     if (v === null) return;
     const n = Number(v.replace(/[.\s]/g, ''));
     if (!Number.isInteger(n) || n < 0) return ui.toast('Isi dengan angka, misalnya 250000.', 'error');
+    if (!(await konfirmasiUang({ title: n ? 'Ubah cicilan ini?' : 'Tunda cicilan ini?', untuk: `${d.nama}, ${p.keterangan}`, baris: [['Sisa kasbon', rp(p.jumlah - p.dibayar)], ['Cicilan lama', p.cicilan ? rp(p.cicilan) : 'Ditunda'], ['Cicilan baru', n ? rp(n) : 'Ditunda', true]], confirmLabel: 'Simpan' }))) return;
     kirim(`/payroll/pinjaman/${p.id}`, 'PATCH', { cicilan: n }, 'Cicilan diubah.');
   };
   const kunci = d.tarif_mulai_min;
@@ -366,7 +371,7 @@ function PengaturanGaji() {
   const iuran = (k: string, x: Partial<Iuran>) => setD({ ...d, bpjs: { ...d.bpjs, [k]: { ...d.bpjs[k]!, ...x } } });
   const angka = (e: { target: { value: string } }) => (e.target.value === '' ? '' as const : Number(e.target.value));
   return (
-    <form className="stack" noValidate onSubmit={fm.submit(async () => { const { canWrite: _, ...isi } = d; await api('/payroll/pengaturan', { method: 'PUT', body: JSON.stringify(isi) }); ui.toast('Pengaturan payroll disimpan.'); })}>
+    <form className="stack" noValidate onSubmit={fm.submit(async () => { const { canWrite: _, ...isi } = d; if (!(await konfirmasiUang({ title: 'Simpan pengaturan payroll?', baris: (Object.keys(TUGAS_UJIAN) as TugasUjian[]).map((k) => [`${TUGAS_UJIAN[k]}, ${PER[k]}`, rp(Number(d.insentif[k]))] as const), catatan: 'Insentif dan iuran BPJS ini dipakai untuk hitungan gaji berikutnya.', confirmLabel: 'Simpan pengaturan' }))) return; await api('/payroll/pengaturan', { method: 'PUT', body: JSON.stringify(isi) }); ui.toast('Pengaturan payroll disimpan.'); })}>
       <fieldset disabled={!d.canWrite} className="stack" style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         <div className="panel stack"><h2 style={{ margin: 0 }}>Insentif ujian</h2>
           <p className="muted" style={{ margin: 0 }}>Berlaku untuk semua orang, kecuali yang punya nominal sendiri di Data gaji. Petugasnya ditunjuk di menu Ujian.</p>

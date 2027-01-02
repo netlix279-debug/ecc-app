@@ -82,7 +82,7 @@ function DetailPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
       <div className="toolbar"><h2 style={{ margin: 0 }}>{r.nama} <span className="badge">{r.kode}</span> <span className={`status ${r.status}`}>{STATUS_LABEL[r.status]}</span></h2></div>
       {error && <p className="error" role="alert">{error}</p>}
       {pending && bolehPutus ? (
-        <ApprovePanel id={id} canDiskon={d.canDiskon} canGratis={d.canGratis} waive={waive || r.dibebaskan} adaBukti={r.has_bukti} tanpaBukti={tanpaBukti} metode={r.metode} periksa={periksa}
+        <ApprovePanel nama={r.nama} id={id} canDiskon={d.canDiskon} canGratis={d.canGratis} waive={waive || r.dibebaskan} adaBukti={r.has_bukti} tanpaBukti={tanpaBukti} metode={r.metode} periksa={periksa}
           tombolLain={<><button onClick={() => decide('revise')}>Minta revisi</button><button className="danger" onClick={() => decide('reject')}>Tolak</button></>}
           onSubmit={async (body) => { await api(`/registrasi/${id}/decide`, { method: 'POST', body: JSON.stringify({ decision: 'approve', waive, ...body }) }); ui.toast(`${r.nama} disetujui. Akun siswa aktif dan tagihan dibuat.`); await load(); onChanged(); }} />
       ) : periksa}

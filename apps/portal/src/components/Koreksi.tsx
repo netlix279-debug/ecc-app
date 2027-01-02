@@ -1,3 +1,4 @@
+import { konfirmasiUang } from './konfirmasiUang';
 import { canCreateRequest, METODE_BAYAR, METODE_LABEL, SUMBER_KAS, type Role } from '@ecc/shared';
 import { InputRupiah, rupiah as rp, tgl, tglJam } from '@ecc/ui';
 import { useEffect, useState } from 'react';
@@ -34,6 +35,12 @@ export function FormKoreksi({ u, onDone, onBatal }: { u: UangTercatat; onDone: (
   ];
   return (
     <form className="card-lite stack" noValidate onSubmit={fm.submit(async () => {
+      const caraLabel = (c: string) => (siswa ? METODE_LABEL[c as keyof typeof METODE_LABEL] : SUMBER_KAS[c as keyof typeof SUMBER_KAS]) ?? c, tujuan = tagihan?.find((t) => t.id === f.tagihan_id);
+      if (!(await konfirmasiUang({ title: 'Ajukan koreksi ini?', baris: [
+        ['Tercatat sekarang', `${rp(u.jumlah)}, ${caraLabel(u.cara)}`], ['Tanggal', tgl(u.tanggal)],
+        f.jenis === 'uang_kembali' ? ['Uang kembali', `${rp(Number(f.jumlah))}, ${caraLabel(f.cara)}`, true] : ['Menjadi', f.jenis === 'hapus' ? 'Dibatalkan' : `${rp(Number(f.jumlah))}, ${caraLabel(f.cara)}`, true],
+        f.jenis === 'salah_catat' && pindah && ['Pindah ke', `${ke?.nama ?? '-'}, ${tujuan?.deskripsi ?? '-'}`], ['Alasan', f.alasan],
+      ], catatan: 'Berlaku setelah disetujui.', confirmLabel: 'Ajukan koreksi' }))) return;
       await api('/keuangan/koreksi', { method: 'POST', body: JSON.stringify({
         [siswa ? 'pembayaran_id' : 'pengeluaran_bayar_id']: u.id, jenis: f.jenis === 'uang_kembali' ? 'uang_kembali' : 'salah_catat',
         jumlah: f.jenis === 'hapus' ? 0 : Number(f.jumlah), cara: f.jenis === 'hapus' ? u.cara : f.cara, alasan: f.alasan, ...(f.jenis === 'salah_catat' && pindah ? { tagihan_id: f.tagihan_id } : {}),

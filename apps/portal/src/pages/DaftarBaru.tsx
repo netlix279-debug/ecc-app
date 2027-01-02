@@ -1,3 +1,4 @@
+import { barisBayar, konfirmasiUang } from '../components/konfirmasiUang';
 import { ArrowLeft, CircleHelp } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -9,7 +10,7 @@ import { useJagaIsian } from '../jaga';
 import { alamatPanduan } from '../alamatPanduan';
 import Field from '../components/Field';
 import Loading from '../components/Loading';
-import { hitung, isiKeputusan, JadwalProgram, jadwalKurang, KEPUTUSAN_KOSONG, PutusanBiaya, type DataDaftar, type Keputusan } from '../components/KeputusanDaftar';
+import { barisTagihan, hitung, isiKeputusan, JadwalProgram, jadwalKurang, KEPUTUSAN_KOSONG, PutusanBiaya, type DataDaftar, type Keputusan } from '../components/KeputusanDaftar';
 
 interface Hasil { nama: string; kode: string; no_induk: string; /** null = belum punya akun */ email_masuk: string | null; /** yang diketik staf */ email: string; /** tidak dikirim ke Staff */ total?: number; dibayar?: number }
 
@@ -160,7 +161,9 @@ function Formulir({ onSelesai, onBatal }: { onSelesai: (h: Hasil) => void; onBat
       if (!a) throw new Error('Rincian biaya belum termuat. Tunggu sebentar, lalu simpan lagi.');
       const kurang = jadwalKurang(a.d, k);
       if (kurang) throw new Error(kurang);
-      const r = await api<Omit<Hasil, 'nama' | 'email'>>('/registrasi', { method: 'POST', body: JSON.stringify({ ...body, ...(bukti ? { bukti } : {}), ...(waive ? { waive } : {}), ...isiKeputusan(a.d, c.picks, c.buku, k, terimaUang ? Number(a.nilai) || 0 : 0) }) });
+      const terima = terimaUang ? Number(a.nilai) || 0 : 0;
+      if (!(await konfirmasiUang({ title: 'Simpan pendaftaran ini?', untuk: String(body.nama), baris: [...barisTagihan(a.d, c.picks, c.buku, k, a.registrasi), ...barisBayar(a.total, terima, String(body.metode ?? ''))], catatan: 'Siswa langsung aktif dan tagihannya dibuat.', confirmLabel: 'Simpan pendaftaran' }))) return;
+      const r = await api<Omit<Hasil, 'nama' | 'email'>>('/registrasi', { method: 'POST', body: JSON.stringify({ ...body, ...(bukti ? { bukti } : {}), ...(waive ? { waive } : {}), ...isiKeputusan(a.d, c.picks, c.buku, k, terima) }) });
       onSelesai({ ...r, nama: String(body.nama), email: String(body.email ?? '').trim().toLowerCase() });
     }} />
   );

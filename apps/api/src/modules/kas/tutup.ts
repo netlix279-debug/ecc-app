@@ -66,30 +66,44 @@ export function tutupBukuRoutes(db: Db) {
     });
   }));
 
-  r.post('/', authorize('tutup_buku', 'create'), h(async (req, res) => {
-    const a = actorOf(req);
-    const b = z.object({ tanggal: tanggalId.optional(), kas_awal: uang.optional(), uang_fisik: uang, belum_tercatat: uang.default(0), disetor: uang.default(0), catatan: catatan.optional() }).parse(req.body);
+  const isian = z.object({ tanggal: tanggalId.optional(), kas_awal: uang.optional(), uang_fisik: uang, belum_tercatat: uang.default(0), disetor: uang.default(0), catatan: catatan.optional(), /** selisih yang tampil di popup ringkasan */ selisih: z.number().int().optional() });
+  /** Memeriksa isian lalu menghitung selisihnya; dipakai popup ringkasan dan saat benar-benar menutup. */
+  async function hitungTutup(d: Db, b: z.infer<typeof isian>, sampai: string | null) {
     const kini = hariIni(), tanggal = b.tanggal ?? kini;
     if (tanggal > kini) throw invalid('Tanggal tutup buku tidak boleh di masa depan.', 'tanggal');
     if (b.belum_tercatat > b.uang_fisik) throw invalid('Tidak boleh lebih besar dari uang yang dihitung.', 'belum_tercatat');
     if (b.belum_tercatat > 0 && !b.catatan) throw invalid('Tulis uang apa yang belum tercatat.', 'catatan');
     if (b.disetor > b.uang_fisik) throw invalid('Tidak boleh lebih besar dari uang yang dihitung.', 'disetor');
+    if (sampai && tanggal <= sampai) throw conflict(`Tanggal ${tanggal.split('-').reverse().join('/')} sudah ditutup.`, 'tanggal');
+    const akhir = await terakhir(d);
+    if (!akhir && b.kas_awal === undefined) throw invalid('Wajib diisi pada tutup buku pertama', 'kas_awal');
+    const dari = sampai ? plusHari(sampai, 1) : tanggal, awal = akhir ? akhir.sisa : b.kas_awal!;
+    const k = await hitungKas(d, dari, tanggal);
+    return { dari, tanggal, kas_awal: awal, uang_fisik: b.uang_fisik, belum_tercatat: b.belum_tercatat, disetor: b.disetor, ...k, selisih: b.uang_fisik - b.belum_tercatat - (awal + k.tunai_masuk - k.tunai_keluar) };
+  }
+
+  /** Ringkasan sebelum menutup (permintaan pemilik). Angka sistem baru tampil setelah uangnya dihitung, dan hitungan itu dicatat supaya pemeriksa tahu bila angkanya diganti sesudah melihat selisihnya. */
+  r.post('/ringkasan', authorize('tutup_buku', 'create'), h(async (req, res) => {
+    const x = await hitungTutup(db, isian.parse(req.body), await tutupSampai(db));
+    await audit(db, { actorId: actorOf(req).userId, action: 'tutup_buku_hitung', entity: 'tutup_buku', meta: { tanggal: x.tanggal, uang_fisik: x.uang_fisik, belum_tercatat: x.belum_tercatat, selisih: x.selisih }, ip: req.ip });
+    res.json(x);
+  }));
+
+  r.post('/', authorize('tutup_buku', 'create'), h(async (req, res) => {
+    const a = actorOf(req);
+    const b = isian.parse(req.body);
     const id = await db.transaction(async (tx) => {
       // menunggu pencatatan yang sedang berjalan, dan menahan yang baru sampai hari ini selesai ditutup
-      const sampai = await tutupSampai(tx, 'UPDATE');
-      if (sampai && tanggal <= sampai) throw conflict(`Tanggal ${tanggal.split('-').reverse().join('/')} sudah ditutup.`, 'tanggal');
-      const akhir = await terakhir(tx);
-      if (!akhir && b.kas_awal === undefined) throw invalid('Wajib diisi pada tutup buku pertama', 'kas_awal');
-      const dari = sampai ? plusHari(sampai, 1) : tanggal, awal = akhir ? akhir.sisa : b.kas_awal!;
-      const k = await hitungKas(tx, dari, tanggal);
-      const selisih = b.uang_fisik - b.belum_tercatat - (awal + k.tunai_masuk - k.tunai_keluar);
-      const status = selisih !== 0 || b.belum_tercatat > 0 ? 'perlu_diperiksa' : 'cocok';
+      const x = await hitungTutup(tx, b, await tutupSampai(tx, 'UPDATE'));
+      if (b.selisih !== undefined && b.selisih !== x.selisih) throw conflict('Ada uang yang baru dicatat, jadi hitungannya berubah. Klik Tutup buku lagi untuk melihat ringkasan terbaru.');
+      if (x.selisih !== 0 && !b.catatan) throw invalid('Jelaskan kenapa ada selisih.', 'catatan');
+      const status = x.selisih !== 0 || b.belum_tercatat > 0 ? 'perlu_diperiksa' : 'cocok';
       const [row] = await tx.query<{ id: string }>(
         `INSERT INTO tutup_buku (dari, tanggal, kas_awal, uang_fisik, belum_tercatat, disetor, tunai_masuk, tunai_keluar, qris, transfer, selisih, catatan, status, ditutup_oleh)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
-        [dari, tanggal, awal, b.uang_fisik, b.belum_tercatat, b.disetor, k.tunai_masuk, k.tunai_keluar, k.qris, k.transfer, selisih, b.catatan || null, status, a.userId]);
-      await tx.query('UPDATE kas_kunci SET tutup_sampai = $1', [tanggal]);
-      await audit(tx, { actorId: a.userId, action: 'tutup_buku', entity: 'tutup_buku', entityId: row!.id, meta: { dari, tanggal, uang_fisik: b.uang_fisik, selisih }, ip: req.ip });
+        [x.dari, x.tanggal, x.kas_awal, b.uang_fisik, b.belum_tercatat, b.disetor, x.tunai_masuk, x.tunai_keluar, x.qris, x.transfer, x.selisih, b.catatan || null, status, a.userId]);
+      await tx.query('UPDATE kas_kunci SET tutup_sampai = $1', [x.tanggal]);
+      await audit(tx, { actorId: a.userId, action: 'tutup_buku', entity: 'tutup_buku', entityId: row!.id, meta: { dari: x.dari, tanggal: x.tanggal, uang_fisik: b.uang_fisik, selisih: x.selisih }, ip: req.ip });
       return row!.id;
     });
     res.status(201).json(untukPembaca(await muatSatu(db, req, id), req));
@@ -110,7 +124,7 @@ export function tutupBukuRoutes(db: Db) {
   r.get('/:id', authorize('tutup_buku', 'read'), h(async (req, res) => {
     const x = await muatSatu(db, req, idSchema.parse(req.params.id));
     if (req.scope === 'own') return void res.json(untukPembaca(x, req));
-    const [keluar, koreksi, penerima] = await Promise.all([
+    const [keluar, koreksi, penerima, hitungan] = await Promise.all([
       db.query(`SELECT p.nomor, p.keterangan, b.jumlah::float8 AS jumlah, u.name AS oleh FROM pengeluaran_bayar b JOIN pengeluaran p ON p.id = b.pengeluaran_id LEFT JOIN users u ON u.id = b.dicatat_oleh
         WHERE b.hitung_tutup AND b.sumber = 'loket' AND b.tanggal_buku BETWEEN $1::date AND $2::date ORDER BY b.created_at`, [x.dari, x.tanggal]),
       db.query(`SELECT k.alasan, k.decided_at, sum(y.jumlah)::float8 AS jumlah FROM (
@@ -118,8 +132,14 @@ export function tutupBukuRoutes(db: Db) {
         JOIN koreksi_kas k ON k.id = y.koreksi_id GROUP BY k.id, k.alasan, k.decided_at ORDER BY k.decided_at`, [x.id]),
       db.query(`SELECT u.name AS nama, sum(b.jumlah)::float8 AS tunai, count(*) FILTER (WHERE b.jumlah > 0)::int AS n FROM pembayaran b LEFT JOIN users u ON u.id = b.dicatat_oleh
         WHERE b.hitung_tutup AND b.metode = 'tunai' AND b.tanggal_buku BETWEEN $1::date AND $2::date GROUP BY u.id, u.name ORDER BY 2 DESC`, [x.dari, x.tanggal]),
+      // hitungan yang sempat diperiksa lalu diganti sebelum bukunya ditutup
+      db.query(`SELECT y.uang_fisik, y.belum_tercatat, y.selisih, min(y.created_at) AS pada FROM (
+          SELECT l.created_at, (l.meta->>'uang_fisik')::float8 AS uang_fisik, (l.meta->>'belum_tercatat')::float8 AS belum_tercatat, (l.meta->>'selisih')::float8 AS selisih FROM audit_logs l JOIN tutup_buku t ON t.id = $1
+          WHERE l.action = 'tutup_buku_hitung' AND l.meta->>'tanggal' = t.tanggal::text AND l.created_at <= t.ditutup_at
+            AND l.created_at > COALESCE((SELECT max(s.ditutup_at) FROM tutup_buku s WHERE s.ditutup_at < t.ditutup_at), '-infinity')) y
+        WHERE (y.uang_fisik, y.belum_tercatat) IS DISTINCT FROM ($2::float8, $3::float8) GROUP BY 1, 2, 3 ORDER BY 4`, [x.id, x.uang_fisik, x.belum_tercatat]),
     ]);
-    res.json({ ...untukPembaca(x, req), keluar, koreksi_rinci: koreksi, penerima });
+    res.json({ ...untukPembaca(x, req), keluar, koreksi_rinci: koreksi, penerima, hitungan });
   }));
 
   /** Penjelasan dari yang menghitung, setelah ia melihat selisihnya. Angkanya sendiri tidak bisa diubah. */

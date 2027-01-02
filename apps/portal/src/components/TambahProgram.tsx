@@ -6,7 +6,8 @@ import { useAuth } from '../auth';
 import { useForm } from '../form';
 import type { useLookups } from '../pages/Lookups';
 import Field from './Field';
-import { hitung, isiKeputusan, JadwalProgram, jadwalKurang, KEPUTUSAN_KOSONG, PutusanBiaya, type DataDaftar, type Keputusan } from './KeputusanDaftar';
+import { barisTagihan, hitung, isiKeputusan, JadwalProgram, jadwalKurang, KEPUTUSAN_KOSONG, PutusanBiaya, type DataDaftar, type Keputusan } from './KeputusanDaftar';
+import { barisBayar, konfirmasiUang } from './konfirmasiUang';
 import Loading from './Loading';
 import { ui } from './Ui';
 
@@ -54,6 +55,7 @@ function Rincian({ siswaId, pid, lid, onBatal, onDone }: { siswaId: string; pid:
   const simpan = fm.submit(async () => {
     const kurang = jadwalKurang(d, k);
     if (kurang) return fm.setError(kurang);
+    if (!(await konfirmasiUang({ title: `Tambah ${i.program} - ${i.level}?`, baris: [...barisTagihan(d, picks, buku, k, null), ...barisBayar(total, dibayar, metode)], catatan: 'Programnya langsung aktif dan tagihannya dibuat.', confirmLabel: 'Tambah program' }))) return;
     const { diskon, jadwal, dibayar: _b, ...isi } = isiKeputusan(d, picks, buku, k, dibayar);
     const r = await api<{ tagihan_baru: number; peringatan: string[] }>(`/siswa/${siswaId}/enrollments`, {
       method: 'POST',
@@ -64,7 +66,7 @@ function Rincian({ siswaId, pid, lid, onBatal, onDone }: { siswaId: string; pid:
   });
   return (
     <form className="card-lite stack" onSubmit={simpan} noValidate aria-label={`Tambah ${i.program} - ${i.level}`}>
-      {!i.placement && <div className="stack"><JadwalProgram i={i} privat={tipe === PRIVAT} k={k} ubah={ubah} /></div>}
+      {(!i.placement || i.jadwal.length > 0) && <div className="stack"><JadwalProgram i={i} privat={tipe === PRIVAT} k={k} ubah={ubah} /></div>}
       <strong>Biaya kursus dan buku</strong>
       <RingkasanBiaya key={k.periode} tanpaRegistrasi picks={picks} buku={buku} onBuku={(id, p) => setBuku({ ...buku, [id]: p })} onTipe={(_, t) => setTipe(t)} bolehGratis={allowed('buku_gratis', 'update')}
         loadBiaya={async () => ({ ...d, periode: k.periode ? `${k.periode}-01` : d.periode })} />

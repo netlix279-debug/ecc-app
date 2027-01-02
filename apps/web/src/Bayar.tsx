@@ -1,3 +1,5 @@
+import { METODE_LABEL, type MetodeBayar } from '@ecc/shared';
+import { useKonfirmasi } from './Konfirmasi';
 import { useState } from 'react';
 import { MessageCircle } from 'lucide-react';
 import { PilihMetode, prepareBukti, rupiah, type Upload } from '@ecc/ui';
@@ -30,12 +32,14 @@ export default function BayarPendaftaran({ kode, email, total, metode: awal, ada
     fm.clear(); setFile(null); if (!x) return;
     try { setFile(await prepareBukti(x)); } catch (e) { fm.setErrors({ bukti: (e as Error).message }); }
   };
+  const [tanya, popup] = useKonfirmasi();
   const tunai = metode === 'tunai';
   const kirimBukti = !tunai && file;
   // tidak ada yang baru untuk dikirim: cara bayar sama dan tidak ada bukti baru
   const sama = !revisi && metode === (awal ?? '') && !kirimBukti;
   return (
     <form className="bayar-box" aria-label="Pembayaran pendaftaran" noValidate onSubmit={fm.submit(async () => {
+      if (!(await tanya({ title: 'Kirim data pembayaran ini?', untuk: `Pendaftaran ${kode}`, baris: [['Jumlah yang dibayar', rupiah(total), true], ['Cara bayar', METODE_LABEL[metode as MetodeBayar] ?? metode], !tunai && ['Bukti', kirimBukti ? kirimBukti.nama : adaBukti ? 'Bukti sebelumnya' : 'Tidak dilampirkan']], catatan: 'Admin memeriksa pembayarannya sebelum akun aktif.', confirmLabel: 'Kirim' }))) return;
       await api('/public/registrasi/bukti', { method: 'POST', body: JSON.stringify({ kode, email, metode, bukti: kirimBukti || undefined }) });
       setFile(null); await onTerkirim(metode, !!kirimBukti || !!adaBukti);
     })}>
@@ -50,6 +54,7 @@ export default function BayarPendaftaran({ kode, email, total, metode: awal, ada
       </>}
       {fm.error && <p className="error" role="alert">{fm.error}</p>}
       {!sama && <div><button className="primary" disabled={fm.busy}>{fm.busy ? 'Mengirim…' : kirimBukti ? 'Kirim bukti pembayaran' : revisi ? 'Kirim ulang' : 'Simpan cara bayar'}</button></div>}
+      {popup}
     </form>
   );
 }
