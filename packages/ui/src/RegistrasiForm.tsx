@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
-import { type PilihanSekolah, type TipeDaftar, ALAMAT_MIN, ASAL_INFO, PASSWORD_MIN_SISWA, PRIVAT, PRIVAT_MAKS_SISWA, PRIVAT_PERTEMUAN, TUJUAN_KURSUS, WALI_HUBUNGAN, batasLahir, isMinor, levelBimbel } from '@ecc/shared';
+import { type PilihanSekolah, type TipeDaftar, ALAMAT_MIN, ASAL_INFO, DOMAIN_EMAIL_SISWA, PASSWORD_MIN_SISWA, PRIVAT, PRIVAT_MAKS_SISWA, PRIVAT_PERTEMUAN, TUJUAN_KURSUS, WALI_HUBUNGAN, batasLahir, isMinor, levelBimbel } from '@ecc/shared';
 import Field from './Field';
 import IsianSekolah from './IsianSekolah';
 import { collectErrors } from './validate';
@@ -216,7 +216,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
   const akun = (
     <fieldset><legend>Akun untuk masuk</legend>
       <div className="rf-grid">
-        <Field label="Email *" name="email" error={errors.email}><input type="email" inputMode="email" required value={f.email ?? ''} onChange={set('email')} autoComplete="email" /></Field>
+        <Field label={staf ? 'Email' : 'Email *'} name="email" hint={staf ? `Boleh dikosongkan: otomatis memakai nomor induk, misalnya ecc${new Date().getFullYear()}0001${DOMAIN_EMAIL_SISWA}. Boleh sama dengan kakak atau adiknya.` : 'Boleh sama dengan kakak atau adik yang sudah terdaftar.'} error={errors.email}><input type="email" inputMode="email" required={!staf} value={f.email ?? ''} onChange={set('email')} autoComplete="email" /></Field>
         <Field label={staf ? 'Password akun siswa' : 'Password *'} name="password" hint={staf ? 'Opsional, minimal 8 karakter. Siswa diminta menggantinya saat pertama masuk. Tanpa password, siswa belum bisa login.' : 'Minimal 8 karakter'} error={errors.password}>
           <PasswordInput required={!staf} data-kind="password" data-min={PASSWORD_MIN_SISWA} value={f.password ?? ''} onChange={set('password')} autoComplete="new-password" />
         </Field>

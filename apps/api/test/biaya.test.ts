@@ -122,7 +122,7 @@ describe('diskon course fee per siswa dan naik level', () => {
     expect(cf).toMatchObject({ jumlah_kotor: 300000, diskon: 50000, jumlah: 250000, diskon_alasan: 'Saudara kandung' });
   });
 
-  it('naik level: buku ditagihkan hanya bila dipilih, gratis hanya Admin/SA dengan alasan, diskon tetap melekat', async () => {
+  it('naik level: buku ditagihkan hanya bila dipilih, gratis perlu alasan, diskon tetap melekat', async () => {
     const d = await daftar(lvBeg);
     await api('post', `/api/registrasi/${d.regId}/decide`, 'admin', { decision: 'approve', diskon: [{ program_id: prog, nominal: 25000, alasan: 'Promo' }] }).expect(204);
     const sid = await siswaId(d.email);
@@ -130,14 +130,14 @@ describe('diskon course fee per siswa dan naik level', () => {
     expect(e.diskon).toBe(25000);
     const url = `/api/keuangan/enrollment/${e.id}`, lain = bk['Buku Level Lain'];
     const buku = (pilihan: string, extra: object = {}) => ({ level_id: lvDasar, buku: [{ buku_id: lain, pilihan }], ...extra });
-    await api('post', `${url}/level`, 'front', buku('gratis', { buku_alasan: 'Promo' })).expect(403);
+    await api('post', `${url}/level`, 'front', buku('gratis')).expect(400);
     await api('post', `${url}/level`, 'admin', buku('gratis')).expect(400);
     await api('post', `${url}/level`, 'front', { level_id: lvDasar, buku: [{ buku_id: bk['Latihan Beginner'], pilihan: 'beli' }] }).expect(400);
     expect((await api('get', `/api/keuangan/siswa/${sid}/biaya`, 'front')).body.items[0].level_id).toBe(lvBeg);
     expect((await api('post', `${url}/level`, 'front', { level_id: lvDasar }).expect(200)).body.tagihan_baru).toBe(0);
     expect((await api('get', `${url}/buku?level_id=${lvDasar}`, 'front').expect(200)).body.items).toMatchObject([{ id: lain, harga: 70000, ditagih: false }]);
     expect((await api('get', `${url}/buku?level_id=${lvPlace}`, 'front').expect(200)).body.items).toEqual([]);
-    expect((await api('post', `${url}/level`, 'admin', buku('gratis', { buku_alasan: 'Promo' })).expect(200)).body.tagihan_baru).toBe(1);
+    expect((await api('post', `${url}/level`, 'front', buku('gratis', { buku_alasan: 'Promo' })).expect(200)).body.tagihan_baru).toBe(1);
     const tg = await tagihanOf(sid);
     expect(tg.find((x) => x.jenis === 'buku')).toMatchObject({ deskripsi: 'Buku: Buku Level Lain', jumlah: 0, diskon_alasan: 'Promo' });
     expect((await api('get', `${url}/buku?level_id=${lvDasar}`, 'front')).body.items[0].ditagih).toBe(true);

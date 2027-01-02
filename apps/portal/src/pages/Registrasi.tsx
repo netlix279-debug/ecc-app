@@ -12,7 +12,7 @@ import { Drawer, ui } from '../components/Ui';
 import ApprovePanel from '../components/ApprovePanel';
 
 interface Row { id: string; kode: string; status: string; nama: string; email: string; hp: string | null; biaya: number; dibebaskan: boolean; /** ada biaya yang perlu dibuktikan */ perlu_bukti: boolean; has_bukti: boolean; metode: MetodeBayar | null; requested_by: string | null; requested_by_name: string | null; created_at: string; reason: string | null }
-interface Detail { item: Row & Record<string, any>; programs: { program: string; level: string; tipe: string }[]; canDecide: boolean; /** kenapa tidak bisa diputuskan */ alasan: string | null; canDiskon: boolean; /** boleh membebaskan biaya dan menggratiskan buku */ canGratis: boolean }
+interface Detail { item: Row & Record<string, any>; programs: { program: string; level: string; tipe: string }[]; canDecide: boolean; /** kenapa tidak bisa diputuskan */ alasan: string | null; canDiskon: boolean; /** boleh menggratiskan buku */ canGratis: boolean; /** boleh membebaskan biaya registrasi */ canBebas: boolean }
 function Bukti({ id }: { id: string }) {
   const [url, setUrl] = useState('');
   const [type, setType] = useState('');
@@ -71,10 +71,10 @@ function DetailPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
             <strong>Belum ada bukti pembayaran</strong>
             <span>Bukti tidak wajib. Pastikan uangnya sudah diterima, lalu isi jumlahnya di langkah Biaya.</span>
             {!waive && pilihFile('Unggah bukti bila ada (JPG, PNG, atau PDF)')}
-            {d.canGratis && <label className="check"><input type="checkbox" checked={waive} onChange={(e) => setWaive(e.target.checked)} />{waive ? 'Biaya registrasi dibebaskan' : 'Bebaskan biaya registrasi'}</label>}
+            {d.canBebas && <label className="check"><input type="checkbox" checked={waive} onChange={(e) => setWaive(e.target.checked)} />{waive ? 'Biaya registrasi dibebaskan' : 'Bebaskan biaya registrasi'}</label>}
           </div>
         ) : <><p className="muted">Belum ada bukti pembayaran.</p>{bisaUnggah && bolehUnggah && pilihFile('Unggah bukti (JPG, PNG, atau PDF)')}</>}
-      {pending && bolehPutus && d.canGratis && perluBukti && r.has_bukti && <label className="check"><input type="checkbox" checked={waive} onChange={(e) => setWaive(e.target.checked)} />Bebaskan biaya registrasi</label>}
+      {pending && bolehPutus && d.canBebas && perluBukti && r.has_bukti && <label className="check"><input type="checkbox" checked={waive} onChange={(e) => setWaive(e.target.checked)} />Bebaskan biaya registrasi</label>}
     </>
   );
   return (

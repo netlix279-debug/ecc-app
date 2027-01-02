@@ -6,7 +6,7 @@ import Field from '../Field';
 import { useForm } from '../form';
 import { loadSaved } from './Daftar';
 
-interface St { status: string; nama: string; reason: string | null; biaya: number; total?: number | null; dibebaskan: boolean; has_bukti: boolean; metode?: string | null }
+interface St { status: string; nama: string; reason: string | null; biaya: number; total?: number | null; dibebaskan: boolean; has_bukti: boolean; metode?: string | null; /** setelah disetujui */ email_masuk?: string }
 const totalOf = (s: St) => s.total ?? (s.dibebaskan ? 0 : s.biaya);
 /** Tahap yang ditampilkan dan tahap sekarang. Tahap pembayaran hanya ada bila memang ada yang dibayar. */
 function tahap(s: St): [string[], number] {
@@ -59,7 +59,7 @@ export default function Status() {
           {st.status === 'pending' && (butuhBukti && !st.has_bukti
             ? <p className="banner warn"><strong>Menunggu pembayaran.</strong> {!st.metode ? 'Pilih cara bayar di bawah ini.' : st.metode === 'tunai' ? 'Bayar di kantor ECC. Pendaftaran disetujui setelah admin menerima pembayarannya.' : 'Pendaftaran disetujui setelah pembayaran Anda diterima. Bila sudah membayar, tunggu admin memeriksanya.'}</p>
             : <p className="muted">Admin sedang memeriksa pendaftaran Anda. Hasilnya muncul sendiri di halaman ini, atau buka lagi nanti.</p>)}
-          {st.status === 'approved' && <p className="banner good"><strong>Disetujui.</strong> Anda sudah bisa masuk dengan email dan password yang dibuat saat mendaftar. <Link className="btn-link primary" to="/masuk">Masuk sekarang</Link></p>}
+          {st.status === 'approved' && <p className="banner good"><strong>Disetujui.</strong> Anda sudah bisa masuk dengan email {st.email_masuk ? <strong>{st.email_masuk}</strong> : 'pendaftaran'} dan password yang dibuat saat mendaftar. <Link className="btn-link primary" to="/masuk">Masuk sekarang</Link></p>}
           {st.reason && st.status === 'pending' && <p className="muted">Catatan admin: {st.reason}</p>}
           {butuhBukti && <BayarPendaftaran kode={q.kode} email={q.email} total={totalOf(st)} key={`${st.status}-${st.metode}-${st.has_bukti}`} metode={st.metode} adaBukti={st.has_bukti} revisi={st.status === 'needs_revision'} onTerkirim={async (_m, bukti) => { setMsg(bukti ? 'Bukti pembayaran terkirim. Admin akan memeriksanya.' : 'Cara bayar tersimpan.'); await check(); }} />}
         </div>

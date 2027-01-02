@@ -7,7 +7,7 @@ import Field from '../Field';
 import { useForm } from '../form';
 import Loading from '../Loading';
 
-interface S { nama: string; tgl_lahir: string; jenis_kelamin: string | null; alamat: string | null; hp: string | null; sekolah: string | null; wali_nama: string | null; wali_hp: string | null; wali_hubungan: string | null; email: string;
+interface S { nama: string; tgl_lahir: string; jenis_kelamin: string | null; alamat: string | null; hp: string | null; sekolah: string | null; wali_nama: string | null; wali_hp: string | null; wali_hubungan: string | null; email: string; email_masuk?: string | null;
   kelas_sekolah: string | null; asal_info: string | null; tujuan_kursus: string | null; setuju_promosi: boolean }
 interface Res { siswa: S & { id: string }; pending: { id: string; payload: Record<string, string | null> } | null; terakhir: { status: string; reason: string | null } | null }
 const KEYS = ['nama', 'tgl_lahir', 'jenis_kelamin', 'alamat', 'hp', 'sekolah', 'kelas_sekolah', 'asal_info', 'tujuan_kursus', 'wali_nama', 'wali_hp', 'wali_hubungan'] as const;
@@ -34,7 +34,7 @@ function DataSaya() {
   return (
     <section>
       <h1>Data saya</h1>
-      <p className="muted">Email akun: {d.siswa.email}. Perubahan data harus disetujui admin sebelum berlaku.</p>
+      <p className="muted">Email akun: {d.siswa.email_masuk ?? d.siswa.email}. Perubahan data harus disetujui admin sebelum berlaku.</p>
       {msg && <p className="ok" role="status">{msg}</p>}
       {d.terakhir && !d.pending && <p className={d.terakhir.status === 'approved' ? 'ok' : 'error'}>Pengajuan terakhir {d.terakhir.status === 'approved' ? 'disetujui' : `ditolak${d.terakhir.reason ? `: ${d.terakhir.reason}` : ''}`}.</p>}
       {d.pending && (

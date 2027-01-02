@@ -10,7 +10,7 @@ import { h } from '../../core/http';
 import { likePattern, MAKS_UNDUH, offsetOf, paged, pageQuery, tanpaJumlah } from '../../core/paging';
 import { authorize } from '../../core/rbac';
 import { batas, bolehProgram, siswaLengkap, siswaScopeSql, tahuJumlahSiswa } from '../../core/scope';
-import { assertLevelsValid, biodataSchema, emailTaken, siswaHarusAktif, validateBiodata } from './service';
+import { assertLevelsValid, biodataSchema, emailAkunDipakai, siswaHarusAktif, validateBiodata } from './service';
 import { alokasiPembayaran, batalkanMendatang, billEnrollment, bukuUntuk, defaultPeriode, isPlacement, periksaPilihanBuku, pilihanBukuSchema, tagihanMendatang, type Enr, cekTarifPrivat, gantiLevel, jatahGratis, levelPrivat, masihGratis, privatHampirHabis } from '../keuangan/service';
 import { namaResmi } from '../sekolah/service';
 import { daftarUlangBilaPerlu } from '../cuti/service';
@@ -20,7 +20,7 @@ import { bulanCuti } from '../cuti/tagihan';
 import { denganJadwalStok, ringkasanBiaya } from './registrasi';
 
 const idSchema = z.guid();
-const COLS = `s.id, s.no_induk, s.nama, s.tgl_lahir::text AS tgl_lahir, s.jenis_kelamin, s.alamat, s.hp, s.email, s.sekolah, s.wali_nama, s.wali_hp, s.wali_hubungan, s.kelas_sekolah, s.asal_info, s.tujuan_kursus, s.setuju_promosi, s.setuju_promosi_at, s.status, date_part('year', age((now() AT TIME ZONE 'Asia/Jakarta')::date, s.tgl_lahir))::int AS umur, s.user_id IS NOT NULL AS punya_akun, s.created_at,
+const COLS = `s.id, s.no_induk, s.nama, s.tgl_lahir::text AS tgl_lahir, s.jenis_kelamin, s.alamat, s.hp, s.email, s.sekolah, s.wali_nama, s.wali_hp, s.wali_hubungan, s.kelas_sekolah, s.asal_info, s.tujuan_kursus, s.setuju_promosi, s.setuju_promosi_at, s.status, date_part('year', age((now() AT TIME ZONE 'Asia/Jakarta')::date, s.tgl_lahir))::int AS umur, s.user_id IS NOT NULL AS punya_akun, (SELECT u.email FROM users u WHERE u.id = s.user_id AND u.deleted_at IS NULL) AS email_masuk, s.created_at,
   ${sedangCuti('s.id', `(now() AT TIME ZONE 'Asia/Jakarta')`)} AS cuti, EXISTS (SELECT 1 FROM cuti_siswa x WHERE x.siswa_id = s.id AND x.nonaktif_at IS NOT NULL AND x.daftar_ulang_at IS NULL) AS perlu_daftar_ulang`;
 /** Yang diperlukan untuk mengajar dan menghubungi wali. Guru dan Koordinator Level hanya menerima ini. */
 const RINGKAS = ['id', 'no_induk', 'nama', 'umur', 'kelas_sekolah', 'tujuan_kursus', 'wali_nama', 'wali_hp', 'status', 'cuti', 'program_aktif'];
@@ -120,14 +120,16 @@ export function siswaRoutes(db: Db) {
     validateBiodata(merged, merged.tgl_lahir === cur.tgl_lahir);
     const gantiEmail = !!patch.email && patch.email !== cur.email.toLowerCase();
     if (gantiEmail && !isAdmin(req)) throw invalid('Email dipakai siswa untuk masuk. Hanya Admin atau SA yang dapat mengubahnya.', 'email');
-    if (gantiEmail && patch.email && (await emailTaken(db, patch.email, id))) throw conflict('Email sudah dipakai.', 'email');
     const cols = Object.keys(patch);
     if (!cols.length) throw new AppError(400, 'VALIDATION', 'Tidak ada perubahan.');
     await db.transaction(async (tx) => {
       await tx.query(`UPDATE siswa SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')}, updated_at = now() WHERE id = $1`, [id, ...cols.map((c) => (merged as any)[c])]);
       // nama dan email akun login ikut disamakan
-      if (cur.punya_akun && (patch.nama || patch.email))
-        await tx.query(`UPDATE users SET name = coalesce($2, name), email = coalesce($3, email), updated_at = now() WHERE id = (SELECT user_id FROM siswa WHERE id = $1)`, [id, patch.nama ?? null, patch.email ?? null]);
+      // email yang sudah menjadi akun lain (kakak, adik) hanya disimpan sebagai kontak; email untuk masuknya tetap
+      const [akun] = cur.punya_akun ? await tx.query<{ user_id: string }>('SELECT user_id FROM siswa WHERE id = $1', [id]) : [];
+      const emailMasuk = akun && gantiEmail && !(await emailAkunDipakai(tx, patch.email as string, akun.user_id)) ? patch.email : null;
+      if (akun && (patch.nama || emailMasuk))
+        await tx.query(`UPDATE users SET name = coalesce($2, name), email = coalesce($3, email), updated_at = now() WHERE id = (SELECT user_id FROM siswa WHERE id = $1)`, [id, patch.nama ?? null, emailMasuk]);
       await audit(tx, { actorId: actorOf(req).userId, action: 'siswa_update', entity: 'siswa', entityId: id, meta: { fields: cols }, ip: req.ip });
     });
     res.status(204).end();
@@ -215,7 +217,7 @@ export function siswaRoutes(db: Db) {
     const diskon = b.diskon?.nominal ? b.diskon : null, dibayar = b.dibayar ?? 0;
     if (diskon && !can(roles, 'diskon_daftar', 'update')) throw forbidden('Diskon hanya boleh diberikan Front Office, Koordinator Program, Admin, atau SA.');
     if (diskon && !diskon.alasan) throw invalid('Alasan diskon wajib diisi.', 'diskon');
-    if (b.buku?.some((x) => x.pilihan === 'gratis') && !can(roles, 'keringanan', 'update')) throw forbidden('Buku gratis hanya boleh diberikan Koordinator Program, Admin, atau SA.');
+    if (b.buku?.some((x) => x.pilihan === 'gratis') && !can(roles, 'buku_gratis', 'update')) throw forbidden('Buku gratis hanya boleh diberikan Front Office, Koordinator Program, Admin, atau SA.');
     if (dibayar > 0 && !can(roles, 'pembayaran', 'create')) throw forbidden('Pembayaran dicatat oleh Front Office, Koordinator Program, Admin, atau SA.');
     if (dibayar > 0 && !b.metode) throw invalid('Pilih metode pembayaran', 'metode');
     await assertLevelsValid(db, [b]);

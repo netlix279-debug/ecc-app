@@ -11,9 +11,9 @@ interface Buku { id: string; judul: string; harga: number; stok: number; ditagih
 export interface TujuanLevel { enrollmentId: string; levelId: string; levelNama: string }
 const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
 
-/** Konfirmasi ganti level atau penetapan level Placement Test, sekaligus memilih buku level baru: beli, tidak beli, atau gratis (bila boleh memberi keringanan). */
+/** Konfirmasi ganti level atau penetapan level Placement Test, sekaligus memilih buku level baru: beli, tidak beli, atau gratis (bila berhak). */
 export default function GantiLevel({ enrollmentId, levelId, levelNama, onClose, onDone }: TujuanLevel & { onClose: () => void; onDone: () => void }) {
-  const bolehGratis = useAuth().allowed('keringanan', 'update');
+  const bolehGratis = useAuth().allowed('buku_gratis', 'update');
   const [items, setItems] = useState<Buku[] | null>(null);
   const [privat, setPrivat] = useState<{ harga: number | null } | null>(null);
   const [buku, setBuku] = useState<Record<string, PilihanBuku>>({});

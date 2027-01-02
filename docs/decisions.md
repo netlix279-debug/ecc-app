@@ -531,3 +531,10 @@ Dasarnya Permenaker 6/2016, yang tetap dipakai selama tidak bertentangan dengan 
 - Keputusan pemilik: di portal, kelompok Akun untuk masuk tepat setelah Data wali. Di web akun tetap di langkah terakhir; isiannya sama.
 - Setiap buku di isian staf memakai pilihan Beli, Tidak beli, Gratis. Gratis terkunci untuk peran tanpa hak `keringanan`. Di web tetap centang, karena pendaftar hanya membeli atau tidak.
 - Tanggal bertumpuk di HP: browser HP menaruh teks tanggal di `::-webkit-date-and-time-value`, bukan `::-webkit-datetime-edit`, jadi dulu tidak ikut disembunyikan.
+
+## Buku gratis oleh Front Office, dan email siswa otomatis atau sama (2027-01-02, migrasi 037)
+- Keputusan pemilik: Front Office boleh menggratiskan buku. Haknya `buku_gratis`, terpisah dari `keringanan`, dan tetap wajib alasan. Berlaku saat mendaftar, menyetujui pendaftaran, menambah program, dan ganti level. Pembebasan biaya registrasi, program gratis, dan diskon tagihan tidak berubah. Staff tetap tidak bisa.
+- Keputusan pemilik: email siswa otomatis memakai nomor urut @ecc.id, dan email yang sama boleh dipakai beberapa siswa. Nomor urutnya dibaca sebagai nomor induk (`ecc20270001@ecc.id`), karena sudah unik dan tercetak di data siswa.
+- `siswa.email` adalah kontak dan boleh sama; `users.email` adalah email untuk masuk dan tetap unik di semua akun. Bila email pendaftar sudah menjadi akun lain, akun siswa baru memakai email otomatis. Dengan begitu kakak dan adik tidak bisa membuka akun satu sama lain karena password yang kebetulan sama, dan batas salah password per akun tetap berlaku.
+- Email untuk masuk tampil setelah pendaftaran disimpan, di biodata siswa, di Data saya, dan di Cek status (perlu kode dan email pendaftarannya).
+- Di web email tetap wajib karena dipakai untuk Cek status. Pendaftaran ganda ditolak menurut nama, tanggal lahir, dan emailnya; tanpa email, cukup nama dan tanggal lahir.

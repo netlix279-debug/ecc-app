@@ -11,7 +11,7 @@ import Field from '../components/Field';
 import Loading from '../components/Loading';
 import { hitung, isiKeputusan, JadwalProgram, jadwalKurang, KEPUTUSAN_KOSONG, PutusanBiaya, type DataDaftar, type Keputusan } from '../components/KeputusanDaftar';
 
-interface Hasil { nama: string; kode: string; no_induk: string; /** tidak dikirim ke Staff */ total?: number; dibayar?: number }
+interface Hasil { nama: string; kode: string; no_induk: string; /** null = belum punya akun */ email_masuk: string | null; /** yang diketik staf */ email: string; /** tidak dikirim ke Staff */ total?: number; dibayar?: number }
 
 /**
  * Pendaftaran yang diinput staf: satu halaman penuh berisi data siswa dan semua yang dulu diisi di halaman persetujuan.
@@ -49,8 +49,10 @@ function Selesai({ h, onLagi }: { h: Hasil; onLagi: () => void }) {
       <dl className="kv">
         <div><dt>No. induk</dt><dd>{h.no_induk}</dd></div>
         <div><dt>Kode pendaftaran</dt><dd>{h.kode}</dd></div>
+        <div><dt>Email untuk masuk</dt><dd>{h.email_masuk ?? 'Belum punya akun (password tidak diisi)'}</dd></div>
         {h.total !== undefined && <><div><dt>Total tagihan</dt><dd>{rp(h.total)}</dd></div><div><dt>Diterima</dt><dd>{rp(h.dibayar ?? 0)}</dd></div><div><dt>Sisa</dt><dd>{sisa > 0 ? rp(sisa) : 'Lunas'}</dd></div></>}
       </dl>
+      {h.email_masuk && h.email && h.email_masuk !== h.email && <p className="notice">{h.email} sudah dipakai akun lain, jadi siswa ini masuk dengan {h.email_masuk}. Beri tahu siswa atau walinya.</p>}
       <p className="muted" style={{ margin: 0 }}>{h.total === undefined ? 'Tagihannya sudah dibuat. Arahkan siswa ke Front Office untuk membayar.' : sisa > 0 ? 'Sisanya tercatat sebagai tagihan terbuka.' : 'Siswa sudah aktif.'}</p>
       <div className="actions">
         <button className="primary" onClick={onLagi}>Daftarkan siswa lain</button>
@@ -65,7 +67,7 @@ const kunci = (p: BiayaPick[]) => p.map((x) => `${x.program_id}:${x.level_id}`).
 
 function Formulir({ onSelesai, onBatal }: { onSelesai: (h: Hasil) => void; onBatal: () => void }) {
   const { allowed } = useAuth();
-  const canDiskon = allowed('diskon_daftar', 'update'), canGratis = allowed('keringanan', 'update'), terimaUang = allowed('pembayaran', 'create');
+  const canDiskon = allowed('diskon_daftar', 'update'), canGratis = allowed('buku_gratis', 'update'), canBebas = allowed('keringanan', 'update'), terimaUang = allowed('pembayaran', 'create');
   const { info, sekolah, error, muat } = useDataPendaftaran(api);
   const [k, setK] = useState<Keputusan>(KEPUTUSAN_KOSONG);
   const ubah = (x: Partial<Keputusan>) => setK((y) => ({ ...y, ...x }));
@@ -111,7 +113,7 @@ function Formulir({ onSelesai, onBatal }: { onSelesai: (h: Hasil) => void; onBat
         if (!a) return tungguData(c);
         return (
           <>
-            {canGratis && a.d.biaya_registrasi > 0 && <label className="check"><input type="checkbox" checked={waive} onChange={(e) => setWaive(e.target.checked)} />Bebaskan biaya registrasi</label>}
+            {canBebas && a.d.biaya_registrasi > 0 && <label className="check"><input type="checkbox" checked={waive} onChange={(e) => setWaive(e.target.checked)} />Bebaskan biaya registrasi</label>}
             <RingkasanBiaya key={`${data!.kunci}-${a.registrasi}-${k.periode}`} picks={c.picks} buku={c.buku} onBuku={c.onBuku} onTipe={c.onTipe} bolehGratis={canGratis}
               loadBiaya={async () => ({ ...a.d, biaya_registrasi: a.registrasi, periode: k.periode ? `${k.periode}-01` : a.d.periode })} />
             <PutusanBiaya d={a.d} picks={c.picks} buku={c.buku} k={k} ubah={ubah} canDiskon={canDiskon} errors={c.errors} />
@@ -158,8 +160,8 @@ function Formulir({ onSelesai, onBatal }: { onSelesai: (h: Hasil) => void; onBat
       if (!a) throw new Error('Rincian biaya belum termuat. Tunggu sebentar, lalu simpan lagi.');
       const kurang = jadwalKurang(a.d, k);
       if (kurang) throw new Error(kurang);
-      const r = await api<Omit<Hasil, 'nama'>>('/registrasi', { method: 'POST', body: JSON.stringify({ ...body, ...(bukti ? { bukti } : {}), ...(waive ? { waive } : {}), ...isiKeputusan(a.d, c.picks, c.buku, k, terimaUang ? Number(a.nilai) || 0 : 0) }) });
-      onSelesai({ ...r, nama: String(body.nama) });
+      const r = await api<Omit<Hasil, 'nama' | 'email'>>('/registrasi', { method: 'POST', body: JSON.stringify({ ...body, ...(bukti ? { bukti } : {}), ...(waive ? { waive } : {}), ...isiKeputusan(a.d, c.picks, c.buku, k, terimaUang ? Number(a.nilai) || 0 : 0) }) });
+      onSelesai({ ...r, nama: String(body.nama), email: String(body.email ?? '').trim().toLowerCase() });
     }} />
   );
 }

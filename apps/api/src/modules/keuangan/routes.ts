@@ -636,11 +636,11 @@ export function keuanganRoutes(db: Db) {
     res.json({ privat: lv!.privat, harga_privat: lv!.privat ? await findTarif(db, e.program_id, levelId, PRIVAT) : null, items: items.map((b) => ({ id: b.id, judul: b.judul, harga: b.harga_jual, stok: b.stok, ditagih: punya.has(b.id) })) });
   }));
 
-  /** Naik level / penetapan level setelah Placement Test: buku ditagihkan menurut pilihan staf (gratis perlu hak keringanan); course fee pertama dibuat bila belum ada. */
+  /** Naik level / penetapan level setelah Placement Test: buku ditagihkan menurut pilihan staf (gratis perlu hak buku_gratis); course fee pertama dibuat bila belum ada. */
   r.post('/enrollment/:eid/level', authorize('tagihan', 'create'), h(async (req, res) => {
     const eid = idSchema.parse(req.params.eid);
     const b = z.object({ level_id: z.guid(), periode: periodeSchema.optional(), ...pilihanBukuSchema }).parse(req.body);
-    if (b.buku?.some((x) => x.pilihan === 'gratis')) keringananOnly(req);
+    if (b.buku?.some((x) => x.pilihan === 'gratis') && !can(actorOf(req).roles, 'buku_gratis', 'update')) throw forbidden('Buku gratis hanya boleh diberikan Front Office, Koordinator Program, Admin, atau SA.');
     const e = await cekEnrollment(req, eid);
     await assertLevelsValid(db, [{ program_id: e.program_id, level_id: b.level_id }]);
     const buku = periksaPilihanBuku(await bukuUntuk(db, e.program_id, b.level_id), b.buku ?? [], b.buku_alasan);

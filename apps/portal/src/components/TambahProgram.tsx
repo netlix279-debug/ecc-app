@@ -66,7 +66,7 @@ function Rincian({ siswaId, pid, lid, onBatal, onDone }: { siswaId: string; pid:
     <form className="card-lite stack" onSubmit={simpan} noValidate aria-label={`Tambah ${i.program} - ${i.level}`}>
       {!i.placement && <div className="stack"><JadwalProgram i={i} privat={tipe === PRIVAT} k={k} ubah={ubah} /></div>}
       <strong>Biaya kursus dan buku</strong>
-      <RingkasanBiaya key={k.periode} tanpaRegistrasi picks={picks} buku={buku} onBuku={(id, p) => setBuku({ ...buku, [id]: p })} onTipe={(_, t) => setTipe(t)} bolehGratis={allowed('keringanan', 'update')}
+      <RingkasanBiaya key={k.periode} tanpaRegistrasi picks={picks} buku={buku} onBuku={(id, p) => setBuku({ ...buku, [id]: p })} onTipe={(_, t) => setTipe(t)} bolehGratis={allowed('buku_gratis', 'update')}
         loadBiaya={async () => ({ ...d, periode: k.periode ? `${k.periode}-01` : d.periode })} />
       {d.buku_dimiliki.length > 0 && <p className="muted" style={{ margin: 0 }}>Sudah pernah ditagihkan: {d.buku_dimiliki.join(', ')}.</p>}
       <PutusanBiaya d={d} picks={picks} buku={buku} k={k} ubah={ubah} canDiskon={allowed('diskon_daftar', 'update')} errors={fm.errors} />

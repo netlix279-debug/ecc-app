@@ -26,7 +26,7 @@ import { useLookups } from './Lookups';
 interface Siswa {
   umur: number | null;  id: string; no_induk: string; nama: string; tgl_lahir: string; jenis_kelamin: 'L' | 'P' | null; alamat: string | null; hp: string | null; email: string;
   sekolah: string | null; wali_nama: string | null; wali_hp: string | null; wali_hubungan: string | null;
-  kelas_sekolah: string | null; asal_info: string | null; tujuan_kursus: string | null; setuju_promosi: boolean; status: 'active' | 'inactive'; punya_akun: boolean; cuti: boolean; perlu_daftar_ulang: boolean; program_aktif?: string | null;
+  kelas_sekolah: string | null; asal_info: string | null; tujuan_kursus: string | null; setuju_promosi: boolean; status: 'active' | 'inactive'; punya_akun: boolean; email_masuk?: string | null; cuti: boolean; perlu_daftar_ulang: boolean; program_aktif?: string | null;
 }
 interface Enr { id: string; program_id: number; program: string; level_id: string; level: string; status: string; gratis: boolean; masa_gratis: boolean; privat: boolean; mulai: string }
 
@@ -154,7 +154,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
         <form onSubmit={save} className="stack" noValidate>
           <div className="grid2">{FIELDS.map(([k, label, type]) => k === 'sekolah' ? null : k === 'kelas_sekolah'
             ? <IsianSekolah key={k} kelas={form.kelas_sekolah ?? ''} sekolah={form.sekolah ?? ''} daftar={sekolah} errors={fm.errors} onChange={(v) => setForm({ ...form, ...v })} />
-            : <Field key={k} label={label} name={k} hint={k === 'email' && !isAdmin ? 'Dipakai siswa untuk masuk. Hanya Admin atau SA yang dapat mengubahnya.' : undefined} error={fm.errors[k]}>{type === 'pilih'
+            : <Field key={k} label={label} name={k} hint={k === 'email' && !isAdmin ? 'Hanya Admin atau SA yang dapat mengubahnya.' : undefined} error={fm.errors[k]}>{type === 'pilih'
             ? <select value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })}><option value="">—</option>{PILIHAN[k]!.map((h) => <option key={h} value={h}>{h}</option>)}</select>
             : <input type={type} disabled={k === 'email' && !isAdmin} {...(k === 'tgl_lahir' ? batasLahir() : {})} required={k === 'tgl_lahir'} data-kind={k === 'tgl_lahir' && form[k] !== s.tgl_lahir ? 'lahir' : k === 'nama' || k === 'wali_nama' ? 'nama' : undefined} data-label={k === 'wali_nama' ? 'Nama wali' : undefined} maxLength={PANJANG[k] ?? 120} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />}</Field>)}</div>
           {fm.error && <p className="error" role="alert">{fm.error}</p>}
@@ -162,7 +162,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
         </form>
       ) : (
         <>
-          <dl className="kv">{!adaBiodata(s) && <div><dt>Umur</dt><dd>{s.umur === null ? '-' : `${s.umur} tahun`}</dd></div>}{FIELDS.filter(([k]) => k !== 'nama' && k in s).map(([k, label]) => <div key={k}><dt>{label}</dt><dd>{k === 'tgl_lahir' ? tgl(s.tgl_lahir) : (s[k] as string) || '-'}</dd></div>)}{adaBiodata(s) && <><div><dt>Akun login</dt><dd>{s.punya_akun ? 'Ada' : 'Belum ada'}</dd></div><div><dt>Info promo ECC</dt><dd>{s.setuju_promosi ? 'Bersedia' : 'Tidak bersedia'}</dd></div></>}</dl>
+          <dl className="kv">{!adaBiodata(s) && <div><dt>Umur</dt><dd>{s.umur === null ? '-' : `${s.umur} tahun`}</dd></div>}{FIELDS.filter(([k]) => k !== 'nama' && k in s).map(([k, label]) => <div key={k}><dt>{label}</dt><dd>{k === 'tgl_lahir' ? tgl(s.tgl_lahir) : (s[k] as string) || '-'}</dd></div>)}{adaBiodata(s) && <><div><dt>Akun login</dt><dd>{s.punya_akun ? s.email_masuk ?? 'Ada' : 'Belum ada'}</dd></div><div><dt>Info promo ECC</dt><dd>{s.setuju_promosi ? 'Bersedia' : 'Tidak bersedia'}</dd></div></>}</dl>
           <div className="actions">
             {canEdit && <button onClick={() => setForm(Object.fromEntries(FIELDS.map(([k]) => [k, s[k] ?? ''])))}>Ubah data</button>}
             {canEdit && <button onClick={ubahPromosi}>{s.setuju_promosi ? 'Hentikan info promo' : 'Izinkan info promo'}</button>}

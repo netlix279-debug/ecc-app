@@ -134,7 +134,7 @@ function FragmentRows({ i, periode, tipe, buku, onBuku, onTipe, bolehGratis }: {
                     ? (
                       <label className="rf-buku"><span>{nama}</span>
                         <select value={p} onChange={(e) => onBuku(b.id, e.target.value as PilihanBuku)}>
-                          <option value="beli">Beli</option><option value="tidak">Tidak beli</option><option value="gratis" disabled={!bolehGratis && p !== 'gratis'}>{bolehGratis ? 'Gratis' : 'Gratis (perlu Admin)'}</option>
+                          <option value="beli">Beli</option><option value="tidak">Tidak beli</option><option value="gratis" disabled={!bolehGratis && p !== 'gratis'}>{bolehGratis ? 'Gratis' : 'Gratis (perlu Front Office)'}</option>
                         </select>
                       </label>
                     )

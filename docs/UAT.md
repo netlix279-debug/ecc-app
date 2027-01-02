@@ -42,8 +42,10 @@ Uji otomatis alur utama: `npm run smoke` (lihat DEPLOY.md bagian 4). Daftar di b
 - [ ] Staff menambah buku tanpa harga; penyetuju tidak bisa menyetujui sebelum harganya diisi.
 - [ ] Laporan Principal: ganti bulan, cetak, dan unduh CSV. Admin juga melihat tabnya. Unduhannya tercatat di Riwayat perubahan.
 - [ ] Unduh CSV siswa hanya ada untuk SA dan Admin; unduh tagihan tidak ada untuk Front Office. Absensi tidak punya unduhan.
-- [ ] Pendaftaran baru di portal: layar penuh, langsung menjadi siswa aktif tanpa persetujuan, lengkap dengan jadwal, tagihan, dan pembayarannya. Front Office bisa memberi diskon biaya kursus dengan alasan, tetapi tidak melihat pembebasan dan pilihan buku Gratis-nya terkunci; Staff tidak mengisi uang dan tagihannya terbuka.
+- [ ] Pendaftaran baru di portal: layar penuh, langsung menjadi siswa aktif tanpa persetujuan, lengkap dengan jadwal, tagihan, dan pembayarannya. Front Office bisa memberi diskon biaya kursus dengan alasan, dan menggratiskan buku dengan alasan, tetapi tidak melihat pembebasan; Staff tidak mengisi uang dan tagihannya terbuka.
 - [ ] Urutan Pendaftaran baru: Data siswa, Data wali, Akun, Program dan jadwal, Biaya dan pembayaran, Survey. Tiap buku punya pilihan Beli, Tidak beli, Gratis.
+- [ ] Pendaftaran baru tanpa email: siswa mendapat <nomor induk>@ecc.id dan bisa masuk dengannya. Email yang sama dengan kakaknya diterima; adiknya masuk dengan email otomatis.
+- [ ] Web: mendaftar dengan email yang sudah dipakai kakaknya diterima; setelah disetujui, Cek status menampilkan email untuk masuk.
 - [ ] Tanggal lahir di HP (Android dan iPhone) terbaca jelas, tidak bertumpuk.
 - [ ] Tambah program di data siswa: jadwal, biaya kursus, dan buku diisi di tempat yang sama; tagihannya langsung ada di tab Tagihan, tanpa biaya registrasi.
 - [ ] Meninggalkan Pendaftaran baru yang sudah diisi: ditanya dulu.
