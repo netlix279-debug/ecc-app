@@ -13,7 +13,7 @@ const api = (m: 'get' | 'post' | 'patch' | 'put' | 'delete', url: string, who: s
 };
 const png = { nama: 'bukti.png', tipe: 'image/png', data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString('base64') };
 const dewasa = (n: number, extra: object = {}) => ({
-  nama: `Siswa ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, alamat: 'Jl. Uji 1', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', jenis_kelamin: 'L', email: `siswa${n}@x.id`, hp: '08111111111', password: PASSWORD, setuju: true, metode: 'transfer',
+  nama: `Siswa ${'abcdefghij'[n % 10]}${'klmnopqrst'[Math.floor(n / 10) % 10]}`, alamat: 'Jl. Uji 1', kelas_sekolah: 'Lainnya', tgl_lahir: '2000-01-01', jenis_kelamin: 'L', email: `siswa${n}@x.id`, hp: '08111111111', password: PASSWORD, metode: 'transfer',
   programs: [{ program_id: progInggris, level_id: lvBeginner }], ...extra,
 });
 
@@ -30,9 +30,9 @@ async function daftarDanSetujui(n: number, extra: object = {}) {
 
 beforeAll(async () => {
   ({ app, db } = await setup());
-  for (const [k, roles] of Object.entries({ sa: ['SA'], admin: ['Admin'], admin2: ['Admin'], staff: ['Staff'], principal: ['Principal'], guru: ['Guru'], guru2: ['Guru'] }))
+  for (const [k, roles] of Object.entries({ sa: ['SA'], admin: ['Admin'], admin2: ['Admin'], staff: ['Staff'], principal: ['Principal'], front: ['FrontOffice'], guru: ['Guru'], guru2: ['Guru'] }))
     await addUser(db, { email: `${k}@x.id`, roles: roles as any });
-  for (const k of ['sa', 'admin', 'admin2', 'staff', 'principal', 'guru', 'guru2']) t[k] = (await loginAs(app, `${k}@x.id`)).token;
+  for (const k of ['sa', 'admin', 'admin2', 'staff', 'principal', 'front', 'guru', 'guru2']) t[k] = (await loginAs(app, `${k}@x.id`)).token;
   const pr = (await request(app).get('/api/public/info')).body;
   progInggris = pr.programs.find((p: any) => p.code === 'inggris').id;
   progCoding = pr.programs.find((p: any) => p.code === 'coding').id;
@@ -62,10 +62,7 @@ describe('registrasi publik', () => {
     const { password: _p, ...nopw } = dewasa(2);
     await request(app).post('/api/public/registrasi').send(nopw).expect(400);
   });
-  it('wajib setuju data pribadi; pendaftar dewasa wajib HP; level Placement Test tersedia', async () => {
-    const { setuju: _s, ...tanpa } = dewasa(150);
-    const e1 = await request(app).post('/api/public/registrasi').send(tanpa).expect(400);
-    expect(e1.body.error.details.setuju).toBeTruthy();
+  it('pendaftar dewasa wajib HP; level Placement Test tersedia', async () => {
     const { hp: _h, ...tanpaHp } = dewasa(151);
     const e2 = await request(app).post('/api/public/registrasi').send(tanpaHp).expect(400);
     expect(e2.body.error.details.hp).toBeTruthy();
@@ -128,27 +125,44 @@ describe('approval registrasi', () => {
     const [pw] = await db.query<{ password_hash: string | null }>('SELECT password_hash FROM registrasi WHERE id = $1', [row.id]);
     expect(pw!.password_hash).toBeNull();
   });
-  it('pendaftaran buatan Staff: dicatat pembuatnya, Admin memutuskan', async () => {
-    const { password: _p, ...body } = dewasa(8);
-    const r = await api('post', '/api/registrasi', 'staff', body);
-    expect(r.status).toBe(201);
-    await api('post', '/api/registrasi', 'principal', body).expect(403);
-    await api('post', `/api/registrasi/${r.body.id}/decide`, 'admin2', { decision: 'approve', jadwal: jadwalUji() }).expect(204);
-    expect((await api('get', '/api/siswa?q=siswa8@x.id', 'admin')).body.items[0].punya_akun).toBe(false);
-  });
 });
 
-describe('registrasi oleh Admin/SA', () => {
-  it('SA dan Admin boleh menyetujui pendaftaran buatannya sendiri; Staff butuh orang lain', async () => {
-    for (const [who, n] of [['admin', 71], ['sa', 72]] as const) {
-      const { password: _p, ...body } = dewasa(n);
-      const r = await api('post', '/api/registrasi', who, body).expect(201);
-      await api('post', `/api/registrasi/${r.body.id}/decide`, who, { decision: 'approve', jadwal: jadwalUji() }).expect(204);
-      expect((await api('get', `/api/siswa?q=siswa${n}@x.id`, 'admin')).body.total).toBe(1);
+describe('pendaftaran yang diinput di portal', () => {
+  const isi = (n: number, x: object = {}) => { const { password: _p, ...b } = dewasa(n); return { ...b, jadwal: jadwalUji().slice(0, 1), ...x }; };
+  const biaya = (n: number) => api('put', '/api/registrasi/settings/all', 'admin', { biaya_registrasi: n, info_pembayaran: '' }).expect(204);
+  const uang = async (email: string) => (await db.query(`SELECT coalesce(sum(t.jumlah), 0)::int AS tagihan, coalesce(sum((SELECT sum(p.jumlah) FROM pembayaran p WHERE p.tagihan_id = t.id)), 0)::int AS dibayar FROM tagihan t JOIN siswa s ON s.id = t.siswa_id WHERE s.email = $1`, [email]))[0];
+  it('langsung menjadi siswa aktif tanpa persetujuan, dengan jadwal dan pembayarannya', async () => {
+    await biaya(100000);
+    for (const [who, n] of [['front', 71], ['admin', 72], ['sa', 73]] as const) {
+      const r = (await api('post', '/api/registrasi', who, isi(n, { dibayar: 100000, bukti: png })).expect(201)).body;
+      expect(r).toMatchObject({ total: 100000, dibayar: 100000 }); expect(r.no_induk).toMatch(/^ECC\d{8}$/);
+      expect((await api('get', `/api/registrasi/${r.id}`, 'admin')).body).toMatchObject({ canDecide: expect.any(Boolean), item: { status: 'approved', siswa_id: r.siswa_id, has_bukti: true } });
+      expect((await api('get', `/api/siswa?q=siswa${n}@x.id`, 'admin')).body.items[0]).toMatchObject({ status: 'active', punya_akun: false });
+      expect(await uang(`siswa${n}@x.id`)).toEqual({ tagihan: 100000, dibayar: 100000 });
+      await api('post', `/api/registrasi/${r.id}/decide`, 'admin', { decision: 'approve' }).expect(409);
     }
-    const { password: _p, ...body } = dewasa(73);
-    const r = await api('post', '/api/registrasi', 'staff', body).expect(201);
-    await api('post', `/api/registrasi/${r.body.id}/decide`, 'staff', { decision: 'approve' }).expect(403);
+    expect((await api('get', '/api/registrasi?status=pending&q=siswa7', 'admin')).body.items.filter((x: any) => /siswa7[123]@/.test(x.email))).toEqual([]);
+  });
+  it('gagal di tengah jalan tidak meninggalkan apa pun, dan bisa dikirim lagi', async () => {
+    const e = await api('post', '/api/registrasi', 'front', isi(78, { dibayar: 50000 })).expect(409);
+    expect(e.body.error.details.dibayar[0]).toMatch(/minimal biaya registrasi/); expect(e.body.error.message).not.toMatch(/bebaskan/);
+    await api('post', '/api/registrasi', 'front', isi(78, { dibayar: 100001 })).expect(409);
+    expect((await api('post', '/api/registrasi', 'front', isi(78, { dibayar: 100000, jadwal: undefined })).expect(400)).body.error.details.jadwal).toBeTruthy();
+    expect(await db.query(`SELECT 1 FROM registrasi WHERE email = 'siswa78@x.id' UNION ALL SELECT 1 FROM siswa WHERE email = 'siswa78@x.id'`)).toEqual([]);
+    await api('post', '/api/registrasi', 'front', isi(78, { dibayar: 100000 })).expect(201);
+    await api('post', '/api/registrasi', 'front', isi(78, { dibayar: 100000 })).expect(409); // klik dua kali
+  });
+  it('pembebasan hanya Admin/SA; Staff mendaftarkan tanpa mencatat uang dan tanpa melihat nominal', async () => {
+    await api('post', '/api/registrasi', 'front', isi(75, { waive: true })).expect(403);
+    await api('post', '/api/registrasi', 'admin', isi(75, { waive: true })).expect(201);
+    expect(await uang('siswa75@x.id')).toEqual({ tagihan: 0, dibayar: 0 });
+    const r = (await api('post', '/api/registrasi', 'staff', isi(76, { dibayar: 100000 })).expect(201)).body;
+    expect('total' in r || 'dibayar' in r).toBe(false);
+    expect(await uang('siswa76@x.id')).toEqual({ tagihan: 100000, dibayar: 0 });
+    for (const w of ['principal', 'guru']) { await api('post', '/api/registrasi', w, isi(77)).expect(403); await api('get', '/api/registrasi/pilihan', w).expect(403); }
+    const p = (await api('get', `/api/registrasi/pilihan?picks=${progInggris}:${lvBeginner}`, 'staff').expect(200)).body;
+    expect(p.items[0].jadwal.map((x: any) => x.id)).toEqual([jadwalId]);
+    await biaya(0);
   });
   it('hubungan wali hanya Orang tua, Keluarga, atau Kerabat', async () => {
     const minor = { tgl_lahir: new Date(Date.now() - 9 * 365.25 * 864e5).toISOString().slice(0, 10), wali_nama: 'Wali', wali_hp: '0822222222' };

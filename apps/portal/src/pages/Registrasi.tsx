@@ -2,11 +2,12 @@ import { METODE_LABEL, SIMPAN_PENDAFTAR_HARI, TIPE_LABEL, type MetodeBayar, type
 import { BarisKosong } from '../components/Kosong';
 import Loading from '../components/Loading';
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, apiBlob } from '../api';
 import { useAuth } from '../auth';
 import { dariUrl, Pager, SearchBox, usePaged } from '../paging';
 import { STATUS_LABEL } from '../resources';
-import { RegistrasiForm, prepareBukti, rupiah as rp, tgl, useDataPendaftaran, useRealtime } from '@ecc/ui';
+import { prepareBukti, rupiah as rp, tgl, useRealtime } from '@ecc/ui';
 import { Drawer, ui } from '../components/Ui';
 import ApprovePanel from '../components/ApprovePanel';
 
@@ -57,7 +58,7 @@ function DetailPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
       {dihapus && <p className="muted">Data pribadi dan bukti bayar pendaftar ini sudah dihapus otomatis, {SIMPAN_PENDAFTAR_HARI} hari setelah pendaftarannya ditolak atau dibatalkan.</p>}
       <dl className="kv">
         {[...(ada('email') && !dihapus ? [['Email', r.email], ['HP', r.hp], ['Tanggal lahir', tgl(r.tgl_lahir)], ['Jenis kelamin', { L: 'Laki-laki', P: 'Perempuan' }[r.jenis_kelamin as string]], ['Sekolah', r.sekolah], ['Kelas di sekolah', r.kelas_sekolah], ['Alamat', r.alamat], ['Tahu ECC dari', r.asal_info], ['Tujuan kursus', r.tujuan_kursus], ['Wali', r.wali_nama ? `${r.wali_nama} (${r.wali_hubungan ?? '-'}) ${r.wali_hp ?? ''}` : null]] : []), ...(ada('biaya') ? [['Biaya registrasi', r.dibebaskan ? 'Dibebaskan' : rp(r.biaya)]] : []), ['Dibuat oleh', r.requested_by_name ?? 'Pendaftar (web)'],
-          ...(ada('email') && !dihapus ? [['Persetujuan data', !r.setuju_at ? 'Belum tercatat' : r.setuju_cara === 'lisan' ? `Lisan oleh ${r.setuju_nama ?? '-'}, ${tgl(r.setuju_at)}, dibacakan ${r.setuju_petugas ?? 'petugas'}` : `Lewat formulir oleh ${r.setuju_nama ?? '-'}, ${tgl(r.setuju_at)}`], ['Info promo', r.setuju_promosi ? 'Bersedia' : 'Tidak bersedia']] : [])]
+          ...(ada('email') && !dihapus ? [['Info promo', r.setuju_promosi ? 'Bersedia' : 'Tidak bersedia']] : [])]
           .filter(([, v]) => v).map(([k, v]) => <div key={k as string}><dt>{k}</dt><dd>{v as string}</dd></div>)}
         <div><dt>Program</dt><dd>{d.programs.map((p) => `${p.program} - ${p.level} (${TIPE_LABEL[p.tipe as TipeDaftar] ?? 'Bulanan'})`).join(', ')}</dd></div>
       </dl>
@@ -91,23 +92,7 @@ function DetailPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
   );
 }
 
-function CreateForm({ onDone }: { onDone: () => void }) {
-  const { info, jadwal, sekolah, loadBiaya, error, muat } = useDataPendaftaran(api);
-  return (
-    <div className="panel stack">
-      <h2>Pendaftaran baru</h2>
-      {!info ? (error ? <div className="stack"><p className="error" role="alert">{error}</p><div><button onClick={muat}>Coba lagi</button></div></div> : <Loading />) : (
-        <RegistrasiForm mode="staf" info={info} jadwal={jadwal} sekolah={sekolah} loadBiaya={loadBiaya} onCancel={onDone} onSubmit={async (body) => {
-          const r = await api<{ kode: string }>('/registrasi', { method: 'POST', body: JSON.stringify(body) });
-          ui.toast(`Pendaftaran dibuat. Kode ${r.kode ?? ''}`.trim());
-          onDone();
-        }} />
-      )}
-    </div>
-  );
-}
-
-/** `menunggu` = isi tab di halaman Persetujuan: hanya yang menunggu keputusan. `?baru=1` langsung membuka formulir. */
+/** `menunggu` = isi tab di halaman Persetujuan: hanya yang menunggu keputusan. Pendaftaran baru dari portal diisi di halaman DaftarBaru. */
 export default function Registrasi({ menunggu = false }: { menunggu?: boolean }) {
   const { allowed } = useAuth();
   const biodata = allowed('siswa', 'read'), uang = allowed('pembayaran', 'read');
@@ -115,7 +100,8 @@ export default function Registrasi({ menunggu = false }: { menunggu?: boolean })
   const [status, setStatus] = useState(menunggu ? 'pending' : dariUrl('status', 'pending'));
   const list = usePaged<Row, { canCreate: boolean }>('/registrasi', { status }, dariUrl('q'));
   const [open, setOpen] = useState<string | null>(null);
-  const [creating, setCreating] = useState(!menunggu && allowed('registrasi', 'create') && dariUrl('baru') === '1');
+  const nav = useNavigate();
+  const baru = () => nav('/registrasi/baru');
   return (
     <section className="stack">
       <div className="toolbar">
@@ -124,18 +110,17 @@ export default function Registrasi({ menunggu = false }: { menunggu?: boolean })
           <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="pending">Menunggu</option><option value="needs_revision">Perlu revisi</option><option value="approved">Disetujui</option><option value="rejected">Ditolak</option><option value="all">Semua</option>
           </select>
-          {list.data?.canCreate && !creating && <button className="primary" onClick={() => setCreating(true)}>Pendaftaran baru</button>}
+          {list.data?.canCreate && <button className="primary" onClick={baru}>Pendaftaran baru</button>}
         </div>}
       </div>
       {list.error && <p className="error" role="alert">{list.error}</p>}
-      {creating && <Drawer isian onClose={() => setCreating(false)}><CreateForm onDone={() => { setCreating(false); list.reload(); }} /></Drawer>}
       {open && <Drawer onClose={() => setOpen(null)}><DetailPanel id={open} onChanged={list.reload} /></Drawer>}
       <div className="panel scroll"><table data-kartu="Nama,Pembayaran,Status">
         <thead><tr><th>Kode</th><th>Nama</th>{biodata && <th>Email</th>}{uang && <th>Biaya</th>}<th>Pembayaran</th><th>Masuk</th><th>Status</th></tr></thead>
         <tbody>
           {list.data && list.items.length === 0 && (list.q
             ? <BarisKosong kolom={kolom} judul="Tidak ada yang cocok" tombol="Hapus pencarian" onClick={() => list.setQ('')}>Pilih Semua di saringan status bila pendaftarannya sudah diputuskan.</BarisKosong>
-            : <BarisKosong kolom={kolom} judul={status === 'pending' ? 'Tidak ada pendaftaran yang menunggu' : 'Tidak ada pendaftaran'} {...(list.data.canCreate && !creating && !menunggu ? { tombol: 'Pendaftaran baru', onClick: () => setCreating(true) } : {})}>Pendaftaran dari web muncul di sini. Pendaftar yang datang ke kantor bisa Anda daftarkan sendiri.</BarisKosong>)}
+            : <BarisKosong kolom={kolom} judul={status === 'pending' ? 'Tidak ada pendaftaran yang menunggu' : 'Tidak ada pendaftaran'} {...(list.data.canCreate && !menunggu ? { tombol: 'Pendaftaran baru', onClick: baru } : {})}>Pendaftaran dari web muncul di sini. Pendaftar yang datang ke kantor Anda daftarkan lewat Pendaftaran baru, tanpa persetujuan.</BarisKosong>)}
           {list.items.map((r) => (
             <tr key={r.id} className="row-click" tabIndex={0} onClick={() => setOpen(r.id)} onKeyDown={(e) => e.key === 'Enter' && setOpen(r.id)}>
               <td>{r.kode}</td><td>{r.nama}</td>{biodata && <td>{r.email}</td>}{uang && <td>{r.dibebaskan ? 'Dibebaskan' : rp(r.biaya)}</td>}<td>{r.metode ? METODE_LABEL[r.metode] : ''}{r.metode && <br />}{!r.perlu_bukti && !r.has_bukti ? 'Tidak perlu' : uang ? (r.has_bukti ? 'Ada bukti' : 'Tanpa bukti') : r.has_bukti ? 'Sudah ada bukti' : 'Belum ada bukti'}</td>

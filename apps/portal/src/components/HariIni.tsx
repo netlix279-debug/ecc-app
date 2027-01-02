@@ -20,7 +20,7 @@ interface Isi {
 const BANYAK = 6;
 /** Pekerjaan Front Office yang paling sering, langsung membuka formulirnya. */
 const PINTASAN = [
-  ['/registrasi?baru=1', 'Pendaftaran baru', UserPlus], ['/tagihan', 'Terima pembayaran', Wallet], ['/tagihan?buka=buku', 'Jual buku', BookOpen], ['/siswa', 'Cari siswa', Search], ['/tutup-buku', 'Tutup buku', LockKeyhole],
+  ['/registrasi/baru', 'Pendaftaran baru', UserPlus], ['/tagihan', 'Terima pembayaran', Wallet], ['/tagihan?buka=buku', 'Jual buku', BookOpen], ['/siswa', 'Cari siswa', Search], ['/tutup-buku', 'Tutup buku', LockKeyhole],
 ] as const;
 
 /**
