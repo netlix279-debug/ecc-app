@@ -212,6 +212,18 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
   const prog = (id: string) => info.programs.find((p) => String(p.id) === id)?.name ?? '-';
   const lvl = (id: string) => info.levels.find((l) => l.id === id)?.nama ?? '-';
 
+  /** Staf mengisinya tepat setelah data siswa dan wali; di web tetap di langkah terakhir. */
+  const akun = (
+    <fieldset><legend>Akun untuk masuk</legend>
+      <div className="rf-grid">
+        <Field label="Email *" name="email" error={errors.email}><input type="email" inputMode="email" required value={f.email ?? ''} onChange={set('email')} autoComplete="email" /></Field>
+        <Field label={staf ? 'Password akun siswa' : 'Password *'} name="password" hint={staf ? 'Opsional, minimal 8 karakter. Siswa diminta menggantinya saat pertama masuk. Tanpa password, siswa belum bisa login.' : 'Minimal 8 karakter'} error={errors.password}>
+          <PasswordInput required={!staf} data-kind="password" data-min={PASSWORD_MIN_SISWA} value={f.password ?? ''} onChange={set('password')} autoComplete="new-password" />
+        </Field>
+      </div>
+    </fieldset>
+  );
+
   return (
     <form ref={formRef} className={staf ? 'rf rf-penuh' : 'rf'} onSubmit={submit} onChange={staf ? () => setError('') : undefined} noValidate>
       {!staf && <ol className="rf-steps" aria-label={`Langkah ${step + 1} dari 3`}>
@@ -245,6 +257,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
             </div>
           </fieldset>
         )}
+        {staf && akun}
       </div>
 
       <div ref={(el) => { stepRefs.current[1] = el; }} hidden={!show(1)} className="rf-sec">
@@ -288,14 +301,7 @@ export default function RegistrasiForm({ mode, info, onSubmit, onCancel, loadBia
       </div>
 
       <div ref={(el) => { stepRefs.current[2] = el; }} hidden={!show(2)} className="rf-sec">
-        <fieldset><legend>Akun untuk masuk</legend>
-          <div className="rf-grid">
-            <Field label="Email *" name="email" error={errors.email}><input type="email" inputMode="email" required value={f.email ?? ''} onChange={set('email')} autoComplete="email" /></Field>
-            <Field label={staf ? 'Password akun siswa' : 'Password *'} name="password" hint={staf ? 'Opsional, minimal 8 karakter. Siswa diminta menggantinya saat pertama masuk. Tanpa password, siswa belum bisa login.' : 'Minimal 8 karakter'} error={errors.password}>
-              <PasswordInput required={!staf} data-kind="password" data-min={PASSWORD_MIN_SISWA} value={f.password ?? ''} onChange={set('password')} autoComplete="new-password" />
-            </Field>
-          </div>
-        </fieldset>
+        {!staf && akun}
         {showBayar && (
           <fieldset><legend>{loadBiaya || staf ? 'Biaya dan pembayaran' : 'Pembayaran registrasi'}</legend>
             {isianStaf ? isianStaf.biaya(konteks) : loadBiaya && <RingkasanBiaya picks={validPicks} loadBiaya={loadBiaya} buku={buku} onBuku={onBuku} onTipe={onTipe} />}

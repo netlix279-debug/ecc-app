@@ -152,7 +152,9 @@ async function codingGratis(db: Db): Promise<{ level: string; pertemuan: number 
 }
 
 /** Ringkasan biaya per program: registrasi (sekali), course fee (bulanan, paket, dan paket privat yang tarifnya ada), dan buku. Placement Test hanya membayar registrasi. */
-export async function ringkasanBiaya(db: Db, picks: { program_id: number; level_id: string; tipe?: TarifTipe }[]) {
+export async function ringkasanBiaya(db: Db, picks: { program_id: number; level_id: string; tipe?: TarifTipe }[], lama?: { siswaId: string; levels: string[] }) {
+  // siswa lama: jatah pertemuan gratisnya ikut melihat program yang sudah diikuti, dan hanya didapat sekali
+  const levels = [...picks.map((x) => x.level_id), ...(lama?.levels ?? [])];
   const items = [];
   for (const p of picks) {
     const [row] = await db.query<{ program: string; level: string; dapat_coding: boolean; level_privat: boolean }>(
@@ -161,7 +163,7 @@ export async function ringkasanBiaya(db: Db, picks: { program_id: number; level_
     const placement = isPlacement(row.level);
     const opsi: { tipe: TarifTipe; bulan: number; harga: number }[] = [];
     // pertemuan gratis: belum ada biaya kursus sampai siswa memilih lanjut berbayar
-    const gratis = placement ? null : await jatahGratis(db, p.level_id, picks.map((x) => x.level_id));
+    const gratis = placement ? null : await jatahGratis(db, p.level_id, levels, lama?.siswaId);
     if (gratis) opsi.push({ tipe: 'bulanan', bulan: 1, harga: 0 });
     else if (!placement && !row.level_privat) for (const tipe of TIPE_BAYAR) {
       const harga = await findTarif(db, p.program_id, p.level_id, tipe);
@@ -180,7 +182,7 @@ export async function ringkasanBiaya(db: Db, picks: { program_id: number; level_
 }
 
 /** Ringkasan biaya untuk staf: ditambah stok buku dan jadwal yang bisa dipilih. Keduanya tidak ikut di ringkasan publik. */
-async function denganJadwalStok(db: Db, base: Awaited<ReturnType<typeof ringkasanBiaya>>) {
+export async function denganJadwalStok(db: Db, base: Awaited<ReturnType<typeof ringkasanBiaya>>) {
   const items = [];
   const stok = new Map((await db.query<{ id: string; stok: number }>('SELECT id, stok FROM buku WHERE id = ANY($1::uuid[])', [base.items.flatMap((i) => i.buku.map((k) => k.id))])).map((x) => [x.id, x.stok]));
   for (const i of base.items) items.push({ ...i, buku: i.buku.map((k) => ({ ...k, stok: stok.get(k.id) })), jadwal: await jadwalUntuk(db, i.program_id, i.level_id, i.tipe === PRIVAT) });
