@@ -17,6 +17,8 @@ on:
           - Isi harga 2026-2027
           - Coba isi harga buku contoh (tidak disimpan)
           - Isi harga buku contoh
+          - Coba isi stok buku contoh (tidak disimpan)
+          - Isi stok buku contoh
 permissions:
   contents: read
 concurrency:
@@ -85,3 +87,13 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: npm run db:isi-harga-buku -w @ecc/api
+      - name: Coba isi stok buku contoh (tidak disimpan)
+        if: inputs.tugas == 'Coba isi stok buku contoh (tidak disimpan)'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run db:isi-stok-buku -w @ecc/api -- --coba
+      - name: Isi stok buku contoh
+        if: inputs.tugas == 'Isi stok buku contoh'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run db:isi-stok-buku -w @ecc/api

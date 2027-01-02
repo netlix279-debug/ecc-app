@@ -13,6 +13,7 @@
     "db:seed": "tsx src/scripts/seed.ts",
     "db:seed-dummy": "tsx src/scripts/seed-dummy.ts",
     "db:isi-harga-buku": "tsx src/scripts/isi-harga-buku.ts",
+    "db:isi-stok-buku": "tsx src/scripts/isi-stok-buku.ts",
     "db:isi-standar": "tsx src/scripts/isi-standar.ts",
     "db:periksa-master": "tsx src/scripts/periksa-master.ts",
     "db:reset": "tsx src/scripts/reset.ts",
