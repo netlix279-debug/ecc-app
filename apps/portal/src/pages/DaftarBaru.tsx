@@ -65,7 +65,7 @@ const kunci = (p: BiayaPick[]) => p.map((x) => `${x.program_id}:${x.level_id}`).
 
 function Formulir({ onSelesai, onBatal }: { onSelesai: (h: Hasil) => void; onBatal: () => void }) {
   const { allowed } = useAuth();
-  const canDiskon = allowed('keringanan', 'update'), terimaUang = allowed('pembayaran', 'create');
+  const canDiskon = allowed('diskon_daftar', 'update'), canGratis = allowed('keringanan', 'update'), terimaUang = allowed('pembayaran', 'create');
   const { info, sekolah, error, muat } = useDataPendaftaran(api);
   const [k, setK] = useState<Keputusan>(KEPUTUSAN_KOSONG);
   const ubah = (x: Partial<Keputusan>) => setK((y) => ({ ...y, ...x }));
@@ -111,8 +111,8 @@ function Formulir({ onSelesai, onBatal }: { onSelesai: (h: Hasil) => void; onBat
         if (!a) return tungguData(c);
         return (
           <>
-            {canDiskon && a.d.biaya_registrasi > 0 && <label className="check"><input type="checkbox" checked={waive} onChange={(e) => setWaive(e.target.checked)} />Bebaskan biaya registrasi</label>}
-            <RingkasanBiaya key={`${data!.kunci}-${a.registrasi}-${k.periode}`} picks={c.picks} buku={c.buku} onBuku={c.onBuku} onTipe={c.onTipe} bolehGratis={canDiskon}
+            {canGratis && a.d.biaya_registrasi > 0 && <label className="check"><input type="checkbox" checked={waive} onChange={(e) => setWaive(e.target.checked)} />Bebaskan biaya registrasi</label>}
+            <RingkasanBiaya key={`${data!.kunci}-${a.registrasi}-${k.periode}`} picks={c.picks} buku={c.buku} onBuku={c.onBuku} onTipe={c.onTipe} bolehGratis={canGratis}
               loadBiaya={async () => ({ ...a.d, biaya_registrasi: a.registrasi, periode: k.periode ? `${k.periode}-01` : a.d.periode })} />
             <PutusanBiaya d={a.d} picks={c.picks} buku={c.buku} k={k} ubah={ubah} canDiskon={canDiskon} errors={c.errors} />
           </>

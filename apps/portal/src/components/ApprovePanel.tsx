@@ -18,8 +18,8 @@ const LANGKAH = ['Data dan pembayaran', 'Jadwal', 'Biaya'];
  * Staf bisa mengubah bulan biaya kursus pertama, memberi diskon per program, menentukan buku dibeli / gratis / tidak dibeli, dan mengisi jumlah yang benar-benar diterima.
  * Kurang bayar menjadi tagihan terbuka; lebih bayar ditolak server.
  */
-export default function ApprovePanel({ id, canDiskon, waive, adaBukti, tanpaBukti, metode: metodeAwal, periksa, tombolLain, onSubmit }: {
-  id: string; /** boleh memberi diskon dan buku gratis */ canDiskon: boolean; waive: boolean; adaBukti: boolean;
+export default function ApprovePanel({ id, canDiskon, canGratis, waive, adaBukti, tanpaBukti, metode: metodeAwal, periksa, tombolLain, onSubmit }: {
+  id: string; /** boleh memberi diskon biaya kursus */ canDiskon: boolean; /** boleh menggratiskan buku */ canGratis: boolean; waive: boolean; adaBukti: boolean;
   /** Biaya registrasi belum punya bukti dan belum dibebaskan, jadi jumlah yang diterima wajib diisi staf. */
   tanpaBukti: boolean;
   /** Cara bayar pilihan pendaftar. */
@@ -75,7 +75,7 @@ export default function ApprovePanel({ id, canDiskon, waive, adaBukti, tanpaBukt
       ))}
       {step === 2 && <>
       <h3>Pastikan biayanya</h3>
-      <RingkasanBiaya key={`${registrasi}-${k.periode}`} picks={picks} loadBiaya={async () => ({ ...d, biaya_registrasi: registrasi, periode: k.periode ? `${k.periode}-01` : d.periode })} buku={buku} onBuku={(id, p) => setBuku({ ...buku, [id]: p })} bolehGratis={canDiskon} />
+      <RingkasanBiaya key={`${registrasi}-${k.periode}`} picks={picks} loadBiaya={async () => ({ ...d, biaya_registrasi: registrasi, periode: k.periode ? `${k.periode}-01` : d.periode })} buku={buku} onBuku={(id, p) => setBuku({ ...buku, [id]: p })} bolehGratis={canGratis} />
       <PutusanBiaya d={d} picks={picks} buku={buku} k={k} ubah={ubah} canDiskon={canDiskon} />
       <Field label={`Jumlah yang diterima (Rp). Total tagihan ${rp(total)}`} name="dibayar" hint="Kurang dari total: sisanya menjadi tagihan terbuka. Lebih dari total: tidak bisa disetujui.">
         <InputRupiah required value={nilaiDibayar} onChange={(dibayar) => ubah({ dibayar })} />
